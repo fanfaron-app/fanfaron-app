@@ -35,6 +35,7 @@ from fanfaron.models import (
     AttendanceStatus,
     Diet,
     Event,
+    EventGroup,
     EventOrganizer,
     EventSetlist,
     EventType,
@@ -350,10 +351,12 @@ def add_event(
     all_day: bool = False,
     notes: str | None = None,
     meal: bool = False,
+    group: EventGroup | None = None,
 ) -> Event:
     """An event of a band."""
     event = Event(
         fanfare_id=fanfare.id,
+        group_id=group.id if group is not None else None,
         name=name,
         event_type=kind,
         start_date=start,
@@ -551,17 +554,29 @@ async def _fill_demo(
         )
         for offset in (8, 22, 29, 36, 43)
     ]
-    festival = add_event(
-        session,
-        fanfare,
-        texts.festival,
-        EventType.FESTIVAL,
-        datetime.combine(day(15), time.min, UTC),
-        None,
-        location=texts.festival_place,
-        confirmed=False,
-        all_day=True,
-        meal=True,
+    # The festival: a parade, the concert the same evening, a serenade the
+    # morning after, shown together as a group.
+    festival_group = EventGroup(fanfare_id=fanfare.id, name=texts.festival)
+    session.add(festival_group)
+    await session.flush()
+    parade, festival, serenade = (
+        add_event(
+            session,
+            fanfare,
+            name,
+            EventType.FESTIVAL,
+            start,
+            end,
+            location=texts.festival_place,
+            confirmed=False,
+            meal=meal,
+            group=festival_group,
+        )
+        for name, start, end, meal in (
+            (texts.festival_parade, local(day(15), 10), local(day(15), 12), False),
+            (texts.festival_concert, local(day(15), 20), local(day(15), 22), True),
+            (texts.festival_serenade, local(day(16), 11), local(day(16), 12), False),
+        )
     )
     charity_run = add_event(
         session,
@@ -585,7 +600,9 @@ async def _fill_demo(
     for event, answered in (
         (next_rehearsal, 0.8),
         (market, 0.6),
+        (parade, 0.6),
         (festival, 0.5),
+        (serenade, 0.4),
         (charity_run, 0.3),
         *zip(later_rehearsals, (0.6, 0.4, 0.3, 0.2, 0.1), strict=True),
     ):
@@ -633,7 +650,9 @@ async def _fill_demo(
         "street_party": _cite(
             texts.street_party, fanfare.slug, "events", street_party.id
         ),
-        "festival": _cite(texts.festival, fanfare.slug, "events", festival.id),
+        # The festival is a group: its name says it, and no pill leads to a
+        # group.
+        "festival": texts.festival,
         "nadia": _cite(
             texts.musicians[NADIA],
             fanfare.slug,

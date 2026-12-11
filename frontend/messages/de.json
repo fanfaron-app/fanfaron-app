@@ -402,6 +402,121 @@
     "events_conflictSameDay": "Am selben Tag",
     "events_clashBands": "{count} Bands",
     "events_clashPlaysWith": "du spielst mit {band}",
+    "eventGroups_count": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} Termin",
+                "countPlural=other": "{count} Termine"
+            }
+        }
+    ],
+    "eventGroups_waiting": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} ohne meine Antwort",
+                "countPlural=other": "{count} ohne meine Antwort"
+            }
+        }
+    ],
+    "eventGroups_present": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} anwesend",
+                "countPlural=other": "{count} anwesend"
+            }
+        }
+    ],
+    "eventGroups_maybe": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} vielleicht",
+                "countPlural=other": "{count} vielleicht"
+            }
+        }
+    ],
+    "eventGroups_absent": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} abwesend",
+                "countPlural=other": "{count} abwesend"
+            }
+        }
+    ],
+    "eventGroups_partOf": "Teil der Termingruppe {name}",
+    "eventGroups_kind": "Termingruppe",
+    "eventGroups_edit": "Gruppe bearbeiten",
+    "eventGroups_editHeading": "Gruppe bearbeiten",
+    "eventGroups_organizers": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "Verantwortliche Person",
+                "countPlural=other": "Verantwortliche"
+            }
+        }
+    ],
+    "eventGroups_organizersPick": "Verantwortliche der Gruppe",
+    "eventGroups_organizersHelp": "Sie bearbeiten die Gruppe und jeden ihrer Termine.",
+    "eventGroups_notes": "Notizen",
+    "eventGroups_privateNotes": "Private Notizen",
+    "eventGroups_privateNotesReaders": "Vorstand und Verantwortliche der Gruppe",
+    "eventGroups_privateNotesHint": "Nur der Vorstand und die Verantwortlichen der Gruppe lesen sie.",
+    "eventGroups_files": "Anhänge",
+    "eventGroups_addEvents": "Termine hinzufügen",
+    "eventGroups_newEvent": "Neuer Termin in dieser Gruppe",
+    "eventGroups_takeOut": "{name} aus der Gruppe nehmen",
+    "eventGroups_editEvent": "{name} bearbeiten",
+    "eventGroups_inGroup": "In der Gruppe {name}",
+    "eventGroups_noneToAdd": "Kein Termin zum Hinzufügen",
+    "eventGroups_addFailed": "Der Termin konnte nicht zur Gruppe hinzugefügt werden",
+    "eventGroups_removeFailed": "Der Termin konnte nicht aus der Gruppe genommen werden",
+    "eventGroups_continued": "{name} · Fortsetzung",
+    "eventGroups_fold": "Termine von {name} ausblenden",
+    "eventGroups_unfold": "Termine von {name} anzeigen",
+    "eventGroups_field": "Termingruppe",
+    "eventGroups_none": "Keine",
+    "eventGroups_upcoming": "Anstehend",
+    "eventGroups_past": "Vergangen",
+    "eventGroups_new": "Neue Gruppe…",
+    "eventGroups_newTitle": "Neue Termingruppe",
+    "eventGroups_name": "Name der Gruppe",
+    "eventGroups_newHelp": "Füge die anderen Termine danach über ihr eigenes Formular hinzu.",
+    "eventGroups_create": "Gruppe erstellen",
+    "eventGroups_help": "Ein Festival, ein Wochenende, eine Tour: Termine, die zusammen angezeigt werden.",
+    "eventGroups_events": "Termine",
+    "eventGroups_delete": "Gruppe löschen",
+    "eventGroups_deleteTitle": "Gruppe {name} löschen?",
+    "eventGroups_deleteDescription": "Ihre Termine bleiben erhalten, mit ihren Antworten.",
+    "eventGroups_deleteFailed": "Die Gruppe konnte nicht gelöscht werden",
     "events_filters": "Filter",
     "events_attachments": "Anhänge",
     "events_uploadError": "Die Datei konnte nicht hochgeladen werden",

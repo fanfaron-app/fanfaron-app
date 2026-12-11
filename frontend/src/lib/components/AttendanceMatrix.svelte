@@ -28,6 +28,11 @@ import LoadFailure from '#lib/components/LoadFailure.svelte';
 import TodayChip from '#lib/components/TodayChip.svelte';
 import TodayMark from '#lib/components/TodayMark.svelte';
 import { isOver, listDay } from '#lib/eventDates.ts';
+import {
+    type GroupBlock,
+    type GroupRef,
+    gatherGroups,
+} from '#lib/event-groups.ts';
 import { eventLabel, shownType } from '#lib/eventTypes.ts';
 import {
     answerInTables,
@@ -69,6 +74,8 @@ interface EventInfo {
     all_day: boolean;
     confirmation_status: string;
     event_type: string | null;
+    /** The festival, weekend or tour the event is part of. */
+    group?: GroupRef | null;
 }
 
 /** One side of today, as far as its pages go. */
@@ -129,11 +136,17 @@ const CYCLE = ['NOT_ANSWERED', 'PRESENT', 'MAYBE', 'ABSENT'] as const;
 // The glyph and the words come from the shared answer helpers, as in the list.
 /** The events by month, as in the list: the day at the head of a row does not
  *  say the month. The Today mark is a row between the two sides. */
-const months = $derived(agendaMonths(above, below));
+const months = $derived(gatherGroups(agendaMonths(above, below)));
+/** A column on the left holds the groups' names, when some show. */
+const hasGroups = $derived(
+    months.some((month) =>
+        month.entries.some((entry) => entry.kind === 'group'),
+    ),
+);
 /** The row the table opens on: the first event not over. */
 const openingId = $derived(below[0]?.id ?? null);
 /** The columns, for a row across the whole table. */
-const columns = $derived(musicians.length + 1);
+const columns = $derived(musicians.length + (hasGroups ? 2 : 1));
 
 // --- The agenda: it opens on today, older events load near the top, and the
 // rows on screen stay put while they come in above. ---
@@ -357,6 +370,90 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
     </td>
 {/snippet}
 
+<!-- An event's row: its name, then a disc per musician. In a group, the
+     first row holds the group's name for all of them. -->
+{#snippet eventRow(event: EventInfo, block: GroupBlock<EventInfo> | null, first: boolean)}
+    {@const day = listDay(event)}
+    {@const cancelled = event.confirmation_status === 'CANCELLED'}
+    {@const type = shownType(event)}
+    <tr data-agenda-row data-event-row={event.id} {@attach (el) => (event.id === openingId ? agenda.opening(el) : undefined)}>
+        {#if hasGroups}
+            {#if block && first}
+                <!-- The group's name, written upwards beside its events. Beside a
+                     part too short for it, only the bar shows, and the name comes
+                     on hover. -->
+                <th scope="rowgroup" rowspan={block.events.length} class="matrix-group-cell">
+                    <a href="/fanfare/{fanfareSlug}/events/groups/{block.group.id}" class="matrix-group-link" title={block.group.name}>
+                        <span class={block.events.length > 1 ? 'matrix-group-name' : 'sr-only'}>{block.continued ? m.eventGroups_continued({ name: block.group.name }) : block.group.name}</span>
+                    </a>
+                </th>
+            {:else if !block}
+                <td class="matrix-group-cell matrix-group-none"></td>
+            {/if}
+        {/if}
+        <td class="matrix-event-cell bg-surface-50-950 border-b border-surface-200-800">
+            <!-- The day leads, as in the list. A confirmed event is the
+                 usual case: only the other states get a tag. -->
+            <div class="flex items-center gap-1.5 min-w-0">
+                <time datetime={event.start_date} class="flex w-8 shrink-0 flex-col items-center leading-tight">
+                    <span class="text-[0.625rem] font-semibold text-surface-600-400">{day.weekday}</span>
+                    <span class="{day.day.length > 2 ? 'text-xs' : 'text-base'} font-semibold">{day.day}</span>
+                </time>
+                <div class="min-w-0">
+                    <a
+                        href="/fanfare/{fanfareSlug}/events/{event.id}"
+                        class="block font-medium truncate leading-tight hover:text-primary-800-200 transition-colors {cancelled ? 'text-surface-600-400' : ''}"
+                    >
+                        {eventLabel(event)}
+                    </a>
+                    <!-- The type and the tag share the second line, so every
+                         row keeps the same height. -->
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        {#if type}
+                            <p class="hidden @lg:block truncate text-xs text-surface-600-400 leading-tight">{type}</p>
+                        {/if}
+                        <EventStatusTag status={event.confirmation_status} small />
+                    </div>
+                </div>
+            </div>
+        </td>
+        {#each musicians as mus, mi (mus.id)}
+            {@const status = getStatus(event.id, mus.id)}
+            {@const editable = cancelled ? isBoard : canEdit(mus.id)}
+            {@const mine = mus.id === currentMusicianId}
+            <td
+                class="matrix-data-cell border-b border-surface-200-800 {mine ? 'bg-primary-500/5 dark:bg-primary-500/10' : ''}"
+                class:matrix-group-separator={instrumentStartIndices.has(mi) && mi > 0}
+                class:matrix-col-highlight={hoveredCol === mi}
+                role="gridcell"
+                aria-label={m.matrix_cellLabel({ name: mus.name, event: eventLabel(event), status: attendanceLabel(status) })}
+                aria-readonly={!editable || writesOff}
+                tabindex={editable ? 0 : -1}
+                onclick={() => editable && handleCellClick(event.id, mus.id)}
+                onkeydown={(e) => editable && handleKeydown(e, event.id, mus.id)}
+                onmouseenter={() => hoveredCol = mi}
+                onmouseleave={() => hoveredCol = null}
+            >
+                <!-- The same disc as everywhere else (AnswerDisc). A missing
+                     answer: brass in my own column while the event is to
+                     come, the answer asked of me; a plain grey ring where I
+                     can record it (the board, which also records who came to
+                     a cancelled event); dashed where I cannot. A cancelled
+                     event shows no empty ring to whoever cannot fill it. -->
+                {#if !cancelled || status !== 'NOT_ANSWERED' || editable}
+                    <div class="matrix-dot {editable ? 'cursor-pointer active:scale-90 transition-transform' : 'cursor-default'}">
+                        <AnswerDisc
+                            status={status === 'NOT_ANSWERED' ? null : status}
+                            size={28}
+                            none={!editable ? 'empty' : mine && !cancelled && !isOver(event) ? 'ask' : 'open'}
+                        />
+                    </div>
+                {/if}
+            </td>
+        {/each}
+    </tr>
+{/snippet}
+
 <!-- The first cell of an event row while it loads: the day, then the name. -->
 {#snippet eventLoading()}
     <div class="flex items-center gap-1.5 min-w-0">
@@ -434,13 +531,23 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
      column leaves it. The page shows the empty state when both sides are
      empty. -->
 <div bind:this={box} {@attach agenda.followScroll} class="@container min-h-0 flex-1 overflow-auto [overflow-anchor:none] -mx-4 medium:mx-0 scrollbar-none" style="-webkit-overflow-scrolling: touch;">
-    <table role="grid" class="matrix-table text-sm" style="--musicians: {musicians.length}">
+    <table role="grid" class="matrix-table text-sm" class:matrix-with-groups={hasGroups} style="--musicians: {musicians.length}">
+        {#if hasGroups}
+            <!-- A fixed layout takes the widths from the first row, where the
+                 corner spans the groups' and the events' columns: these say
+                 how it splits. -->
+            <colgroup>
+                <col class="matrix-group-col" />
+                <col class="matrix-event-col" />
+            </colgroup>
+        {/if}
         <thead bind:this={head}>
             <!-- Instrument group row -->
             <tr bind:clientHeight={instrumentRowHeight}>
                 <th
                     class="matrix-corner bg-surface-50-950"
                     rowspan="2"
+                    colspan={hasGroups ? 2 : 1}
                     aria-label={m.events_heading()}
                 ></th>
                 {#each instrumentGroups as group, gi}
@@ -535,11 +642,11 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
                      background breaks the grid of the table. Its label stays
                      at the left edge while the table scrolls sideways. -->
                 <tr>
-                    <th scope="rowgroup" colspan={musicians.length + 1} class="matrix-month-cell text-left bg-surface-100-900 border-b border-surface-200-800">
+                    <th scope="rowgroup" colspan={columns} class="matrix-month-cell text-left bg-surface-100-900 border-b border-surface-200-800">
                         <span class="sticky left-0 inline-block px-2 py-1.5 text-sm font-semibold first-letter:uppercase text-surface-950-50">{group.label}</span>
                     </th>
                 </tr>
-                {#each group.entries as entry (entry.kind === 'today' ? entry.key : entry.event.id)}
+                {#each group.entries as entry (entry.kind === 'event' ? entry.event.id : entry.key)}
                     {#if entry.kind === 'today'}
                         <tr data-agenda-row data-today-mark>
                             {#snippet mark()}
@@ -552,73 +659,12 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
                                 {@render across(noneBelow)}
                             </tr>
                         {/if}
-                    {:else}
-                    {@const event = entry.event}
-                    {@const day = listDay(event)}
-                    {@const cancelled = event.confirmation_status === 'CANCELLED'}
-                    {@const type = shownType(event)}
-                    <tr data-agenda-row data-event-row={event.id} {@attach (el) => (event.id === openingId ? agenda.opening(el) : undefined)}>
-                        <td class="matrix-event-cell bg-surface-50-950 border-b border-surface-200-800">
-                            <!-- The day leads, as in the list. A confirmed event is the
-                                 usual case: only the other states get a tag. -->
-                            <div class="flex items-center gap-1.5 min-w-0">
-                                <time datetime={event.start_date} class="flex w-8 shrink-0 flex-col items-center leading-tight">
-                                    <span class="text-[0.625rem] font-semibold text-surface-600-400">{day.weekday}</span>
-                                    <span class="{day.day.length > 2 ? 'text-xs' : 'text-base'} font-semibold">{day.day}</span>
-                                </time>
-                                <div class="min-w-0">
-                                    <a
-                                        href="/fanfare/{fanfareSlug}/events/{event.id}"
-                                        class="block font-medium truncate leading-tight hover:text-primary-800-200 transition-colors {cancelled ? 'text-surface-600-400' : ''}"
-                                    >
-                                        {eventLabel(event)}
-                                    </a>
-                                    <!-- The type and the tag share the second line, so every
-                                         row keeps the same height. -->
-                                    <div class="flex items-center gap-1.5 min-w-0">
-                                        {#if type}
-                                            <p class="hidden @lg:block truncate text-xs text-surface-600-400 leading-tight">{type}</p>
-                                        {/if}
-                                        <EventStatusTag status={event.confirmation_status} small />
-                                    </div>
-                                </div>
-                            </div>
-                        </td>
-                        {#each musicians as mus, mi (mus.id)}
-                            {@const status = getStatus(event.id, mus.id)}
-                            {@const editable = cancelled ? isBoard : canEdit(mus.id)}
-                            {@const mine = mus.id === currentMusicianId}
-                            <td
-                                class="matrix-data-cell border-b border-surface-200-800 {mine ? 'bg-primary-500/5 dark:bg-primary-500/10' : ''}"
-                                class:matrix-group-separator={instrumentStartIndices.has(mi) && mi > 0}
-                                class:matrix-col-highlight={hoveredCol === mi}
-                                role="gridcell"
-                                aria-label={m.matrix_cellLabel({ name: mus.name, event: eventLabel(event), status: attendanceLabel(status) })}
-                                aria-readonly={!editable || writesOff}
-                                tabindex={editable ? 0 : -1}
-                                onclick={() => editable && handleCellClick(event.id, mus.id)}
-                                onkeydown={(e) => editable && handleKeydown(e, event.id, mus.id)}
-                                onmouseenter={() => hoveredCol = mi}
-                                onmouseleave={() => hoveredCol = null}
-                            >
-                                <!-- The same disc as everywhere else (AnswerDisc). A missing
-                                     answer: brass in my own column while the event is to
-                                     come, the answer asked of me; a plain grey ring where I
-                                     can record it (the board, which also records who came to
-                                     a cancelled event); dashed where I cannot. A cancelled
-                                     event shows no empty ring to whoever cannot fill it. -->
-                                {#if !cancelled || status !== 'NOT_ANSWERED' || editable}
-                                    <div class="matrix-dot {editable ? 'cursor-pointer active:scale-90 transition-transform' : 'cursor-default'}">
-                                        <AnswerDisc
-                                            status={status === 'NOT_ANSWERED' ? null : status}
-                                            size={28}
-                                            none={!editable ? 'empty' : mine && !cancelled && !isOver(event) ? 'ask' : 'open'}
-                                        />
-                                    </div>
-                                {/if}
-                            </td>
+                    {:else if entry.kind === 'group'}
+                        {#each entry.events as member, index (member.id)}
+                            {@render eventRow(member, entry, index === 0)}
                         {/each}
-                    </tr>
+                    {:else}
+                        {@render eventRow(entry.event, null, false)}
                     {/if}
                 {/each}
             {/each}
@@ -793,6 +839,97 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
         .matrix-event-cell {
             padding: 6px 8px;
         }
+    }
+
+    /* The column of the groups' names, left of the events: a bar beside a
+       group's rows, with its name written upwards. */
+    /* The groups' column: on a phone, only the bar; from 640px, the name
+       too, in a column as wide as the events' days. */
+    .matrix-table {
+        --group-col: 3px;
+    }
+    @media (min-width: 640px) {
+        .matrix-table {
+            --group-col: 2rem;
+        }
+    }
+    .matrix-group-col {
+        width: var(--group-col);
+    }
+    .matrix-event-col {
+        width: var(--event-col);
+    }
+    .matrix-group-cell {
+        width: var(--group-col);
+        padding: 0;
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: var(--color-surface-50-950);
+    }
+    th.matrix-group-cell {
+        vertical-align: middle;
+        background: light-dark(
+            color-mix(in oklch, var(--color-primary-500) 18%, var(--color-surface-50)),
+            color-mix(in oklch, var(--color-primary-500) 22%, var(--color-surface-950))
+        );
+        box-shadow: inset -3px 0 0 var(--color-primary-500);
+        border-bottom: 1px solid light-dark(var(--color-surface-200), var(--color-surface-800));
+    }
+    .matrix-group-none {
+        border-bottom: 1px solid light-dark(var(--color-surface-200), var(--color-surface-800));
+    }
+    /* The whole bar leads to the group's page. */
+    .matrix-group-link {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+    }
+    .matrix-group-link:hover {
+        background: color-mix(in oklch, var(--color-primary-500) 12%, transparent);
+    }
+    .matrix-group-name {
+        display: inline-block;
+        writing-mode: vertical-rl;
+        transform: rotate(180deg);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-height: 100%;
+        font-size: 0.7rem;
+        font-weight: 700;
+        color: light-dark(var(--color-primary-800), var(--color-primary-200));
+    }
+    /* No room for the name on a phone: the bar alone, and the name stays for
+       screen readers. */
+    @media (max-width: 639.98px) {
+        th.matrix-group-cell {
+            background: var(--color-primary-500);
+            box-shadow: none;
+        }
+        .matrix-group-name {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+    }
+    /* With the groups' column, the events' column sticks beside it. */
+    .matrix-with-groups .matrix-event-cell {
+        left: var(--group-col);
+    }
+    /* The groups' column adds to the table, rather than taking its width
+       from the events' names. */
+    .matrix-table.matrix-with-groups {
+        width: calc(var(--group-col) + var(--event-col) + var(--musicians) * var(--cell-col));
+    }
+    .matrix-with-groups .matrix-corner {
+        width: calc(var(--group-col) + var(--event-col));
     }
 
     /* Data cells */

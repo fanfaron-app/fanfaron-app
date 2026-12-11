@@ -498,6 +498,47 @@ Then('more past events show', async ({ page }) => {
 
 // --- Going back ---
 
+/** The event first on screen, as noted in a scenario. */
+let noted = '';
+
+When('I note the first event on screen', async ({ page }) => {
+    noted = firstOnScreen(await agendaShot(page))?.name ?? '';
+    expect(noted).not.toBe('');
+});
+
+Then('the event I noted lights up', async ({ page }) => {
+    await expect
+        .poll(() =>
+            page.evaluate((name) => {
+                const links = document.querySelectorAll<HTMLAnchorElement>(
+                    '[data-agenda-list] li[id^="event-list-"] a',
+                );
+                return [...links]
+                    .find((a) => a.textContent?.trim() === name)
+                    ?.closest('li')
+                    ?.hasAttribute('data-flash');
+            }, noted),
+        )
+        .toBe(true);
+});
+
+When('I open the event I noted', async ({ page }) => {
+    // A click on the row as it is, without scrolling it into view.
+    await page.evaluate((name) => {
+        const links = document.querySelectorAll<HTMLAnchorElement>(
+            '[data-agenda-list] li[id^="event-list-"] a',
+        );
+        [...links].find((a) => a.textContent?.trim() === name)?.click();
+    }, noted);
+    await expect(page).toHaveURL(/\/events\/[0-9a-f-]+/);
+});
+
+Then('the first event on screen is the one I noted', async ({ page }) => {
+    await expect
+        .poll(async () => firstOnScreen(await agendaShot(page))?.name ?? '')
+        .toBe(noted);
+});
+
 When('I open the first event of the list', async ({ page }) => {
     await page
         .locator('[data-agenda-list] li[id^="event-list-"] a')

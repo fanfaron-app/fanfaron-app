@@ -37,6 +37,26 @@ export function formatEventDay(
     );
 }
 
+/** A span of days: "Fri, Feb 12 → Sat, Feb 13, 2027", or one day. The first
+ *  day leaves out a year the last one says too. `options` ask for the year. */
+export function formatDayRange(
+    start: { iso: string; allDay: boolean | undefined },
+    end: { iso: string; allDay: boolean | undefined },
+    options: Intl.DateTimeFormatOptions,
+): string {
+    const last = formatEventDay(end.iso, end.allDay, options);
+    const first = formatEventDay(start.iso, start.allDay, options);
+    if (first === last) return first;
+    const year = (bound: typeof start) =>
+        formatEventDay(bound.iso, bound.allDay, { year: 'numeric' });
+    const { year: _year, ...withoutYear } = options;
+    const shortFirst =
+        year(start) === year(end)
+            ? formatEventDay(start.iso, start.allDay, withoutYear)
+            : first;
+    return `${shortFirst} → ${last}`;
+}
+
 /** Format an ISO date string as a compact date+time (e.g. "Mon, Feb 19, 10:30 AM").
  *  The date of an all-day event has no time. */
 export function formatDate(iso: string, allDay = false): string {

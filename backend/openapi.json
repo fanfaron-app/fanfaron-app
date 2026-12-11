@@ -5052,6 +5052,763 @@
         }
       }
     },
+    "/api/fanfare/{slug}/event-groups": {
+      "get": {
+        "tags": [
+          "event groups"
+        ],
+        "summary": "List the groups of events",
+        "description": "Every group of the band, the latest to end first. A band makes a few\na year, so they come in one page.",
+        "operationId": "list_event_groups_api_fanfare__slug__event_groups_get",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventGroupResponse"
+                  },
+                  "title": "Response List Event Groups Api Fanfare  Slug  Event Groups Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fanfare/{slug}/event-groups/{group_id}": {
+      "get": {
+        "tags": [
+          "event groups"
+        ],
+        "summary": "A group and its events",
+        "description": "A group, with its notes, files and organizers, and each of its events\nwith the reader's answer to it.",
+        "operationId": "get_event_group_api_fanfare__slug__event_groups__group_id__get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventGroupDetailResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Group not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "event groups"
+        ],
+        "summary": "Edit a group",
+        "description": "Edit a group's name, notes and private notes (board members and its\norganizers), and its organizers (board members only).",
+        "operationId": "update_event_group_api_fanfare__slug__event_groups__group_id__patch",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventGroupUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventGroupRefResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a board member nor an organizer of the group"
+          },
+          "404": {
+            "description": "Group not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "event groups"
+        ],
+        "summary": "Delete a group",
+        "description": "Delete a group and keep its events, with their answers: the board, or\nan organizer of the group. Its files go with it.",
+        "operationId": "delete_event_group_api_fanfare__slug__event_groups__group_id__delete",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a board member nor an organizer of the group"
+          },
+          "404": {
+            "description": "Group not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fanfare/{slug}/event-groups/{group_id}/candidates": {
+      "get": {
+        "tags": [
+          "event groups"
+        ],
+        "summary": "The events a reader may add to a group",
+        "description": "The band's events not in the group: those to come, the closest first,\nthen those over, the latest first, each up to a limit. An organizer of the\ngroup is offered only the events they organize, out of any group or in a\ngroup they organize too: they may take an event out of no other.",
+        "operationId": "list_group_candidates_api_fanfare__slug__event_groups__group_id__candidates_get",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EventGroupCandidateResponse"
+                  },
+                  "title": "Response List Group Candidates Api Fanfare  Slug  Event Groups  Group Id  Candidates Get"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a board member nor an organizer of the group"
+          },
+          "404": {
+            "description": "Group not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fanfare/{slug}/event-groups/{group_id}/events": {
+      "post": {
+        "tags": [
+          "event groups"
+        ],
+        "summary": "Add events to a group",
+        "description": "Put events in a group, taking them out of theirs: the board, or an\norganizer of the group for the events they organize. A group left with\nno event goes.",
+        "operationId": "add_group_events_api_fanfare__slug__event_groups__group_id__events_post",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventGroupEventsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not allowed to add one of these events"
+          },
+          "404": {
+            "description": "Group or event not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fanfare/{slug}/event-groups/{group_id}/events/{event_id}": {
+      "delete": {
+        "tags": [
+          "event groups"
+        ],
+        "summary": "Take an event out of a group",
+        "description": "Take an event out of a group and keep it: the board, or an organizer of\nthe group. A group left with no event goes, with its files.",
+        "operationId": "remove_group_event_api_fanfare__slug__event_groups__group_id__events__event_id__delete",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a board member nor an organizer of the group"
+          },
+          "404": {
+            "description": "Group or event not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fanfare/{slug}/event-groups/{group_id}/attachments": {
+      "post": {
+        "tags": [
+          "event groups"
+        ],
+        "summary": "Add files to a group",
+        "description": "Attach files to a group, with the limits of an event's.",
+        "operationId": "add_group_attachments_api_fanfare__slug__event_groups__group_id__attachments_post",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_group_attachments_api_fanfare__slug__event_groups__group_id__attachments_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventAttachmentsResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a board member nor an organizer of the group"
+          },
+          "404": {
+            "description": "Group not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "event groups"
+        ],
+        "summary": "Reorder a group's files",
+        "description": "Reorder the files of a group.",
+        "operationId": "reorder_group_attachments_api_fanfare__slug__event_groups__group_id__attachments_patch",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventAttachmentReorderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a board member nor an organizer of the group"
+          },
+          "404": {
+            "description": "Group not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fanfare/{slug}/event-groups/{group_id}/attachments/{attachment_id}": {
+      "delete": {
+        "tags": [
+          "event groups"
+        ],
+        "summary": "Delete a file of a group",
+        "description": "Delete one file of a group.",
+        "operationId": "delete_group_attachment_api_fanfare__slug__event_groups__group_id__attachments__attachment_id__delete",
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Group Id"
+            }
+          },
+          {
+            "name": "attachment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Attachment Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a board member nor an organizer of the group"
+          },
+          "404": {
+            "description": "File not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/fanfare/{slug}/instruments": {
       "get": {
         "tags": [
@@ -11409,6 +12166,21 @@
         "type": "object",
         "title": "Body_add_event_attachments_api_fanfare__slug__events__event_id__attachments_post"
       },
+      "Body_add_group_attachments_api_fanfare__slug__event_groups__group_id__attachments_post": {
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string",
+              "contentMediaType": "application/octet-stream"
+            },
+            "type": "array",
+            "title": "Files",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "Body_add_group_attachments_api_fanfare__slug__event_groups__group_id__attachments_post"
+      },
       "Body_mollie_webhook_api_billing_webhook_post": {
         "properties": {
           "id": {
@@ -12117,6 +12889,17 @@
             "title": "Meal Provided",
             "description": "Whether the musicians are fed at the event."
           },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventGroupRefResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The group the event is part of."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -12303,6 +13086,33 @@
             ],
             "title": "Organizer Ids",
             "description": "Board member IDs to set as event organizers (defaults to creator)."
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id",
+            "description": "The band's group the event is part of: a festival, a weekend, a tour."
+          },
+          "new_group_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Group Name",
+            "description": "The name of a new group to put the event in, made with it. Not with\n`group_id`."
           }
         },
         "additionalProperties": false,
@@ -12489,6 +13299,361 @@
         ],
         "title": "EventFilter"
       },
+      "EventGroupCandidateResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "event_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "all_day": {
+            "type": "boolean",
+            "title": "All Day"
+          },
+          "confirmation_status": {
+            "$ref": "#/components/schemas/ConfirmationStatus"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventGroupRefResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "event_type",
+          "start_date",
+          "end_date",
+          "all_day",
+          "confirmation_status",
+          "group"
+        ],
+        "title": "EventGroupCandidateResponse",
+        "description": "An event \"Add events\" offers, with the group it is in, if any."
+      },
+      "EventGroupDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Date",
+            "description": "When its first event starts."
+          },
+          "starts_all_day": {
+            "type": "boolean",
+            "title": "Starts All Day",
+            "description": "Whether its first event takes whole days: its start is then a day, at\n00:00 UTC."
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End Date",
+            "description": "The end of its last event, or its start when it has no end. An all-day\nevent ends on its last day, at 00:00 UTC."
+          },
+          "ends_all_day": {
+            "type": "boolean",
+            "title": "Ends All Day",
+            "description": "Whether the event that ends it takes whole days."
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At",
+            "description": "When its last event is over: the group is still to come until then."
+          },
+          "event_count": {
+            "type": "integer",
+            "title": "Event Count"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes",
+            "description": "What every musician reads: the bus, the lodging, the road book."
+          },
+          "private_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Private Notes",
+            "description": "Null unless this reader edits the group: the server strips it."
+          },
+          "organizers": {
+            "items": {
+              "$ref": "#/components/schemas/OrganizerResponse"
+            },
+            "type": "array",
+            "title": "Organizers"
+          },
+          "attachments": {
+            "items": {
+              "$ref": "#/components/schemas/AttachmentResponse"
+            },
+            "type": "array",
+            "title": "Attachments"
+          },
+          "can_edit": {
+            "type": "boolean",
+            "title": "Can Edit",
+            "description": "The reader edits the group: the board, or one of its organizers."
+          },
+          "can_manage": {
+            "type": "boolean",
+            "title": "Can Manage",
+            "description": "The reader also names its organizers, deletes it and makes events in\nit: the board."
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventRowResponse"
+            },
+            "type": "array",
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "start_date",
+          "starts_all_day",
+          "end_date",
+          "ends_all_day",
+          "ends_at",
+          "event_count",
+          "notes",
+          "private_notes",
+          "organizers",
+          "attachments",
+          "can_edit",
+          "can_manage",
+          "events"
+        ],
+        "title": "EventGroupDetailResponse",
+        "description": "A group with its events, in their order, as its page shows them."
+      },
+      "EventGroupEventsRequest": {
+        "properties": {
+          "event_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Event Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_ids"
+        ],
+        "title": "EventGroupEventsRequest",
+        "description": "The events to put in a group."
+      },
+      "EventGroupRefResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "EventGroupRefResponse",
+        "description": "The group an event is part of: a festival, a weekend, a tour."
+      },
+      "EventGroupResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Date",
+            "description": "When its first event starts."
+          },
+          "starts_all_day": {
+            "type": "boolean",
+            "title": "Starts All Day",
+            "description": "Whether its first event takes whole days: its start is then a day, at\n00:00 UTC."
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End Date",
+            "description": "The end of its last event, or its start when it has no end. An all-day\nevent ends on its last day, at 00:00 UTC."
+          },
+          "ends_all_day": {
+            "type": "boolean",
+            "title": "Ends All Day",
+            "description": "Whether the event that ends it takes whole days."
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At",
+            "description": "When its last event is over: the group is still to come until then."
+          },
+          "event_count": {
+            "type": "integer",
+            "title": "Event Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "start_date",
+          "starts_all_day",
+          "end_date",
+          "ends_all_day",
+          "ends_at",
+          "event_count"
+        ],
+        "title": "EventGroupResponse",
+        "description": "A group as the event form lists it."
+      },
+      "EventGroupUpdateRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "private_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Private Notes"
+          },
+          "organizer_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organizer Ids",
+            "description": "Its organizers, among the band's line-up. Board members only."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "EventGroupUpdateRequest",
+        "description": "Changes to a group. A field left out stays as it is."
+      },
       "EventListResponse": {
         "properties": {
           "items": {
@@ -12517,6 +13682,151 @@
         ],
         "title": "EventListResponse",
         "description": "One page of events, in the order the filter asked for."
+      },
+      "EventRowResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "all_day": {
+            "type": "boolean",
+            "title": "All Day"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At",
+            "description": "When the event is over. A timed event without an end is taken to last a\nday, so this is not always a time to show."
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "gps_lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gps Lat"
+          },
+          "gps_lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gps Lon"
+          },
+          "event_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmation_status": {
+            "$ref": "#/components/schemas/ConfirmationStatus"
+          },
+          "my_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Status",
+            "description": "The reader's own answer, absent from the row when they have not given\none."
+          },
+          "my_alternate_instrument_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Alternate Instrument Kind",
+            "description": "The instrument the reader answered with, when it is not their main one."
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventGroupRefResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The group the event is part of. A page of a list holds every event of\nthe groups it reaches, in the same list."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "start_date",
+          "end_date",
+          "all_day",
+          "ends_at",
+          "location",
+          "gps_lat",
+          "gps_lon",
+          "event_type",
+          "confirmation_status",
+          "my_status"
+        ],
+        "title": "EventRowResponse",
+        "description": "An event as a list row shows it, in one band or across them."
       },
       "EventSetlistReorderRequest": {
         "properties": {
@@ -12651,6 +13961,17 @@
             ],
             "title": "My Alternate Instrument Kind",
             "description": "The instrument the reader answered with, when it is not their main one."
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventGroupRefResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The group the event is part of. A page of a list holds every event of\nthe groups it reaches, in the same list."
           },
           "conflicts": {
             "items": {
@@ -12865,6 +14186,33 @@
             ],
             "title": "Organizer Ids",
             "description": "Board member IDs to set as event organizers."
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id",
+            "description": "The band's group the event is part of. Null takes it out of its group,\nwhich goes once it holds no event. Board members; an organizer of a group\ntakes an event out of it, and puts in it an event they organize."
+          },
+          "new_group_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Group Name",
+            "description": "The name of a new group to move the event to, made with it. Not with\n`group_id`. Board members only."
           }
         },
         "additionalProperties": false,
@@ -12923,6 +14271,17 @@
           },
           "confirmation_status": {
             "$ref": "#/components/schemas/ConfirmationStatus"
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventGroupRefResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The group the event is part of, such as the one the edit made."
           }
         },
         "type": "object",
@@ -15443,6 +16802,17 @@
                 "type": "null"
               }
             ]
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventGroupRefResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The group the event is part of. A page holds every event of the groups\nit reaches, in the same period."
           }
         },
         "type": "object",
@@ -16343,6 +17713,17 @@
             ],
             "title": "My Alternate Instrument Kind",
             "description": "The instrument the reader answered with, when it is not their main one."
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventGroupRefResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The group the event is part of. A page of a list holds every event of\nthe groups it reaches, in the same list."
           },
           "conflicts": {
             "items": {

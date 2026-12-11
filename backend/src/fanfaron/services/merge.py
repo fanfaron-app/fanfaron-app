@@ -13,6 +13,7 @@ from fanfaron.models import (
     AnnouncementReadReceipt,
     Attendance,
     BandExport,
+    EventGroupOrganizer,
     EventOrganizer,
     Expense,
     InvitationLink,
@@ -147,6 +148,10 @@ async def merge_users(
             for owner, once_per in (
                 (col(Attendance.musician_id), col(Attendance.event_id)),
                 (col(EventOrganizer.musician_id), col(EventOrganizer.event_id)),
+                (
+                    col(EventGroupOrganizer.musician_id),
+                    col(EventGroupOrganizer.group_id),
+                ),
                 (col(PieceArranger.musician_id), col(PieceArranger.piece_id)),
                 (
                     col(AnnouncementReadReceipt.musician_id),

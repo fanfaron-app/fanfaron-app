@@ -22,6 +22,8 @@ from fanfaron.models import (
     BandExport,
     Event,
     EventAttachment,
+    EventGroup,
+    EventGroupAttachment,
     Expense,
     ExpenseAttachment,
     Fanfare,
@@ -77,6 +79,11 @@ async def _stored_files(session: AsyncSession, fanfare_id: UUID) -> list[str]:
         .join(Event, col(Event.id) == col(EventAttachment.event_id))
         .where(col(Event.fanfare_id) == fanfare_id)
     )
+    group_files = (
+        select(EventGroupAttachment.filename)
+        .join(EventGroup, col(EventGroup.id) == col(EventGroupAttachment.group_id))
+        .where(col(EventGroup.fanfare_id) == fanfare_id)
+    )
     piece_files = (
         select(PieceAttachment.filename)
         .join(Piece, col(Piece.id) == col(PieceAttachment.piece_id))
@@ -101,6 +108,7 @@ async def _stored_files(session: AsyncSession, fanfare_id: UUID) -> list[str]:
     for statement in (
         announcement_files,
         event_files,
+        group_files,
         piece_files,
         part_files,
         expense_files,

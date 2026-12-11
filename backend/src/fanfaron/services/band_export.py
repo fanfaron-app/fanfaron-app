@@ -36,6 +36,9 @@ from fanfaron.models import (
     BandExportStatus,
     Event,
     EventAttachment,
+    EventGroup,
+    EventGroupAttachment,
+    EventGroupOrganizer,
     EventOrganizer,
     EventSetlist,
     Expense,
@@ -256,6 +259,54 @@ async def _members(session: AsyncSession, fanfare: Fanfare) -> list[dict[str, An
     return members
 
 
+async def _event_groups(
+    session: AsyncSession, fanfare: Fanfare, layout: _Layout
+) -> list[dict[str, Any]]:
+    """The groups of events, with their notes, organizers and files."""
+    groups = await _all(
+        session,
+        select(EventGroup)
+        .where(col(EventGroup.fanfare_id) == fanfare.id)
+        .order_by(col(EventGroup.created_at)),
+    )
+    ids = [group.id for group in groups]
+    organizers = _grouped(
+        await _all(
+            session,
+            select(EventGroupOrganizer)
+            .where(col(EventGroupOrganizer.group_id).in_(ids))
+            .order_by(col(EventGroupOrganizer.created_at)),
+        ),
+        "group_id",
+    )
+    attachments = _grouped(
+        await _all(
+            session,
+            select(EventGroupAttachment)
+            .where(col(EventGroupAttachment.group_id).in_(ids))
+            .order_by(col(EventGroupAttachment.position)),
+        ),
+        "group_id",
+    )
+    exported = []
+    for group in groups:
+        files = attachments[group.id]
+        folder = layout.folder("groups", group.name) if files else ""
+        exported.append(
+            {
+                "id": str(group.id),
+                "name": group.name,
+                "notes": group.notes,
+                "private_notes": group.private_notes,
+                "organizer_ids": [str(row.musician_id) for row in organizers[group.id]],
+                "attachments": [_attachment(layout, folder, row) for row in files],
+                "created_at": _iso(group.created_at),
+                "updated_at": _iso(group.updated_at),
+            }
+        )
+    return exported
+
+
 async def _events(
     session: AsyncSession, fanfare: Fanfare, layout: _Layout
 ) -> list[dict[str, Any]]:
@@ -327,6 +378,7 @@ async def _events(
                 "gps_lon": event.gps_lon,
                 "notes": event.notes,
                 "private_notes": event.private_notes,
+                "group_id": _id(event.group_id),
                 "organizer_ids": [str(row.musician_id) for row in organizers[event.id]],
                 "setlist_ids": [str(row.setlist_id) for row in setlists[event.id]],
                 "attendances": [
@@ -667,6 +719,7 @@ async def band_data(
             for row in categories
         ],
         "members": await _members(session, fanfare),
+        "event_groups": await _event_groups(session, fanfare, layout),
         "events": await _events(session, fanfare, layout),
         "pieces": await _pieces(session, fanfare, layout),
         "setlists": await _setlists(session, fanfare),

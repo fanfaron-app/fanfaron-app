@@ -402,6 +402,121 @@
     "events_conflictSameDay": "Zelfde dag",
     "events_clashBands": "{count} orkesten",
     "events_clashPlaysWith": "je speelt met {band}",
+    "eventGroups_count": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} activiteit",
+                "countPlural=other": "{count} activiteiten"
+            }
+        }
+    ],
+    "eventGroups_waiting": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} zonder mijn antwoord",
+                "countPlural=other": "{count} zonder mijn antwoord"
+            }
+        }
+    ],
+    "eventGroups_present": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} aanwezig",
+                "countPlural=other": "{count} aanwezig"
+            }
+        }
+    ],
+    "eventGroups_maybe": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} misschien",
+                "countPlural=other": "{count} misschien"
+            }
+        }
+    ],
+    "eventGroups_absent": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} afwezig",
+                "countPlural=other": "{count} afwezig"
+            }
+        }
+    ],
+    "eventGroups_partOf": "Hoort bij de groep {name}",
+    "eventGroups_kind": "Groep activiteiten",
+    "eventGroups_edit": "Groep bewerken",
+    "eventGroups_editHeading": "Groep bewerken",
+    "eventGroups_organizers": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "Verantwoordelijke",
+                "countPlural=other": "Verantwoordelijken"
+            }
+        }
+    ],
+    "eventGroups_organizersPick": "Verantwoordelijken van de groep",
+    "eventGroups_organizersHelp": "Zij bewerken de groep en elk van haar activiteiten.",
+    "eventGroups_notes": "Notities",
+    "eventGroups_privateNotes": "Privénotities",
+    "eventGroups_privateNotesReaders": "bestuur en verantwoordelijken van de groep",
+    "eventGroups_privateNotesHint": "Alleen het bestuur en de verantwoordelijken van de groep lezen ze.",
+    "eventGroups_files": "Bijlagen",
+    "eventGroups_addEvents": "Activiteiten toevoegen",
+    "eventGroups_newEvent": "Nieuwe activiteit in deze groep",
+    "eventGroups_takeOut": "{name} uit de groep halen",
+    "eventGroups_editEvent": "{name} bewerken",
+    "eventGroups_inGroup": "In de groep {name}",
+    "eventGroups_noneToAdd": "Geen activiteit om toe te voegen",
+    "eventGroups_addFailed": "Activiteit toevoegen aan de groep mislukt",
+    "eventGroups_removeFailed": "Activiteit uit de groep halen mislukt",
+    "eventGroups_continued": "{name} · vervolg",
+    "eventGroups_fold": "Activiteiten van {name} verbergen",
+    "eventGroups_unfold": "Activiteiten van {name} tonen",
+    "eventGroups_field": "Groep activiteiten",
+    "eventGroups_none": "Geen",
+    "eventGroups_upcoming": "Komend",
+    "eventGroups_past": "Voorbij",
+    "eventGroups_new": "Nieuwe groep…",
+    "eventGroups_newTitle": "Nieuwe groep activiteiten",
+    "eventGroups_name": "Naam van de groep",
+    "eventGroups_newHelp": "Voeg daarna de andere activiteiten toe via hun eigen formulier.",
+    "eventGroups_create": "Groep aanmaken",
+    "eventGroups_help": "Een festival, een weekend, een tournee: activiteiten die samen worden getoond.",
+    "eventGroups_events": "Activiteiten",
+    "eventGroups_delete": "Groep verwijderen",
+    "eventGroups_deleteTitle": "Groep {name} verwijderen?",
+    "eventGroups_deleteDescription": "De activiteiten blijven, met hun antwoorden.",
+    "eventGroups_deleteFailed": "Groep verwijderen mislukt",
     "events_filters": "Filters",
     "events_attachments": "Bijlagen",
     "events_uploadError": "Kon het bestand niet uploaden",

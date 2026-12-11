@@ -8,12 +8,14 @@ from fastapi import BackgroundTasks, Cookie, Depends, HTTPException, Request, st
 from pydantic import ConfigDict
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import select
+from sqlmodel import col, select
 
 from fanfaron.config import settings
 from fanfaron.database import get_session
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
+    Event,
+    EventGroupOrganizer,
     EventOrganizer,
     Fanfare,
     Musician,
@@ -356,8 +358,9 @@ async def can_edit_event(
     musician: Musician,
     session: AsyncSession,
 ) -> bool:
-    """True if the musician may edit the event: board members, or one of its
-    organizers. An organizer's reach stops at the events they organize.
+    """True if the musician may edit the event: board members, one of its
+    organizers, or an organizer of its group. An organizer's reach stops at
+    those events.
 
     Being on the line-up is checked here rather than trusted from the
     `EventOrganizer` row: designating an organizer requires it, but the row
@@ -375,6 +378,15 @@ async def can_edit_event(
             EventOrganizer.event_id == event_id,
             EventOrganizer.musician_id == musician.id,
         )
+        .limit(1)
+    )
+    if result.scalar_one_or_none() is not None:
+        return True
+    # An organizer of the event's group edits each of its events.
+    result = await session.execute(
+        select(EventGroupOrganizer.id)
+        .join(Event, col(Event.group_id) == col(EventGroupOrganizer.group_id))
+        .where(Event.id == event_id, EventGroupOrganizer.musician_id == musician.id)
         .limit(1)
     )
     return result.scalar_one_or_none() is not None

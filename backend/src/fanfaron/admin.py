@@ -490,6 +490,9 @@ class EventAdmin(BackofficeView, model=Event):
         Event.organizers,
         Event.expenses,
         Event.setlist_links,
+        # The app's event form puts an event in a group, and drops the group
+        # it leaves empty.
+        Event.group,
     ]
     form_ajax_refs = {"fanfare": SEARCH_BANDS}
     can_create = True

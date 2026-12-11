@@ -333,7 +333,9 @@ Feature: Events
     still on their way. For the keyboard,
     a "Load older events" button shows when it has the focus.
 
-    Going back from an event comes back to the same place in the list. A
+    Going back from an event or a group comes back to the same place in the
+    list, with the back arrow as with the phone's back, and its row lights up
+    for a moment. A
     link from an older version of the app may ask for the past events: the
     list still opens on today.
 
@@ -375,6 +377,19 @@ Feature: Events
       Then the first event on screen is "Village Fair"
       And the event "Village Fair" is marked as going on
       And the event "Village Fair" shows once
+
+    @board
+    Scenario: On a phone, the back arrow of an event comes back to the same place in the list
+      Given the window is compact
+      And there are 30 events in the past
+      And I am logged in as a board member
+      And I navigate to the events page
+      When I scroll the list up by two screens
+      And I note the first event on screen
+      And I open the event I noted
+      And I click the back arrow
+      Then the first event on screen is the one I noted
+      And the event I noted lights up
 
     @board
     Scenario: Scrolling up loads older events
@@ -797,7 +812,8 @@ Feature: Events
   Rule: Long notes fold under a button
 
     Notes longer than a few lines stop with a fade and a "Show more" button,
-    so they do not push the rest of the event down. Short notes show whole.
+    so they do not push the rest of the event down. A tap on their title folds
+    and unfolds them too. Short notes show whole.
     The notes and the attached files sit under my answer, in an "Infos"
     section.
     The private notes say who reads them. Notes unfolded on a device stay
@@ -814,6 +830,17 @@ Feature: Events
       Then the notes are unfolded
       When I reload the page
       Then the notes are unfolded
+
+    @member
+    Scenario: The title of long notes folds and unfolds them
+      Given there is an event "Long Notes Gig" with notes of 20 lines
+      And I am logged in as a member
+      And I navigate to the events page
+      When I open the event "Long Notes Gig"
+      And I tap the title of the notes
+      Then the notes are unfolded
+      When I tap the title of the notes
+      Then the notes are folded
 
   Rule: Private notes reach only the board and the event's organizers
 

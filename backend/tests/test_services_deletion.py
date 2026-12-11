@@ -21,6 +21,9 @@ from fanfaron.models import (
     CoverSource,
     CustomerKind,
     EventAttachment,
+    EventGroup,
+    EventGroupAttachment,
+    EventGroupOrganizer,
     EventSetlist,
     ExpenseCategory,
     Fanfare,
@@ -120,7 +123,10 @@ async def _populate(session: AsyncSession, user: User, name: str) -> Band:
 
     musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
     instrument = InstrumentFactory(fanfare_id=fanfare.id)
-    event = EventFactory(fanfare_id=fanfare.id)
+    group = EventGroup(fanfare_id=fanfare.id, name=f"{name} festival")
+    session.add(group)
+    await session.commit()
+    event = EventFactory(fanfare_id=fanfare.id, group_id=group.id)
     piece = PieceFactory(fanfare_id=fanfare.id)
     setlist = Setlist(name=f"{name} setlist", fanfare_id=fanfare.id)
     session.add_all([musician, instrument, event, piece, setlist])
@@ -151,6 +157,13 @@ async def _populate(session: AsyncSession, user: User, name: str) -> Band:
                 alternate_instrument_id=instrument.id,
             ),
             EventOrganizerFactory(event_id=event.id, musician_id=musician.id),
+            EventGroupOrganizer(group_id=group.id, musician_id=musician.id),
+            EventGroupAttachment(
+                group_id=group.id,
+                filename=f"{name}-road-book.pdf",
+                original_name="road-book.pdf",
+                content_type="application/pdf",
+            ),
             AttendanceNotice(
                 event_id=event.id,
                 musician_id=musician.id,
@@ -293,6 +306,7 @@ async def _populate(session: AsyncSession, user: User, name: str) -> Band:
         ],
         private_names=[
             f"{name}-event.pdf",
+            f"{name}-road-book.pdf",
             f"{name}-announcement.pdf",
             f"{name}-score.mscz",
             part.filename,

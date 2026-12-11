@@ -5,6 +5,7 @@ import {
     displayLocale,
     formatAmount,
     formatBytes,
+    formatDayRange,
     formatList,
     formatPercent,
 } from './format';
@@ -90,6 +91,27 @@ describe('formatters', () => {
         runtime.locale = 'en';
         browserLanguages(['en-GB']);
         expect(formatBytes(10 * 1024 * 1024)).toBe('10 MB');
+    });
+
+    it('write a span of days with its year once, when both days share it', () => {
+        browserLanguages(['fr-FR']);
+        const options = {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+        } as const;
+        const day = (iso: string) => ({ iso, allDay: true });
+
+        expect(
+            formatDayRange(day('2027-02-12'), day('2027-02-13'), options),
+        ).toBe('ven. 12 février → sam. 13 février 2027');
+        expect(
+            formatDayRange(day('2026-12-31'), day('2027-01-01'), options),
+        ).toBe('jeu. 31 décembre 2026 → ven. 1 janvier 2027');
+        expect(
+            formatDayRange(day('2027-02-12'), day('2027-02-12'), options),
+        ).toBe('ven. 12 février 2027');
     });
 
     it('join a list in the app language', () => {

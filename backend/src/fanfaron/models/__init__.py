@@ -52,6 +52,11 @@ from fanfaron.models.event import (
     Event,
     EventAttachment,
 )
+from fanfaron.models.event_group import (
+    EventGroup,
+    EventGroupAttachment,
+    EventGroupOrganizer,
+)
 from fanfaron.models.event_organizer import EventOrganizer
 from fanfaron.models.expense import (
     Expense,
@@ -112,6 +117,9 @@ __all__ = [
     "EndReason",
     "Event",
     "EventAttachment",
+    "EventGroup",
+    "EventGroupAttachment",
+    "EventGroupOrganizer",
     "EventOrganizer",
     "EventSetlist",
     "EventType",

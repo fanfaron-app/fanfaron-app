@@ -31,12 +31,17 @@ export type ClashState<T> =
 /** Gather the events of each clash into one group, at the place of its first
  *  event. Two events go together when they clash and show on the same day;
  *  a clash with an event that is not in the list, or on another day, is left
- *  to the event's own box. A group never crosses the mark of today. */
-export function groupClashes<T extends ClashingEvent>(
-    entries: AgendaEntry<T>[],
+ *  to the event's own box. A group never crosses the mark of today. Other
+ *  entries, such as the blocks of a group of events, stop a run as the mark
+ *  does: their events keep their own boxes. */
+export function groupClashes<
+    T extends ClashingEvent,
+    Other extends { kind: string } = never,
+>(
+    entries: (AgendaEntry<T> | Other)[],
     dayOf: (event: T) => string,
-): (AgendaEntry<T> | ClashGroup<T>)[] {
-    const result: (AgendaEntry<T> | ClashGroup<T>)[] = [];
+): (AgendaEntry<T> | ClashGroup<T> | Other)[] {
+    const result: (AgendaEntry<T> | ClashGroup<T> | Other)[] = [];
     let run: T[] = [];
     /** Group the run so far, and start a new one. */
     const flush = () => {
@@ -44,8 +49,8 @@ export function groupClashes<T extends ClashingEvent>(
         run = [];
     };
     for (const entry of entries) {
-        if (entry.kind === 'event') {
-            run.push(entry.event);
+        if (entry.kind === 'event' && 'event' in entry) {
+            run.push((entry as { kind: 'event'; event: T }).event);
         } else {
             flush();
             result.push(entry);

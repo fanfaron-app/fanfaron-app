@@ -41,6 +41,9 @@ interface Props {
     /** No search in the sheet, however long the list: for answers read at a
      *  glance, such as sizes. */
     noSearch?: boolean;
+    /** An icon button beside the field, such as one that opens the chosen
+     *  item. Single choice only. */
+    trailing?: Snippet;
 }
 
 let {
@@ -60,6 +63,7 @@ let {
     disabled = false,
     describedby,
     noSearch = false,
+    trailing,
 }: Props = $props();
 
 const uid = $props.id();
@@ -114,6 +118,7 @@ const chosenItems = $derived(
 {:else}
 <div class="space-y-1">
 	<span id={labelId} class="field-label block">{label}</span>
+	<div class="flex items-center gap-2">
 	<button
 		type="button"
 		aria-haspopup="dialog"
@@ -122,13 +127,15 @@ const chosenItems = $derived(
 		aria-describedby={describedby}
 		{disabled}
 		onclick={() => { open = true; }}
-		class="input flex items-center justify-between gap-2 text-left press-instant transition-colors disabled:opacity-50 {invalid ? 'border-error-500' : ''}"
+		class="input min-w-0 flex-1 flex items-center justify-between gap-2 text-left press-instant transition-colors disabled:opacity-50 {invalid ? 'border-error-500' : ''}"
 	>
 		<span id={valueId} class="truncate {chosen ? '' : 'text-surface-500'}">
 			{chosen ? itemLabel(chosen) : placeholder}
 		</span>
 		<ChevronDown size={16} class="shrink-0 text-surface-400" />
 	</button>
+	{@render trailing?.()}
+	</div>
 </div>
 {/if}
 

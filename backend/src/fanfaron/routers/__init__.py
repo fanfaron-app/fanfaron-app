@@ -9,6 +9,7 @@ from fanfaron.routers.calendar import fanfare_calendar_router
 from fanfaron.routers.calendar import router as calendar_router
 from fanfaron.routers.client_errors import router as client_errors_router
 from fanfaron.routers.demo import router as demo_router
+from fanfaron.routers.event_groups import router as event_groups_router
 from fanfaron.routers.events import band_router as fanfare_band_router
 from fanfaron.routers.events import router as events_router
 from fanfaron.routers.expense_categories import router as expense_categories_router
@@ -41,6 +42,7 @@ __all__ = [
     "client_errors_router",
     "demo_router",
     "fanfare_calendar_router",
+    "event_groups_router",
     "events_router",
     "fanfare_band_router",
     "expense_categories_router",

@@ -25,6 +25,7 @@ from fanfaron.models import (
     Attendance,
     ClientVersion,
     Event,
+    EventGroupOrganizer,
     EventOrganizer,
     Expense,
     InvitationLink,
@@ -183,6 +184,13 @@ async def build_export(session: AsyncSession, user: User) -> dict[str, Any]:
         .order_by(col(EventOrganizer.created_at)),
         "musician_id",
     )
+    organized_groups = await _by_musician(
+        select(EventGroupOrganizer)
+        .where(col(EventGroupOrganizer.musician_id).in_(musician_ids))
+        .options(selectinload(EventGroupOrganizer.group))
+        .order_by(col(EventGroupOrganizer.created_at)),
+        "musician_id",
+    )
     expenses = await _by_musician(
         select(Expense)
         .where(col(Expense.musician_id).in_(musician_ids))
@@ -319,6 +327,9 @@ async def build_export(session: AsyncSession, user: User) -> dict[str, Any]:
                 "attendances": [_attendance(item) for item in attendances[musician.id]],
                 "organized_events": [
                     _event(item.event) for item in organized[musician.id]
+                ],
+                "organized_groups": [
+                    {"name": item.group.name} for item in organized_groups[musician.id]
                 ],
                 "expenses": [_expense(item) for item in expenses[musician.id]],
                 "announcements": [

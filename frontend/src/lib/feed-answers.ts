@@ -102,6 +102,12 @@ export function showAnswerInEventLists(
     });
     // The attendance tables seen before show it too, in my own column.
     showAnswerInTables(eventId, null, status);
+    // A group's page lists my answers too: it reads them again when it next
+    // shows. Not at once: the group's page patches its own copy first.
+    void queryClient.invalidateQueries({
+        queryKey: ['eventGroup'],
+        refetchType: 'none',
+    });
 }
 
 /** The part of a page of an attendance table that holds the answers. */

@@ -24,6 +24,8 @@ from fanfaron.models import (
     AttendanceStatus,
     Diet,
     Event,
+    EventGroup,
+    EventGroupOrganizer,
     EventOrganizer,
     EventSetlist,
     EventType,
@@ -1259,6 +1261,69 @@ async def seed_fanfare(
         await session.commit()
         await session.refresh(event)
         created_events.append(event)
+
+    # Groups of events: a carnival weekend to come, run by a board member,
+    # with notes and private notes; a tour cut by a change of month; and a
+    # tour already played.
+    month_ahead = (today.replace(day=1) + timedelta(days=62)).replace(day=1)
+    for group_name, parts, notes, private_notes in (
+        (
+            "Spring Carnival",
+            [
+                ("Morning parade", today + timedelta(days=40, hours=10), 2),
+                ("Evening concert", today + timedelta(days=40, hours=21), 2),
+                ("Sunday serenade", today + timedelta(days=41, hours=11), 1),
+            ],
+            "Bus at **7 am** in front of the rehearsal room, back on Sunday "
+            "around 6 pm. Bring the full costume for the concert.",
+            "Fee: 1,800 euros for the weekend, deposit received.",
+        ),
+        (
+            "Month-end Tour",
+            [
+                ("Tour: Lille", month_ahead - timedelta(days=1, hours=-20), 2),
+                ("Tour: Ghent", month_ahead + timedelta(hours=20), 2),
+            ],
+            None,
+            None,
+        ),
+        (
+            "Summer Tour",
+            [
+                ("Tour: Rennes", today - timedelta(days=60, hours=-20), 2),
+                ("Tour: Brest", today - timedelta(days=59, hours=-18), 2),
+            ],
+            "Thanks everyone, what a tour!",
+            None,
+        ),
+    ):
+        group = EventGroup(
+            fanfare_id=fanfare.id,
+            name=group_name,
+            notes=notes,
+            private_notes=private_notes,
+        )
+        session.add(group)
+        await session.flush()
+        for evt_name, start, hours in parts:
+            event = Event(
+                name=evt_name,
+                start_date=start,
+                end_date=start + timedelta(hours=hours),
+                location=rng.choice(EVENT_LOCATIONS),
+                fanfare_id=fanfare.id,
+                event_type=EventType.CONTRACT,
+                confirmation_status="CONFIRMED",
+                group_id=group.id,
+            )
+            session.add(event)
+            created_events.append(event)
+        board = next((mu for mu in musicians if mu.is_board), None)
+        if notes and board is not None:
+            session.add(EventGroupOrganizer(group_id=group.id, musician_id=board.id))
+        await session.commit()
+        for event in created_events[-len(parts) :]:
+            await session.refresh(event)
 
     # Attendance
     attendance_count = 0

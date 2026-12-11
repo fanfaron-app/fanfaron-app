@@ -13,6 +13,8 @@ from fanfaron.models import (
     Attendance,
     BandExport,
     Diet,
+    EventGroup,
+    EventGroupOrganizer,
     EventOrganizer,
     Expense,
     ExpenseStatus,
@@ -415,6 +417,52 @@ async def test_merge_event_organizers_migration_and_dedup(async_session, fake_re
     organizers = result.scalars().all()
     event_ids = {ec.event_id for ec in organizers}
     assert event_ids == {event_shared.id, event_bob_only.id}
+
+
+@pytest.mark.asyncio
+async def test_merge_keeps_the_groups_the_absorbed_musician_organizes(
+    async_session, fake_redis
+):
+    """The kept musician organizes every group either of the two organized."""
+    initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
+    absorbed = UserFactory(name="Bob", email=None, phone="+33600000001")
+    fanfare = FanfareFactory()
+    async_session.add_all([initiator, absorbed, fanfare])
+    await async_session.commit()
+    m_init = MusicianFactory(
+        user_id=initiator.id, fanfare_id=fanfare.id, is_pending=False
+    )
+    m_abs = MusicianFactory(
+        user_id=absorbed.id, fanfare_id=fanfare.id, is_pending=False
+    )
+    shared = EventGroup(fanfare_id=fanfare.id, name="Carnival")
+    bob_only = EventGroup(fanfare_id=fanfare.id, name="Tour")
+    async_session.add_all([m_init, m_abs, shared, bob_only])
+    await async_session.commit()
+    async_session.add_all(
+        [
+            EventGroupOrganizer(group_id=shared.id, musician_id=m_init.id),
+            EventGroupOrganizer(group_id=shared.id, musician_id=m_abs.id),
+            EventGroupOrganizer(group_id=bob_only.id, musician_id=m_abs.id),
+        ]
+    )
+    await async_session.commit()
+
+    await merge_users(async_session, fake_redis, initiator, absorbed)
+    await async_session.commit()
+
+    rows = (
+        (
+            await async_session.execute(
+                select(EventGroupOrganizer).where(
+                    EventGroupOrganizer.musician_id == m_init.id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert sorted(row.group_id for row in rows) == sorted([shared.id, bob_only.id])
 
 
 @pytest.mark.asyncio

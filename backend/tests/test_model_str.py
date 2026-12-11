@@ -17,6 +17,9 @@ from fanfaron.models import (
     CustomerKind,
     DailyUsage,
     Event,
+    EventGroup,
+    EventGroupAttachment,
+    EventGroupOrganizer,
     EventSetlist,
     Mandate,
     MandateMethod,
@@ -96,6 +99,17 @@ def test_every_table_model_has_a_label(model):
             ClientVersion(user_id=ID, platform="android", build="2026.12.1"),
             "android 2026.12.1",
         ),
+        (EventGroup(fanfare_id=ID, name="Dunkirk carnival"), "Dunkirk carnival"),
+        (
+            EventGroupAttachment(
+                group_id=ID,
+                filename="f.pdf",
+                original_name="Road book.pdf",
+                content_type="application/pdf",
+            ),
+            "Road book.pdf",
+        ),
+        (EventGroupOrganizer(group_id=ID, musician_id=ID), str(ID)),
         (
             DailyUsage(day=date(2026, 12, 3), active_1d=1, active_7d=2, active_30d=3),
             "2026-12-03",

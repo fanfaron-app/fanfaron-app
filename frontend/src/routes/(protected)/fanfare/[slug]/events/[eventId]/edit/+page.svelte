@@ -25,6 +25,7 @@ import AutoSaveStatus from '#lib/components/AutoSaveStatus.svelte';
 import Avatar from '#lib/components/Avatar.svelte';
 import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 import DragHandle from '#lib/components/DragHandle.svelte';
+import EventGroupField from '#lib/components/EventGroupField.svelte';
 import EventTypeField from '#lib/components/EventTypeField.svelte';
 import FieldSaveState from '#lib/components/FieldSaveState.svelte';
 import FileDropzone from '#lib/components/FileDropzone.svelte';
@@ -47,6 +48,7 @@ import { uploadForm, writeDelete, writeJson } from '#lib/mutations/write.ts';
 import { setlistTuneHref } from '#lib/nav.ts';
 import { writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { refreshEventGroups } from '#lib/queries/event-groups.ts';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
 import { setlistsOptions } from '#lib/queries/setlists.ts';
 import { followUp, invalidateSection } from '#lib/query.ts';
@@ -96,6 +98,8 @@ let isPublic = $state(false);
 let mealProvided = $state(false);
 let confirmationStatus = $state('PENDING');
 let organizerIds: string[] = $state([]);
+// The festival, weekend or tour the event is part of. The board's alone.
+let groupId: string | null = $state(null);
 // Board members and this event's organizers; the latter reach this page but
 // stop short of naming their peers and of deleting the event.
 let canEdit = $state(false);
@@ -225,6 +229,7 @@ async function loadEvent() {
     isPublic = ev.is_public ?? false;
     mealProvided = ev.meal_provided ?? false;
     confirmationStatus = ev.confirmation_status;
+    groupId = ev.group?.id ?? null;
     organizerIds = (result.organizers as { musician_id: string }[]).map(
         (c) => c.musician_id,
     );
@@ -251,7 +256,7 @@ function current(): Record<string, unknown> {
         // Sending the field at all is what the API refuses off the board, even
         // unchanged, so it is only compared for the board.
         ...(data.musician.is_board
-            ? { organizer_ids: [...organizerIds].sort() }
+            ? { organizer_ids: [...organizerIds].sort(), group_id: groupId }
             : {}),
         event_type: eventType || null,
         is_public: isPublic,
@@ -310,6 +315,9 @@ function prepare(include: (field: string) => boolean): SaveBatch | null {
             for (const field of fields) next[field] = values[field];
             saved = next;
             invalidateSection('events', 'event');
+            // A group's page shows the name, the dates and the status of its
+            // events, and the group they left.
+            if (fields.includes('group_id') || groupId) refreshEventGroups();
             // The menu's count of events to answer leaves out cancelled ones.
             if (fields.includes('confirmation_status')) badges.refresh();
             return null;
@@ -327,6 +335,7 @@ function discreteState(): string {
         confirmationStatus,
         eventType,
         [...organizerIds].sort(),
+        groupId,
         allDay,
         isPublic,
         mealProvided,
@@ -334,6 +343,29 @@ function discreteState(): string {
 }
 
 let lastDiscrete = '';
+
+/** Why the new group was not made, until another one is. */
+let groupError = $state<string | null>(null);
+
+/** Put the event in a new group, made at once under this name. */
+async function createGroup(groupName: string) {
+    if (writesBlocked()) return;
+    try {
+        const updated = await writeJson<{ group: { id: string } | null }>(
+            'PATCH',
+            `/api/fanfare/${page.params.slug}/events/${page.params.eventId}`,
+            { new_group_name: groupName },
+        );
+        groupError = null;
+        groupId = updated.group?.id ?? null;
+        saved = { ...saved, group_id: groupId };
+        lastDiscrete = discreteState();
+        invalidateSection('events', 'event');
+        refreshEventGroups();
+    } catch (err) {
+        groupError = writeErrorMessage(err, m.autosave_notSaved);
+    }
+}
 $effect(() => {
     const discrete = discreteState();
     if (lastDiscrete === '' || discrete === lastDiscrete) return;
@@ -621,8 +653,18 @@ const deleteMutation = createMutation(() => ({
         writeDelete(
             `/api/fanfare/${page.params.slug}/events/${page.params.eventId}`,
         ),
-    // The event's claims stay, as claims with no event.
-    meta: { invalidates: [['events'], ['event'], ['expenses'], ['expense']] },
+    // The event's claims stay, as claims with no event. Its group goes with
+    // its last event.
+    meta: {
+        invalidates: [
+            ['events'],
+            ['event'],
+            ['expenses'],
+            ['expense'],
+            ['eventGroups'],
+            ['eventGroup'],
+        ],
+    },
     onSuccess: () => followUp(goto(`/fanfare/${page.params.slug}/events`)),
     // Not deleted: the page stays, guarded again.
     onError: () => saver.reclaim(),
@@ -695,6 +737,24 @@ function handleDelete() {
 				</label>
 				<FieldSaveState {saver} field="name" id="name-note" />
 			</div>
+
+			{#if data.musician.is_board}
+				<div class="space-y-1">
+					<EventGroupField
+						slug={page.params.slug as string}
+						value={groupId}
+						suggestedName={name}
+						onpick={(id) => { groupId = id; }}
+						oncreate={(groupName) => void createGroup(groupName)}
+						describedby="group-note"
+						editHref={groupId && `/fanfare/${data.fanfare.slug}/events/groups/${groupId}/edit`}
+					/>
+					{#if groupError}
+						<p class="text-sm text-error-700-300" role="alert">{groupError}</p>
+					{/if}
+					<FieldSaveState {saver} field="group_id" id="group-note" />
+				</div>
+			{/if}
 
 			<!-- Start and end read as one interval, so they pair up whenever there
 			     is room for two. `auto-fit` and not a breakpoint: the width that
@@ -799,6 +859,7 @@ function handleDelete() {
 				</label>
 				<FieldSaveState {saver} field="location" id="location-note" />
 			</div>
+
 
 			<!-- Read-only off the board: an organizer who could name their peers
 			     would spread the permission on their own, and could drop themselves

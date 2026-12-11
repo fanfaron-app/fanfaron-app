@@ -28,6 +28,7 @@ from fanfaron.routers import (
     calendar_router,
     client_errors_router,
     demo_router,
+    event_groups_router,
     events_router,
     expense_categories_router,
     expenses_router,
@@ -330,6 +331,7 @@ app.include_router(billing_router)
 app.include_router(billing_webhook_router)
 app.include_router(billing_prices_router)
 app.include_router(events_router)
+app.include_router(event_groups_router)
 app.include_router(instruments_router)
 app.include_router(invitations_router)
 app.include_router(link_preview_router)

@@ -426,6 +426,121 @@
     "events_conflictSameDay": "Même jour",
     "events_clashBands": "{count} fanfares",
     "events_clashPlaysWith": "vous jouez avec {band}",
+    "eventGroups_count": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} événement",
+                "countPlural=other": "{count} événements"
+            }
+        }
+    ],
+    "eventGroups_waiting": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} sans ma réponse",
+                "countPlural=other": "{count} sans ma réponse"
+            }
+        }
+    ],
+    "eventGroups_present": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} présent",
+                "countPlural=other": "{count} présents"
+            }
+        }
+    ],
+    "eventGroups_maybe": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} peut-être",
+                "countPlural=other": "{count} peut-être"
+            }
+        }
+    ],
+    "eventGroups_absent": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} absent",
+                "countPlural=other": "{count} absents"
+            }
+        }
+    ],
+    "eventGroups_partOf": "Fait partie du groupe {name}",
+    "eventGroups_kind": "Groupe d’événements",
+    "eventGroups_edit": "Modifier le groupe",
+    "eventGroups_editHeading": "Modifier le groupe",
+    "eventGroups_organizers": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "Responsable",
+                "countPlural=other": "Responsables"
+            }
+        }
+    ],
+    "eventGroups_organizersPick": "Responsables du groupe",
+    "eventGroups_organizersHelp": "Ils modifient le groupe et chacun de ses événements.",
+    "eventGroups_notes": "Notes",
+    "eventGroups_privateNotes": "Notes privées",
+    "eventGroups_privateNotesReaders": "bureau et responsables du groupe",
+    "eventGroups_privateNotesHint": "Seuls le bureau et les responsables du groupe les lisent.",
+    "eventGroups_files": "Pièces jointes",
+    "eventGroups_addEvents": "Ajouter des événements",
+    "eventGroups_newEvent": "Nouvel événement dans ce groupe",
+    "eventGroups_takeOut": "Retirer {name} du groupe",
+    "eventGroups_editEvent": "Modifier {name}",
+    "eventGroups_inGroup": "Dans le groupe {name}",
+    "eventGroups_noneToAdd": "Aucun événement à ajouter",
+    "eventGroups_addFailed": "L’événement n’a pas pu être ajouté au groupe",
+    "eventGroups_removeFailed": "L’événement n’a pas pu être retiré du groupe",
+    "eventGroups_continued": "{name} · suite",
+    "eventGroups_fold": "Masquer les événements de {name}",
+    "eventGroups_unfold": "Afficher les événements de {name}",
+    "eventGroups_field": "Groupe d’événements",
+    "eventGroups_none": "Aucun",
+    "eventGroups_upcoming": "À venir",
+    "eventGroups_past": "Passés",
+    "eventGroups_new": "Nouveau groupe…",
+    "eventGroups_newTitle": "Nouveau groupe d’événements",
+    "eventGroups_name": "Nom du groupe",
+    "eventGroups_newHelp": "Ajoutez ensuite les autres événements depuis leur propre formulaire.",
+    "eventGroups_create": "Créer le groupe",
+    "eventGroups_help": "Un festival, un week-end, une tournée : des événements montrés ensemble.",
+    "eventGroups_events": "Événements",
+    "eventGroups_delete": "Supprimer le groupe",
+    "eventGroups_deleteTitle": "Supprimer le groupe {name} ?",
+    "eventGroups_deleteDescription": "Ses événements restent, avec leurs réponses.",
+    "eventGroups_deleteFailed": "Le groupe n’a pas pu être supprimé",
     "events_filters": "Filtres",
     "events_attachments": "Pièces jointes",
     "events_uploadError": "Impossible d’envoyer le fichier",

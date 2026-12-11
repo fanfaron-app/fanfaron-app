@@ -1,3 +1,13 @@
+<script module lang="ts">
+import { SvelteMap } from 'svelte/reactivity';
+
+/** The groups the reader folded or unfolded, by id. Kept for the session, so
+ *  the agenda comes back as it was left; a reload starts again from the
+ *  rule: the others open while one of their events waits for an answer, or
+ *  holds the event shown. */
+const folds = new SvelteMap<string, boolean>();
+</script>
+
 <script lang="ts">
 import { CalendarDays, Check, Clock } from '@lucide/svelte';
 import { createInfiniteQuery } from '@tanstack/svelte-query';
@@ -10,6 +20,7 @@ import {
     agendaSides,
 } from '#lib/agenda.svelte.ts';
 import { ONE_PANE } from '#lib/breakpoints.ts';
+import AnswerRing from '#lib/components/AnswerRing.svelte';
 import AttendanceAnswer from '#lib/components/AttendanceAnswer.svelte';
 import AttendanceCycleButton from '#lib/components/AttendanceCycleButton.svelte';
 import BandAvatar from '#lib/components/BandAvatar.svelte';
@@ -20,6 +31,14 @@ import OngoingChip from '#lib/components/OngoingChip.svelte';
 import TodayChip from '#lib/components/TodayChip.svelte';
 import TodayMark from '#lib/components/TodayMark.svelte';
 import { clashBands, clashState, groupClashes } from '#lib/conflict-groups.ts';
+import {
+    answerCounts,
+    awaitingMyAnswer,
+    type GroupBlock,
+    type GroupRef,
+    gatherGroups,
+    ringArcs,
+} from '#lib/event-groups.ts';
 import {
     formatEventWhen,
     isOver,
@@ -36,6 +55,7 @@ import { revealWhenLoaded } from '#lib/load-reveal.svelte.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { morphToDetail } from '#lib/view-transition.ts';
 import { afterNavigate, beforeNavigate } from '$app/navigation';
+import { page } from '$app/state';
 
 interface ConflictItem {
     type: 'overlap' | 'same_day';
@@ -70,6 +90,8 @@ interface EventListItem {
     fanfare_name?: string;
     fanfare_slug?: string;
     fanfare_logo?: string | null;
+    /** The festival, weekend or tour the event is part of. */
+    group?: GroupRef | null;
 }
 
 interface Props {
@@ -139,16 +161,70 @@ function shownDay(event: EventListItem): string {
     return `${weekday} ${day}`;
 }
 
-/** The months as shown. With all the bands, both events of a clash are in
- *  the list: they are shown once, together. */
+/** The months as shown. The events of a group show as one block. With all
+ *  the bands, both events of a clash are in the list: they are shown once,
+ *  together. */
 const shownMonths = $derived(
-    months.map((group) => ({
+    gatherGroups(months).map((group) => ({
         ...group,
         entries: aggregated
             ? groupClashes(group.entries, shownDay)
             : group.entries,
     })),
 );
+
+/** The group whose page shows beside the list. */
+const currentGroupId = $derived(page.params.groupId);
+
+/** The page of a group, in the scope of the list. */
+function groupHref(block: GroupBlock<EventListItem>): string {
+    return aggregated
+        ? `/fanfare/all/events/groups/${block.group.id}?f=${block.events[0].fanfare_slug}`
+        : `/fanfare/${fanfareSlug}/events/groups/${block.group.id}`;
+}
+
+
+/** Whether a group shows its events. */
+function groupOpen(block: GroupBlock<EventListItem>): boolean {
+    return (
+        folds.get(block.group.id) ??
+        (awaitingMyAnswer(block.all).length > 0 ||
+            block.all.some((event) => event.id === currentEventId))
+    );
+}
+
+/** "Jan 30 → Feb 1": the days of a group cut by a change of month. */
+function span(events: EventListItem[]): string {
+    const day = (iso: string, allDay: boolean) =>
+        formatEventDay(iso, allDay, { day: 'numeric', month: 'short' });
+    const first = events[0];
+    const last = events.reduce((latest, event) =>
+        (event.end_date ?? event.start_date) >
+        (latest.end_date ?? latest.start_date)
+            ? event
+            : latest,
+    );
+    return `${day(first.start_date, first.all_day)} → ${day(last.end_date ?? last.start_date, last.all_day)}`;
+}
+
+/** The second line of a group: its band, how many events, and my answers
+ *  to them in words, which its ring shows in colours. */
+function groupLine(block: GroupBlock<EventListItem>): string {
+    const counts = answerCounts(ringArcs(block.all));
+    return [
+        aggregated ? block.all[0].fanfare_name : '',
+        m.eventGroups_count({ count: block.all.length }),
+        block.all.length > block.events.length ? span(block.all) : '',
+        counts.PRESENT > 0
+            ? m.eventGroups_present({ count: counts.PRESENT })
+            : '',
+        counts.MAYBE > 0 ? m.eventGroups_maybe({ count: counts.MAYBE }) : '',
+        counts.ABSENT > 0 ? m.eventGroups_absent({ count: counts.ABSENT }) : '',
+        counts.ask > 0 ? m.eventGroups_waiting({ count: counts.ask }) : '',
+    ]
+        .filter(Boolean)
+        .join(' · ');
+}
 /** The row the agenda opens on: the first event not over. */
 const openingId = $derived(sides.below[0]?.id ?? null);
 
@@ -284,17 +360,66 @@ $effect(() => {
 });
 
 let shownBefore = false;
-beforeNavigate(() => {
+/** How far the page was scrolled when an event or a group took the
+ *  agenda's place, on a single pane: back from it, the agenda shows as it
+ *  was left. Null while the agenda shows, or when it never showed, as for a
+ *  detail opened from a link: back from it, the agenda opens on the event. */
+let leftAt: number | null = null;
+beforeNavigate(({ to }) => {
     shownBefore = !!listEl?.getClientRects().length;
+    if (shownBefore && onePane.current && to && !isAgenda(to.url)) {
+        leftAt = window.scrollY;
+    }
 });
-afterNavigate(({ type, to }) => {
-    if (type === 'enter' || !to || !/\/events\/?$/.test(to.url.pathname))
-        return;
+afterNavigate(({ type, from, to }) => {
+    if (type === 'enter' || !to || !isAgenda(to.url)) return;
     // Beside the detail, the list never left the screen.
     if (shownBefore) return;
+    const left = from?.params?.eventId ?? null;
+    const leftGroup = from?.params?.groupId ?? null;
+    if (left || leftGroup) {
+        void tick().then(() =>
+            requestAnimationFrame(() => flashLeft(left, leftGroup)),
+        );
+    }
+    if (leftAt !== null && onePane.current) {
+        const top = leftAt;
+        leftAt = null;
+        // After the navigation's own scroll to the top of the page.
+        void tick().then(() => window.scrollTo({ top, behavior: 'instant' }));
+        return;
+    }
     if (type === 'popstate' && opened) return;
     todayAsked++;
 });
+
+/** Light up for a moment the row just left, back from its page, so the eye
+ *  finds it: the event's row, or its group's, folded over it. */
+function flashLeft(eventId: string | null, groupId: string | null) {
+    let row = eventId
+        ? listEl?.querySelector<HTMLElement>(`[id="event-list-${eventId}"]`)
+        : null;
+    const group =
+        groupId ??
+        [...sides.above, ...sides.below].find((event) => event.id === eventId)
+            ?.group?.id;
+    if (!row && group) {
+        row = listEl?.querySelector<HTMLElement>(`li[data-group="${group}"]`);
+    }
+    if (!row) return;
+    row.removeAttribute('data-flash');
+    // Restart the animation when it still runs.
+    void row.offsetWidth;
+    row.setAttribute('data-flash', '');
+    row.addEventListener('animationend', () => row.removeAttribute('data-flash'), {
+        once: true,
+    });
+}
+
+/** Whether the address is the agenda's, rather than one of its pages. */
+function isAgenda(url: URL): boolean {
+    return /\/events\/?$/.test(url.pathname);
+}
 
 /** Scroll to today. */
 function toToday() {
@@ -411,7 +536,7 @@ function answer(status: string | null): string | null {
 <!-- An event's row. In a clash group, `clash` holds the ids of its events:
      the group shows the day and the clash, so the row shows neither, and
      keeps a box only for a clash with an event outside the group. -->
-{#snippet eventRow(event: EventListItem, clash: Set<string> | null)}
+{#snippet eventRow(event: EventListItem, clash: Set<string> | null, inGroup = false)}
 	{@const myStatus = event.my_status}
 	{@const day = listDay(event)}
 	{@const cancelled = event.confirmation_status === 'CANCELLED'}
@@ -419,7 +544,7 @@ function answer(status: string | null): string | null {
 	<li
 		id="event-list-{event.id}"
 		data-agenda-row
-		{@attach (el) => (!clash && event.id === openingId ? agenda.opening(el) : undefined)}
+		{@attach (el) => (!clash && !inGroup && event.id === openingId ? agenda.opening(el) : undefined)}
 		class="relative rounded-lg border-2 transition-colors {currentEventId === event.id ? 'bg-primary-500/10 border-primary-500/30' : !clash && hasActiveConflict(event) && !myStatus ? 'bg-warning-500/10 border-transparent' : 'border-transparent hover:not-has-[.button-press:hover]:bg-surface-100-900'}"
 	>
 		<div class="flex items-center gap-1">
@@ -445,7 +570,9 @@ function answer(status: string | null): string | null {
 				<div class="min-w-0 flex-1 px-1">
 					<!-- Two lines rather than an ellipsis: the tags come after
 					     the name and must not leave it a few letters. -->
-					<p class="line-clamp-2 font-medium {cancelled ? 'text-surface-600-400' : ''}">
+					<!-- In an open group, a step below the group's name, which heads
+					     them. -->
+					<p class="line-clamp-2 font-medium {inGroup ? 'text-[0.9375rem]' : ''} {cancelled ? 'text-surface-600-400' : ''}">
 						{eventLabel(event)}
 						<EventStatusTag status={event.confirmation_status} />
 						<!-- Going on: started before today, it shows below the mark. -->
@@ -633,6 +760,58 @@ function answer(status: string | null): string | null {
 								</ul>
 							</div>
 						</li>
+					{:else if entry.kind === 'group'}
+						{@const open = groupOpen(entry)}
+						{@const ids = new Set(entry.events.map((member) => member.id))}
+						{@const day = listDay(entry.events[0])}
+						<!-- The events of a festival, a weekend or a tour, under one
+						     heading that folds them. The agenda opens on the whole
+						     block, so its heading shows. -->
+						<li
+							data-group={entry.group.id}
+							{@attach (el) => (openingId && ids.has(openingId) ? agenda.opening(el) : undefined)}
+							class="rounded-xl bg-surface-100-900"
+						>
+							<!-- The heading leads to the group's page; the ring, my answers to
+							     its events, folds and unfolds them, as the disc of an event
+							     answers it. The transparent border lines the ring up with the
+							     discs of the rows below. -->
+							<div class="relative flex items-center gap-1 rounded-xl border-2 transition-colors {currentGroupId === entry.group.id ? 'bg-primary-500/10 border-primary-500/30' : 'border-transparent hover:not-has-[.button-press:hover]:bg-surface-200-800'}">
+								<a
+									href={groupHref(entry)}
+									aria-current={currentGroupId === entry.group.id ? 'page' : undefined}
+									class="flex min-w-0 flex-1 items-center gap-1 rounded-lg py-2 row-press"
+								>
+									<time datetime={entry.events[0].start_date} class="flex w-12 shrink-0 flex-col items-center leading-tight">
+										<span class="text-xs font-semibold text-surface-600-400">{day.weekday}</span>
+										<span class="{day.day.length > 2 ? 'text-base' : 'text-xl'} font-semibold">{day.day}</span>
+									</time>
+									<span class="min-w-0 flex-1 px-1">
+										<span class="block line-clamp-2 font-semibold">{entry.continued ? m.eventGroups_continued({ name: entry.group.name }) : entry.group.name}</span>
+										<span class="block truncate text-sm text-surface-600-400">{groupLine(entry)}</span>
+									</span>
+								</a>
+								<div class="relative z-10 flex min-w-14 shrink-0 justify-center pr-2">
+									<button
+										type="button"
+										aria-expanded={open}
+										aria-controls={entry.key}
+										aria-label={open ? m.eventGroups_fold({ name: entry.group.name }) : m.eventGroups_unfold({ name: entry.group.name })}
+										onclick={() => folds.set(entry.group.id, !open)}
+										class="relative grid size-12 shrink-0 place-items-center rounded-full button-press"
+									>
+										<AnswerRing arcs={ringArcs(entry.all)} {open} />
+									</button>
+								</div>
+							</div>
+							{#if open}
+								<ul id={entry.key} class="pb-1" role="list" aria-label={entry.group.name}>
+									{#each entry.events as member (member.id)}
+										{@render eventRow(member, null, true)}
+									{/each}
+								</ul>
+							{/if}
+						</li>
 					{:else}
 						{@render eventRow(entry.event, null)}
 					{/if}
@@ -666,3 +845,21 @@ function answer(status: string | null): string | null {
 		<TodayChip shown={agenda.showsTodayButton} direction={agenda.openingAbove ? 'up' : 'down'} onclick={backToToday} />
 	{/if}
 </div>
+
+<style>
+	/* The row just left, lit for a moment (see flashLeft). An inset shadow
+	   paints over the row's background and under its content, so nothing
+	   moves. The attribute comes from a script: global, or Svelte would drop
+	   the rule as unused. */
+	:global(li[data-flash]) {
+		animation: agenda-left-flash 1.6s ease-out;
+	}
+	@keyframes -global-agenda-left-flash {
+		from {
+			box-shadow: inset 0 0 0 100vmax color-mix(in oklch, var(--color-primary-500) 25%, transparent);
+		}
+		to {
+			box-shadow: inset 0 0 0 100vmax transparent;
+		}
+	}
+</style>

@@ -461,7 +461,7 @@ async def test_the_rehearsals_say_what_they_work_on(async_session):
 
 
 async def test_some_demo_events_provide_a_meal(async_session):
-    """The festival and the charity run provide a meal."""
+    """The festival's concert and the charity run provide a meal."""
     owner = await _owner(async_session)
     demo = await _demo(async_session, owner)
 
@@ -471,14 +471,15 @@ async def test_some_demo_events_provide_a_meal(async_session):
         )
     )
     texts = TEXTS["fr"]
-    assert set(result.scalars()) == {texts.festival, texts.charity_run}
+    assert set(result.scalars()) == {texts.festival_concert, texts.charity_run}
 
 
 async def test_the_new_tune_announcement_cites_its_setlist_and_rehearsals(
     async_session,
 ):
     """The new tune's announcement cites the piece, its setlist, two rehearsals
-    by their day and the events it is played at."""
+    by their day and the street party it is played at. The festival, a group,
+    is named without a link."""
     demo = await _demo(async_session, await _owner(async_session))
 
     result = await async_session.execute(
@@ -490,7 +491,8 @@ async def test_the_new_tune_announcement_cites_its_setlist_and_rehearsals(
     content = result.scalar_one()
     slug = demo.fanfare.slug
     assert f"](/fanfare/{slug}/partitions/setlists/" in content
-    assert content.count(f"](/fanfare/{slug}/events/") == 4
+    assert content.count(f"](/fanfare/{slug}/events/") == 3
+    assert TEXTS["fr"].festival in content
     assert "{" not in content
 
 

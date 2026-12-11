@@ -57,8 +57,20 @@ Then('the list and the detail sit side by side', async ({ page }) => {
     await expect(page.locator('[data-detail-pane]')).toBeVisible();
 });
 
+Then('there is no back arrow', async ({ page }) => {
+    await expect(
+        page.locator('[aria-label="Back"]').filter({ visible: true }),
+    ).toHaveCount(0);
+});
+
 When('I click the back arrow', async ({ page }) => {
-    await page.locator('[aria-label="Back"]').click();
+    // A page in the detail pane may carry a second back arrow, to the same
+    // place: click the first one shown.
+    await page
+        .locator('[aria-label="Back"]')
+        .filter({ visible: true })
+        .first()
+        .click();
 });
 
 Then(

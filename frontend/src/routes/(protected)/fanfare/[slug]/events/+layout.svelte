@@ -47,7 +47,9 @@ import EventMusiciansPage from './[eventId]/musicians/+page.svelte';
 const { data, children } = $props();
 
 const isAll = $derived(page.params.slug === ALL_SCOPE);
-const showDetailAll = $derived(isAll && 'eventId' in page.params);
+const showDetailAll = $derived(
+    isAll && ('eventId' in page.params || 'groupId' in page.params),
+);
 const boardFanfares = $derived(
     $userFanfares.filter(
         (f) => inAggregate(f) && f.is_board && featureAvailable(f, 'events'),
@@ -72,6 +74,13 @@ let matrixAnchor: HTMLElement | null = null;
 const isDetailRoute = $derived('eventId' in page.params);
 
 const isNewRoute = $derived(page.url.pathname.endsWith('/events/new'));
+// The page of a group of events: it fills the detail pane, beside the agenda.
+const isGroupRoute = $derived('groupId' in page.params);
+// A group's edit form replaces its page in the pane: it needs a way back,
+// which the group's page, beside the agenda, does not.
+const isGroupEditRoute = $derived(
+    /\/events\/groups\/[^/]+\/edit$/.test(page.url.pathname),
+);
 const isMatrixRoute = $derived(page.url.pathname.endsWith('/events/matrix'));
 // A page under an event, its edit form or its musician list: it fills the
 // detail pane like the event.
@@ -87,8 +96,8 @@ const swipes = $derived(isDetailRoute && (!isEventSubpage || isMusiciansRoute));
 // Only the matrix table is a standalone full-page route; the "new" form lives in
 // the detail pane like the detail and edit views.
 const isStandalone = $derived(isMatrixRoute);
-// Routes that occupy the detail pane (detail, edit, and the new form).
-const showDetail = $derived(isDetailRoute || isNewRoute);
+// Routes that occupy the detail pane (detail, edit, the new form, a group).
+const showDetail = $derived(isDetailRoute || isNewRoute || isGroupRoute);
 
 // --- Filters: layout-owned state, retained across detail navigation, and
 //     mirrored back to the URL while on the list route. They start from the
@@ -317,9 +326,23 @@ type NeighborIds = {
 const shownEvent = cachedDetail<{
     previous_event_id: string | null;
     next_event_id: string | null;
+    event: { group: { id: string } | null };
 }>(() =>
     isDetailRoute ? (page.data as { queryKey?: QueryKey }).queryKey : undefined,
 );
+// On a wide screen, the agenda stays beside an event, so its page has no back
+// arrow; an event of a group has one, back to the group's page.
+const groupBackHref = $derived.by(() => {
+    if (!isDetailRoute || isEventSubpage) return null;
+    const group =
+        shownEvent.data?.event.group ??
+        (page.data as { event?: { group?: { id: string } | null } }).event
+            ?.group;
+    if (!group) return null;
+    return isAll
+        ? `/fanfare/${ALL_SCOPE}/events/groups/${group.id}?f=${data.fanfare.slug}`
+        : `/fanfare/${data.fanfare.slug}/events/groups/${group.id}`;
+});
 const previousEventId = $derived(
     !isDetailRoute
         ? null
@@ -557,7 +580,7 @@ let bandPane: HTMLElement | undefined = $state();
 		<!-- Detail pane: the selected event (loaded via ?f), empty on the list -->
 		<div data-detail-pane class="{showDetailAll ? 'expanded:flex' : 'hidden expanded:flex'} min-w-0 expanded:flex-col">
 			{#if showDetailAll}
-				<MasterDetailHeader isAll fanfare={data.fanfare} />
+				<MasterDetailHeader isAll fanfare={data.fanfare} paneBackHref={groupBackHref} />
 				<DetailPane>
 					{#if swipes}
 						<SwipeContainer
@@ -614,7 +637,8 @@ let bandPane: HTMLElement | undefined = $state();
 				<MasterDetailHeader
 					isAll={false}
 					fanfare={data.fanfare}
-					paneShowBack={isNewRoute || isEventSubpage}
+					paneShowBack={isNewRoute || isEventSubpage || isGroupEditRoute}
+					paneBackHref={groupBackHref}
 				/>
 				<DetailPane>
 					{#if swipes}

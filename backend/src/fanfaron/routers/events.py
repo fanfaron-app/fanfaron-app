@@ -1,5 +1,6 @@
 import secrets
 from base64 import b64decode, b64encode
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated
@@ -8,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
-from pydantic import Field
+from pydantic import Field, model_validator
 from sqlalchemy import ColumnElement, and_, delete, func, or_, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -26,6 +27,8 @@ from fanfaron.models import (
     Diet,
     Event,
     EventAttachment,
+    EventGroup,
+    EventGroupOrganizer,
     EventOrganizer,
     EventSetlist,
     EventType,
@@ -88,6 +91,14 @@ from fanfaron.services.event_dates import (
     past_list_clause,
     upcoming_clause,
     upcoming_list_clause,
+)
+from fanfaron.services.event_groups import (
+    band_group,
+    delete_group_files,
+    drop_empty_groups,
+    groups_of,
+    may_put_in_group,
+    may_take_out_of_group,
 )
 from fanfaron.services.event_mentions import event_mention
 from fanfaron.services.logos import check_logo, delete_logo_files, store_logo
@@ -247,6 +258,9 @@ class MatrixEventResponse(DocModel):
     all_day: bool
     confirmation_status: ConfirmationStatus
     event_type: EventType | None
+    group: "EventGroupRefResponse | None" = None
+    """The group the event is part of. A page holds every event of the groups
+    it reaches, in the same period."""
 
 
 class AttendanceMatrixResponse(DocModel):
@@ -306,6 +320,20 @@ class EventCreateRequest(RequestModel):
     organizer_ids: list[UUID] | None = None
     """Board member IDs to set as event organizers (defaults to creator)."""
 
+    group_id: UUID | None = None
+    """The band's group the event is part of: a festival, a weekend, a tour."""
+
+    new_group_name: str | None = Field(default=None, min_length=1, max_length=200)
+    """The name of a new group to put the event in, made with it. Not with
+    `group_id`."""
+
+    @model_validator(mode="after")
+    def _one_group(self) -> "EventCreateRequest":
+        """A group to join, or one to make: not both."""
+        if self.group_id is not None and self.new_group_name is not None:
+            raise ValueError("Send group_id or new_group_name, not both")
+        return self
+
 
 class EventUpdateRequest(RequestModel):
     name: str | None = None
@@ -350,6 +378,22 @@ class EventUpdateRequest(RequestModel):
 
     organizer_ids: list[UUID] | None = None
     """Board member IDs to set as event organizers."""
+
+    group_id: UUID | None = None
+    """The band's group the event is part of. Null takes it out of its group,
+    which goes once it holds no event. Board members; an organizer of a group
+    takes an event out of it, and puts in it an event they organize."""
+
+    new_group_name: str | None = Field(default=None, min_length=1, max_length=200)
+    """The name of a new group to move the event to, made with it. Not with
+    `group_id`. Board members only."""
+
+    @model_validator(mode="after")
+    def _one_group(self) -> "EventUpdateRequest":
+        """A group to join, or one to make: not both."""
+        if "group_id" in self.model_fields_set and self.new_group_name is not None:
+            raise ValueError("Send group_id or new_group_name, not both")
+        return self
 
 
 class AttendanceRequest(RequestModel):
@@ -406,17 +450,19 @@ class EventFilter(StrEnum):
 
 
 def period_clause(
-    period: EventFilter, now: datetime
+    period: EventFilter, now: datetime, whole_groups: bool = False
 ) -> tuple[ColumnElement[bool] | None, bool]:
-    """The events of a period, and whether its list runs forward in time."""
+    """The events of a period, and whether its list runs forward in time. With
+    `whole_groups`, as in the agenda, a group still going on is upcoming
+    whole."""
     if period == EventFilter.UPCOMING:
-        return upcoming_list_clause(now), True
+        return upcoming_list_clause(now, whole_groups), True
     if period == EventFilter.IMMINENT:
         return imminent_clause(now), True
     if period == EventFilter.PAST:
         return past_list_clause(now), False
     if period == EventFilter.ENDED:
-        return ended_list_clause(now), False
+        return ended_list_clause(now, whole_groups), False
     return None, False
 
 
@@ -425,10 +471,11 @@ def in_period(
     period: EventFilter,
     now: datetime,
     cursor: str | None,
+    whole_groups: bool = False,
 ) -> SelectOfScalar[Event]:
     """Keep the events of a period, in its order, from the cursor on. The id
     breaks ties, so the pages never swap two events at the same time."""
-    where, ascending = period_clause(period, now)
+    where, ascending = period_clause(period, now, whole_groups)
     if where is not None:
         stmt = stmt.where(where)
     if ascending:
@@ -498,6 +545,145 @@ def reaching_index_limit(events: list[Event], through: str | None, limit: int) -
     if index is None or index >= THROUGH_MAX:
         return limit
     return max(limit, index + 1)
+
+
+async def whole_groups(
+    session: DbSession,
+    stmt: SelectOfScalar[Event],
+    period: EventFilter,
+    now: datetime,
+    rows: list[Event],
+    limit: int,
+) -> tuple[list[Event], int]:
+    """The rows and the size of a page of the list `stmt` that holds every event
+    of the groups it reaches, up to THROUGH_MAX. `rows` is the page as fetched,
+    with one row more than `limit` when more follow.
+
+    A page that grows may reach another group, so the page grows until it
+    holds every group it reaches."""
+    _, ascending = period_clause(period, now)
+    sort_key = tuple_(col(Event.start_date), col(Event.id))
+    while len(rows) > limit:
+        page = rows[:limit]
+        ids = {event.group_id for event in page if event.group_id is not None}
+        if not ids:
+            break
+        last = (page[-1].start_date, page[-1].id)
+        beyond = stmt.where(
+            col(Event.group_id).in_(ids),
+            sort_key > last if ascending else sort_key < last,
+        ).order_by(None)
+        farthest = (
+            (
+                await session.execute(
+                    beyond.order_by(col(Event.start_date).desc(), col(Event.id).desc())
+                    if ascending
+                    else beyond.order_by(
+                        col(Event.start_date).asc(), col(Event.id).asc()
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if farthest is None:
+            break
+        bound = (farthest.start_date, farthest.id)
+        up_to = stmt.where(sort_key <= bound if ascending else sort_key >= bound)
+        count = await session.scalar(
+            select(func.count()).select_from(up_to.order_by(None).subquery())
+        )
+        if count is None or count > THROUGH_MAX:
+            break
+        limit = count
+        rows = list((await session.execute(stmt.limit(limit + 1))).scalars().all())
+    return rows, limit
+
+
+def whole_groups_index_limit(events: list[Event], start: int, limit: int) -> int:
+    """The size of a page of `events` from `start` that holds every event of
+    the groups it reaches, up to THROUGH_MAX."""
+    end = start + limit
+    while end < len(events) and end - start < THROUGH_MAX:
+        ids = {e.group_id for e in events[start:end] if e.group_id is not None}
+        last = max(
+            (i for i in range(end, len(events)) if events[i].group_id in ids),
+            default=None,
+        )
+        if last is None:
+            break
+        end = min(last + 1, start + THROUGH_MAX)
+    return end - start
+
+
+def group_ref(
+    event: Event, groups: dict[UUID, EventGroup]
+) -> EventGroupRefResponse | None:
+    """The group of an event, as a row shows it."""
+    group = groups.get(event.group_id) if event.group_id is not None else None
+    if group is None:
+        return None
+    return EventGroupRefResponse(id=group.id, name=group.name)
+
+
+async def _set_group(
+    session: DbSession,
+    event: Event,
+    fanfare_id: UUID,
+    group_id: UUID | None,
+    new_group_name: str | None,
+) -> list[str]:
+    """Put the event in the band's group `group_id`, or in a new group named
+    `new_group_name`, or in none. The group it leaves goes if it is left
+    empty: the names of its files come back, to delete once committed."""
+    left = event.group_id
+    if new_group_name is not None:
+        name = new_group_name.strip()
+        if not name:
+            raise ApiError(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                code=ErrorCode.NAME_REQUIRED,
+                detail="A group needs a name",
+            )
+        group = EventGroup(fanfare_id=fanfare_id, name=name)
+        session.add(group)
+        await session.flush()
+        event.group_id = group.id
+    elif group_id is not None:
+        event.group_id = (await band_group(session, fanfare_id, group_id)).id
+    else:
+        event.group_id = None
+    session.add(event)
+    if left == event.group_id:
+        return []
+    return await drop_empty_groups(session, [left])
+
+
+async def _check_group_move(
+    session: DbSession,
+    event: Event,
+    musician: Musician,
+    group_id: UUID | None,
+    new_group_name: str | None,
+) -> None:
+    """Refuse a change of group the musician may not make. The board makes any.
+    An organizer of the group the event leaves takes it out; an organizer of
+    the group it joins puts it in only if they organize the event. Making a
+    group is the board's."""
+    if musician.is_board:
+        return
+    leaving = event.group_id is not None and event.group_id != group_id
+    allowed = new_group_name is None
+    if allowed and leaving and event.group_id is not None:
+        allowed = await may_take_out_of_group(session, event.group_id, musician)
+    if allowed and group_id is not None and group_id != event.group_id:
+        allowed = await may_put_in_group(session, event.id, group_id, musician)
+    if not allowed:
+        raise ApiError(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code=ErrorCode.FORBIDDEN,
+            detail="Not allowed to change this event's group",
+        )
 
 
 _DEFAULT_STATUSES = [ConfirmationStatus.PENDING, ConfirmationStatus.CONFIRMED]
@@ -672,6 +858,13 @@ class ConflictResponse(DocModel):
     """The reader's answer to the other event, when they have given one."""
 
 
+class EventGroupRefResponse(DocModel):
+    """The group an event is part of: a festival, a weekend, a tour."""
+
+    id: UUID
+    name: str
+
+
 class EventRowResponse(DocModel):
     """An event as a list row shows it, in one band or across them."""
 
@@ -695,6 +888,10 @@ class EventRowResponse(DocModel):
 
     my_alternate_instrument_kind: str | None = None
     """The instrument the reader answered with, when it is not their main one."""
+
+    group: EventGroupRefResponse | None = None
+    """The group the event is part of. A page of a list holds every event of
+    the groups it reaches, in the same list."""
 
 
 class EventSummaryResponse(EventRowResponse):
@@ -734,6 +931,8 @@ class EventUpdatedResponse(DocModel):
     all_day: bool
     location: str | None
     confirmation_status: ConfirmationStatus
+    group: EventGroupRefResponse | None = None
+    """The group the event is part of, such as the one the edit made."""
 
 
 class EventAttachmentsResponse(DocModel):
@@ -795,6 +994,9 @@ class EventBodyResponse(DocModel):
 
     meal_provided: bool
     """Whether the musicians are fed at the event."""
+
+    group: EventGroupRefResponse | None = None
+    """The group the event is part of."""
 
     created_at: datetime
     conflicts: list[ConflictResponse]
@@ -887,10 +1089,13 @@ class EventDetailResponse(DocModel):
     next_event_id: UUID | None
 
 
-def _serialize_organizers(
-    organizers: list[EventOrganizer], *, viewer_is_board: bool, viewer_user_id: UUID
+def serialize_organizers(
+    organizers: Sequence[EventOrganizer | EventGroupOrganizer],
+    *,
+    viewer_is_board: bool,
+    viewer_user_id: UUID,
 ) -> list[OrganizerResponse]:
-    """Serialize event organizers. Contact fields are filtered for non-board
+    """Serialize the organizers of an event or a group. Contact fields are filtered for non-board
     viewers per each organizer's sharing flags."""
     result: list[OrganizerResponse] = []
     for c in organizers:
@@ -1263,12 +1468,13 @@ async def list_events(
         stmt = stmt.where(col(Event.event_type).in_(types))
 
     now = datetime.now(UTC)
-    stmt = in_period(stmt, filter, now, cursor)
+    stmt = in_period(stmt, filter, now, cursor, whole_groups=True)
     if not cursor:
         limit = await reaching_limit(session, stmt, filter, now, through, limit)
-    stmt = stmt.limit(limit + 1)
-    result = await session.execute(stmt)
-    all_events = list(result.scalars().all())
+    all_events = list((await session.execute(stmt.limit(limit + 1))).scalars().all())
+    all_events, limit = await whole_groups(
+        session, stmt, filter, now, all_events, limit
+    )
 
     has_more = len(all_events) > limit
     events = all_events[:limit]
@@ -1287,12 +1493,19 @@ async def list_events(
         )
         my_attendances = {att.event_id: att for att in att_result.scalars().all()}
 
-    # An event over clashes with nothing any more.
+    # An event over clashes with nothing any more. The upcoming list holds the
+    # events over of a group going on: they are left out of the clashes.
+    checked = (
+        [e for e in events if not e.has_ended()]
+        if filter == EventFilter.UPCOMING
+        else events
+    )
     conflicts_map = (
         {}
         if filter == EventFilter.ENDED
-        else await _detect_conflicts(user.id, fanfare, events, session)
+        else await _detect_conflicts(user.id, fanfare, checked, session)
     )
+    groups = await groups_of(session, events)
 
     next_cursor = None
     if has_more and events:
@@ -1317,6 +1530,7 @@ async def list_events(
                 my_alternate_instrument_kind=alternate_kind(
                     my_attendances.get(e.id), musician.primary_instrument_id
                 ),
+                group=group_ref(e, groups),
                 conflicts=conflicts_map.get(e.id, []),
             )
             for e in events
@@ -1369,6 +1583,9 @@ async def create_event(
     )
     session.add(event)
     await session.flush()
+    if body.group_id is not None or body.new_group_name is not None:
+        # A new event leaves no group: nothing to delete.
+        await _set_group(session, event, fanfare.id, body.group_id, body.new_group_name)
 
     for cid in organizer_ids:
         session.add(EventOrganizer(event_id=event.id, musician_id=cid))
@@ -1435,10 +1652,18 @@ async def get_attendance_matrix(
     )
     if types:
         events_query = events_query.where(col(Event.event_type).in_(types))
-    events_query = in_period(events_query, filter, datetime.now(UTC), cursor)
+    now = datetime.now(UTC)
+    events_query = in_period(events_query, filter, now, cursor)
     if limit:
-        events_query = events_query.limit(limit + 1)
-    events = list((await session.execute(events_query)).scalars().all())
+        events = list(
+            (await session.execute(events_query.limit(limit + 1))).scalars().all()
+        )
+        events, limit = await whole_groups(
+            session, events_query, filter, now, events, limit
+        )
+    else:
+        events = list((await session.execute(events_query)).scalars().all())
+    groups = await groups_of(session, events)
 
     next_cursor = None
     if limit and len(events) > limit:
@@ -1520,6 +1745,7 @@ async def get_attendance_matrix(
                 all_day=e.all_day,
                 confirmation_status=ConfirmationStatus(e.confirmation_status),
                 event_type=EventType(e.event_type) if e.event_type else None,
+                group=group_ref(e, groups),
             )
             for e in events
         ],
@@ -1557,6 +1783,7 @@ async def get_event(
             .selectinload(Setlist.items)
             .selectinload(SetlistItem.piece),
             selectinload(Event.attachments),
+            selectinload(Event.group),
         )
     )
     event = result.scalar_one_or_none()
@@ -1774,12 +2001,17 @@ async def get_event(
             confirmation_status=ConfirmationStatus(event.confirmation_status),
             is_public=event.is_public,
             meal_provided=event.meal_provided,
+            group=(
+                EventGroupRefResponse(id=event.group.id, name=event.group.name)
+                if event.group is not None
+                else None
+            ),
             created_at=event.created_at,
             conflicts=conflicts_map.get(event.id, []),
         ),
         can_edit=can_edit,
         attendances=attendance_items,
-        organizers=_serialize_organizers(
+        organizers=serialize_organizers(
             list(event.organizers),
             viewer_is_board=musician.is_board,
             viewer_user_id=user.id,
@@ -1850,6 +2082,15 @@ async def update_event(
         for cid in organizer_ids:
             session.add(EventOrganizer(event_id=event.id, musician_id=cid))
 
+    group_id = update_data.pop("group_id", None)
+    new_group_name = update_data.pop("new_group_name", None)
+    dropped_files: list[str] = []
+    if "group_id" in body.model_fields_set or new_group_name is not None:
+        await _check_group_move(session, event, musician, group_id, new_group_name)
+        dropped_files = await _set_group(
+            session, event, fanfare.id, group_id, new_group_name
+        )
+
     for flag in ("all_day", "is_public", "meal_provided"):
         if update_data.get(flag, False) is None:
             del update_data[flag]
@@ -1868,6 +2109,7 @@ async def update_event(
     session.add(event)
     await session.commit()
     await session.refresh(event)
+    delete_group_files(dropped_files)
 
     if status_changed:
         schedule_debounced(
@@ -1877,6 +2119,7 @@ async def update_event(
             str(user.id),
         )
 
+    groups = await groups_of(session, [event])
     return EventUpdatedResponse(
         id=event.id,
         name=event.name,
@@ -1885,6 +2128,7 @@ async def update_event(
         all_day=event.all_day,
         location=event.location,
         confirmation_status=ConfirmationStatus(event.confirmation_status),
+        group=group_ref(event, groups),
     )
 
 
@@ -1941,6 +2185,7 @@ async def delete_event(
         .values(spent_on=mention.day(ZoneInfo(settings.default_user_timezone)))
     )
     await session.delete(event)
+    group_files = await drop_empty_groups(session, [event.group_id])
     await session.commit()
 
     # Files after the commit: an object left in a bucket costs storage, a row
@@ -1948,6 +2193,7 @@ async def delete_event(
     for filename in attachments:
         private_files.delete(filename)
         remove_thumbnail(filename)
+    delete_group_files(group_files)
 
     if not ended:
         await notify_event_deleted(
@@ -2159,7 +2405,9 @@ async def export_event_ics(
 ) -> Response:
     """Export a single event as an ICS calendar file, in the reader's language."""
     result = await session.execute(
-        select(Event).where(Event.id == event_id, Event.fanfare_id == fanfare.id)
+        select(Event)
+        .where(Event.id == event_id, Event.fanfare_id == fanfare.id)
+        .options(selectinload(Event.group))
     )
     event = result.scalar_one_or_none()
     if not event:

@@ -33,8 +33,13 @@ class Texts:
     rehearsal_notes: tuple[str, str, str]
     market: str
     market_place: str
+    # The festival is a group of three events: a parade, a concert the same
+    # evening, and a serenade the morning after.
     festival: str
     festival_place: str
+    festival_parade: str
+    festival_concert: str
+    festival_serenade: str
     charity_run: str
     charity_run_place: str
     concert: str
@@ -90,6 +95,9 @@ TEXTS = {
         market_place="Covered market",
         festival="Brass band festival",
         festival_place="Riverside Park",
+        festival_parade="Opening parade",
+        festival_concert="Evening concert",
+        festival_serenade="Morning serenade",
         charity_run="Charity run",
         charity_run_place="Town stadium",
         concert="Concert",
@@ -160,6 +168,9 @@ TEXTS = {
         market_place="Halle du marché",
         festival="Festival des fanfares",
         festival_place="Parc de la Rivière",
+        festival_parade="Défilé d’ouverture",
+        festival_concert="Concert du soir",
+        festival_serenade="Aubade",
         charity_run="Course solidaire",
         charity_run_place="Stade municipal",
         concert="Concert",
@@ -230,6 +241,9 @@ TEXTS = {
         market_place="Markthalle",
         festival="Blasmusikfestival",
         festival_place="Flusspark",
+        festival_parade="Eröffnungsumzug",
+        festival_concert="Abendkonzert",
+        festival_serenade="Morgenständchen",
         charity_run="Spendenlauf",
         charity_run_place="Stadion",
         concert="Konzert",
@@ -300,6 +314,9 @@ TEXTS = {
         market_place="Mercado cubierto",
         festival="Festival de bandas",
         festival_place="Parque del Río",
+        festival_parade="Pasacalles inaugural",
+        festival_concert="Concierto de la noche",
+        festival_serenade="Diana",
         charity_run="Carrera solidaria",
         charity_run_place="Estadio municipal",
         concert="Concierto",
@@ -370,6 +387,9 @@ TEXTS = {
         market_place="Mercato coperto",
         festival="Festival delle bande",
         festival_place="Parco del Fiume",
+        festival_parade="Sfilata d’apertura",
+        festival_concert="Concerto serale",
+        festival_serenade="Serenata del mattino",
         charity_run="Corsa solidale",
         charity_run_place="Stadio comunale",
         concert="Concerto",
@@ -440,6 +460,9 @@ TEXTS = {
         market_place="Overdekte markt",
         festival="Blaasmuziekfestival",
         festival_place="Rivierpark",
+        festival_parade="Openingsoptocht",
+        festival_concert="Avondconcert",
+        festival_serenade="Aubade",
         charity_run="Sponsorloop",
         charity_run_place="Stadion",
         concert="Concert",
@@ -510,6 +533,9 @@ TEXTS = {
         market_place="Mercado coberto",
         festival="Festival de bandas",
         festival_place="Parque do Rio",
+        festival_parade="Desfile de abertura",
+        festival_concert="Concerto da noite",
+        festival_serenade="Alvorada",
         charity_run="Corrida solidária",
         charity_run_place="Estádio municipal",
         concert="Concerto",

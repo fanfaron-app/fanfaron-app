@@ -402,6 +402,121 @@
     "events_conflictSameDay": "Same day",
     "events_clashBands": "{count} bands",
     "events_clashPlaysWith": "you play with {band}",
+    "eventGroups_count": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} event",
+                "countPlural=other": "{count} events"
+            }
+        }
+    ],
+    "eventGroups_waiting": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} without my answer",
+                "countPlural=other": "{count} without my answer"
+            }
+        }
+    ],
+    "eventGroups_present": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} present",
+                "countPlural=other": "{count} present"
+            }
+        }
+    ],
+    "eventGroups_maybe": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} maybe",
+                "countPlural=other": "{count} maybe"
+            }
+        }
+    ],
+    "eventGroups_absent": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} absent",
+                "countPlural=other": "{count} absent"
+            }
+        }
+    ],
+    "eventGroups_partOf": "Part of the group {name}",
+    "eventGroups_kind": "Group of events",
+    "eventGroups_edit": "Edit the group",
+    "eventGroups_editHeading": "Edit the group",
+    "eventGroups_organizers": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "Organizer",
+                "countPlural=other": "Organizers"
+            }
+        }
+    ],
+    "eventGroups_organizersPick": "Organizers of the group",
+    "eventGroups_organizersHelp": "They edit the group and each of its events.",
+    "eventGroups_notes": "Notes",
+    "eventGroups_privateNotes": "Private notes",
+    "eventGroups_privateNotesReaders": "board and group organizers",
+    "eventGroups_privateNotesHint": "Only the board and the group’s organizers read them.",
+    "eventGroups_files": "Files",
+    "eventGroups_addEvents": "Add events",
+    "eventGroups_newEvent": "New event in this group",
+    "eventGroups_takeOut": "Take {name} out of the group",
+    "eventGroups_editEvent": "Edit {name}",
+    "eventGroups_inGroup": "In the group {name}",
+    "eventGroups_noneToAdd": "No event to add",
+    "eventGroups_addFailed": "The event could not be added to the group",
+    "eventGroups_removeFailed": "The event could not be taken out of the group",
+    "eventGroups_continued": "{name} · continued",
+    "eventGroups_fold": "Hide the events of {name}",
+    "eventGroups_unfold": "Show the events of {name}",
+    "eventGroups_field": "Group of events",
+    "eventGroups_none": "None",
+    "eventGroups_upcoming": "Coming up",
+    "eventGroups_past": "Past",
+    "eventGroups_new": "New group…",
+    "eventGroups_newTitle": "New group of events",
+    "eventGroups_name": "Group name",
+    "eventGroups_newHelp": "Then add the other events from their own form.",
+    "eventGroups_create": "Create the group",
+    "eventGroups_help": "A festival, a weekend, a tour: events shown together.",
+    "eventGroups_events": "Events",
+    "eventGroups_delete": "Delete the group",
+    "eventGroups_deleteTitle": "Delete the group {name}?",
+    "eventGroups_deleteDescription": "Its events stay, with their answers.",
+    "eventGroups_deleteFailed": "The group could not be deleted",
     "events_filters": "Filters",
     "events_attachments": "Attachments",
     "events_uploadError": "Could not upload the file",

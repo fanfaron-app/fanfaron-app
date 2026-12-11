@@ -8,11 +8,13 @@ from datetime import UTC, datetime, time, timedelta
 from typing import Literal
 
 from fastapi import status
-from sqlalchemy import ColumnElement, and_, func, not_, or_
+from sqlalchemy import ColumnElement, and_, exists, func, not_, or_, select
+from sqlalchemy.orm import aliased
+from sqlalchemy.orm.util import AliasedClass
 from sqlmodel import col
 
 from fanfaron.errors import ApiError, ErrorCode
-from fanfaron.models import Event
+from fanfaron.models import ConfirmationStatus, Event
 
 ONE_DAY = timedelta(days=1)
 
@@ -66,22 +68,47 @@ def upcoming_clause(now: datetime) -> ColumnElement[bool]:
     )
 
 
-def not_over_clause(at: datetime) -> ColumnElement[bool]:
-    """Events not over at `at`: the rule of `Event.ends_at`, in SQL."""
-    end = col(Event.end_date)
-    start = col(Event.start_date)
+def not_over_clause(
+    at: datetime, event: type[Event] | AliasedClass[Event] = Event
+) -> ColumnElement[bool]:
+    """Events not over at `at`: the rule of `Event.ends_at`, in SQL. `event`
+    may be an alias of the table."""
+    end = col(event.end_date)
+    start = col(event.start_date)
+    all_day = col(event.all_day).is_(True)
+    timed = col(event.all_day).is_(False)
     has_end = and_(end.is_not(None), end >= start)
     return or_(
-        and_(Event.all_day, func.coalesce(end, start) >= at - ONE_DAY),
-        and_(~col(Event.all_day), has_end, end >= at),
-        and_(~col(Event.all_day), ~has_end, start >= at - ONE_DAY),
+        and_(all_day, func.coalesce(end, start) >= at - ONE_DAY),
+        and_(timed, has_end, end >= at),
+        and_(timed, ~has_end, start >= at - ONE_DAY),
     )
 
 
-def upcoming_list_clause(now: datetime) -> ColumnElement[bool]:
+def group_not_over_clause(now: datetime) -> ColumnElement[bool]:
+    """Events in a group that still has an event to come, not cancelled. The
+    agenda shows a group whole, so its events over stay with the ones to
+    come."""
+    other = aliased(Event)
+    return exists(
+        select(other.id).where(
+            col(other.group_id) == col(Event.group_id),
+            col(other.confirmation_status) != ConfirmationStatus.CANCELLED,
+            not_over_clause(now, other),
+        )
+    )
+
+
+def upcoming_list_clause(
+    now: datetime, whole_groups: bool = False
+) -> ColumnElement[bool]:
     """The events the "upcoming" list shows: the ones not over yet. An event
-    going on is in both lists."""
-    return not_over_clause(now)
+    going on is in both lists. With `whole_groups`, as in the agenda, the
+    events over of a group still going on too. The attendance table and the
+    clashes take each event on its own."""
+    if not whole_groups:
+        return not_over_clause(now)
+    return or_(not_over_clause(now), group_not_over_clause(now))
 
 
 def past_list_clause(now: datetime) -> ColumnElement[bool]:
@@ -90,10 +117,11 @@ def past_list_clause(now: datetime) -> ColumnElement[bool]:
     return col(Event.start_date) < now
 
 
-def ended_list_clause(now: datetime) -> ColumnElement[bool]:
+def ended_list_clause(now: datetime, whole_groups: bool = False) -> ColumnElement[bool]:
     """The events the agenda shows above today: the ones over. An event going
-    on is only below today, with the upcoming ones."""
-    return not_(not_over_clause(now))
+    on is only below today, with the upcoming ones. With `whole_groups`, so is
+    an event over in a group still going on."""
+    return not_(upcoming_list_clause(now, whole_groups))
 
 
 IMMINENT_HORIZON = timedelta(days=2)

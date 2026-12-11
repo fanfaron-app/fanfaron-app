@@ -1,6 +1,7 @@
 from icalendar import Calendar
 from icalendar import Event as IcsEvent
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from fanfaron.config import settings
@@ -16,6 +17,7 @@ from fanfaron.models import (
     User,
 )
 from fanfaron.models.event_type import event_label, event_type_label
+from fanfaron.models.labels import loaded
 from fanfaron.services.event_dates import ONE_DAY
 from fanfaron.services.notifications import recipient_locale
 from fanfaron.services.roster import band_access_clauses
@@ -87,11 +89,19 @@ def _build_ics_event(
         ics_event.add("summary", public_band)
     else:
         ics_event.add("summary", event_label(event, locale))
-    if event.event_type and public_band is None:
-        ics_event.add(
-            "description",
-            event_type_label(EventType(event.event_type), locale),
-        )
+    if public_band is None:
+        # The group first: "Dunkirk carnival", then "Contract". The public
+        # calendar says neither, as it says no type.
+        group = loaded(event, "group")
+        lines = [
+            group.name if group is not None else None,
+            event_type_label(EventType(event.event_type), locale)
+            if event.event_type
+            else None,
+        ]
+        description = "\n".join(line for line in lines if line)
+        if description:
+            ics_event.add("description", description)
     if event.location:
         ics_event.add("location", event.location)
     if event.gps_lat is not None and event.gps_lon is not None:
@@ -150,6 +160,7 @@ async def build_user_calendar(
     query = (
         select(Event)
         .join(Attendance, col(Attendance.event_id) == col(Event.id))
+        .options(selectinload(Event.group))
         .where(
             col(Attendance.musician_id).in_([m.id for m in musicians]),
             Attendance.status == AttendanceStatus.PRESENT,
@@ -176,7 +187,11 @@ async def build_fanfare_calendar(
         else fanfare.name
     )
 
-    query = select(Event).where(Event.fanfare_id == fanfare.id)
+    query = (
+        select(Event)
+        .where(Event.fanfare_id == fanfare.id)
+        .options(selectinload(Event.group))
+    )
     if confirmed_only:
         query = query.where(Event.confirmation_status == ConfirmationStatus.CONFIRMED)
 

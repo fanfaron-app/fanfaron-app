@@ -8,6 +8,8 @@ from fanfaron.models import (
     AnnouncementAttachment,
     AttendanceStatus,
     Diet,
+    EventGroup,
+    EventGroupOrganizer,
     ExpenseStatus,
     GarmentCut,
     GarmentSize,
@@ -242,6 +244,22 @@ async def test_export_names_the_events_the_user_organizes(async_session: AsyncSe
     result = await build_export(async_session, user)
 
     assert result["bands"][0]["organized_events"][0]["name"] == "Winter concert"
+
+
+async def test_export_names_the_groups_the_user_organizes(async_session: AsyncSession):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    fanfare, musician = await _band_with_member(async_session, user)
+    group = EventGroup(fanfare_id=fanfare.id, name="Carnival")
+    async_session.add(group)
+    await async_session.flush()
+    async_session.add(EventGroupOrganizer(group_id=group.id, musician_id=musician.id))
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    assert result["bands"][0]["organized_groups"] == [{"name": "Carnival"}]
 
 
 async def test_export_details_expenses_and_names_their_receipts(

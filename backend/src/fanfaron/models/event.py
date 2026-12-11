@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 from uuid import UUID, uuid7
 
 from sqlalchemy import false
@@ -13,6 +13,7 @@ from fanfaron.team_time import paris_day
 
 if TYPE_CHECKING:
     from fanfaron.models.attendance import Attendance
+    from fanfaron.models.event_group import EventGroup
     from fanfaron.models.event_organizer import EventOrganizer
     from fanfaron.models.expense import Expense
     from fanfaron.models.fanfare import Fanfare
@@ -43,6 +44,10 @@ class Event(TimestampMixin, ShareCodeMixin, table=True):
         default=False, sa_column_kwargs={"server_default": false()}
     )
     confirmation_status: str = Field(default="PENDING")
+    # The festival, weekend or tour the event is part of, if any.
+    group_id: UUID | None = Field(
+        default=None, foreign_key="event_group.id", index=True, ondelete="SET NULL"
+    )
     # Only board members and the event's own organizers see this. Nothing in the
     # model enforces that — the routes serving an event name the fields they
     # send, one by one. Anything that starts handing the row out wholesale has
@@ -60,6 +65,7 @@ class Event(TimestampMixin, ShareCodeMixin, table=True):
     status_change_id: UUID | None = Field(default=None)
 
     fanfare: "Fanfare" = Relationship(back_populates="events")
+    group: Optional["EventGroup"] = Relationship(back_populates="events")
     attendances: list["Attendance"] = Relationship(
         back_populates="event",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},

@@ -88,6 +88,23 @@ Then('the page does not contain {string}', async ({}, text: string) => {
     expect(lastFetchBody).not.toContain(text);
 });
 
+Then(
+    'the entry {string} says {string}',
+    async ({}, summary: string, text: string) => {
+        // Long lines fold onto the next one, which starts with a space.
+        const body = (lastFetchBody ?? '').replace(/\r?\n[ \t]/g, '');
+        const entry = body
+            .split('BEGIN:VEVENT')
+            .find(
+                (part) =>
+                    part.includes(`SUMMARY:${summary}\r`) ||
+                    part.includes(`SUMMARY:${summary}\n`),
+            );
+        expect(entry, `an entry "${summary}"`).toBeTruthy();
+        expect(entry).toMatch(new RegExp(`DESCRIPTION:${text}`));
+    },
+);
+
 When(
     'I open the feeds of band {word} from my own feeds',
     async ({ page, workerServers }, letter: string) => {

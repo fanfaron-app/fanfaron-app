@@ -10,6 +10,7 @@ import {
     ClipboardList,
     Clock,
     FileText,
+    Layers,
     ListMusic,
     Lock,
     MapPin,
@@ -174,6 +175,9 @@ interface EventDetail {
      *  than it. */
     is_public?: boolean;
     meal_provided?: boolean;
+    /** The festival, weekend or tour it is part of. Absent from an API older
+     *  than groups. */
+    group?: { id: string; name: string } | null;
     created_at: string;
 }
 
@@ -800,6 +804,25 @@ const musiciansHref = $derived(
 				<div class="flex min-h-14 items-center gap-4 px-3 py-1" data-event-status>
 					{@render statusText()}
 				</div>
+			{/if}
+			{#if event.group}
+				<!-- The festival, weekend or tour it is part of: its page lists the
+				     other events. -->
+				<a
+					href={scopeSlug === ALL_SCOPE
+					? `/fanfare/${ALL_SCOPE}/events/groups/${event.group.id}?f=${fanfareSlug}`
+					: `/fanfare/${fanfareSlug}/events/groups/${event.group.id}`}
+					class={HEADER_ROW}
+					aria-label={m.eventGroups_partOf({ name: event.group.name })}
+					data-event-group
+				>
+					<Layers size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+					<span class="min-w-0 flex-1">
+						<span class="block">{event.group.name}</span>
+						<span class="block text-sm text-surface-600-400">{m.eventGroups_kind()}</span>
+					</span>
+					<span class={HEADER_ACTION}><ChevronRight size={20} aria-hidden="true" /></span>
+				</a>
 			{/if}
 			<button type="button" class={HEADER_ROW} onclick={addToCalendar}>
 				<CalendarDays size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />

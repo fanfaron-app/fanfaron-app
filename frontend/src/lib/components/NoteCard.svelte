@@ -60,11 +60,29 @@ const cut = $derived(long && folded);
 	class="space-y-2 rounded-container px-4 pt-3.5 {filled ? 'preset-filled-surface-100-900' : 'border border-surface-200-800'} {long ? 'pb-0.5' : 'pb-3.5'}"
 	aria-labelledby="{uid}-title"
 >
-	<h2 id="{uid}-title" class="flex items-center gap-2 text-sm font-semibold">
+	{#snippet heading()}
 		<Icon size={16} class="shrink-0 text-surface-600-400" aria-hidden="true" />
 		{title}
 		{#if readers}
 			<span class="font-medium text-surface-600-400">· {readers}</span>
+		{/if}
+	{/snippet}
+	<!-- A long note also folds and unfolds from its title, as an accordion
+	     does. The negative margins give the title the card's padding as a
+	     wider target, without moving it. -->
+	<h2 id="{uid}-title" class="text-sm font-semibold">
+		{#if long}
+			<button
+				type="button"
+				class="relative -mx-4 -mt-3.5 flex w-[calc(100%+2rem)] items-center gap-2 rounded-t-container px-4 pt-3.5 text-left button-press"
+				aria-expanded={!folded}
+				aria-controls="{uid}-body"
+				onclick={toggle}
+			>
+				{@render heading()}
+			</button>
+		{:else}
+			<span class="flex items-center gap-2">{@render heading()}</span>
 		{/if}
 	</h2>
 	<!-- The fade is a mask, not a gradient painted over the text: it works on

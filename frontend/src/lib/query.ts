@@ -325,6 +325,10 @@ export const qk = {
     events: (scope: string, filters?: unknown) =>
         ['events', scope, filters ?? null] as const,
     event: (scope: string, id: string) => ['event', scope, id] as const,
+    // The groups of events of a band, and one of them with its events. Apart
+    // from 'events': the answers patch the event lists by that prefix.
+    eventGroups: (slug: string) => ['eventGroups', slug] as const,
+    eventGroup: (slug: string, id: string) => ['eventGroup', slug, id] as const,
     // The attendance table. Not under 'events': a tap in a cell refreshes the
     // event lists, and must not reload the table it is changing.
     matrix: (slug: string, filters: unknown) =>

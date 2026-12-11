@@ -19,6 +19,9 @@ interface Props {
      *  the detail there, so most sections drop it — only the routes that
      *  replace the detail with a form (new, edit) need a way back. */
     paneShowBack?: boolean;
+    /** Where the two-pane back arrow leads, when not where the page's own
+     *  back leads, such as an event of a group, back to the group. */
+    paneBackHref?: string | null;
     previousHref?: string | null;
     nextHref?: string | null;
 }
@@ -27,6 +30,7 @@ const {
     fanfare,
     isAll,
     paneShowBack = false,
+    paneBackHref = null,
     previousHref = null,
     nextHref = null,
 }: Props = $props();
@@ -42,5 +46,5 @@ const {
 	</div>
 {/if}
 <div class="hidden expanded:block">
-	<BandHeader {fanfare} showBranding={false} showBack={paneShowBack} {previousHref} {nextHref} />
+	<BandHeader {fanfare} showBranding={false} showBack={paneShowBack || paneBackHref != null} backHref={paneBackHref} {previousHref} {nextHref} />
 </div>

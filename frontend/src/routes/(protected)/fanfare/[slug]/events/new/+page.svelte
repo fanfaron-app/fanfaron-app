@@ -3,6 +3,7 @@ import { Lock, Paperclip, X } from '@lucide/svelte';
 import { Switch } from '@skeletonlabs/skeleton-svelte';
 import { createMutation, createQuery } from '@tanstack/svelte-query';
 import Avatar from '#lib/components/Avatar.svelte';
+import EventGroupField from '#lib/components/EventGroupField.svelte';
 import EventTypeField from '#lib/components/EventTypeField.svelte';
 import FileDropzone from '#lib/components/FileDropzone.svelte';
 import OrganizerChip from '#lib/components/OrganizerChip.svelte';
@@ -58,6 +59,14 @@ function dropPassedLastDay() {
     if (endDate && endDate <= startDate) endDate = '';
 }
 let location = $state('');
+// The festival, weekend or tour the event joins, or the name of the group
+// made with it.
+// "New event in this group" on a group's edit page chooses it already.
+/** The group this form was opened from, whose page the back arrow returns
+ *  to. Picking another group in the form does not change it. */
+const fromGroup = page.url.searchParams.get('group');
+let groupId: string | null = $state(fromGroup);
+let newGroupName: string | null = $state(null);
 let notes = $state('');
 let privateNotes = $state('');
 let eventType = $state('');
@@ -142,7 +151,9 @@ const createEvent = createMutation(() => ({
             `/api/fanfare/${page.params.slug}/events`,
             body,
         ),
-    meta: { invalidates: [['events'], ['event']] },
+    meta: {
+        invalidates: [['events'], ['event'], ['eventGroups'], ['eventGroup']],
+    },
     onSuccess: async (created) => {
         if (files.length > 0) await uploadFiles(created.id);
         await followUp(
@@ -173,6 +184,8 @@ function handleSubmit(e: SubmitEvent) {
     if (eventType) body.event_type = eventType;
     body.is_public = isPublic;
     body.meal_provided = mealProvided;
+    if (newGroupName) body.new_group_name = newGroupName;
+    else if (groupId) body.group_id = groupId;
     createEvent.mutate(body);
 }
 </script>
@@ -181,7 +194,12 @@ function handleSubmit(e: SubmitEvent) {
 	<title>{m.eventNew_heading()} - {data.fanfare.name} - Fanfaron</title>
 </svelte:head>
 
-<PageHeader title={m.eventNew_heading()} backHref={`/fanfare/${data.fanfare.slug}/events`} />
+<PageHeader
+	title={m.eventNew_heading()}
+	backHref={fromGroup
+		? `/fanfare/${data.fanfare.slug}/events/groups/${fromGroup}`
+		: `/fanfare/${data.fanfare.slug}/events`}
+/>
 
 <section class="space-y-4">
 	<form onsubmit={handleSubmit} class="space-y-4">
@@ -195,6 +213,15 @@ function handleSubmit(e: SubmitEvent) {
 				placeholder={m.eventNew_namePlaceholder()}
 			/>
 		</label>
+
+		<EventGroupField
+			slug={page.params.slug as string}
+			value={groupId}
+			pendingName={newGroupName}
+			suggestedName={name}
+			onpick={(id) => { groupId = id; newGroupName = null; }}
+			oncreate={(groupName) => { newGroupName = groupName; groupId = null; }}
+		/>
 
 		<!-- Start and end read as one interval, so they pair up whenever there is
 		     room for two. `auto-fit` and not a breakpoint: the width that decides

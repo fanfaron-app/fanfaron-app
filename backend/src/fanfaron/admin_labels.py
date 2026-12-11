@@ -81,6 +81,8 @@ COLUMN_LABELS = {
     "given_name": "First name",
     "gps_lat": "Latitude",
     "gps_lon": "Longitude",
+    "group": "Group of events",
+    "group_id": "Group of events ID",
     "holder_name": "Account holder",
     "iban_last4": "IBAN ends with",
     "id": "ID",

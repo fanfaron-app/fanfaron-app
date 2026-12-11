@@ -59,9 +59,12 @@ from fanfaron.routers.events import (
     _parse_statuses,
     alternate_kind,
     answer_status,
+    group_ref,
     in_period,
     reaching_index_limit,
     reaching_limit,
+    whole_groups,
+    whole_groups_index_limit,
 )
 from fanfaron.routers.expenses import (
     ExpenseByEventResponse,
@@ -111,6 +114,7 @@ from fanfaron.services.event_dates import (
     upcoming_clause,
     upcoming_list_clause,
 )
+from fanfaron.services.event_groups import groups_of
 from fanfaron.services.expense_sums import (
     pending_count,
     pending_due,
@@ -635,12 +639,13 @@ async def _ended_page(
     if types:
         stmt = stmt.where(col(Event.event_type).in_(types))
     now = datetime.now(UTC)
-    stmt = in_period(stmt, EventFilter.ENDED, now, cursor)
+    stmt = in_period(stmt, EventFilter.ENDED, now, cursor, whole_groups=True)
     if not cursor:
         limit = await reaching_limit(
             session, stmt, EventFilter.ENDED, now, through, limit
         )
     rows = list((await session.execute(stmt.limit(limit + 1))).scalars().all())
+    rows, limit = await whole_groups(session, stmt, EventFilter.ENDED, now, rows, limit)
     page = rows[:limit]
     if len(rows) <= limit:
         return page, None
@@ -724,7 +729,7 @@ async def list_my_events(
                 col(Event.start_date).asc(), col(Event.id).asc()
             )
         else:
-            stmt = stmt.where(upcoming_list_clause(now)).order_by(
+            stmt = stmt.where(upcoming_list_clause(now, whole_groups=True)).order_by(
                 col(Event.start_date).asc(), col(Event.id).asc()
             )
         period_events = list((await session.execute(stmt)).scalars().all())
@@ -750,8 +755,13 @@ async def list_my_events(
             )
         else:
             not_over = period_events
+        # The upcoming list holds the events over of a group going on: they
+        # clash with nothing.
         active_events = [
-            e for e in not_over if e.confirmation_status != ConfirmationStatus.CANCELLED
+            e
+            for e in not_over
+            if e.confirmation_status != ConfirmationStatus.CANCELLED
+            and (filter != EventFilter.UPCOMING or not e.has_ended())
         ]
         active_ids = {e.id for e in active_events}
         for local_event in period_events:
@@ -776,6 +786,7 @@ async def list_my_events(
         ]
         if start == 0:
             limit = reaching_index_limit(display_events, through, limit)
+        limit = whole_groups_index_limit(display_events, start, limit)
         page_events = display_events[start : start + limit]
 
         next_cursor = None
@@ -799,6 +810,7 @@ async def list_my_events(
         )
         my_answers = {att.event_id: att for att in att_result.scalars().all()}
     primary_by_fanfare = {m.fanfare_id: m.primary_instrument_id for m in musicians}
+    groups = await groups_of(session, page_events)
 
     def conflicts_of(event: Event) -> list[AggregatedConflictResponse]:
         """The clashes of a page event, as the response shows them."""
@@ -841,6 +853,7 @@ async def list_my_events(
                 fanfare_name=fanfare_by_id[e.fanfare_id].name,
                 fanfare_slug=fanfare_by_id[e.fanfare_id].slug,
                 fanfare_logo=logo_url(fanfare_by_id[e.fanfare_id].logo),
+                group=group_ref(e, groups),
                 conflicts=conflicts_of(e),
             )
             for e in page_events

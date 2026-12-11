@@ -1764,3 +1764,108 @@ export function setPieceDuration(
     ).run(seconds, title, fanfareSlug);
     db.close();
 }
+
+/** Put events of a band in a new group of events, and return its id. */
+export function createEventGroup(
+    dbPath: string,
+    fanfareSlug: string,
+    name: string,
+    eventIds: string[],
+): string {
+    const db = new Database(dbPath);
+    const fanfare = db
+        .prepare('SELECT id FROM fanfare WHERE slug = ?')
+        .get(fanfareSlug) as { id: string };
+    const groupId = generateHexId();
+    const now = new Date().toISOString();
+    db.prepare(
+        'INSERT INTO event_group (id, fanfare_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    ).run(groupId, fanfare.id, name, now, now);
+    const join = db.prepare('UPDATE event SET group_id = ? WHERE id = ?');
+    for (const eventId of eventIds) join.run(groupId, eventId);
+    db.close();
+    return groupId;
+}
+
+/** The id of a band's group of events, or null when there is none. */
+export function findEventGroupId(
+    dbPath: string,
+    fanfareSlug: string,
+    name: string,
+): string | null {
+    const db = new Database(dbPath);
+    const row = db
+        .prepare(
+            `SELECT g.id FROM event_group g JOIN fanfare f ON f.id = g.fanfare_id
+             WHERE f.slug = ? AND g.name = ?`,
+        )
+        .get(fanfareSlug, name) as { id: string } | undefined;
+    db.close();
+    return row?.id ?? null;
+}
+
+/** A musician's answer to an event, or null when they gave none. */
+export function answerOf(
+    dbPath: string,
+    musicianId: string,
+    eventId: string,
+): string | null {
+    const db = new Database(dbPath);
+    const row = db
+        .prepare(
+            'SELECT status FROM attendance WHERE musician_id = ? AND event_id = ?',
+        )
+        .get(musicianId, eventId) as { status: string } | undefined;
+    db.close();
+    return row?.status ?? null;
+}
+
+/** Set the notes and private notes of a band's group of events. */
+export function setGroupNotes(
+    dbPath: string,
+    groupId: string,
+    notes: string,
+    privateNotes: string,
+): void {
+    const db = new Database(dbPath);
+    db.prepare(
+        'UPDATE event_group SET notes = ?, private_notes = ? WHERE id = ?',
+    ).run(notes, privateNotes, groupId);
+    db.close();
+}
+
+/** Attach a file row to a group of events. The file itself is not stored. */
+export function addGroupAttachment(
+    dbPath: string,
+    groupId: string,
+    originalName: string,
+): void {
+    const db = new Database(dbPath);
+    const now = new Date().toISOString();
+    db.prepare(
+        'INSERT INTO event_group_attachment (id, group_id, filename, original_name, content_type, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)',
+    ).run(
+        generateHexId(),
+        groupId,
+        `group-${groupId}-${generateHexId().slice(0, 8)}.pdf`,
+        originalName,
+        'application/pdf',
+        now,
+        now,
+    );
+    db.close();
+}
+
+/** Make a musician an organizer of a group of events. */
+export function addGroupOrganizer(
+    dbPath: string,
+    groupId: string,
+    musicianId: string,
+): void {
+    const db = new Database(dbPath);
+    const now = new Date().toISOString();
+    db.prepare(
+        'INSERT INTO event_group_organizer (id, group_id, musician_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    ).run(generateHexId(), groupId, musicianId, now, now);
+    db.close();
+}

@@ -221,6 +221,12 @@ When('I unfold the notes', async ({ page }) => {
         .click();
 });
 
+When('I tap the title of the notes', async ({ page }) => {
+    await notesCard(page)
+        .getByRole('button', { name: 'Notes', exact: true })
+        .click();
+});
+
 Then('the notes are unfolded', async ({ page }) => {
     await expect(
         notesCard(page).getByRole('button', { name: 'Show less', exact: true }),
