@@ -3,8 +3,24 @@
   "extends": [
     "config:recommended",
     "helpers:pinGitHubActionDigests",
-    "docker:pinDigests"
+    "docker:pinDigests",
+    ":enablePreCommit"
   ],
+  "timezone": "Europe/Paris",
+  "schedule": [
+    "every 2 weeks on monday"
+  ],
+  "minimumReleaseAge": "3 days",
+  "vulnerabilityAlerts": {
+    "schedule": []
+  },
+  "osvVulnerabilityAlerts": true,
+  "prConcurrentLimit": 10,
+  "prHourlyLimit": 0,
+  "lockFileMaintenance": {
+    "enabled": true,
+    "automerge": true
+  },
   "customManagers": [
     {
       "customType": "regex",
@@ -18,6 +34,53 @@
     }
   ],
   "packageRules": [
+    {
+      "description": "Merge non-major updates once all-green passes. GitHub does the merge, so the required check still applies. Below 1.0, a minor release may break things, so those updates wait for a human.",
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "matchCurrentVersion": "!/^v?0\\./",
+      "automerge": true
+    },
+    {
+      "description": "Digest and pin updates change no version, so they merge the same way.",
+      "matchUpdateTypes": [
+        "digest",
+        "pin",
+        "pinDigest"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Python dev dependencies follow the latest release in pyproject.toml, and their non-major updates come in one PR.",
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchDepTypes": [
+        "dependency-groups"
+      ],
+      "matchJsonata": [
+        "managerData.depGroup = 'dev'"
+      ],
+      "rangeStrategy": "bump"
+    },
+    {
+      "matchManagers": [
+        "pep621"
+      ],
+      "matchDepTypes": [
+        "dependency-groups"
+      ],
+      "matchJsonata": [
+        "managerData.depGroup = 'dev'"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Python dev dependencies (non-major)"
+    },
     {
       "description": "Those same five, on the dashboard rather than in a branch. Every one of them currently holds the value @capacitor/android defaults to, and Capacitor is the authority on what its WebView is tested against — so upstream being ahead of these is not the repository being behind, and a PR per release would be noise to close. What is worth having is the ability to see the gap when it matters, such as an advisory against androidx.core. Approval keeps both.",
       "matchManagers": [
