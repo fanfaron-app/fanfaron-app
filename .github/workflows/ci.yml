@@ -25,7 +25,7 @@ env:
 
 jobs:
   backend:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     container: ghcr.io/astral-sh/uv:python3.14-trixie-slim@sha256:edc1cbef5044ece3f59957f8d62341d41057aee9841199f13fc812fcdd1d5bd9
@@ -96,7 +96,7 @@ jobs:
   # calling the API it was built for. The rules are in backend/.oasdiff.yaml.
   # The tests keep backend/openapi.json in step with the code.
   api-compat:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -145,7 +145,7 @@ jobs:
           args: breaking --config backend/.oasdiff.yaml backend/base-openapi.json backend/openapi.json
 
   frontend:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     container: node:24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
@@ -207,7 +207,7 @@ jobs:
         working-directory: frontend
 
   e2e:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     # Keep this tag in step with e2e/package.json's @playwright/test: the image
@@ -314,7 +314,7 @@ jobs:
   # it. The CI also runs the online audits, which the hook skips without a
   # GH_TOKEN.
   workflows:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     container: ghcr.io/astral-sh/uv:python3.14-trixie-slim@sha256:edc1cbef5044ece3f59957f8d62341d41057aee9841199f13fc812fcdd1d5bd9
@@ -336,7 +336,7 @@ jobs:
   all-green:
     if: always()
     needs: [backend, api-compat, frontend, e2e, workflows]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions: {}
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
