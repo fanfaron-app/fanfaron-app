@@ -1340,6 +1340,8 @@
     "richText_setlists": "Setlists",
     "richText_events": "Eventos",
     "richText_members": "Músicos",
+    "richText_emoji": "Emoji",
+    "richText_emojis": "Emojis",
     "readOnly_bannerLabel": "Estado de la banda",
     "readOnly_bannerTitle": "{band} está en solo lectura.",
     "readOnly_bannerMember": "Su suscripción ha caducado: todo se puede seguir consultando, también sin conexión, pero no se puede modificar nada. La junta directiva de la banda puede renovarla.",

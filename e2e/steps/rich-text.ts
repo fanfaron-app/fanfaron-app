@@ -207,6 +207,23 @@ Then('I do not see the suggestions', async ({ page }) => {
     await expect(page.getByRole('listbox')).toHaveCount(0);
 });
 
+// --- Emoji picker ---
+
+When(
+    'I search the emoji picker for {string}',
+    async ({ page }, text: string) => {
+        await page.locator('emoji-picker').getByRole('combobox').fill(text);
+    },
+);
+
+// The picker names an emoji by its character, then its words: "🎺, trumpet".
+When('I pick the emoji {string}', async ({ page }, emoji: string) => {
+    await page
+        .locator('emoji-picker')
+        .getByRole('option', { name: new RegExp(`^${escapeRegExp(emoji)},`) })
+        .click();
+});
+
 // --- Field content ---
 
 Then(

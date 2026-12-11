@@ -8,6 +8,10 @@ Feature: Rich text fields
   The board's note on a claim cites nothing: it is about money owed to one
   musician, not about the band's repertoire.
 
+  Typing ":" and a name inserts an emoji, in every long text field. On a wide
+  screen, a button of the toolbar also opens an emoji picker. On a phone, the
+  keyboard has its own emoji key, so the toolbar has no such button.
+
   Rule: The toolbar writes the Markdown marks
 
     @board
@@ -139,6 +143,46 @@ Feature: Rich text fields
       And I navigate to the new announcement page
       When I type "Write to existing@example.org" in "Content"
       Then I do not see the suggestions
+
+  Rule: Typing ":" inserts an emoji by its name
+
+    @board
+    Scenario: Insert an emoji by its name
+      Given I am logged in as a board member
+      And I navigate to the new announcement page
+      When I type "Bring your :trump" in "Content"
+      Then I see the suggestion "trumpet" under "Emojis"
+      When I pick the suggestion "trumpet"
+      Then the "Content" field contains "Bring your 🎺"
+
+    @board
+    Scenario: A time opens no emoji list
+      Given I am logged in as a board member
+      And I navigate to the new announcement page
+      When I type "Meet at 18:30" in "Content"
+      Then I do not see the suggestions
+
+    @board
+    Scenario: A field without citations still offers emojis
+      Given I am logged in as a board member
+      And there are pending expense claims
+      And I navigate to the expenses page
+      When I open the musician "Existing User"
+      And I open the claim "Toll"
+      And I type "Thanks :trump" in "Note to the musician"
+      Then I see the suggestion "trumpet" under "Emojis"
+
+  Rule: On a wide screen, the toolbar opens an emoji picker
+
+    @board
+    Scenario: Pick an emoji from the toolbar
+      Given I am logged in as a board member
+      And I navigate to the new announcement page
+      When I type "Well played " in "Content"
+      And I click the "Emoji" button
+      And I search the emoji picker for "trumpet"
+      And I pick the emoji "🎺"
+      Then the "Content" field contains "Well played 🎺"
 
   Rule: A cited item shows as a pill
 

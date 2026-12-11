@@ -168,12 +168,14 @@ export function insertLink(state: TextState): TextEdit {
     };
 }
 
-/** A "#" or an "@" being typed before the caret, with the words after it. */
+/** A "#", an "@" or a ":" being typed before the caret, with the words
+ *  after it. */
 export interface Trigger {
-    /** Where the "#" or the "@" is. */
+    /** Where the "#", the "@" or the ":" is. */
     start: number;
-    /** "#" cites a piece, a setlist or an event, "@" a musician. */
-    symbol: '#' | '@';
+    /** "#" cites a piece, a setlist or an event, "@" a musician, and ":"
+     *  looks for an emoji. */
+    symbol: '#' | '@' | ':';
     query: string;
 }
 
@@ -181,11 +183,20 @@ export interface Trigger {
 // "#seven nation" still searches, but not two in a row.
 const TRIGGER = /(?:^|[\s(])([#@])((?:[^\s#@[\]()]| (?! ))*)$/;
 
-/** The "#" or "@" the caret is in, if any. One that opens a heading
- *  ("# Title") or sits in a word ("C#", "ann@example.org") is not one. */
+// An emoji's name runs to the caret with no space: a ":" followed by a space,
+// as French writes it ("Note : …"), is punctuation.
+const EMOJI_TRIGGER = /(?:^|[\s(])(:)([\p{L}\p{N}_'’+-]*)$/u;
+
+/** The "#", "@" or ":" the caret is in, if any. One that opens a heading
+ *  ("# Title") or sits in a word ("C#", "ann@example.org", "18:30",
+ *  "https://") is not one. */
 export function findTrigger(value: string, caret: number): Trigger | null {
     const line = value.slice(value.lastIndexOf('\n', caret - 1) + 1, caret);
-    const match = TRIGGER.exec(line);
+    // The one nearest the caret: in "room #1 :tada", the ":" is being typed.
+    const citing = TRIGGER.exec(line);
+    const emoji = EMOJI_TRIGGER.exec(line);
+    const match =
+        emoji && (!citing || emoji.index > citing.index) ? emoji : citing;
     if (!match) return null;
     const symbol = match[1] as Trigger['symbol'];
     const query = match[2];

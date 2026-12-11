@@ -1292,6 +1292,8 @@
     "richText_setlists": "Setlists",
     "richText_events": "Activiteiten",
     "richText_members": "Muzikanten",
+    "richText_emoji": "Emoji",
+    "richText_emojis": "Emoji's",
     "readOnly_bannerLabel": "Status van het orkest",
     "readOnly_bannerTitle": "{band} is alleen-lezen.",
     "readOnly_bannerMember": "Het abonnement is verlopen: alles blijft leesbaar, ook offline, maar er kan niets worden gewijzigd. Het bestuur van het orkest kan het verlengen.",

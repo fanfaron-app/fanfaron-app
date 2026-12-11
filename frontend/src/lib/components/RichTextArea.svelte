@@ -7,15 +7,24 @@ import {
     List,
     ListMusic,
     Music,
+    Smile,
     User,
 } from '@lucide/svelte';
+import { Popover, Portal } from '@skeletonlabs/skeleton-svelte';
 import { createQuery, keepPreviousData } from '@tanstack/svelte-query';
+import type { EmojiClickEvent } from 'emoji-picker-element/shared';
 import { tick, untrack } from 'svelte';
 import type { HTMLTextareaAttributes } from 'svelte/elements';
 import { MediaQuery } from 'svelte/reactivity';
 import { NAV_BAR } from '#lib/breakpoints.ts';
 import { caretPosition, copyTextLayout } from '#lib/caret.ts';
 import { debounce } from '#lib/debounce.ts';
+import {
+    countEmojiUse,
+    createEmojiPicker,
+    type EmojiMatch,
+    searchEmoji,
+} from '#lib/emoji.ts';
 import { eventLabel } from '#lib/eventTypes.ts';
 import { formatDay } from '#lib/format.ts';
 import { instrumentKindLabel } from '#lib/instruments.ts';
@@ -39,6 +48,7 @@ import {
     toggleList,
     toggleMark,
 } from '#lib/rich-text.ts';
+import { isDarkTheme } from '#lib/theme.ts';
 import { page } from '$app/state';
 
 interface Props extends Omit<HTMLTextareaAttributes, 'value' | 'id'> {
@@ -75,8 +85,11 @@ interface EventRow {
 }
 
 interface Option {
-    kind: CitationKind;
+    /** For an emoji, `id` is the character itself. */
+    kind: CitationKind | 'emoji';
     id: string;
+    /** For an emoji, the character without a skin tone. */
+    base?: string;
     label: string;
     detail: string;
     index: number;
@@ -116,18 +129,45 @@ let keyboardInset = $state(0);
 let visibleHeight = $state(0);
 let toolbarIndex = $state(0);
 
-// "#" asks for pieces, setlists and events, "@" for musicians.
-// A "#" or "@" worth a list: not closed with Escape, and followed by a letter
-// unless a button opened it. A "#" followed by a digit is a number ("room
-// #1"), not a citation, and asks the server for nothing.
+// The emoji button opens a picker on a wide screen. On a phone, the keyboard
+// has its own emoji key.
+let emojiButton = $state<HTMLButtonElement>();
+let pickerHost = $state<HTMLDivElement>();
+let picking = $state(false);
+// Where the picked emoji goes: the selection when the picker opened, since
+// the focus is in the picker from then on.
+let pickAt = { start: 0, end: 0 };
+// The <dialog> around the field, if any: the picker must open inside it, as
+// the body sits under the top layer.
+let pickerTarget = $state<HTMLElement>();
+
+// The emojis found for the ":" being typed: where it is, and the name the
+// emojis answer.
+let emojis = $state<{ start: number; query: string; items: EmojiMatch[] }>({
+    start: -1,
+    query: '',
+    items: [],
+});
+
+// "#" asks for pieces, setlists and events, "@" for musicians, ":" for
+// emojis. A "#" or "@" worth a list: not closed with Escape, and followed by
+// a letter unless a button opened it. A "#" followed by a digit is a number
+// ("room #1"), not a citation, and asks the server for nothing. A ":" needs
+// two letters: ":D" is a smiley already.
 const listable = $derived(
-    canCite &&
-        trigger !== null &&
+    trigger !== null &&
         trigger.start !== dismissed &&
-        (forced || /^\p{L}/u.test(trigger.query)),
+        (trigger.symbol === ':'
+            ? /^\p{L}[\p{L}\p{N}_'’+-]/u.test(trigger.query)
+            : canCite && (forced || /^\p{L}/u.test(trigger.query))),
 );
 const wantsItems = $derived(listable && trigger?.symbol === '#');
 const wantsMembers = $derived(listable && trigger?.symbol === '@');
+const wantsEmojis = $derived(listable && trigger?.symbol === ':');
+// Primitives, so the search runs when the ":" or its name changes, and not
+// on each caret move, which makes a new trigger object.
+const emojiStart = $derived(wantsEmojis ? (trigger?.start ?? null) : null);
+const emojiQuery = $derived(wantsEmojis ? (trigger?.query ?? null) : null);
 
 const pieces = createQuery(() => ({
     queryKey: ['cite', band, 'pieces', term] as const,
@@ -174,6 +214,29 @@ const sections = $derived.by(() => {
         ...option,
         index: index++,
     });
+    if (trigger?.symbol === ':') {
+        // The emojis of a shorter name stay on screen while the search for
+        // the next letter runs; those of another ":" do not.
+        const found =
+            emojis.start === trigger.start && query.startsWith(emojis.query)
+                ? emojis.items
+                : [];
+        return [
+            {
+                kind: 'emoji' as const,
+                title: m.richText_emojis(),
+                items: found.map((emoji) =>
+                    number({
+                        kind: 'emoji',
+                        id: emoji.unicode,
+                        base: emoji.base,
+                        label: emoji.name,
+                        detail: '',
+                    }),
+                ),
+            },
+        ];
+    }
     if (trigger?.symbol === '@') {
         // Those in the band now: not a pending invitation, not who left.
         const memberItems = (members.data ?? [])
@@ -282,10 +345,12 @@ function optionId(index: number): string {
 
 /** Read the "#" the caret is in, after each keystroke or click. */
 function refresh(): void {
-    if (!canCite || field.selectionStart !== field.selectionEnd) {
+    if (field.selectionStart !== field.selectionEnd) {
         trigger = null;
     } else {
-        const next = findTrigger(field.value, field.selectionStart);
+        const found = findTrigger(field.value, field.selectionStart);
+        // A field without citations still looks for emojis.
+        const next = found && (found.symbol === ':' || canCite) ? found : null;
         if (next?.start !== trigger?.start) {
             forced = false;
             only = null;
@@ -327,6 +392,8 @@ function place(): void {
 
 /** Make an edit in a way the browser's undo keeps, then select its result. */
 function applyEdit(edit: TextEdit): boolean {
+    // A field the reader cannot change takes no edit from the toolbar either.
+    if (field.disabled || field.readOnly) return false;
     // A cut link or mark would leave broken Markdown: better no edit at all.
     const length =
         field.value.length - (edit.to - edit.from) + edit.insert.length;
@@ -418,9 +485,25 @@ function cite(kind: CitationKind): void {
     spaced = space !== '';
 }
 
-/** Replace the typed "#…" with a link to the item. */
+/** Replace the typed "#…" with a link to the item, or ":…" with the emoji. */
 function pick(option: Option): void {
-    if (!trigger || !band) return;
+    if (!trigger) return;
+    if (option.kind === 'emoji') {
+        const caret = trigger.start + option.id.length;
+        const done = applyEdit({
+            from: trigger.start,
+            to: field.selectionStart,
+            insert: option.id,
+            selectStart: caret,
+            selectEnd: caret,
+        });
+        if (!done) return;
+        trigger = null;
+        // Only the order of the picker's most used emojis depends on it.
+        countEmojiUse(option.base ?? option.id).catch(() => {});
+        return;
+    }
+    if (!band) return;
     const edit = citationEdit(
         field.value,
         trigger,
@@ -429,6 +512,41 @@ function pick(option: Option): void {
         citationPath(option.kind, band, option.id),
     );
     if (applyEdit(edit)) trigger = null;
+}
+
+/** Open the emoji picker, keeping where the emoji will go, or close it. */
+function togglePicker(): void {
+    if (picking) {
+        picking = false;
+        return;
+    }
+    pickAt = { start: field.selectionStart, end: field.selectionEnd };
+    pickerTarget = root.closest('dialog') ?? undefined;
+    picking = true;
+}
+
+/** A press on the emoji button is not outside the picker: its click closes
+ *  the picker, which would otherwise close on the press and open again. */
+function keepPickerForItsButton(
+    event: CustomEvent<{ target: EventTarget }>,
+): void {
+    if (emojiButton?.contains(event.detail.target as Node))
+        event.preventDefault();
+}
+
+/** Put the emoji clicked in the picker where the selection was. */
+function insertEmoji(event: EmojiClickEvent): void {
+    const unicode = event.detail.unicode;
+    if (!unicode) return;
+    const caret = pickAt.start + unicode.length;
+    applyEdit({
+        from: pickAt.start,
+        to: pickAt.end,
+        insert: unicode,
+        selectStart: caret,
+        selectEnd: caret,
+    });
+    picking = false;
 }
 
 /** Keys of the list while it is open, then the formatting shortcuts. */
@@ -566,6 +684,66 @@ $effect(() => {
     return () => document.removeEventListener('selectionchange', follow);
 });
 
+// The emojis are searched in IndexedDB at each letter: no server to spare.
+$effect(() => {
+    const start = emojiStart;
+    const query = emojiQuery;
+    if (start === null || query === null) return;
+    let current = true;
+    searchEmoji(query).then(
+        (items) => {
+            if (current) emojis = { start, query, items };
+        },
+        // Offline before the data was ever fetched: no list, the text stays.
+        () => {},
+    );
+    return () => {
+        current = false;
+    };
+});
+
+// The two toolbars have not the same buttons, and only the wide one opens the
+// picker: a switch between them starts again from the first button, closed.
+let wasDocked = docked.current;
+$effect(() => {
+    const isDocked = docked.current;
+    if (isDocked === wasDocked) return;
+    wasDocked = isDocked;
+    untrack(() => {
+        toolbarIndex = 0;
+        picking = false;
+    });
+});
+
+// The picker is built on its first opening: its code and data load then.
+$effect(() => {
+    const host = pickerHost;
+    if (!picking || !host) return;
+    let cancelled = false;
+    let picker: HTMLElement | undefined;
+    createEmojiPicker().then(
+        (made) => {
+            if (cancelled) return;
+            picker = made;
+            // The page's theme, which may not be the system's.
+            made.classList.add(isDarkTheme() ? 'dark' : 'light');
+            made.addEventListener('emoji-click', insertEmoji);
+            host.append(made);
+            requestAnimationFrame(() =>
+                made.shadowRoot?.getElementById('search')?.focus(),
+            );
+        },
+        // Its code could not load: an empty menu would stay open for nothing.
+        () => {
+            picking = false;
+        },
+    );
+    return () => {
+        cancelled = true;
+        picker?.remove();
+    };
+});
+
 // The active option stays in sight when the arrows move it.
 $effect(() => {
     if (!open) return;
@@ -600,13 +778,20 @@ $effect(() => {
 		<button type="button" class="tool" aria-label={m.richText_link()} title="{m.richText_link()} (Ctrl+K)" aria-keyshortcuts="Control+K" tabindex={toolbarIndex === 3 ? 0 : -1} onmousedown={keepFocus} onclick={() => format('link')}>
 			<Link size={18} aria-hidden="true" />
 		</button>
+		<!-- Not above a phone's keyboard, which has an emoji key of its own. -->
+		{#if !isDocked}
+			<button bind:this={emojiButton} type="button" class="tool" aria-label={m.richText_emoji()} title="{m.richText_emoji()} (:)" aria-haspopup="dialog" aria-expanded={picking} tabindex={toolbarIndex === 4 ? 0 : -1} onclick={togglePicker}>
+				<Smile size={18} aria-hidden="true" />
+			</button>
+		{/if}
 		{#if canCite}
 			<span class="separator" aria-hidden="true"></span>
 			{#each CITE_BUTTONS as button, index (button.kind)}
 				{@const Icon = ICONS[button.kind]}
+				{@const position = (isDocked ? 4 : 5) + index}
 				<!-- The name stays in the button when only the icon shows: it is
 				     hidden from sight, not from a screen reader. -->
-				<button type="button" class="cite-button" title="{button.label()} ({button.kind === 'member' ? '@' : '#'})" tabindex={toolbarIndex === 4 + index ? 0 : -1} onmousedown={keepFocus} onclick={() => cite(button.kind)}>
+				<button type="button" class="cite-button" title="{button.label()} ({button.kind === 'member' ? '@' : '#'})" tabindex={toolbarIndex === position ? 0 : -1} onmousedown={keepFocus} onclick={() => cite(button.kind)}>
 					<Icon size={16} aria-hidden="true" class="shrink-0" />
 					<span class="cite-label">{button.label()}</span>
 				</button>
@@ -619,7 +804,7 @@ $effect(() => {
 	<div
 		id={listId}
 		role="listbox"
-		aria-label={m.richText_suggestions()}
+		aria-label={trigger?.symbol === ':' ? m.richText_emojis() : m.richText_suggestions()}
 		class="rich-suggestions"
 		class:docked={isDocked}
 		class:above={anchor.above}
@@ -631,7 +816,6 @@ $effect(() => {
 				<div role="group" aria-labelledby="{listId}-{section.kind}">
 					<div id="{listId}-{section.kind}" class="section" role="presentation">{section.title}</div>
 					{#each section.items as option (option.kind + option.id)}
-						{@const Icon = ICONS[option.kind]}
 						<!-- The keyboard reaches the options from the field, with
 						     the arrows and aria-activedescendant. -->
 						<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -644,7 +828,12 @@ $effect(() => {
 							onmousedown={keepFocus}
 							onclick={() => pick(option)}
 						>
-							<Icon size={16} aria-hidden="true" class="shrink-0" />
+							{#if option.kind === 'emoji'}
+								<span class="option-emoji" aria-hidden="true">{option.id}</span>
+							{:else}
+								{@const Icon = ICONS[option.kind]}
+								<Icon size={16} aria-hidden="true" class="shrink-0" />
+							{/if}
 							<span class="option-label">{option.label}</span>
 							{#if option.detail}<span class="option-detail">{option.detail}</span>{/if}
 						</div>
@@ -677,7 +866,7 @@ $effect(() => {
 		onscroll={() => {
 			if (backdrop) backdrop.scrollTop = field.scrollTop;
 		}}
-		aria-autocomplete={canCite ? 'list' : undefined}
+		aria-autocomplete="list"
 		aria-controls={open ? listId : undefined}
 		aria-activedescendant={open ? optionId(current) : undefined}
 		onkeydown={handleKeydown}
@@ -717,6 +906,24 @@ $effect(() => {
 			{/if}
 			{@render toolbar(true)}
 		</div>
+	{/if}
+
+	{#if !docked.current}
+		<Popover
+			open={picking}
+			onOpenChange={(details) => { picking = details.open; }}
+			finalFocusEl={() => field}
+			positioning={{ placement: 'bottom-start', gutter: 4, getAnchorElement: () => emojiButton ?? null }}
+			onInteractOutside={keepPickerForItsButton}
+		>
+			<Portal target={pickerTarget}>
+				<Popover.Positioner class="z-50">
+					<Popover.Content aria-label={m.richText_emoji()} class="card overflow-hidden border border-surface-200-800 bg-surface-50-950 shadow-lg outline-none">
+						<div bind:this={pickerHost} class="emoji-host"></div>
+					</Popover.Content>
+				</Popover.Positioner>
+			</Portal>
+		</Popover>
 	{/if}
 </div>
 
@@ -930,6 +1137,40 @@ $effect(() => {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.option-emoji {
+		flex: none;
+		width: 1.5rem;
+		font-size: 1.25rem;
+		line-height: 1;
+		text-align: center;
+	}
+	.docked .option-emoji {
+		font-size: 1.5rem;
+	}
+
+	/* The picker draws in its shadow DOM: its colours come from the theme
+	   through its own variables. */
+	.emoji-host :global(emoji-picker) {
+		width: 21rem;
+		max-width: calc(100vw - 1rem);
+		height: 24rem;
+		--background: var(--color-surface-50-950);
+		--border-size: 0;
+		--border-color: var(--color-surface-200-800);
+		--button-hover-background: var(--color-surface-100-900);
+		--button-active-background: var(--color-primary-100-900);
+		--category-font-color: var(--color-surface-700-300);
+		--indicator-color: var(--color-primary-700-300);
+		--input-border-color: var(--color-surface-300-700);
+		--input-font-color: var(--color-surface-950-50);
+		--input-placeholder-color: var(--color-surface-600-400);
+		--input-border-radius: 0.5rem;
+		--input-padding: 0.375rem 0.625rem;
+		--outline-color: var(--color-primary-700-300);
+		--emoji-size: 1.5rem;
+		--emoji-padding: 0.375rem;
 	}
 
 	/* The detail keeps its width: the name is what gets cut on a long row. */

@@ -198,6 +198,43 @@ describe('findTrigger', () => {
         const long = `#${'a'.repeat(41)}`;
         expect(findTrigger(long, long.length)).toBeNull();
     });
+
+    it('finds the name typed after a :', () => {
+        expect(findTrigger('See you :tada', 13)).toEqual({
+            start: 8,
+            symbol: ':',
+            query: 'tada',
+        });
+    });
+
+    it('reads accented names after a :', () => {
+        expect(findTrigger(':fête', 5)?.query).toBe('fête');
+    });
+
+    it('ends the name of an emoji at a space', () => {
+        expect(findTrigger('See you :party time', 19)).toBeNull();
+    });
+
+    it('ignores a : followed by a space, as French writes it', () => {
+        expect(findTrigger('Note : bring', 12)).toBeNull();
+    });
+
+    it('ignores a : inside a time or an address', () => {
+        expect(findTrigger('At 18:30', 8)).toBeNull();
+        expect(findTrigger('See https://example', 19)).toBeNull();
+    });
+
+    it('takes the : nearest the caret after a #', () => {
+        expect(findTrigger('Room #1 :tada', 13)).toEqual({
+            start: 8,
+            symbol: ':',
+            query: 'tada',
+        });
+    });
+
+    it('keeps a : inside the words of a #', () => {
+        expect(findTrigger('#Star:wars', 10)?.symbol).toBe('#');
+    });
 });
 
 describe('matches', () => {

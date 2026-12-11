@@ -242,6 +242,12 @@ importers:
       dompurify:
         specifier: ^3.5.1
         version: 3.5.1
+      emoji-picker-element:
+        specifier: ^1.30.0
+        version: 1.30.0
+      emoji-picker-element-data:
+        specifier: ^1.9.0
+        version: 1.9.0
       idb:
         specifier: ^8.0.4
         version: 8.0.4
@@ -1928,6 +1934,12 @@ packages:
   elementtree@0.1.7:
     resolution: {integrity: sha512-wkgGT6kugeQk/P6VZ/f4T+4HB41BVgNBq5CDIZVbQ02nvTVqAiVTbskxxu3eA/X96lMlfYOwnLQpN2v5E1zDEg==}
     engines: {node: '>= 0.4.0'}
+
+  emoji-picker-element-data@1.9.0:
+    resolution: {integrity: sha512-Ak1z+4cCnaQWzsO/LyYcT5Xvylu/gpS2qoIZM1sTrdpFHKlLABJyEEkBXUNnWgB/YO8XZigQUJYWCjb61Kdxgg==}
+
+  emoji-picker-element@1.30.0:
+    resolution: {integrity: sha512-np3TpZdaUds3k+mb+uPssnqifDjOSo9ZMzFl/xqLif4qPEZXCgtzuz2AmgP1KBmptOAmxUURJnzK/l14qHuF4A==}
 
   emoji-regex@8.0.0:
     resolution: {integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==}
@@ -4368,6 +4380,10 @@ snapshots:
   elementtree@0.1.7:
     dependencies:
       sax: 1.1.4
+
+  emoji-picker-element-data@1.9.0: {}
+
+  emoji-picker-element@1.30.0: {}
 
   emoji-regex@8.0.0: {}
 

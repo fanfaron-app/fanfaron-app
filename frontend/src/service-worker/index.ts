@@ -1,5 +1,6 @@
 import revisions from 'virtual:immutable-revisions';
 import { CacheFirst, ExpirationPlugin, NetworkOnly, Serwist } from 'serwist';
+import { EMOJI_DATA } from '#lib/emoji-data.ts';
 import pdfWorkerUrl from '#lib/pdf.worker.ts?worker&url';
 import { version } from '$app/env';
 import { assets, immutable, prerendered } from '$app/manifest';
@@ -40,6 +41,10 @@ const SHELL_COPY = `${SHELL}?app-shell`;
 // serve a page that needs the network anyway, to sign in.
 const SCREENSHOTS = 'screenshots/';
 
+// The emoji names and keywords stay out too: about 460 kB per language, seven
+// languages, for a search that keeps its own copy in IndexedDB once used.
+const EMOJI_FILES = new Set(Object.values(EMOJI_DATA));
+
 /** The end of a web app manifest's address. */
 const MANIFEST = '.webmanifest';
 
@@ -76,10 +81,12 @@ const precacheEntries = [
         url: pdfWorkerUrl,
         revision: revisions[pdfWorkerUrl.slice(SHELL.length)] ?? null,
     },
-    ...immutable.map(({ path }) => ({
-        url: `${SHELL}${path}`,
-        revision: revisions[path] ?? null,
-    })),
+    ...immutable
+        .filter(({ path }) => !EMOJI_FILES.has(`${SHELL}${path}`))
+        .map(({ path }) => ({
+            url: `${SHELL}${path}`,
+            revision: revisions[path] ?? null,
+        })),
     ...assets
         .filter(({ path }) => !path.startsWith(SCREENSHOTS))
         .map(({ path }) => ({ url: asset(path), revision: version })),

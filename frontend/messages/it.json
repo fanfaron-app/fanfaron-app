@@ -1328,6 +1328,8 @@
     "richText_setlists": "Scalette",
     "richText_events": "Eventi",
     "richText_members": "Musicisti",
+    "richText_emoji": "Emoji",
+    "richText_emojis": "Emoji",
     "readOnly_bannerLabel": "Stato della banda",
     "readOnly_bannerTitle": "{band} è in sola lettura.",
     "readOnly_bannerMember": "Il suo abbonamento è scaduto: tutto resta consultabile, anche offline, ma non si può modificare nulla. Il direttivo della banda può rinnovarlo.",

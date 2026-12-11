@@ -1328,6 +1328,8 @@
     "richText_setlists": "Setlists",
     "richText_events": "Événements",
     "richText_members": "Musiciens",
+    "richText_emoji": "Émoji",
+    "richText_emojis": "Émojis",
     "readOnly_bannerLabel": "État de la fanfare",
     "readOnly_bannerTitle": "{band} est en lecture seule.",
     "readOnly_bannerMember": "Son abonnement a expiré : tout reste consultable, y compris hors ligne, mais plus rien n’est modifiable. Le bureau de la fanfare peut le renouveler.",
