@@ -4,7 +4,8 @@
     "config:recommended",
     "helpers:pinGitHubActionDigests",
     "docker:pinDigests",
-    ":enablePreCommit"
+    ":enablePreCommit",
+    "customManagers:githubActionsVersions"
   ],
   "timezone": "Europe/Paris",
   "schedule": [
@@ -82,7 +83,15 @@
       "groupName": "Python dev dependencies (non-major)"
     },
     {
-      "description": "Those same five, on the dashboard rather than in a branch. Every one of them currently holds the value @capacitor/android defaults to, and Capacitor is the authority on what its WebView is tested against — so upstream being ahead of these is not the repository being behind, and a PR per release would be noise to close. What is worth having is the ability to see the gap when it matters, such as an advisory against androidx.core. Approval keeps both.",
+      "description": "The prek hook and the CI job run the same zizmor, so both move together.",
+      "matchPackageNames": [
+        "zizmor",
+        "zizmorcore/zizmor-pre-commit"
+      ],
+      "groupName": "zizmor"
+    },
+    {
+      "description": "The variables.gradle entries read by the custom manager, on the dashboard rather than in a branch. Every one of them currently holds the value @capacitor/android defaults to, and Capacitor is the authority on what its WebView is tested against — so upstream being ahead of these is not the repository being behind, and a PR per release would be noise to close. What is worth having is the ability to see the gap when it matters, such as an advisory against androidx.core. Approval keeps both.",
       "matchManagers": [
         "custom.regex"
       ],

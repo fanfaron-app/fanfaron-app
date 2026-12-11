@@ -112,7 +112,8 @@ jobs:
         run: |
           version=$(curl -fsS --max-time 20 https://fanfaron.app/api/health | jq -r '.version // empty')
           echo "sha=$version" >> "$GITHUB_OUTPUT"
-      - name: Breaking changes since the version in production
+      - name: Get the API description in production
+        id: base
         env:
           BASE: ${{ steps.prod.outputs.sha }}
         run: |
@@ -132,14 +133,16 @@ jobs:
             exit 0
           fi
           echo "Comparing with $BASE, the version in production."
-          git show "$BASE:backend/openapi.json" > base-openapi.json
-          # The tool's own image, so that Renovate follows its version. Run from
-          # here rather than as the job's container: the image is Alpine, where
-          # the actions cannot run.
-          docker run --rm -v "$PWD:/work" -w /work \
-            tufin/oasdiff:v1.39.0@sha256:004bef22058ace818b61f0eb2f05efb89fc6a3882f68bf4db0b6a86f40723fe0 \
-            breaking base-openapi.json openapi.json
-        working-directory: backend
+          git show "$BASE:backend/openapi.json" > backend/base-openapi.json
+          echo "found=true" >> "$GITHUB_OUTPUT"
+      # The tool's own image, as a step so that Renovate follows its version.
+      # The step runs from the root of the repository. The paths in the config
+      # are relative to the config file.
+      - name: Breaking changes since the version in production
+        if: steps.base.outputs.found == 'true'
+        uses: docker://tufin/oasdiff:v1.39.0@sha256:004bef22058ace818b61f0eb2f05efb89fc6a3882f68bf4db0b6a86f40723fe0
+        with:
+          args: breaking --config backend/.oasdiff.yaml backend/base-openapi.json backend/openapi.json
 
   frontend:
     runs-on: ubuntu-24.04
@@ -225,15 +228,20 @@ jobs:
           persist-credentials: false
       # The Playwright image ships node but no Python: install uv directly.
       - name: Install uv + enable corepack
+        env:
+          # renovate: datasource=github-releases depName=astral-sh/uv
+          UV_VERSION: 0.12.19
+          # renovate: datasource=npm depName=corepack
+          COREPACK_VERSION: 0.37.0
         run: |
           command -v curl >/dev/null || (apt-get update && apt-get install -y --no-install-recommends curl ca-certificates)
-          curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin INSTALLER_NO_MODIFY_PATH=1 sh
+          curl -LsSf "https://astral.sh/uv/${UV_VERSION}/install.sh" | env UV_INSTALL_DIR=/usr/local/bin INSTALLER_NO_MODIFY_PATH=1 sh
           uv --version
           # From Playwright 1.64 the image runs Node 26, which no longer bundles
           # corepack, and installs yarn globally. corepack ships its own yarn
           # shims, so npm refuses to install it over yarn's. This project uses
           # no yarn: --force replaces them.
-          npm install -g --force corepack@0.37.0
+          npm install -g --force "corepack@${COREPACK_VERSION}"
           corepack enable
       # Both pnpm workspaces share one store, hence a single key over both
       # lockfiles.
@@ -302,8 +310,9 @@ jobs:
         env:
           E2E_SKIP_BUILD: ${{ steps.spa.outputs.cache-hit == 'true' && '1' || '' }}
 
-  # The same audit as the prek hook, for the pull requests of contributors who
-  # do not run it.
+  # The prek hook audit, for the pull requests of contributors who do not run
+  # it. The CI also runs the online audits, which the hook skips without a
+  # GH_TOKEN.
   workflows:
     runs-on: ubuntu-24.04
     permissions:
@@ -313,9 +322,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Offline: the online audits need a token.
+      # The token lets zizmor run its online audits, such as known-vulnerable-actions
+      # and impostor-commit. Reading public repositories is all it needs.
       - name: zizmor
-        run: uvx zizmor@1.33.1 --no-progress --offline .github/
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # renovate: datasource=pypi depName=zizmor
+          ZIZMOR_VERSION: 1.33.1
+        run: uvx "zizmor@${ZIZMOR_VERSION}" --no-progress .github/
 
   # The one check that branch protection requires, and that the deployment
   # looks for: it fails when any job failed or was skipped.
