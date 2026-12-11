@@ -8,9 +8,12 @@ Feature: Rich text fields
   The board's note on a claim cites nothing: it is about money owed to one
   musician, not about the band's repertoire.
 
-  Typing ":" and a name inserts an emoji, in every long text field. On a wide
-  screen, a button of the toolbar also opens an emoji picker. On a phone, the
-  keyboard has its own emoji key, so the toolbar has no such button.
+  Typing ":" and a word inserts an emoji, in every long text field. Few people
+  know the name of the emoji they look for, so the list always ends with a row
+  that opens the picker on all of them. On a wide screen, a button of the
+  toolbar also opens the picker. On a phone, the keyboard has its own emoji
+  key, so the toolbar has no such button, and the picker opens in a sheet in
+  place of the keyboard.
 
   Rule: The toolbar writes the Markdown marks
 
@@ -162,6 +165,23 @@ Feature: Rich text fields
       When I type "Meet at 18:30" in "Content"
       Then I do not see the suggestions
 
+    # A smiley such as ":D" opens the list too, and so does a word that finds
+    # no emoji. Nothing is highlighted then, so Enter at the end of the line
+    # still goes to the next one.
+    @board
+    Scenario Outline: Enter after a word that may not be an emoji ends the line
+      Given I am logged in as a board member
+      And I navigate to the new announcement page
+      When I type "See you <text>" in "Content"
+      Then I see the suggestion "All emojis" under "Emojis"
+      When I press "Enter"
+      Then the "Content" field contains "See you <text>\n"
+
+      Examples:
+        | text  |
+        | :D    |
+        | :zzqx |
+
     @board
     Scenario: A field without citations still offers emojis
       Given I am logged in as a board member
@@ -171,6 +191,40 @@ Feature: Rich text fields
       And I open the claim "Toll"
       And I type "Thanks :trump" in "Note to the musician"
       Then I see the suggestion "trumpet" under "Emojis"
+
+  Rule: The list of emojis leads to all of them
+
+    @board
+    Scenario: Look further than the list
+      Given I am logged in as a board member
+      And I navigate to the new announcement page
+      When I type "Bring your :trump" in "Content"
+      And I pick the suggestion "All emojis"
+      Then the emoji picker searches for "trump"
+      When I pick the emoji "🎺"
+      Then the "Content" field contains "Bring your 🎺"
+
+    @board
+    Scenario: A word that finds no emoji still leads to all of them
+      Given I am logged in as a board member
+      And I navigate to the new announcement page
+      When I type "Bravo :zzqx" in "Content"
+      Then I see the suggestion "All emojis" under "Emojis"
+      When I pick the suggestion "All emojis"
+      Then the emoji picker searches for ""
+
+    @board
+    Scenario: On a phone, all the emojis open in a sheet
+      Given the window is compact
+      And I am logged in as a board member
+      And I navigate to the new announcement page
+      When I type "Bravo :zzqx" in "Content"
+      And I pick the suggestion "All emojis"
+      And I pick the emoji "😀"
+      Then the "Content" field contains "Bravo 😀"
+      And I do not see the emoji picker
+      When I press "Control+z"
+      Then the "Content" field contains "Bravo :zzqx"
 
   Rule: On a wide screen, the toolbar opens an emoji picker
 

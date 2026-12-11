@@ -1330,6 +1330,7 @@
     "richText_members": "Músicos",
     "richText_emoji": "Emoji",
     "richText_emojis": "Emojis",
+    "richText_allEmojis": "Todos os emojis",
     "readOnly_bannerLabel": "Estado da banda",
     "readOnly_bannerTitle": "{band} está só de leitura.",
     "readOnly_bannerMember": "A subscrição expirou: tudo continua legível, também offline, mas não é possível alterar nada. A direção da banda pode renová-la.",

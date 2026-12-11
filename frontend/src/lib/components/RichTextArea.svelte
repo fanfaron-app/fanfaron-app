@@ -18,6 +18,7 @@ import type { HTMLTextareaAttributes } from 'svelte/elements';
 import { MediaQuery } from 'svelte/reactivity';
 import { NAV_BAR } from '#lib/breakpoints.ts';
 import { caretPosition, copyTextLayout } from '#lib/caret.ts';
+import Sheet from '#lib/components/Sheet.svelte';
 import { debounce } from '#lib/debounce.ts';
 import {
     countEmojiUse,
@@ -85,8 +86,9 @@ interface EventRow {
 }
 
 interface Option {
-    /** For an emoji, `id` is the character itself. */
-    kind: CitationKind | 'emoji';
+    /** For an emoji, `id` is the character itself. `picker` is the last row
+     *  of the emojis: it opens the picker on all of them. */
+    kind: CitationKind | 'emoji' | 'picker';
     id: string;
     /** For an emoji, the character without a skin tone. */
     base?: string;
@@ -119,6 +121,8 @@ let only = $state<CitationKind | null>(null);
 // The space a button wrote before its "#", taken back with it.
 let spaced = false;
 let active = $state(0);
+// Whether the arrows moved the highlight since the last letter typed.
+let navigated = $state(false);
 let term = $state('');
 let anchor = $state<{ top: number; left: number; above: boolean }>({
     top: 0,
@@ -130,13 +134,29 @@ let visibleHeight = $state(0);
 let toolbarIndex = $state(0);
 
 // The emoji button opens a picker on a wide screen. On a phone, the keyboard
-// has its own emoji key.
+// has its own emoji key, and the last row of a ":" list opens the picker in a
+// sheet, in place of the keyboard.
 let emojiButton = $state<HTMLButtonElement>();
 let pickerHost = $state<HTMLDivElement>();
 let picking = $state(false);
 // Where the picked emoji goes: the selection when the picker opened, since
-// the focus is in the picker from then on.
+// the focus is in the picker from then on. Opened from a ":" list, it is the
+// ":" and its name.
 let pickAt = { start: 0, end: 0 };
+// The words the picker opens on: those of the ":", when they found emojis.
+let pickerQuery = '';
+// Opened from a ":" list, the picker shows under the ":", not the button.
+let pickerFromList = false;
+// The picker on screen, built anew at each opening.
+let picker: HTMLElement | undefined;
+
+/** Take the picker out of the page. Before the sheet of a phone closes,
+ *  too: the sheet shows a copy of its content while it slides out, and a
+ *  copy of the picker would fetch its data from the library's CDN. */
+function dropPicker(): void {
+    picker?.remove();
+    picker = undefined;
+}
 // The <dialog> around the field, if any: the picker must open inside it, as
 // the body sits under the top layer.
 let pickerTarget = $state<HTMLElement>();
@@ -152,13 +172,13 @@ let emojis = $state<{ start: number; query: string; items: EmojiMatch[] }>({
 // "#" asks for pieces, setlists and events, "@" for musicians, ":" for
 // emojis. A "#" or "@" worth a list: not closed with Escape, and followed by
 // a letter unless a button opened it. A "#" followed by a digit is a number
-// ("room #1"), not a citation, and asks the server for nothing. A ":" needs
-// two letters: ":D" is a smiley already.
+// ("room #1"), not a citation, and asks the server for nothing. A ":" needs a
+// letter too.
 const listable = $derived(
     trigger !== null &&
         trigger.start !== dismissed &&
         (trigger.symbol === ':'
-            ? /^\p{L}[\p{L}\p{N}_'’+-]/u.test(trigger.query)
+            ? /^\p{L}/u.test(trigger.query)
             : canCite && (forced || /^\p{L}/u.test(trigger.query))),
 );
 const wantsItems = $derived(listable && trigger?.symbol === '#');
@@ -215,27 +235,35 @@ const sections = $derived.by(() => {
         index: index++,
     });
     if (trigger?.symbol === ':') {
-        // The emojis of a shorter name stay on screen while the search for
-        // the next letter runs; those of another ":" do not.
+        // Nothing until the search of this ":" answers: the row to all the
+        // emojis would show alone, then move down under the results.
+        if (emojis.start !== trigger.start) return [];
+        // The emojis of the name a letter ago stay on screen while the search
+        // for this one runs: they still answer it.
         const found =
-            emojis.start === trigger.start && query.startsWith(emojis.query)
+            query.startsWith(emojis.query) || emojis.query.startsWith(query)
                 ? emojis.items
                 : [];
-        return [
-            {
-                kind: 'emoji' as const,
-                title: m.richText_emojis(),
-                items: found.map((emoji) =>
-                    number({
-                        kind: 'emoji',
-                        id: emoji.unicode,
-                        base: emoji.base,
-                        label: emoji.name,
-                        detail: '',
-                    }),
-                ),
-            },
-        ];
+        const items = found.map((emoji) =>
+            number({
+                kind: 'emoji',
+                id: emoji.unicode,
+                base: emoji.base,
+                label: emoji.name,
+                detail: '',
+            }),
+        );
+        // Few people know the name of the emoji they look for: the last
+        // row opens the picker, even when the name found nothing.
+        items.push(
+            number({
+                kind: 'picker',
+                id: 'picker',
+                label: m.richText_allEmojis(),
+                detail: '',
+            }),
+        );
+        return [{ kind: 'emoji' as const, title: m.richText_emojis(), items }];
     }
     if (trigger?.symbol === '@') {
         // Those in the band now: not a pending invitation, not who left.
@@ -321,8 +349,15 @@ const coloured = $derived(!rest.disabled && !rest.readonly);
 
 const open = $derived(focused && listable && options.length > 0);
 
-// The list can shrink under the highlight when fresher results come in.
-const current = $derived(Math.min(active, options.length - 1));
+// The list can shrink under the highlight when fresher results come in. -1 is
+// no option highlighted: Enter then goes to the next line. The row to all the
+// emojis is never highlighted by itself: when the word found nothing, Enter
+// is a new line, not the picker.
+const current = $derived.by(() => {
+    if (active < 0) return -1;
+    const index = Math.min(active, options.length - 1);
+    return !navigated && options[index]?.kind === 'picker' ? -1 : index;
+});
 
 const CITE_BUTTONS: { kind: CitationKind; label: () => string }[] = [
     { kind: 'piece', label: m.richText_pieces },
@@ -343,6 +378,13 @@ function optionId(index: number): string {
     return `${listId}-${index}`;
 }
 
+/** Whether the trigger may be plain text: a ":" and one letter, as in the
+ *  smiley ":D". Its list then has no option highlighted, so Enter at the end
+ *  of a line still goes to the next one. */
+function mayBeText(next: Trigger | null): boolean {
+    return next?.symbol === ':' && [...next.query].length === 1;
+}
+
 /** Read the "#" the caret is in, after each keystroke or click. */
 function refresh(): void {
     if (field.selectionStart !== field.selectionEnd) {
@@ -357,7 +399,10 @@ function refresh(): void {
             spaced = false;
             dismissed = null;
         }
-        if (next?.query !== trigger?.query) active = 0;
+        if (next?.query !== trigger?.query) {
+            active = mayBeText(next) ? -1 : 0;
+            navigated = false;
+        }
         trigger = next;
     }
     if (trigger) updateTerm();
@@ -488,6 +533,10 @@ function cite(kind: CitationKind): void {
 /** Replace the typed "#…" with a link to the item, or ":…" with the emoji. */
 function pick(option: Option): void {
     if (!trigger) return;
+    if (option.kind === 'picker') {
+        openPickerFromList(trigger);
+        return;
+    }
     if (option.kind === 'emoji') {
         const caret = trigger.start + option.id.length;
         const done = applyEdit({
@@ -521,9 +570,43 @@ function togglePicker(): void {
         return;
     }
     pickAt = { start: field.selectionStart, end: field.selectionEnd };
+    pickerQuery = '';
+    pickerFromList = false;
     pickerTarget = root.closest('dialog') ?? undefined;
     picking = true;
 }
+
+/** Open the picker from the last row of a ":" list: the emoji picked there
+ *  replaces the ":" and its name. The picker searches that name if it found
+ *  emojis, and shows them all otherwise. */
+function openPickerFromList(at: Trigger): void {
+    pickAt = { start: at.start, end: field.selectionStart };
+    // The rows on screen may be those of the word a letter ago.
+    const found = emojis.query === at.query && emojis.items.length > 0;
+    pickerQuery = found ? at.query : '';
+    pickerFromList = true;
+    pickerTarget = root.closest('dialog') ?? undefined;
+    trigger = null;
+    picking = true;
+}
+
+/** Where the picker opens from the list: under the ":". The field tells the
+ *  popover which scrolls move it. */
+const pickerAnchor = {
+    get contextElement(): HTMLElement {
+        return field;
+    },
+    getBoundingClientRect(): DOMRect {
+        const caret = caretPosition(field, pickAt.start);
+        const box = field.getBoundingClientRect();
+        return new DOMRect(
+            box.left + caret.left,
+            box.top + caret.top,
+            0,
+            caret.height,
+        );
+    },
+};
 
 /** A press on the emoji button is not outside the picker: its click closes
  *  the picker, which would otherwise close on the press and open again. */
@@ -534,19 +617,36 @@ function keepPickerForItsButton(
         event.preventDefault();
 }
 
-/** Put the emoji clicked in the picker where the selection was. */
-function insertEmoji(event: EmojiClickEvent): void {
+/** Put the emoji clicked in the picker where the selection was. The picker
+ *  closes first: the sheet of a phone keeps the focus in it while open. */
+async function insertEmoji(event: EmojiClickEvent): Promise<void> {
     const unicode = event.detail.unicode;
     if (!unicode) return;
+    dropPicker();
+    picking = false;
+    await tick();
+    // The sheet may release the page a frame later: an edit before that
+    // would miss the browser's undo.
+    field.focus();
+    if (document.activeElement !== field)
+        await new Promise((done) => requestAnimationFrame(done));
+    let end = pickAt.end;
+    // Letters typed after the click, while the picker loaded, belong to the
+    // name it replaces.
+    if (pickerFromList && field.value[pickAt.start] === ':') {
+        const name = /^[\p{L}\p{N}_'’+-]*/u.exec(
+            field.value.slice(pickAt.start + 1),
+        );
+        end = pickAt.start + 1 + (name?.[0].length ?? 0);
+    }
     const caret = pickAt.start + unicode.length;
     applyEdit({
         from: pickAt.start,
-        to: pickAt.end,
+        to: end,
         insert: unicode,
         selectStart: caret,
         selectEnd: caret,
     });
-    picking = false;
 }
 
 /** Keys of the list while it is open, then the formatting shortcuts. */
@@ -557,11 +657,18 @@ function handleKeydown(
     if (open && !event.isComposing) {
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
-            const step = event.key === 'ArrowDown' ? 1 : -1;
-            active = (current + step + options.length) % options.length;
+            const down = event.key === 'ArrowDown';
+            navigated = true;
+            if (current < 0) active = down ? 0 : options.length - 1;
+            else
+                active =
+                    (current + (down ? 1 : -1) + options.length) %
+                    options.length;
             return;
         }
-        if (event.key === 'Enter' || event.key === 'Tab') {
+        // With no option highlighted, Enter is a new line and Tab leaves the
+        // field: the arrows reach the options.
+        if ((event.key === 'Enter' || event.key === 'Tab') && current >= 0) {
             event.preventDefault();
             pick(options[current]);
             return;
@@ -702,8 +809,9 @@ $effect(() => {
     };
 });
 
-// The two toolbars have not the same buttons, and only the wide one opens the
-// picker: a switch between them starts again from the first button, closed.
+// The two toolbars have not the same buttons, and the picker opens in a
+// popover or a sheet: a switch between them starts again from the first
+// button, with the picker closed.
 let wasDocked = docked.current;
 $effect(() => {
     const isDocked = docked.current;
@@ -711,6 +819,7 @@ $effect(() => {
     wasDocked = isDocked;
     untrack(() => {
         toolbarIndex = 0;
+        dropPicker();
         picking = false;
     });
 });
@@ -720,7 +829,6 @@ $effect(() => {
     const host = pickerHost;
     if (!picking || !host) return;
     let cancelled = false;
-    let picker: HTMLElement | undefined;
     createEmojiPicker().then(
         (made) => {
             if (cancelled) return;
@@ -729,9 +837,19 @@ $effect(() => {
             made.classList.add(isDarkTheme() ? 'dark' : 'light');
             made.addEventListener('emoji-click', insertEmoji);
             host.append(made);
-            requestAnimationFrame(() =>
-                made.shadowRoot?.getElementById('search')?.focus(),
-            );
+            const query = pickerQuery;
+            const inSheet = docked.current;
+            requestAnimationFrame(() => {
+                const search = made.shadowRoot?.getElementById('search');
+                if (!(search instanceof HTMLInputElement)) return;
+                if (query) {
+                    search.value = query;
+                    search.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+                // In the sheet of a phone, a focused search would bring the
+                // keyboard back over the emojis.
+                if (!inSheet) search.focus();
+            });
         },
         // Its code could not load: an empty menu would stay open for nothing.
         () => {
@@ -740,13 +858,13 @@ $effect(() => {
     );
     return () => {
         cancelled = true;
-        picker?.remove();
+        dropPicker();
     };
 });
 
 // The active option stays in sight when the arrows move it.
 $effect(() => {
-    if (!open) return;
+    if (!open || current < 0) return;
     const index = current;
     tick().then(() =>
         document
@@ -830,6 +948,8 @@ $effect(() => {
 						>
 							{#if option.kind === 'emoji'}
 								<span class="option-emoji" aria-hidden="true">{option.id}</span>
+							{:else if option.kind === 'picker'}
+								<span class="option-emoji" aria-hidden="true"><Smile size={18} /></span>
 							{:else}
 								{@const Icon = ICONS[option.kind]}
 								<Icon size={16} aria-hidden="true" class="shrink-0" />
@@ -868,7 +988,7 @@ $effect(() => {
 		}}
 		aria-autocomplete="list"
 		aria-controls={open ? listId : undefined}
-		aria-activedescendant={open ? optionId(current) : undefined}
+		aria-activedescendant={open && current >= 0 ? optionId(current) : undefined}
 		onkeydown={handleKeydown}
 		oninput={(event) => {
 			refresh();
@@ -913,7 +1033,7 @@ $effect(() => {
 			open={picking}
 			onOpenChange={(details) => { picking = details.open; }}
 			finalFocusEl={() => field}
-			positioning={{ placement: 'bottom-start', gutter: 4, getAnchorElement: () => emojiButton ?? null }}
+			positioning={{ placement: 'bottom-start', gutter: 4, getAnchorElement: () => (pickerFromList ? pickerAnchor : (emojiButton ?? null)) }}
 			onInteractOutside={keepPickerForItsButton}
 		>
 			<Portal target={pickerTarget}>
@@ -924,6 +1044,12 @@ $effect(() => {
 				</Popover.Positioner>
 			</Portal>
 		</Popover>
+	{:else}
+		<!-- On a phone, the picker takes the place of the keyboard: the sheet
+		     takes the focus, and its search does not. -->
+		<Sheet bind:open={picking} title={m.richText_emojis()} target={pickerTarget} scroll={false} bleed onclose={dropPicker}>
+			<div bind:this={pickerHost} class="emoji-host in-sheet"></div>
+		</Sheet>
 	{/if}
 </div>
 
@@ -1150,6 +1276,12 @@ $effect(() => {
 		font-size: 1.5rem;
 	}
 
+	/* In a sheet, the host keeps the picker's height: the sheet slides out
+	   with the picker already taken out. */
+	.emoji-host.in-sheet {
+		height: min(24rem, 60dvh);
+	}
+
 	/* The picker draws in its shadow DOM: its colours come from the theme
 	   through its own variables. */
 	.emoji-host :global(emoji-picker) {
@@ -1171,6 +1303,13 @@ $effect(() => {
 		--outline-color: var(--color-primary-700-300);
 		--emoji-size: 1.5rem;
 		--emoji-padding: 0.375rem;
+	}
+
+	.emoji-host.in-sheet :global(emoji-picker) {
+		width: 100%;
+		max-width: none;
+		height: 100%;
+		--background: var(--color-surface-100-900);
 	}
 
 	/* The detail keeps its width: the name is what gets cut on a long row. */

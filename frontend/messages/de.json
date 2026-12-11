@@ -1294,6 +1294,7 @@
     "richText_members": "Musiker",
     "richText_emoji": "Emoji",
     "richText_emojis": "Emojis",
+    "richText_allEmojis": "Alle Emojis",
     "readOnly_bannerLabel": "Status der Band",
     "readOnly_bannerTitle": "{band} ist schreibgeschützt.",
     "readOnly_bannerMember": "Ihr Abo ist abgelaufen: Alles bleibt lesbar, auch offline, aber nichts kann geändert werden. Der Vorstand der Band kann es erneuern.",

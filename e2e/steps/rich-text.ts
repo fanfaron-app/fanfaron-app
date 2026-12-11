@@ -216,11 +216,27 @@ When(
     },
 );
 
+Then(
+    'the emoji picker searches for {string}',
+    async ({ page }, text: string) => {
+        await expect(
+            page.locator('emoji-picker').getByRole('combobox'),
+        ).toHaveValue(text);
+    },
+);
+
+Then('I do not see the emoji picker', async ({ page }) => {
+    await expect(page.locator('emoji-picker')).toHaveCount(0);
+});
+
 // The picker names an emoji by its character, then its words: "🎺, trumpet".
+// Its search lists options, its categories menu items.
 When('I pick the emoji {string}', async ({ page }, emoji: string) => {
-    await page
-        .locator('emoji-picker')
-        .getByRole('option', { name: new RegExp(`^${escapeRegExp(emoji)},`) })
+    const picker = page.locator('emoji-picker');
+    const name = new RegExp(`^${escapeRegExp(emoji)},`);
+    await picker
+        .getByRole('option', { name })
+        .or(picker.getByRole('menuitem', { name }))
         .click();
 });
 
