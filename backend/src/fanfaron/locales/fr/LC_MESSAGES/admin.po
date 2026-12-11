@@ -1,0 +1,1163 @@
+# French translations of the backoffice texts.
+#
+# The app adds them to sqladmin's French catalog, which keeps its own plural
+# rule: form 0 for 0 and 1, form 1 for any other count. Form 2 is never shown.
+# Give forms 1 and 2 the same plural text.
+msgid ""
+msgstr ""
+"Project-Id-Version: PROJECT VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-07 10:31+0100\n"
+"PO-Revision-Date: 2026-12-07 10:31+0100\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: fr\n"
+"Language-Team: fr <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+#, python-format
+msgid "%(active)d in 30 days, of %(num)d account"
+msgid_plural "%(active)d in 30 days, of %(num)d accounts"
+msgstr[0] "Actifs en 30 jours : %(active)d sur %(num)d compte"
+msgstr[1] "Actifs en 30 jours : %(active)d sur %(num)d comptes"
+msgstr[2] "Actifs en 30 jours : %(active)d sur %(num)d comptes"
+
+#, python-format
+msgid "%(band)s: %(done)d of %(num)d step done"
+msgid_plural "%(band)s: %(done)d of %(num)d steps done"
+msgstr[0] "%(band)s : étapes faites, %(done)d sur %(num)d"
+msgstr[1] "%(band)s : étapes faites, %(done)d sur %(num)d"
+msgstr[2] "%(band)s : étapes faites, %(done)d sur %(num)d"
+
+#, python-format
+msgid "%(contact)s: %(reason)s"
+msgstr "%(contact)s : %(reason)s"
+
+#, python-format
+msgid "%(count)d by an account in no band"
+msgstr "%(count)d par un compte sans fanfare"
+
+#, python-format
+msgid "%(count)d in no band"
+msgstr "%(count)d sans fanfare"
+
+#, python-format
+msgid "%(free)d in free months, %(read_only)d read-only"
+msgstr "%(free)d en mois gratuits, %(read_only)d en lecture seule"
+
+#, python-format
+msgid "%(name)s: %(part)d of %(whole)d"
+msgstr "%(name)s : %(part)d sur %(whole)d"
+
+#, python-format
+msgid "%(num)d account"
+msgid_plural "%(num)d accounts"
+msgstr[0] "%(num)d compte"
+msgstr[1] "%(num)d comptes"
+msgstr[2] "%(num)d comptes"
+
+#, python-format
+msgid "%(num)d answer"
+msgid_plural "%(num)d answers"
+msgstr[0] "%(num)d réponse"
+msgstr[1] "%(num)d réponses"
+msgstr[2] "%(num)d réponses"
+
+#, python-format
+msgid "%(num)d band"
+msgid_plural "%(num)d bands"
+msgstr[0] "%(num)d fanfare"
+msgstr[1] "%(num)d fanfares"
+msgstr[2] "%(num)d fanfares"
+
+#, python-format
+msgid "%(num)d day ago"
+msgid_plural "%(num)d days ago"
+msgstr[0] "il y a %(num)d jour"
+msgstr[1] "il y a %(num)d jours"
+msgstr[2] "il y a %(num)d jours"
+
+#, python-format
+msgid "%(num)d musician"
+msgid_plural "%(num)d musicians"
+msgstr[0] "%(num)d musicien"
+msgstr[1] "%(num)d musiciens"
+msgstr[2] "%(num)d musiciens"
+
+#, python-format
+msgid "%(part)d of %(whole)d"
+msgstr "%(part)d sur %(whole)d"
+
+#, python-format
+msgid "%(section)s: used by %(part)d of %(num)d band"
+msgid_plural "%(section)s: used by %(part)d of %(num)d bands"
+msgstr[0] "%(section)s : utilisée par %(part)d sur %(num)d fanfare"
+msgstr[1] "%(section)s : utilisée par %(part)d sur %(num)d fanfares"
+msgstr[2] "%(section)s : utilisée par %(part)d sur %(num)d fanfares"
+
+#, python-format
+msgid "%(title)s, week by week from %(week)s: from %(first)d to %(last)s, at most %(most)d"
+msgstr "%(title)s, semaine par semaine depuis le %(week)s : de %(first)d à %(last)s, au plus %(most)d"
+
+#, python-format
+msgid "%(title)s: no week counted yet"
+msgstr "%(title)s : aucune semaine comptée pour l’instant"
+
+#, python-format
+msgid "(native %(build)s)"
+msgstr "(natif %(build)s)"
+
+msgid "(no name yet)"
+msgstr "(pas encore de nom)"
+
+#, python-format
+msgid "+%(added)d in %(num)d week"
+msgid_plural "+%(added)d in %(num)d weeks"
+msgstr[0] "+%(added)d en %(num)d semaine"
+msgstr[1] "+%(added)d en %(num)d semaines"
+msgstr[2] "+%(added)d en %(num)d semaines"
+
+msgid "12 months"
+msgstr "12 mois"
+
+msgid "3 months"
+msgstr "3 mois"
+
+msgid "6 months"
+msgstr "6 mois"
+
+msgid "A new price starts after the first price of its rhythm."
+msgstr "Un nouveau prix commence après le premier prix de son rythme."
+
+#, python-format
+msgid "A new price takes effect %(days)s days from today at the earliest."
+msgstr "Un nouveau prix entre en vigueur dans %(days)s jours au plus tôt."
+
+msgid "A piece added"
+msgstr "Un morceau ajouté"
+
+msgid "A price already starts on that day."
+msgstr "Un prix commence déjà ce jour-là."
+
+msgid "A setlist created or changed"
+msgstr "Une setlist créée ou modifiée"
+
+msgid "Account"
+msgstr "Compte"
+
+msgid "Accounts"
+msgstr "Comptes"
+
+msgid "Accounts active in 30 days with a device subscribed"
+msgstr "Comptes actifs en 30 jours avec un appareil abonné"
+
+msgid "Accounts without a band"
+msgstr "Comptes sans fanfare"
+
+msgid "Action"
+msgstr "Action"
+
+msgid "Actions"
+msgstr "Actions"
+
+msgid "Active accounts"
+msgstr "Comptes actifs"
+
+msgid "Active bands"
+msgstr "Fanfares actives"
+
+msgid "Activity per week"
+msgstr "Activité par semaine"
+
+msgid "Add"
+msgstr "Ajouter"
+
+msgid "Add a price"
+msgstr "Ajouter un prix"
+
+msgid "Adoption"
+msgstr "Adoption"
+
+msgid "Agenda"
+msgstr "Agenda"
+
+msgid "All"
+msgstr "Toutes"
+
+msgid "All app versions"
+msgstr "Toutes les versions de l’app"
+
+msgid "Amount"
+msgstr "Montant"
+
+msgid "Amount chosen"
+msgstr "Montant choisi"
+
+msgid "Amount due"
+msgstr "Montant dû"
+
+msgid "Amounts chosen"
+msgstr "Montants choisis"
+
+msgid "An announcement published"
+msgstr "Une annonce publiée"
+
+msgid "An event created"
+msgstr "Un événement créé"
+
+msgid "An expense submitted"
+msgstr "Un défraiement demandé"
+
+#, python-format
+msgid "And %(num)d other build."
+msgid_plural "And %(num)d other builds."
+msgstr[0] "Et %(num)d autre build."
+msgstr[1] "Et %(num)d autres builds."
+msgstr[2] "Et %(num)d autres builds."
+
+msgid "Announce"
+msgstr "Annoncer"
+
+msgid "Announced"
+msgstr "Annoncé"
+
+msgid "Announcement"
+msgstr "Annonce"
+
+msgid "Announcement Attachment"
+msgstr "Pièce jointe d’annonce"
+
+msgid "Announcement Attachments"
+msgstr "Pièces jointes des annonces"
+
+msgid "Announcements"
+msgstr "Annonces"
+
+msgid "Announcements read"
+msgstr "Annonces lues"
+
+msgid "App"
+msgstr "Application"
+
+msgid "App builds seen in 30 days"
+msgstr "Builds de l’app vus en 30 jours"
+
+msgid "App version"
+msgstr "Version de l’application"
+
+msgid "App versions"
+msgstr "Versions de l’application"
+
+msgid "Asked on"
+msgstr "Demandée le"
+
+msgid "Attendance"
+msgstr "Présence"
+
+msgid "Attendance answers"
+msgstr "Réponses de présence"
+
+msgid "Attendances"
+msgstr "Présences"
+
+msgid "Band"
+msgstr "Fanfare"
+
+msgid "Band cover"
+msgstr "Couverture d’une fanfare"
+
+msgid "Band creation is closed: they can only join one"
+msgstr "La création de fanfare est fermée : ils ne peuvent qu’en rejoindre une"
+
+msgid "Band export ready"
+msgstr "Export de fanfare prêt"
+
+msgid "Band name"
+msgstr "Nom de la fanfare"
+
+msgid "Band size"
+msgstr "Taille des fanfares"
+
+msgid "Bands"
+msgstr "Fanfares"
+
+msgid "Bands being deleted"
+msgstr "Fanfares en cours de suppression"
+
+msgid "Bands with cover"
+msgstr "Fanfares couvertes"
+
+msgid "Bank transfer"
+msgstr "Virement"
+
+msgid "Billing"
+msgstr "Facturation"
+
+msgid "Billing is not launched yet: every band is covered."
+msgstr "La facturation n’est pas encore lancée : toutes les fanfares sont couvertes."
+
+msgid "Billing is not launched: every band is covered, and no cover can be offered."
+msgstr "La facturation n’est pas lancée : toutes les fanfares sont couvertes, et aucune couverture ne peut être offerte."
+
+#, python-format
+msgid "Billing started on %(day)s, but a rhythm has no price. No band can subscribe, and the free months run out all the same."
+msgstr "La facturation a commencé le %(day)s, mais un rythme n’a pas de prix. Aucune fanfare ne peut s’abonner, et les mois gratuits s’écoulent quand même."
+
+#, python-format
+msgid "Billing starts on %(day)s, but a rhythm has no price. No band will be able to subscribe, and the free months will run out all the same."
+msgstr "La facturation commence le %(day)s, mais un rythme n’a pas de prix. Aucune fanfare ne pourra s’abonner, et les mois gratuits s’écouleront quand même."
+
+msgid "Board invitations waiting for more than 7 days"
+msgstr "Invitations au bureau en attente depuis plus de 7 jours"
+
+msgid "Board not joined yet"
+msgstr "Bureau pas encore rejoint"
+
+msgid "Board: one email or phone number per line"
+msgstr "Bureau : un e-mail ou un numéro de téléphone par ligne"
+
+msgid "Both"
+msgstr "Les deux"
+
+msgid "Build"
+msgstr "Build"
+
+msgid "Can create bands"
+msgstr "Peut créer des fanfares"
+
+msgid "Channels"
+msgstr "Canaux"
+
+msgid "Choose a band"
+msgstr "Choisir une fanfare"
+
+msgid "Choose a band."
+msgstr "Choisissez une fanfare."
+
+msgid "Choose a day."
+msgstr "Choisissez un jour."
+
+msgid "Choose a price."
+msgstr "Choisissez un prix."
+
+msgid "Choose monthly or yearly."
+msgstr "Choisissez mensuel ou annuel."
+
+msgid "Contact"
+msgstr "Contact"
+
+msgid "Counted each night since this page exists"
+msgstr "Compté chaque nuit depuis la création de cette page"
+
+msgid "Cover"
+msgstr "Couverture"
+
+msgid "Cover ending within 30 days"
+msgstr "Couverture qui finit dans les 30 jours"
+
+msgid "Cover taken back."
+msgstr "Couverture reprise."
+
+msgid "Covered"
+msgstr "Couverte"
+
+msgid "Covered until"
+msgstr "Couverte jusqu’au"
+
+msgid "Create the band and invite its board"
+msgstr "Créer la fanfare et inviter son bureau"
+
+msgid "Created"
+msgstr "Créé"
+
+#, python-format
+msgid "Debug mode: the mail to %(address)s only went to the logs."
+msgstr "Mode debug : l’e-mail pour %(address)s n’est parti que dans les journaux."
+
+msgid "Deleted bands and closed accounts are gone from the curves, from their first week on."
+msgstr "Les fanfares supprimées et les comptes fermés disparaissent des courbes, dès leur première semaine."
+
+msgid "Deleted on"
+msgstr "Supprimée le"
+
+msgid "Demo band"
+msgstr "Fanfare de démo"
+
+msgid "Demo bands"
+msgstr "Fanfares de démo"
+
+msgid "Details"
+msgstr "Détails"
+
+msgid "E-mail address"
+msgstr "Adresse e-mail"
+
+msgid "E-mail only"
+msgstr "E-mail seul"
+
+msgid "Ends on"
+msgstr "Finit le"
+
+msgid "Engagement"
+msgstr "Engagement"
+
+msgid "Event"
+msgstr "Événement"
+
+msgid "Event Attachment"
+msgstr "Pièce jointe d’événement"
+
+msgid "Event Attachments"
+msgstr "Pièces jointes des événements"
+
+msgid "Events"
+msgstr "Événements"
+
+msgid "Every subscription follows the price list. A new price applies to the periods that start once it is in effect, and 30 days after the subscribers were told. A new price waits and applies to nobody until it is announced: announcing it e-mails the board of every subscription of its rhythm."
+msgstr "Chaque abonnement suit la grille de prix. Un nouveau prix s’applique aux périodes qui commencent une fois qu’il est en vigueur, et 30 jours après que les abonnés ont été prévenus. Un nouveau prix attend et ne s’applique à personne tant qu’il n’est pas annoncé : l’annoncer envoie un e-mail au bureau de chaque abonnement de son rythme."
+
+msgid "Expense"
+msgstr "Défraiement"
+
+msgid "Expense Attachment"
+msgstr "Justificatif"
+
+msgid "Expense Attachments"
+msgstr "Justificatifs"
+
+msgid "Expenses"
+msgstr "Défraiements"
+
+msgid "Fanfare"
+msgstr "Fanfare"
+
+msgid "Fanfares"
+msgstr "Fanfares"
+
+msgid "Find an account or a band"
+msgstr "Trouver un compte ou une fanfare"
+
+msgid "Found"
+msgstr "Trouvé"
+
+msgid "Found a band"
+msgstr "Fonder une fanfare"
+
+msgid "Found a band for its board"
+msgstr "Fonder une fanfare pour son bureau"
+
+msgid "Free months"
+msgstr "Mois gratuits"
+
+msgid "Free until"
+msgstr "Gratuite jusqu’au"
+
+msgid "From"
+msgstr "Du"
+
+#, python-format
+msgid "From %(smallest)d to %(largest)d"
+msgstr "De %(smallest)d à %(largest)d"
+
+msgid "Get started"
+msgstr "Pour démarrer"
+
+msgid "Gift"
+msgstr "Cadeau"
+
+msgid "Give at least one email or phone number."
+msgstr "Indiquez au moins une adresse e-mail ou un numéro de téléphone."
+
+msgid "Give the band a name."
+msgstr "Donnez un nom à la fanfare."
+
+msgid "Given by musicians, or by the board for them"
+msgstr "Données par les musiciens, ou par le bureau pour eux"
+
+msgid "Growth"
+msgstr "Croissance"
+
+msgid "History"
+msgstr "Historique"
+
+msgid "Home"
+msgstr "Accueil"
+
+msgid "How accounts sign in"
+msgstr "Comment les comptes se connectent"
+
+#, python-format
+msgid "In 30 days, of %(num)d account"
+msgid_plural "In 30 days, of %(num)d accounts"
+msgstr[0] "En 30 jours, sur %(num)d compte"
+msgstr[1] "En 30 jours, sur %(num)d comptes"
+msgstr[2] "En 30 jours, sur %(num)d comptes"
+
+msgid "In effect"
+msgstr "En vigueur"
+
+msgid "Instrument"
+msgstr "Instrument"
+
+msgid "Instruments"
+msgstr "Instruments"
+
+msgid "Invitation to a band"
+msgstr "Invitation dans une fanfare"
+
+msgid "Invite to a band's board"
+msgstr "Inviter au bureau d’une fanfare"
+
+msgid "Invite to a board"
+msgstr "Inviter dans un bureau"
+
+msgid "Invite to the board"
+msgstr "Inviter au bureau"
+
+msgid "Invited"
+msgstr "Invité"
+
+#, python-format
+msgid "Invited to the board: %(contacts)s"
+msgstr "Invités au bureau : %(contacts)s"
+
+msgid "Invoice"
+msgstr "Facture"
+
+msgid "Invoice address"
+msgstr "Adresse de facturation"
+
+msgid "Invoice addresses"
+msgstr "Adresses de facturation"
+
+msgid "Invoice of a year paid by transfer, sent by Mollie"
+msgstr "Facture d’une année payée par virement, envoyée par Mollie"
+
+msgid "Invoice, sent by Mollie"
+msgstr "Facture, envoyée par Mollie"
+
+msgid "Invoices"
+msgstr "Factures"
+
+msgid "Kind"
+msgstr "Type"
+
+msgid "Language"
+msgstr "Langue"
+
+msgid "Last activity"
+msgstr "Dernière activité"
+
+msgid "Last seen"
+msgstr "Vu pour la dernière fois"
+
+msgid "Left:"
+msgstr "Reste :"
+
+msgid "Let them create bands"
+msgstr "Leur permettre de créer des fanfares"
+
+msgid "Login code"
+msgstr "Code de connexion"
+
+msgid "Logout"
+msgstr "Déconnexion"
+
+msgid "Mail"
+msgstr "E-mail"
+
+#, python-format
+msgid "Mail sent to %(address)s."
+msgstr "E-mail envoyé à %(address)s."
+
+msgid "Mails"
+msgstr "E-mails"
+
+msgid "Mandate"
+msgstr "Mandat"
+
+msgid "Mandates"
+msgstr "Mandats"
+
+msgid "Members who read an announcement within 7 days"
+msgstr "Membres qui ont lu une annonce dans les 7 jours"
+
+#, python-format
+msgid "Minimum build: %(build)s"
+msgstr "Build minimal : %(build)s"
+
+msgid "Mollie sends this text, with the invoice attached."
+msgstr "Mollie envoie ce texte, avec la facture en pièce jointe."
+
+msgid "Monthly"
+msgstr "Mensuel"
+
+msgid "Months"
+msgstr "Mois"
+
+msgid "Musician"
+msgstr "Musicien"
+
+msgid "Musicians"
+msgstr "Musiciens"
+
+#, python-format
+msgid "Musicians count from their invitation, and the feed is kept %(num)d day."
+msgid_plural "Musicians count from their invitation, and the feed is kept %(num)d days."
+msgstr[0] "Les musiciens comptent depuis leur invitation, et le fil est gardé %(num)d jour."
+msgstr[1] "Les musiciens comptent depuis leur invitation, et le fil est gardé %(num)d jours."
+msgstr[2] "Les musiciens comptent depuis leur invitation, et le fil est gardé %(num)d jours."
+
+msgid "Musicians in a band"
+msgstr "Musiciens dans une fanfare"
+
+msgid "Musicians who answered, for the events held in 30 days"
+msgstr "Musiciens qui ont répondu, pour les événements des 30 derniers jours"
+
+msgid "Name"
+msgstr "Nom"
+
+msgid "Name, e-mail or phone"
+msgstr "Nom, e-mail ou téléphone"
+
+msgid "New accounts"
+msgstr "Nouveaux comptes"
+
+msgid "New amount chosen by the band"
+msgstr "Nouveau montant choisi par la fanfare"
+
+msgid "New bands with steps left"
+msgstr "Nouvelles fanfares avec des étapes restantes"
+
+msgid "New price"
+msgstr "Nouveau prix"
+
+msgid "New price, below the amount chosen"
+msgstr "Nouveau prix, sous le montant choisi"
+
+msgid "New way to pay"
+msgstr "Nouveau moyen de paiement"
+
+msgid "Next payment"
+msgstr "Prochain paiement"
+
+msgid "Next payment, 7 days before"
+msgstr "Prochain paiement, 7 jours avant"
+
+msgid "No account in 30 days."
+msgstr "Aucun compte en 30 jours."
+
+msgid "No account or band matches."
+msgstr "Aucun compte ni aucune fanfare ne correspond."
+
+msgid "No app seen in 30 days."
+msgstr "Aucune app vue en 30 jours."
+
+#, python-format
+msgid "No band was created, nobody could be invited. %(reasons)s"
+msgstr "Aucune fanfare n’a été créée, personne n’a pu être invité. %(reasons)s"
+
+msgid "No price yet: no band can subscribe."
+msgstr "Pas encore de prix : aucune fanfare ne peut s’abonner."
+
+msgid "No subscription."
+msgstr "Pas d’abonnement."
+
+msgid "No week counted yet. The first count shows once a whole week has gone by."
+msgstr "Aucune semaine comptée pour l’instant. Le premier compte s’affiche une fois une semaine entière écoulée."
+
+msgid "Nobody on the board yet"
+msgstr "Personne au bureau pour l’instant"
+
+msgid "None"
+msgstr "Aucune"
+
+#, python-format
+msgid "Not an email or phone number: %(contacts)s"
+msgstr "Ni une adresse e-mail ni un numéro de téléphone : %(contacts)s"
+
+msgid "Not announced"
+msgstr "Non annoncé"
+
+msgid "Not counted"
+msgstr "Non compté"
+
+msgid "Not invited:"
+msgstr "Non invités :"
+
+msgid "Not opened"
+msgstr "Pas ouverte"
+
+msgid "Note"
+msgstr "Note"
+
+#, python-format
+msgid "Nothing waiting in %(sections)s."
+msgstr "Rien en attente dans %(sections)s."
+
+msgid "Now read-only"
+msgstr "Passée en lecture seule"
+
+msgid "OTP Code"
+msgstr "Code à usage unique"
+
+msgid "OTP Codes"
+msgstr "Codes à usage unique"
+
+#, python-format
+msgid "Of %(num)d account"
+msgid_plural "Of %(num)d accounts"
+msgstr[0] "Sur %(num)d compte"
+msgstr[1] "Sur %(num)d comptes"
+msgstr[2] "Sur %(num)d comptes"
+
+#, python-format
+msgid "Of %(num)d band"
+msgid_plural "Of %(num)d bands"
+msgstr[0] "Sur %(num)d fanfare"
+msgstr[1] "Sur %(num)d fanfares"
+msgstr[2] "Sur %(num)d fanfares"
+
+msgid "Offer"
+msgstr "Offrir"
+
+msgid "Offer at least one month."
+msgstr "Offrez au moins un mois."
+
+#, python-format
+msgid "Offer between 1 and %(most)d months."
+msgstr "Offrez entre 1 et %(most)d mois."
+
+msgid "Offer cover"
+msgstr "Offrir une couverture"
+
+msgid "Offer cover with no end"
+msgstr "Offrir une couverture sans fin"
+
+msgid "Offer time"
+msgstr "Offrir du temps"
+
+msgid "Offered"
+msgstr "Offerte"
+
+#, python-format
+msgid "Offered %(num)d month: cover until %(day)s."
+msgid_plural "Offered %(num)d months: cover until %(day)s."
+msgstr[0] "%(num)d mois offert : couverture jusqu’au %(day)s."
+msgstr[1] "%(num)d mois offerts : couverture jusqu’au %(day)s."
+msgstr[2] "%(num)d mois offerts : couverture jusqu’au %(day)s."
+
+msgid "Offered cover with no end."
+msgstr "Couverture sans fin offerte."
+
+msgid "One email or phone number per line"
+msgstr "Un e-mail ou un numéro de téléphone par ligne"
+
+msgid "Only a price waiting for its announcement can be announced."
+msgstr "Seul un prix en attente d’annonce peut être annoncé."
+
+msgid "Opened"
+msgstr "Ouverte"
+
+msgid "Part"
+msgstr "Partition"
+
+msgid "Parts"
+msgstr "Partitions"
+
+msgid "Past"
+msgstr "Passé"
+
+msgid "Payer"
+msgstr "Payeur"
+
+msgid "Payment"
+msgstr "Paiement"
+
+msgid "Payment due on"
+msgstr "Paiement dû le"
+
+msgid "Payment failed"
+msgstr "Paiement échoué"
+
+msgid "Payments"
+msgstr "Paiements"
+
+msgid "Payments with no answer from Mollie"
+msgstr "Paiements sans réponse de Mollie"
+
+msgid "Period"
+msgstr "Période"
+
+msgid "Phone only"
+msgstr "Téléphone seul"
+
+msgid "Piece"
+msgstr "Morceau"
+
+msgid "Piece Attachment"
+msgstr "Pièce jointe de morceau"
+
+msgid "Piece Attachments"
+msgstr "Pièces jointes des morceaux"
+
+msgid "Pieces"
+msgstr "Morceaux"
+
+msgid "Platform"
+msgstr "Plateforme"
+
+msgid "Playability"
+msgstr "Effectifs requis"
+
+msgid "Price"
+msgstr "Prix"
+
+#, python-format
+msgid "Price added: %(amount)s from %(day)s."
+msgstr "Prix ajouté : %(amount)s à partir du %(day)s."
+
+#, python-format
+msgid "Price announced to %(num)d subscription."
+msgid_plural "Price announced to %(num)d subscriptions."
+msgstr[0] "Prix annoncé à %(num)d abonnement."
+msgstr[1] "Prix annoncé à %(num)d abonnements."
+msgstr[2] "Prix annoncé à %(num)d abonnements."
+
+msgid "Price in euros"
+msgstr "Prix en euros"
+
+msgid "Price removed."
+msgstr "Prix retiré."
+
+msgid "Prices"
+msgstr "Prix"
+
+msgid "Pupitre"
+msgstr "Pupitre"
+
+msgid "Pupitres"
+msgstr "Pupitres"
+
+msgid "Push notifications"
+msgstr "Notifications push"
+
+msgid "Quick actions"
+msgstr "Actions rapides"
+
+msgid "Read a login code"
+msgstr "Lire un code de connexion"
+
+msgid "Read-only"
+msgstr "Lecture seule"
+
+msgid "Read-only bands"
+msgstr "Fanfares en lecture seule"
+
+msgid "Read-only from"
+msgstr "En lecture seule à partir du"
+
+msgid "Read-only in 30 days"
+msgstr "Lecture seule dans 30 jours"
+
+msgid "Read-only in 7 days"
+msgstr "Lecture seule dans 7 jours"
+
+msgid "Read-only since"
+msgstr "En lecture seule depuis"
+
+msgid "Real bands and accounts only"
+msgstr "Vraies fanfares et vrais comptes uniquement"
+
+msgid "Refused"
+msgstr "Refusé"
+
+msgid "Remove"
+msgstr "Retirer"
+
+msgid "Repertoire"
+msgstr "Répertoire"
+
+msgid "Retry them with the second form once the cause is fixed."
+msgstr "Relancez-les avec le second formulaire une fois la cause corrigée."
+
+msgid "Rhythm"
+msgstr "Rythme"
+
+msgid "Sales terms accepted"
+msgstr "CGV acceptées"
+
+msgid "Search"
+msgstr "Rechercher"
+
+#, python-format
+msgid "Search results for “%(query)s”"
+msgstr "Résultats de la recherche pour « %(query)s »"
+
+msgid "Section"
+msgstr "Fonctionnalité"
+
+msgid "Sections bands use"
+msgstr "Fonctionnalités utilisées par les fanfares"
+
+msgid "See the trends"
+msgstr "Voir les tendances"
+
+msgid "Send"
+msgstr "Envoyer"
+
+msgid "Send as a test"
+msgstr "Envoyer pour essai"
+
+#, python-format
+msgid "Sends “%(mail)s” in %(language)s, as shown above, from the app's own address."
+msgstr "Envoie « %(mail)s » en %(language)s, tel qu’affiché ci-dessus, depuis l’adresse de l’application."
+
+msgid "Sent"
+msgstr "Envoyée"
+
+msgid "Setlist"
+msgstr "Setlist"
+
+msgid "Setlists"
+msgstr "Setlists"
+
+msgid "Sheet music"
+msgstr "Partitions"
+
+msgid "Show"
+msgstr "Afficher"
+
+msgid "Shown on events: nothing to count"
+msgstr "Affichée sur les événements : rien à compter"
+
+msgid "Signed up"
+msgstr "Inscrit le"
+
+msgid "Source"
+msgstr "Origine"
+
+msgid "State"
+msgstr "État"
+
+msgid "Status"
+msgstr "Statut"
+
+msgid "Subscription"
+msgstr "Abonnement"
+
+msgid "Subscription cancelled"
+msgstr "Abonnement résilié"
+
+msgid "Subscription cancelled and refunded"
+msgstr "Abonnement résilié et remboursé"
+
+msgid "Subscription confirmed"
+msgstr "Abonnement confirmé"
+
+msgid "Subscriptions"
+msgstr "Abonnements"
+
+msgid "Subscriptions with a failed payment"
+msgstr "Abonnements avec un paiement échoué"
+
+msgid "Take back"
+msgstr "Reprendre"
+
+msgid "Text"
+msgstr "Texte"
+
+msgid "The band is created empty, without you in it. Each contact receives an invitation and joins as a board member once they accept. The board then picks the instruments and invites the musicians."
+msgstr "La fanfare est créée vide, sans vous. Chaque contact reçoit une invitation et rejoint le bureau une fois qu’il l’accepte. Le bureau choisit ensuite les instruments et invite les musiciens."
+
+msgid "The daily job looks for them on Mollie. Still here, Mollie could not be reached, or the payment needs a look on Mollie's dashboard."
+msgstr "La tâche quotidienne les recherche chez Mollie. S’ils sont toujours là, Mollie n’a pas pu être joint, ou le paiement demande un coup d’œil au tableau de bord de Mollie."
+
+msgid "The first price of a rhythm applies at once. A later one takes effect 30 days from today at the earliest."
+msgstr "Le premier prix d’un rythme s’applique tout de suite. Un prix suivant prend effet au plus tôt 30 jours après aujourd’hui."
+
+msgid "The mail could not be sent. See the logs."
+msgstr "L’e-mail n’a pas pu partir. Voir les journaux."
+
+msgid "The months come after the cover the band already has. A read-only band gets them from now on."
+msgstr "Les mois viennent après la couverture que la fanfare a déjà. Une fanfare en lecture seule les reçoit dès maintenant."
+
+msgid "The price"
+msgstr "Le prix"
+
+msgid "The price must be above 0."
+msgstr "Le prix doit être supérieur à 0."
+
+msgid "The values in this mail are made up."
+msgstr "Les valeurs de cet e-mail sont fictives."
+
+#, python-format
+msgid "Their “Get started” card, in the first %(num)d day"
+msgid_plural "Their “Get started” card, in the first %(num)d days"
+msgstr[0] "Leur carte « Pour démarrer », le premier jour"
+msgstr[1] "Leur carte « Pour démarrer », dans les %(num)d premiers jours"
+msgstr[2] "Leur carte « Pour démarrer », dans les %(num)d premiers jours"
+
+msgid "This band already has cover with no end."
+msgstr "Cette fanfare a déjà une couverture sans fin."
+
+msgid "This cover is not there to take back."
+msgstr "Cette couverture n’est pas là pour être reprise."
+
+msgid "This form was already sent. Nothing was done again."
+msgstr "Ce formulaire a déjà été envoyé. Rien n’a été refait."
+
+msgid "This price is not there."
+msgstr "Ce prix n’existe pas."
+
+msgid "This price stays: bands were told of it, or paid it."
+msgstr "Ce prix reste : des fanfares en ont été prévenues, ou l’ont payé."
+
+msgid "To"
+msgstr "Au"
+
+msgid "To do"
+msgstr "À faire"
+
+msgid "Turned on"
+msgstr "Activée"
+
+msgid "Type an e-mail address."
+msgstr "Saisissez une adresse e-mail."
+
+msgid "Type the price in euros, such as 12 or 12.50."
+msgstr "Entrez le prix en euros, par exemple 12 ou 12,50."
+
+msgid "Unknown action."
+msgstr "Action inconnue."
+
+msgid "Used in 30 days"
+msgstr "Utilisée en 30 jours"
+
+msgid "User"
+msgstr "Compte"
+
+msgid "Users"
+msgstr "Comptes"
+
+msgid "Way to pay"
+msgstr "Moyen de paiement"
+
+msgid "Week by week"
+msgstr "Semaine par semaine"
+
+msgid "Week of"
+msgstr "Semaine du"
+
+#, python-format
+msgid "Week of %(week)s: %(value)s"
+msgstr "Semaine du %(week)s : %(value)s"
+
+msgid "Where active accounts use the app"
+msgstr "Où les comptes actifs utilisent l’app"
+
+msgid "Why (only shown here)"
+msgstr "Pourquoi (affiché ici seulement)"
+
+msgid "With something new in their feed"
+msgstr "Avec du nouveau dans leur fil"
+
+msgid "Yearly"
+msgstr "Annuel"
+
+msgid "Yearly renewal, 45 days before"
+msgstr "Reconduction annuelle, 45 jours avant"
+
+msgid "accounts without a band"
+msgstr "comptes sans fanfare"
+
+msgid "announcement"
+msgstr "annonce"
+
+msgid "automatic"
+msgstr "automatique"
+
+msgid "bands being deleted"
+msgstr "fanfares en cours de suppression"
+
+msgid "board invitations"
+msgstr "invitations au bureau"
+
+#, python-format
+msgid "cancelled on %(day)s"
+msgstr "résilié le %(day)s"
+
+msgid "cover ending soon"
+msgstr "couverture qui finit bientôt"
+
+msgid "event"
+msgstr "événement"
+
+#, python-format
+msgid "failed payment of %(day)s"
+msgstr "paiement échoué du %(day)s"
+
+#, python-format
+msgid "in %(num)d day"
+msgid_plural "in %(num)d days"
+msgstr[0] "dans %(num)d jour"
+msgstr[1] "dans %(num)d jours"
+msgstr[2] "dans %(num)d jours"
+
+msgid "in 30 days"
+msgstr "en 30 jours"
+
+msgid "in 7 days"
+msgstr "en 7 jours"
+
+msgid "invitations"
+msgstr "invitations"
+
+msgid "last week"
+msgstr "la semaine dernière"
+
+msgid "musicians, median"
+msgstr "musiciens, médiane"
+
+msgid "new bands"
+msgstr "nouvelles fanfares"
+
+msgid "no end"
+msgstr "sans fin"
+
+msgid "none"
+msgstr "aucun"
+
+#, python-format
+msgid "of %(whole)d"
+msgstr "sur %(whole)d"
+
+#, python-format
+msgid "of %(whole)d, in 7 days"
+msgstr "sur %(whole)d, en 7 jours"
+
+msgid "opened in 30 days"
+msgstr "ouvertes en 30 jours"
+
+msgid "read-only bands"
+msgstr "fanfares en lecture seule"
+
+msgid "sheet music"
+msgstr "partitions"
+
+#, python-format
+msgid "taken back %(day)s"
+msgstr "reprise le %(day)s"
+
+msgid "today"
+msgstr "aujourd’hui"
+
+msgid "tomorrow"
+msgstr "demain"
+
+msgid "yesterday"
+msgstr "hier"
+

@@ -1,0 +1,1629 @@
+import json
+from datetime import UTC, date, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import uuid4, uuid7
+from zoneinfo import ZoneInfo
+
+import httpx2
+import pytest
+from pywebpush import WebPushException
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from fanfaron.config import settings
+from fanfaron.formatting import Day
+from fanfaron.i18n import Localized, Msg, Verbatim
+from fanfaron.models import (
+    AttendanceStatus,
+    MusicianRole,
+    PushSubscription,
+    PushTransport,
+)
+from fanfaron.services.event_mentions import EventMention
+from fanfaron.services.notifications import (
+    NotificationCategory,
+    _band_logo,
+    _get_attending_musician_ids,
+    _get_board_musician_ids,
+    _get_fcm_credentials,
+    _get_roster_musician_ids,
+    _load_fcm_credentials,
+    notify_announcement_created,
+    notify_board_own_role_changed,
+    notify_cover_ending,
+    notify_deletion_requested,
+    notify_event_cancelled,
+    notify_event_confirmed,
+    notify_event_created,
+    notify_event_deleted,
+    notify_expense_processed,
+    notify_musician_left,
+    notify_musician_role_changed,
+    notify_musicians,
+    send_fcm,
+    send_web_push,
+    validate_web_push_token,
+)
+from tests.factories import (
+    AttendanceFactory,
+    EventFactory,
+    FanfareFactory,
+    MusicianFactory,
+    NotificationPreferenceFactory,
+    PushSubscriptionFactory,
+    UserFactory,
+)
+
+# Captured before any patching so the factory below never recurses into a mock.
+_RealAsyncClient = httpx2.AsyncClient
+
+
+def _mock_fcm_client(handler):
+    """Patch target: build an AsyncClient backed by a MockTransport handler.
+
+    Returns a factory usable as `patch(..., side_effect=...)` so the real
+    request-building code runs while the transport is mocked.
+    """
+    transport = httpx2.MockTransport(handler)
+
+    def factory(*args, **kwargs):
+        kwargs.setdefault("transport", transport)
+        return _RealAsyncClient(*args, **kwargs)
+
+    return factory
+
+
+# ---------------------------------------------------------------------------
+# FCM sender tests
+# ---------------------------------------------------------------------------
+
+
+def _mention(label: Localized) -> EventMention:
+    """An event starting on Monday, June 1, 2099 at noon UTC: far enough
+    ahead that its year always shows."""
+    return EventMention(
+        label=label, start=datetime(2099, 6, 1, 12, tzinfo=UTC), all_day=False
+    )
+
+
+@pytest.mark.asyncio
+async def test_send_fcm_success():
+    """FCM send succeeds with a 200 response."""
+    fake_creds = MagicMock()
+    fake_creds.valid = True
+    fake_creds.token = "fake-access-token"
+
+    def handler(request):
+        return httpx2.Response(200, json={"name": "projects/my-project/messages/123"})
+
+    with (
+        patch(
+            "fanfaron.services.notifications._get_fcm_credentials",
+            return_value=(fake_creds, "my-project"),
+        ),
+        patch(
+            "fanfaron.services.notifications.httpx2.AsyncClient",
+            side_effect=_mock_fcm_client(handler),
+        ),
+    ):
+        result = await send_fcm("device-token", "Title", "Body")
+        assert result is True
+
+
+@pytest.mark.asyncio
+async def test_send_fcm_stale_token_returns_false():
+    """FCM returns False on 404 (stale token)."""
+    fake_creds = MagicMock()
+    fake_creds.valid = True
+    fake_creds.token = "fake-access-token"
+
+    def handler(request):
+        return httpx2.Response(404, json={"error": "not found"})
+
+    with (
+        patch(
+            "fanfaron.services.notifications._get_fcm_credentials",
+            return_value=(fake_creds, "my-project"),
+        ),
+        patch(
+            "fanfaron.services.notifications.httpx2.AsyncClient",
+            side_effect=_mock_fcm_client(handler),
+        ),
+    ):
+        result = await send_fcm("stale-token", "Title", "Body")
+        assert result is False
+
+
+@pytest.mark.asyncio
+async def test_send_fcm_skipped_when_not_configured():
+    """FCM send returns True (skip) when credentials are not configured."""
+    with patch(
+        "fanfaron.services.notifications._get_fcm_credentials",
+        return_value=None,
+    ):
+        result = await send_fcm("token", "Title", "Body")
+        assert result is True
+
+
+@pytest.mark.asyncio
+async def test_send_fcm_refreshes_expired_credentials():
+    """FCM refreshes credentials when they are not valid."""
+    fake_creds = MagicMock()
+    fake_creds.valid = False
+    fake_creds.token = "refreshed-token"
+
+    def handler(request):
+        return httpx2.Response(200, json={"name": "ok"})
+
+    with (
+        patch(
+            "fanfaron.services.notifications._get_fcm_credentials",
+            return_value=(fake_creds, "my-project"),
+        ),
+        patch(
+            "fanfaron.services.notifications.httpx2.AsyncClient",
+            side_effect=_mock_fcm_client(handler),
+        ),
+    ):
+        result = await send_fcm("token", "Title", "Body")
+        assert result is True
+        fake_creds.refresh.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_send_fcm_with_data():
+    """FCM send includes data payload."""
+    fake_creds = MagicMock()
+    fake_creds.valid = True
+    fake_creds.token = "fake-token"
+
+    captured = {}
+
+    def handler(request):
+        captured["url"] = str(request.url)
+        captured["content"] = request.content
+        return httpx2.Response(200, json={"name": "ok"})
+
+    with (
+        patch(
+            "fanfaron.services.notifications._get_fcm_credentials",
+            return_value=(fake_creds, "my-project"),
+        ),
+        patch(
+            "fanfaron.services.notifications.httpx2.AsyncClient",
+            side_effect=_mock_fcm_client(handler),
+        ),
+    ):
+        result = await send_fcm("token", "Title", "Body", data={"key": "value"})
+        assert result is True
+        assert (
+            captured["url"]
+            == "https://fcm.googleapis.com/v1/projects/my-project/messages:send"
+        )
+        sent_body = json.loads(captured["content"])
+        assert sent_body["message"]["data"] == {"key": "value"}
+
+
+@pytest.mark.asyncio
+async def test_send_fcm_server_error_returns_true():
+    """FCM returns True on server errors (non-404) — don't remove subscription."""
+    fake_creds = MagicMock()
+    fake_creds.valid = True
+    fake_creds.token = "fake-token"
+
+    def handler(request):
+        return httpx2.Response(500, json={"error": "internal"})
+
+    with (
+        patch(
+            "fanfaron.services.notifications._get_fcm_credentials",
+            return_value=(fake_creds, "my-project"),
+        ),
+        patch(
+            "fanfaron.services.notifications.httpx2.AsyncClient",
+            side_effect=_mock_fcm_client(handler),
+        ),
+    ):
+        result = await send_fcm("token", "Title", "Body")
+        assert result is True
+
+
+# ---------------------------------------------------------------------------
+# Web Push sender tests
+# ---------------------------------------------------------------------------
+
+
+def _browser_subscription(
+    endpoint: str = "https://fcm.googleapis.com/fcm/send/abc",
+) -> str:
+    """A subscription shaped like the one a browser hands the page."""
+    return json.dumps({"endpoint": endpoint, "keys": {"p256dh": "key", "auth": "auth"}})
+
+
+@pytest.mark.asyncio
+async def test_send_web_push_success():
+    """Web Push send succeeds."""
+    subscription = _browser_subscription()
+
+    with (
+        patch("fanfaron.services.notifications.settings") as mock_settings,
+        patch(
+            "fanfaron.services.notifications.send_web_push.__module__",
+            "fanfaron.services.notifications",
+        ),
+        patch("fanfaron.services.notifications.webpush") as mock_webpush,
+    ):
+        mock_settings.vapid_private_key = "fake-key"
+        mock_settings.vapid_claim_email = "mailto:test@test.com"
+        mock_webpush.return_value = None
+
+        result = await send_web_push(subscription, "Title", "Body")
+        assert result is True
+
+
+@pytest.mark.asyncio
+async def test_send_web_push_expired_returns_false():
+    """Web Push returns False on 410 (expired subscription)."""
+    subscription = _browser_subscription()
+
+    mock_response = MagicMock()
+    mock_response.status_code = 410
+
+    with (
+        patch("fanfaron.services.notifications.settings") as mock_settings,
+        patch(
+            "fanfaron.services.notifications.webpush",
+            side_effect=WebPushException("Gone", response=mock_response),
+        ),
+    ):
+        mock_settings.vapid_private_key = "fake-key"
+        mock_settings.vapid_claim_email = "mailto:test@test.com"
+
+        result = await send_web_push(subscription, "Title", "Body")
+        assert result is False
+
+
+@pytest.mark.asyncio
+async def test_send_web_push_skipped_when_not_configured():
+    """Web Push returns True (skip) when VAPID key is not set."""
+    with patch("fanfaron.services.notifications.settings") as mock_settings:
+        mock_settings.vapid_private_key = ""
+
+        result = await send_web_push("{}", "Title", "Body")
+        assert result is True
+
+
+@pytest.mark.asyncio
+async def test_send_web_push_drops_an_endpoint_off_the_allowlist():
+    """A row stored before the endpoint was ever checked is dropped, not fetched."""
+    subscription = _browser_subscription("https://169.254.169.254/latest/meta-data/")
+
+    with (
+        patch("fanfaron.services.notifications.settings") as mock_settings,
+        patch("fanfaron.services.notifications.webpush") as mock_webpush,
+    ):
+        mock_settings.vapid_private_key = "fake-key"
+        mock_settings.vapid_claim_email = "mailto:test@test.com"
+
+        result = await send_web_push(subscription, "Title", "Body")
+
+        assert result is False
+        mock_webpush.assert_not_called()
+
+
+def test_validate_web_push_token_accepts_every_browser_service():
+    """Each vendor's own host passes, including the per-region legacy Edge ones."""
+    for endpoint in (
+        "https://updates.push.services.mozilla.com/wpush/v2/abc",
+        "https://fcm.googleapis.com/fcm/send/abc",
+        "https://web.push.apple.com/abc",
+        "https://par02p.notify.windows.com/w/?token=abc",
+    ):
+        validate_web_push_token(_browser_subscription(endpoint))
+
+
+def test_validate_web_push_token_refuses_an_internal_address():
+    """The whole point: the server must not be pointed at its own network."""
+    with pytest.raises(ValueError, match="Unknown Web Push service"):
+        validate_web_push_token(
+            _browser_subscription("https://169.254.169.254/latest/meta-data/")
+        )
+
+
+def test_validate_web_push_token_refuses_a_lookalike_host():
+    """A suffix match must not let an attacker-owned domain through."""
+    with pytest.raises(ValueError, match="Unknown Web Push service"):
+        validate_web_push_token(
+            _browser_subscription("https://fcm.googleapis.com.evil.example/x")
+        )
+
+
+def test_validate_web_push_token_requires_https():
+    """Plain HTTP is refused even on an allowed host."""
+    with pytest.raises(ValueError, match="must use HTTPS"):
+        validate_web_push_token(
+            _browser_subscription("http://fcm.googleapis.com/fcm/send/abc")
+        )
+
+
+def test_validate_web_push_token_refuses_a_malformed_subscription():
+    """Anything that is not a subscription is refused before it is stored."""
+    for token in (
+        "not json at all",
+        "[]",
+        '{"endpoint": "https://fcm.googleapis.com/fcm/send/abc"}',
+        '{"keys": {"p256dh": "key", "auth": "auth"}}',
+        '{"endpoint": "not-a-url", "keys": {"p256dh": "k", "auth": "a"}}',
+    ):
+        with pytest.raises(ValueError, match="Malformed Web Push subscription"):
+            validate_web_push_token(token)
+
+
+@pytest.mark.asyncio
+async def test_send_web_push_404_returns_false():
+    """Web Push returns False on 404 (not found)."""
+    subscription = _browser_subscription()
+
+    mock_response = MagicMock()
+    mock_response.status_code = 404
+
+    with (
+        patch("fanfaron.services.notifications.settings") as mock_settings,
+        patch(
+            "fanfaron.services.notifications.webpush",
+            side_effect=WebPushException("Not found", response=mock_response),
+        ),
+    ):
+        mock_settings.vapid_private_key = "fake-key"
+        mock_settings.vapid_claim_email = "mailto:test@test.com"
+
+        result = await send_web_push(subscription, "Title", "Body")
+        assert result is False
+
+
+@pytest.mark.asyncio
+async def test_send_web_push_other_error_returns_true():
+    """Web Push returns True on non-stale errors (don't remove subscription)."""
+    subscription = _browser_subscription()
+
+    exc = WebPushException("Server error")
+    # No response attribute set => should not trigger removal
+
+    with (
+        patch("fanfaron.services.notifications.settings") as mock_settings,
+        patch("fanfaron.services.notifications.webpush", side_effect=exc),
+    ):
+        mock_settings.vapid_private_key = "fake-key"
+        mock_settings.vapid_claim_email = "mailto:test@test.com"
+
+        result = await send_web_push(subscription, "Title", "Body")
+        assert result is True
+
+
+@pytest.mark.asyncio
+async def test_send_web_push_non_stale_error_with_response_returns_true():
+    """Web Push returns True when response has non-stale status code (e.g. 500)."""
+    subscription = _browser_subscription()
+
+    mock_response = MagicMock()
+    mock_response.status_code = 500
+
+    with (
+        patch("fanfaron.services.notifications.settings") as mock_settings,
+        patch(
+            "fanfaron.services.notifications.webpush",
+            side_effect=WebPushException("Server error", response=mock_response),
+        ),
+    ):
+        mock_settings.vapid_private_key = "fake-key"
+        mock_settings.vapid_claim_email = "mailto:test@test.com"
+
+        result = await send_web_push(subscription, "Title", "Body")
+        assert result is True
+
+
+# ---------------------------------------------------------------------------
+# Dispatch tests (notify_musicians)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_notify_skips_musician_with_disabled_preference(
+    async_session: AsyncSession,
+):
+    """Musicians with disabled preference category are skipped."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    async_session.add(musician)
+    await async_session.commit()
+
+    pref = NotificationPreferenceFactory(musician_id=musician.id, events=False)
+    async_session.add(pref)
+    await async_session.commit()
+
+    sub = PushSubscriptionFactory(user_id=user.id, token="tok-disabled")
+    async_session.add(sub)
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_musicians(
+            async_session,
+            [musician.id],
+            NotificationCategory.EVENTS,
+            Verbatim("Test"),
+            Verbatim("Body"),
+        )
+        mock_fcm.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_notify_skips_actor(async_session: AsyncSession):
+    """The actor (exclude_user_id) should not receive notifications."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    async_session.add(musician)
+    await async_session.commit()
+
+    sub = PushSubscriptionFactory(user_id=user.id, token="tok-actor")
+    async_session.add(sub)
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_musicians(
+            async_session,
+            [musician.id],
+            NotificationCategory.EVENTS,
+            Verbatim("Test"),
+            Verbatim("Body"),
+            exclude_user_id=user.id,
+        )
+        mock_fcm.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_notify_defaults_enabled_when_no_preference_row(
+    async_session: AsyncSession,
+):
+    """When no preference row exists, all categories are enabled by default."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    async_session.add(musician)
+    await async_session.commit()
+
+    sub = PushSubscriptionFactory(user_id=user.id, token="tok-default")
+    async_session.add(sub)
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_musicians(
+            async_session,
+            [musician.id],
+            NotificationCategory.EVENTS,
+            Verbatim("Test"),
+            Verbatim("Body"),
+        )
+        mock_fcm.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_notify_expenses_muted_when_disabled(async_session: AsyncSession):
+    """The expenses category is muted when the member disabled it."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    async_session.add(musician)
+    await async_session.commit()
+
+    pref = NotificationPreferenceFactory(musician_id=musician.id, expenses=False)
+    async_session.add(pref)
+    await async_session.commit()
+
+    sub = PushSubscriptionFactory(user_id=user.id, token="tok-exp")
+    async_session.add(sub)
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_musicians(
+            async_session,
+            [musician.id],
+            NotificationCategory.EXPENSES,
+            Verbatim("Test"),
+            Verbatim("Body"),
+        )
+        mock_fcm.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_notify_personal_category_never_muted(async_session: AsyncSession):
+    """Personal notifications have no preference column, so they are always sent."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    async_session.add(musician)
+    await async_session.commit()
+
+    # Every muteable category is off, yet a personal notification still goes out.
+    pref = NotificationPreferenceFactory(
+        musician_id=musician.id,
+        events=False,
+        announcements=False,
+        expenses=False,
+        management=False,
+    )
+    async_session.add(pref)
+    await async_session.commit()
+
+    sub = PushSubscriptionFactory(user_id=user.id, token="tok-perso")
+    async_session.add(sub)
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_musicians(
+            async_session,
+            [musician.id],
+            NotificationCategory.PERSONAL,
+            Verbatim("Test"),
+            Verbatim("Body"),
+        )
+        mock_fcm.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_notify_empty_musician_ids(async_session: AsyncSession):
+    """notify_musicians returns immediately with empty list."""
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        await notify_musicians(
+            async_session,
+            [],
+            NotificationCategory.EVENTS,
+            Verbatim("Test"),
+            Verbatim("Body"),
+        )
+        mock_fcm.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_notify_web_push_transport(async_session: AsyncSession):
+    """Web Push subscriptions are sent via send_web_push."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    async_session.add(musician)
+    await async_session.commit()
+
+    sub = PushSubscriptionFactory(
+        user_id=user.id,
+        transport=PushTransport.WEB_PUSH,
+        token='{"endpoint":"https://push.example.com"}',
+    )
+    async_session.add(sub)
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_web_push", new_callable=AsyncMock
+    ) as mock_wp:
+        mock_wp.return_value = True
+        await notify_musicians(
+            async_session,
+            [musician.id],
+            NotificationCategory.EVENTS,
+            Verbatim("Test"),
+            Verbatim("Body"),
+        )
+        mock_wp.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_stale_subscription_deleted_on_failed_send(async_session: AsyncSession):
+    """Stale subscriptions are deleted when send returns False."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    async_session.add(musician)
+    await async_session.commit()
+
+    sub = PushSubscriptionFactory(user_id=user.id, token="stale-tok")
+    async_session.add(sub)
+    await async_session.commit()
+    sub_id = sub.id
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = False
+        await notify_musicians(
+            async_session,
+            [musician.id],
+            NotificationCategory.EVENTS,
+            Verbatim("Test"),
+            Verbatim("Body"),
+        )
+
+    result = await async_session.get(PushSubscription, sub_id)
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_stale_subscription_already_deleted(async_session: AsyncSession):
+    """No error when stale subscription was already deleted before cleanup."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    async_session.add(musician)
+    await async_session.commit()
+
+    sub = PushSubscriptionFactory(user_id=user.id, token="vanishing-tok")
+    async_session.add(sub)
+    await async_session.commit()
+    sub_id = sub.id
+
+    original_get = async_session.get
+
+    async def mock_get(model, pk, **kwargs):
+        """Simulate subscription already deleted between send and cleanup."""
+        if model is PushSubscription and pk == sub_id:
+            return None
+        return await original_get(model, pk, **kwargs)
+
+    with (
+        patch(
+            "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+        ) as mock_fcm,
+        patch.object(async_session, "get", side_effect=mock_get),
+    ):
+        mock_fcm.return_value = False
+        await notify_musicians(
+            async_session,
+            [musician.id],
+            NotificationCategory.EVENTS,
+            Verbatim("Test"),
+            Verbatim("Body"),
+        )
+
+
+@pytest.mark.asyncio
+async def test_notify_exception_does_not_raise(async_session: AsyncSession):
+    """notify_musicians catches all exceptions and doesn't raise."""
+    with patch(
+        "fanfaron.services.notifications.select",
+        side_effect=RuntimeError("DB error"),
+    ):
+        # Should not raise
+        await notify_musicians(
+            async_session,
+            [uuid7()],
+            NotificationCategory.EVENTS,
+            Verbatim("Test"),
+            Verbatim("Body"),
+        )
+
+
+# ---------------------------------------------------------------------------
+# Convenience function tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_notify_event_created_sends_to_active_musicians(
+    async_session: AsyncSession,
+):
+    """notify_event_created sends to all active musicians."""
+    user1 = UserFactory()
+    user2 = UserFactory(email="other@example.com")
+    fanfare = FanfareFactory()
+    async_session.add_all([user1, user2, fanfare])
+    await async_session.commit()
+
+    m1 = MusicianFactory(user_id=user1.id, fanfare_id=fanfare.id, is_pending=False)
+    m2 = MusicianFactory(user_id=user2.id, fanfare_id=fanfare.id, is_pending=False)
+    async_session.add_all([m1, m2])
+    await async_session.commit()
+
+    sub1 = PushSubscriptionFactory(user_id=user1.id, token="t1")
+    sub2 = PushSubscriptionFactory(user_id=user2.id, token="t2")
+    async_session.add_all([sub1, sub2])
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_event_created(
+            async_session, fanfare.id, _mention(Verbatim("Concert")), user1.id
+        )
+        # user1 is excluded (actor), only user2 gets notified
+        assert mock_fcm.call_count == 1
+        assert mock_fcm.call_args[0][0] == "t2"
+
+
+@pytest.mark.asyncio
+async def test_notify_event_cancelled_sends_to_present_and_board(
+    async_session: AsyncSession,
+):
+    """notify_event_cancelled sends to PRESENT musicians + board."""
+    user_present = UserFactory(email="present@example.com")
+    user_board = UserFactory(email="board@example.com")
+    user_absent = UserFactory(email="absent@example.com")
+    fanfare = FanfareFactory()
+    async_session.add_all([user_present, user_board, user_absent, fanfare])
+    await async_session.commit()
+
+    m_present = MusicianFactory(
+        user_id=user_present.id, fanfare_id=fanfare.id, is_pending=False
+    )
+    m_board = MusicianFactory(
+        role=MusicianRole.BOARD,
+        user_id=user_board.id,
+        fanfare_id=fanfare.id,
+        is_pending=False,
+    )
+    m_absent = MusicianFactory(
+        user_id=user_absent.id, fanfare_id=fanfare.id, is_pending=False
+    )
+    async_session.add_all([m_present, m_board, m_absent])
+    await async_session.commit()
+
+    event = EventFactory(fanfare_id=fanfare.id)
+    async_session.add(event)
+    await async_session.commit()
+
+    from fanfaron.models import AttendanceStatus
+
+    att_present = AttendanceFactory(
+        event_id=event.id, musician_id=m_present.id, status=AttendanceStatus.PRESENT
+    )
+    att_absent = AttendanceFactory(
+        event_id=event.id, musician_id=m_absent.id, status=AttendanceStatus.ABSENT
+    )
+    async_session.add_all([att_present, att_absent])
+    await async_session.commit()
+
+    sub_present = PushSubscriptionFactory(user_id=user_present.id, token="tp")
+    sub_board = PushSubscriptionFactory(user_id=user_board.id, token="tb")
+    sub_absent = PushSubscriptionFactory(user_id=user_absent.id, token="ta")
+    async_session.add_all([sub_present, sub_board, sub_absent])
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_event_cancelled(
+            async_session, event.id, _mention(Verbatim("Concert")), fanfare.id, uuid7()
+        )
+        tokens_called = {call[0][0] for call in mock_fcm.call_args_list}
+        assert tokens_called == {"tp", "tb"}
+
+
+@pytest.mark.asyncio
+async def test_notify_event_confirmed_sends_to_present_and_maybe(
+    async_session: AsyncSession,
+):
+    """notify_event_confirmed sends to PRESENT + MAYBE musicians."""
+    user_present = UserFactory(email="p@example.com")
+    user_maybe = UserFactory(email="m@example.com")
+    fanfare = FanfareFactory()
+    async_session.add_all([user_present, user_maybe, fanfare])
+    await async_session.commit()
+
+    m_present = MusicianFactory(
+        user_id=user_present.id, fanfare_id=fanfare.id, is_pending=False
+    )
+    m_maybe = MusicianFactory(
+        user_id=user_maybe.id, fanfare_id=fanfare.id, is_pending=False
+    )
+    async_session.add_all([m_present, m_maybe])
+    await async_session.commit()
+
+    event = EventFactory(fanfare_id=fanfare.id)
+    async_session.add(event)
+    await async_session.commit()
+
+    from fanfaron.models import AttendanceStatus
+
+    att1 = AttendanceFactory(
+        event_id=event.id, musician_id=m_present.id, status=AttendanceStatus.PRESENT
+    )
+    att2 = AttendanceFactory(
+        event_id=event.id, musician_id=m_maybe.id, status=AttendanceStatus.MAYBE
+    )
+    async_session.add_all([att1, att2])
+    await async_session.commit()
+
+    sub1 = PushSubscriptionFactory(user_id=user_present.id, token="sp")
+    sub2 = PushSubscriptionFactory(user_id=user_maybe.id, token="sm")
+    async_session.add_all([sub1, sub2])
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_event_confirmed(
+            async_session, event.id, _mention(Verbatim("Concert")), uuid7()
+        )
+        tokens_called = {call[0][0] for call in mock_fcm.call_args_list}
+        assert tokens_called == {"sp", "sm"}
+
+
+@pytest.mark.asyncio
+async def test_notify_event_deleted(async_session: AsyncSession):
+    """notify_event_deleted sends to present + board."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    m = MusicianFactory(
+        role=MusicianRole.BOARD,
+        user_id=user.id,
+        fanfare_id=fanfare.id,
+        is_pending=False,
+    )
+    async_session.add(m)
+    await async_session.commit()
+
+    sub = PushSubscriptionFactory(user_id=user.id, token="tdel")
+    async_session.add(sub)
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_event_deleted(
+            async_session, [m.id], [m.id], _mention(Verbatim("Concert")), uuid7()
+        )
+        mock_fcm.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_notify_announcement_created(async_session: AsyncSession):
+    """notify_announcement_created sends to all active musicians."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    m = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    async_session.add(m)
+    await async_session.commit()
+
+    sub = PushSubscriptionFactory(user_id=user.id, token="tann")
+    async_session.add(sub)
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_announcement_created(
+            async_session, fanfare.id, "Big news!", uuid7()
+        )
+        mock_fcm.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_notify_deletion_requested(async_session: AsyncSession):
+    """notify_deletion_requested sends to all active musicians."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    m = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    async_session.add(m)
+    await async_session.commit()
+
+    sub = PushSubscriptionFactory(user_id=user.id, token="tdel-req")
+    async_session.add(sub)
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_deletion_requested(
+            async_session, fanfare.id, fanfare.name, uuid7()
+        )
+        mock_fcm.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_notify_musician_role_changed(async_session: AsyncSession):
+    """notify_musician_role_changed sends to the target musician."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    m = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    async_session.add(m)
+    await async_session.commit()
+
+    sub = PushSubscriptionFactory(user_id=user.id, token="tprom")
+    async_session.add(sub)
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_musician_role_changed(
+            async_session, m.id, fanfare.name, MusicianRole.BOARD
+        )
+        mock_fcm.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_notify_musician_left_notifies_board(async_session: AsyncSession):
+    """notify_musician_left sends to board members."""
+    user_board = UserFactory(email="board@example.com")
+    user_leaving = UserFactory(email="leaving@example.com")
+    fanfare = FanfareFactory()
+    async_session.add_all([user_board, user_leaving, fanfare])
+    await async_session.commit()
+
+    m_board = MusicianFactory(
+        role=MusicianRole.BOARD,
+        user_id=user_board.id,
+        fanfare_id=fanfare.id,
+        is_pending=False,
+    )
+    m_leaving = MusicianFactory(
+        user_id=user_leaving.id, fanfare_id=fanfare.id, is_pending=False
+    )
+    async_session.add_all([m_board, m_leaving])
+    await async_session.commit()
+
+    sub = PushSubscriptionFactory(user_id=user_board.id, token="tboard")
+    async_session.add(sub)
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_musician_left(async_session, fanfare.id, "John", user_leaving.id)
+        mock_fcm.assert_called_once()
+        assert mock_fcm.call_args[0][0] == "tboard"
+
+
+# ---------------------------------------------------------------------------
+# Helper query tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_get_roster_musician_ids(async_session: AsyncSession):
+    """_get_roster_musician_ids returns only active, non-pending, non-left musicians."""
+    user1 = UserFactory(email="a1@example.com")
+    user2 = UserFactory(email="a2@example.com")
+    user3 = UserFactory(email="a3@example.com")
+    fanfare = FanfareFactory()
+    async_session.add_all([user1, user2, user3, fanfare])
+    await async_session.commit()
+
+    m_active = MusicianFactory(
+        user_id=user1.id, fanfare_id=fanfare.id, is_pending=False
+    )
+    m_pending = MusicianFactory(
+        user_id=user2.id, fanfare_id=fanfare.id, is_pending=True
+    )
+    m_guest = MusicianFactory(
+        role=MusicianRole.GUEST,
+        user_id=user3.id,
+        fanfare_id=fanfare.id,
+        is_pending=False,
+    )
+    async_session.add_all([m_active, m_pending, m_guest])
+    await async_session.commit()
+
+    ids = await _get_roster_musician_ids(async_session, fanfare.id)
+    assert ids == [m_active.id]
+
+
+@pytest.mark.asyncio
+async def test_get_attending_musician_ids(async_session: AsyncSession):
+    """_get_attending_musician_ids filters by attendance status."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    m = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    async_session.add(m)
+    await async_session.commit()
+
+    event = EventFactory(fanfare_id=fanfare.id)
+    async_session.add(event)
+    await async_session.commit()
+
+    att = AttendanceFactory(
+        event_id=event.id, musician_id=m.id, status=AttendanceStatus.PRESENT
+    )
+    async_session.add(att)
+    await async_session.commit()
+
+    ids = await _get_attending_musician_ids(
+        async_session, event.id, [AttendanceStatus.PRESENT]
+    )
+    assert ids == [m.id]
+
+    ids_maybe = await _get_attending_musician_ids(
+        async_session, event.id, [AttendanceStatus.MAYBE]
+    )
+    assert ids_maybe == []
+
+
+@pytest.mark.asyncio
+async def test_get_attending_musician_ids_drops_the_ones_who_left(
+    async_session: AsyncSession,
+):
+    """Answering an event does not keep somebody in the audience forever.
+
+    A member who left and a pending invitee are dropped, answer or not. Guests
+    stay: unlike the two audiences around this one, a guest is brought in for a
+    single event and their answer is what makes the event theirs.
+    """
+    fanfare = FanfareFactory()
+    users = [UserFactory(email=f"att{i}@example.com") for i in range(4)]
+    async_session.add_all([fanfare, *users])
+    await async_session.commit()
+
+    member = MusicianFactory(
+        user_id=users[0].id, fanfare_id=fanfare.id, is_pending=False
+    )
+    guest = MusicianFactory(
+        role=MusicianRole.GUEST,
+        user_id=users[1].id,
+        fanfare_id=fanfare.id,
+        is_pending=False,
+    )
+    departed = MusicianFactory(
+        user_id=users[2].id,
+        fanfare_id=fanfare.id,
+        is_pending=False,
+        left_at=datetime.now(UTC),
+    )
+    pending = MusicianFactory(
+        user_id=users[3].id, fanfare_id=fanfare.id, is_pending=True
+    )
+    async_session.add_all([member, guest, departed, pending])
+    await async_session.commit()
+
+    event = EventFactory(fanfare_id=fanfare.id)
+    async_session.add(event)
+    await async_session.commit()
+
+    async_session.add_all(
+        [
+            AttendanceFactory(
+                event_id=event.id, musician_id=m.id, status=AttendanceStatus.PRESENT
+            )
+            for m in (member, guest, departed, pending)
+        ]
+    )
+    await async_session.commit()
+
+    ids = await _get_attending_musician_ids(
+        async_session, event.id, [AttendanceStatus.PRESENT]
+    )
+    assert set(ids) == {member.id, guest.id}
+
+
+@pytest.mark.asyncio
+async def test_get_board_musician_ids(async_session: AsyncSession):
+    """_get_board_musician_ids returns only board members."""
+    user1 = UserFactory(email="b1@example.com")
+    user2 = UserFactory(email="b2@example.com")
+    fanfare = FanfareFactory()
+    async_session.add_all([user1, user2, fanfare])
+    await async_session.commit()
+
+    m_board = MusicianFactory(
+        role=MusicianRole.BOARD,
+        user_id=user1.id,
+        fanfare_id=fanfare.id,
+        is_pending=False,
+    )
+    m_normal = MusicianFactory(
+        user_id=user2.id, fanfare_id=fanfare.id, is_pending=False
+    )
+    async_session.add_all([m_board, m_normal])
+    await async_session.commit()
+
+    ids = await _get_board_musician_ids(async_session, fanfare.id)
+    assert ids == [m_board.id]
+
+
+# ---------------------------------------------------------------------------
+# _get_fcm_credentials tests
+# ---------------------------------------------------------------------------
+
+
+FCM_ACCOUNT = json.dumps({"type": "service_account", "project_id": "test-project"})
+FROM_ACCOUNT_INFO = (
+    "google.oauth2.service_account.Credentials.from_service_account_info"
+)
+
+
+@pytest.fixture
+def fresh_fcm_cache():
+    """Start and end with no FCM credentials loaded."""
+    _load_fcm_credentials.cache_clear()
+    yield
+    _load_fcm_credentials.cache_clear()
+
+
+def test_get_fcm_credentials_empty_config(monkeypatch, fresh_fcm_cache):
+    """No credentials when none are set."""
+    monkeypatch.setattr(settings, "fcm_service_account_json", "")
+
+    assert _get_fcm_credentials() is None
+
+
+def test_get_fcm_credentials_from_json(monkeypatch, fresh_fcm_cache):
+    """The credentials come from the JSON of the service account."""
+    monkeypatch.setattr(settings, "fcm_service_account_json", FCM_ACCOUNT)
+    credentials = MagicMock()
+
+    with patch(FROM_ACCOUNT_INFO, return_value=credentials) as load:
+        assert _get_fcm_credentials() == (credentials, "test-project")
+        assert _get_fcm_credentials() == (credentials, "test-project")
+
+    load.assert_called_once()
+
+
+@pytest.mark.parametrize("account_json", ["/etc/fcm.json", '["a"]', '"a"', "3"])
+def test_get_fcm_credentials_invalid_json(monkeypatch, fresh_fcm_cache, account_json):
+    """No credentials when the setting is not a JSON object, such as a file path."""
+    monkeypatch.setattr(settings, "fcm_service_account_json", account_json)
+
+    assert _get_fcm_credentials() is None
+
+
+def test_get_fcm_credentials_retries_after_a_failure(monkeypatch, fresh_fcm_cache):
+    """A failure to load is not kept: the next push tries again."""
+    monkeypatch.setattr(settings, "fcm_service_account_json", FCM_ACCOUNT)
+    credentials = MagicMock()
+
+    with patch(FROM_ACCOUNT_INFO, side_effect=[ValueError("bad key"), credentials]):
+        assert _get_fcm_credentials() is None
+        assert _get_fcm_credentials() == (credentials, "test-project")
+
+
+@pytest.mark.asyncio
+async def test_notify_board_own_role_changed_reaches_the_board(
+    async_session: AsyncSession,
+):
+    """The board hears when someone steps off the line-up by themselves."""
+    user_board = UserFactory(email="board-lineup@example.com", locale="en")
+    user_stepping = UserFactory(email="stepping@example.com")
+    fanfare = FanfareFactory()
+    async_session.add_all([user_board, user_stepping, fanfare])
+    await async_session.commit()
+
+    m_board = MusicianFactory(
+        role=MusicianRole.BOARD,
+        user_id=user_board.id,
+        fanfare_id=fanfare.id,
+        is_pending=False,
+    )
+    m_stepping = MusicianFactory(
+        user_id=user_stepping.id, fanfare_id=fanfare.id, is_pending=False
+    )
+    async_session.add_all([m_board, m_stepping])
+    await async_session.commit()
+
+    async_session.add(PushSubscriptionFactory(user_id=user_board.id, token="tlineup"))
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_board_own_role_changed(
+            async_session,
+            fanfare.id,
+            "Stepping Player",
+            MusicianRole.GUEST,
+            user_stepping.id,
+        )
+        mock_fcm.assert_called_once()
+        assert "is now a guest" in mock_fcm.call_args.args[2]
+
+
+@pytest.mark.asyncio
+async def test_notify_board_own_role_changed_skips_the_actor(
+    async_session: AsyncSession,
+):
+    """A board member stepping off does not notify themselves."""
+    user_board = UserFactory(email="self-step@example.com")
+    fanfare = FanfareFactory()
+    async_session.add_all([user_board, fanfare])
+    await async_session.commit()
+
+    m_board = MusicianFactory(
+        role=MusicianRole.BOARD,
+        user_id=user_board.id,
+        fanfare_id=fanfare.id,
+        is_pending=False,
+    )
+    async_session.add(m_board)
+    await async_session.commit()
+
+    async_session.add(PushSubscriptionFactory(user_id=user_board.id, token="tself"))
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_board_own_role_changed(
+            async_session,
+            fanfare.id,
+            "Board Player",
+            MusicianRole.MEMBER,
+            user_board.id,
+        )
+        mock_fcm.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Band name and logo
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_send_fcm_with_image():
+    """FCM send puts the picture in the notification."""
+    fake_creds = MagicMock()
+    fake_creds.valid = True
+    fake_creds.token = "fake-token"
+    captured = {}
+
+    def handler(request):
+        captured["content"] = request.content
+        return httpx2.Response(200, json={"name": "ok"})
+
+    with (
+        patch(
+            "fanfaron.services.notifications._get_fcm_credentials",
+            return_value=(fake_creds, "my-project"),
+        ),
+        patch(
+            "fanfaron.services.notifications.httpx2.AsyncClient",
+            side_effect=_mock_fcm_client(handler),
+        ),
+    ):
+        await send_fcm("token", "Title", "Body", image="https://media.test/logo.webp")
+
+    sent = json.loads(captured["content"])
+    assert sent["message"]["notification"] == {
+        "title": "Title",
+        "body": "Body",
+        "image": "https://media.test/logo.webp",
+    }
+
+
+@pytest.mark.asyncio
+async def test_send_web_push_with_icon():
+    """Web Push send puts the icon in the payload."""
+    with (
+        patch("fanfaron.services.notifications.settings") as mock_settings,
+        patch("fanfaron.services.notifications.webpush") as mock_webpush,
+    ):
+        mock_settings.vapid_private_key = "fake-key"
+        mock_settings.vapid_claim_email = "mailto:test@test.com"
+        await send_web_push(
+            _browser_subscription(),
+            "Title",
+            "Body",
+            icon="https://media.test/logo.webp",
+        )
+
+    payload = json.loads(mock_webpush.call_args.kwargs["data"])
+    assert payload == {
+        "title": "Title",
+        "body": "Body",
+        "icon": "https://media.test/logo.webp",
+    }
+
+
+def test_band_logo_none_without_logo():
+    """A band without a logo gives no picture."""
+    assert _band_logo(FanfareFactory(logo=None)) is None
+
+
+def test_band_logo_local_file_on_this_site():
+    """A file served by this site gets the site's address."""
+    with patch("fanfaron.services.storage.settings") as mock_settings:
+        mock_settings.app_url = "https://fanfaron.test"
+        url = _band_logo(FanfareFactory(logo="logo-1.webp"))
+    assert url == "https://fanfaron.test/uploads/logo-1.webp"
+
+
+def test_band_logo_keeps_a_media_domain_url():
+    """A logo already on a media domain is kept as is."""
+    with patch(
+        "fanfaron.services.notifications.logo_url",
+        return_value="https://media.test/logo-1.webp",
+    ):
+        url = _band_logo(FanfareFactory(logo="logo-1.webp"))
+    assert url == "https://media.test/logo-1.webp"
+
+
+@pytest.mark.asyncio
+async def test_notify_shows_the_band_name_and_logo(async_session: AsyncSession):
+    """Each notification starts with the band name and carries its logo."""
+    fcm_user = UserFactory()
+    web_user = UserFactory()
+    fanfare = FanfareFactory(name="Pistons Pressés", logo="logo-1.webp")
+    async_session.add_all([fcm_user, web_user, fanfare])
+    await async_session.commit()
+
+    fcm_musician = MusicianFactory(user_id=fcm_user.id, fanfare_id=fanfare.id)
+    web_musician = MusicianFactory(user_id=web_user.id, fanfare_id=fanfare.id)
+    async_session.add_all([fcm_musician, web_musician])
+    async_session.add_all(
+        [
+            PushSubscriptionFactory(user_id=fcm_user.id, token="tok-fcm"),
+            PushSubscriptionFactory(
+                user_id=web_user.id,
+                transport=PushTransport.WEB_PUSH,
+                token='{"endpoint":"https://push.example.com"}',
+            ),
+        ]
+    )
+    await async_session.commit()
+
+    with (
+        patch("fanfaron.services.storage.settings") as mock_settings,
+        patch(
+            "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+        ) as mock_fcm,
+        patch(
+            "fanfaron.services.notifications.send_web_push", new_callable=AsyncMock
+        ) as mock_wp,
+    ):
+        mock_settings.app_url = "https://fanfaron.test"
+        mock_fcm.return_value = True
+        mock_wp.return_value = True
+        await notify_musicians(
+            async_session,
+            [fcm_musician.id, web_musician.id],
+            NotificationCategory.EVENTS,
+            Verbatim("New event"),
+            Verbatim("Concert"),
+        )
+
+    logo = "https://fanfaron.test/uploads/logo-1.webp"
+    assert mock_fcm.call_args.args[1] == "Pistons Pressés · New event"
+    assert mock_fcm.call_args.kwargs["image"] == logo
+    assert mock_wp.call_args.args[1] == "Pistons Pressés · New event"
+    assert mock_wp.call_args.kwargs["icon"] == logo
+
+
+@pytest.mark.asyncio
+async def test_notify_writes_in_the_language_of_each_user(
+    async_session: AsyncSession,
+):
+    """Each user reads the notification in their own language. A user whose
+    language is unknown or no longer supported gets the default one."""
+    fanfare = FanfareFactory(name="Pistons Pressés")
+    english = UserFactory(locale="en")
+    french = UserFactory(locale="fr")
+    unknown = UserFactory()
+    dropped = UserFactory(locale="ja")
+    async_session.add_all([fanfare, english, french, unknown, dropped])
+    await async_session.commit()
+    for user, token in (
+        (english, "en"),
+        (french, "fr"),
+        (unknown, "unknown"),
+        (dropped, "dropped"),
+    ):
+        async_session.add(
+            MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+        )
+        async_session.add(PushSubscriptionFactory(user_id=user.id, token=token))
+    await async_session.commit()
+
+    with (
+        patch.object(settings, "default_user_locale", "fr"),
+        patch(
+            "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+        ) as mock_fcm,
+    ):
+        mock_fcm.return_value = True
+        await notify_event_created(
+            async_session,
+            fanfare.id,
+            _mention(Msg("Rehearsal")),
+            uuid7(),
+        )
+
+    sent = {call.args[0]: call.args[1:3] for call in mock_fcm.call_args_list}
+    assert sent == {
+        "en": ("Pistons Pressés · New event", "Rehearsal on Monday, June 1, 2099"),
+        "fr": (
+            "Pistons Pressés · Nouvel événement",
+            "Répétition du lundi 1 juin 2099",
+        ),
+        "unknown": (
+            "Pistons Pressés · Nouvel événement",
+            "Répétition du lundi 1 juin 2099",
+        ),
+        "dropped": (
+            "Pistons Pressés · Nouvel événement",
+            "Répétition du lundi 1 juin 2099",
+        ),
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("amounts", "body"),
+    [
+        ([1250], "1 défraiement traité — 12,50\u00a0€"),
+        ([1250, 0], "2 défraiements traités — 12,50\u00a0€"),
+    ],
+)
+async def test_notify_expense_processed_counts_the_claims(amounts, body):
+    """One claim reads in the singular, several in the plural."""
+    expenses = [
+        SimpleNamespace(reimbursed_amount=amount, board_note=None) for amount in amounts
+    ]
+    with patch(
+        "fanfaron.services.notifications.notify_musicians", new_callable=AsyncMock
+    ) as mock_notify:
+        await notify_expense_processed(MagicMock(), uuid7(), expenses)  # type: ignore[arg-type]
+
+    assert mock_notify.call_args.args[3].render("fr") == "Défraiements traités"
+    assert mock_notify.call_args.args[4].render("fr") == body
+
+
+@pytest.mark.asyncio
+async def test_notify_expense_processed_carries_the_note_of_one_claim():
+    """A single claim settled for nothing says why, from the board's note."""
+    expenses = [SimpleNamespace(reimbursed_amount=0, board_note="**No** receipt")]
+    with patch(
+        "fanfaron.services.notifications.notify_musicians", new_callable=AsyncMock
+    ) as mock_notify:
+        await notify_expense_processed(MagicMock(), uuid7(), expenses)  # type: ignore[arg-type]
+
+    assert mock_notify.call_args.args[4]("fr", ZoneInfo("Europe/Paris")) == (
+        "1 défraiement traité — 0,00\u00a0€ · No receipt"
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("read_only", "title", "body"),
+    [
+        (
+            False,
+            "Bientôt en lecture seule",
+            "Brass passera en lecture seule le 1 juillet. Les détails ont "
+            "été envoyés au bureau.",
+        ),
+        (
+            True,
+            "En lecture seule",
+            "Brass est désormais en lecture seule. Les détails ont été envoyés au "
+            "bureau.",
+        ),
+    ],
+)
+async def test_notify_cover_ending_tells_the_board_neutrally(
+    async_session: AsyncSession, read_only, title, body
+):
+    """The board hears when the band becomes read-only, in neutral words."""
+    board_ids = [uuid4()]
+
+    with patch(
+        "fanfaron.services.notifications.notify_musicians", new_callable=AsyncMock
+    ) as notify:
+        await notify_cover_ending(
+            async_session,
+            board_ids,
+            "Brass",
+            Day(date(2027, 7, 1), weekday=False, year=False),
+            read_only=read_only,
+        )
+
+    _session, ids, _category, sent_title, sent_body = notify.await_args.args
+    assert ids == board_ids
+    assert sent_title.render("fr") == title
+    assert sent_body.render("fr") == body
+
+
+@pytest.mark.asyncio
+async def test_notify_dates_an_event_in_the_time_zone_of_each_user(
+    async_session: AsyncSession,
+):
+    """A timed event falls on the reader's own day. A user whose time zone is
+    unknown, or no longer known, gets the default one."""
+    fanfare = FanfareFactory()
+    new_york = UserFactory(locale="en", timezone="America/New_York")
+    unknown = UserFactory(locale="en")
+    forgotten = UserFactory(locale="en", timezone="Atlantis/Lost")
+    async_session.add_all([fanfare, new_york, unknown, forgotten])
+    await async_session.commit()
+    for user, token in (
+        (new_york, "new_york"),
+        (unknown, "unknown"),
+        (forgotten, "forgotten"),
+    ):
+        async_session.add(
+            MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+        )
+        async_session.add(PushSubscriptionFactory(user_id=user.id, token=token))
+    await async_session.commit()
+    # 02:00 UTC: 22:00 the evening before in New York, 04:00 in Paris.
+    late = EventMention(
+        label=Verbatim("Gig"),
+        start=datetime(2099, 6, 1, 2, tzinfo=UTC),
+        all_day=False,
+    )
+
+    with (
+        patch.object(settings, "default_user_timezone", "Europe/Paris"),
+        patch(
+            "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+        ) as mock_fcm,
+    ):
+        mock_fcm.return_value = True
+        await notify_event_created(async_session, fanfare.id, late, uuid7())
+
+    sent = {call.args[0]: call.args[2] for call in mock_fcm.call_args_list}
+    assert sent == {
+        "new_york": "Gig on Sunday, May 31, 2099",
+        "unknown": "Gig on Monday, June 1, 2099",
+        "forgotten": "Gig on Monday, June 1, 2099",
+    }

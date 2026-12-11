@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background-color:{{ page_color }};">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{ preheader }}{% for _ in range(40) %}&#847;&zwnj;&nbsp;{% endfor %}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:{{ page_color }};">
+<tr>
+<td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+<tr>
+<td style="padding:0 8px 16px;font-family:{{ font }};font-size:20px;line-height:28px;font-weight:700;color:{{ header_color }};">{{ app_host }}</td>
+</tr>
+<tr>
+<td style="background-color:#ffffff;border-radius:12px;padding:32px 28px;font-family:{{ font }};font-size:16px;line-height:24px;color:{{ text_color }};">
+<p style="margin:0 0 16px;">{{ text.greeting }}</p>
+{% block content %}{% endblock %}
+</td>
+</tr>
+<tr>
+<td style="padding:16px 8px 0;font-family:{{ font }};font-size:12px;line-height:18px;color:{{ muted_color }};">{{ text.footer }} <a href="{{ app_url }}" style="color:{{ muted_color }};">{{ app_host }}</a></td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</body>
+</html>

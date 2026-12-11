@@ -1,0 +1,106 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+{# One wrapper for the whole page: d-block undoes the flex that the layout's
+   row-deck puts on each column, which would set the cards side by side. #}
+<div class="col-12 d-block">
+  {% if error %}
+  <div class="alert alert-danger" role="alert">{{ error }}</div>
+  {% endif %}
+  {% if message %}
+  <div class="alert alert-success" role="status">{{ message }}</div>
+  {% endif %}
+
+  <div class="card mb-3">
+    <div class="card-body">
+      <form method="GET" class="row g-2 align-items-end">
+        <div class="col-md-6">
+          <label class="form-label" for="mail-name">{{ _("Mail") }}</label>
+          <select class="form-select" id="mail-name" name="mail">
+            {% for name, label in labels.items() %}
+            <option value="{{ name }}" {% if name == mail_name %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="mail-locale">{{ _("Language") }}</label>
+          <select class="form-select" id="mail-locale" name="locale">
+            {% for code, label in locales.items() %}
+            <option value="{{ code }}" {% if code == locale %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <button type="submit" class="btn btn-primary w-100">{{ _("Show") }}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header">
+      <h3 class="card-title">{{ mail.subject }}</h3>
+    </div>
+    <div class="card-body">
+      <p class="text-secondary small">
+        {{ _("The values in this mail are made up.") }}
+      </p>
+      <ul class="nav nav-tabs mb-3" data-bs-toggle="tabs" role="tablist">
+        {% if mail.html %}
+        <li class="nav-item" role="presentation">
+          <a href="#mail-html" class="nav-link active" data-bs-toggle="tab" role="tab">HTML</a>
+        </li>
+        {% endif %}
+        <li class="nav-item" role="presentation">
+          <a href="#mail-text" class="nav-link {% if not mail.html %}active{% endif %}" data-bs-toggle="tab" role="tab">{{ _("Text") }}</a>
+        </li>
+      </ul>
+      <div class="tab-content">
+        {% if mail.html %}
+        {# srcdoc rather than a URL: every response forbids being framed, and
+           sandbox keeps the mail away from the backoffice. #}
+        <div class="tab-pane active show" id="mail-html" role="tabpanel">
+          <div class="ratio ratio-4x3 border rounded">
+            <iframe srcdoc="{{ mail.html }}" sandbox="" title="{{ mail.subject }}"></iframe>
+          </div>
+        </div>
+        {% endif %}
+        <div class="tab-pane {% if not mail.html %}active show{% endif %}" id="mail-text" role="tabpanel">
+          {# Line by line rather than a <pre>: long lines wrap, as a mail
+             client shows them. #}
+          <div class="font-monospace bg-light border rounded p-3">
+            {% for line in mail.text.split("\n") %}{{ line }}<br>{% endfor %}
+          </div>
+        </div>
+      </div>
+      {% if not mail.html %}
+      <p class="text-secondary small mt-3 mb-0">
+        {{ _("Mollie sends this text, with the invoice attached.") }}
+      </p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Send as a test") }}</h3>
+    </div>
+    <div class="card-body">
+      <form method="POST" class="row g-2 align-items-end">
+        <input type="hidden" name="token" value="{{ token }}">
+        <input type="hidden" name="mail" value="{{ mail_name }}">
+        <input type="hidden" name="locale" value="{{ locale }}">
+        <div class="col-md-10">
+          <label class="form-label" for="mail-to">{{ _("E-mail address") }}</label>
+          <input class="form-control" id="mail-to" name="to" type="email" required value="{{ to }}">
+        </div>
+        <div class="col-md-2">
+          <button type="submit" class="btn btn-primary w-100">{{ _("Send") }}</button>
+        </div>
+      </form>
+      <p class="text-secondary small mt-2 mb-0">
+        {{ _("Sends “%(mail)s” in %(language)s, as shown above, from the app's own address.", mail=label, language=language | lower) }}
+      </p>
+    </div>
+  </div>
+</div>
+{% endblock %}

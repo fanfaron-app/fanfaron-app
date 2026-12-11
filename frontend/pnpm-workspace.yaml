@@ -1,0 +1,13 @@
+# pnpm 11 moved build-script approval here (the package.json "pnpm" field is
+# ignored).
+#
+# The esbuild entry is dormant since Vite 8: the bundler is rolldown, and
+# esbuild is only an optional peer now, so nothing installs it. Kept rather
+# than deleted because it costs nothing and spares a fresh approval prompt if
+# anything pulls esbuild back in — rolldown and lightningcss ship prebuilt
+# binaries and need no entry of their own.
+#
+# Biome leaves this file alone (see biome.json): pnpm writes it itself, for
+# example on `pnpm approve-builds`, in its own style.
+allowBuilds:
+  esbuild: true

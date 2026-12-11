@@ -1,0 +1,124 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+{% set rhythms = {'monthly': _('Monthly'), 'yearly': _('Yearly')} %}
+{% set states = {
+  'current': (_('In effect'), 'bg-green-lt'),
+  'announced': (_('Announced'), 'bg-blue-lt'),
+  'waiting': (_('Not announced'), 'bg-yellow-lt'),
+  'past': (_('Past'), 'bg-secondary-lt'),
+} %}
+{# One wrapper for the whole page: d-block undoes the flex that the layout's
+   row-deck puts on each column, which would set the cards side by side. #}
+<div class="col-12 d-block">
+  {% if error %}
+  <div class="alert alert-danger" role="alert">{{ error }}</div>
+  {% endif %}
+  {% if message %}
+  <div class="alert alert-success" role="status">{{ message }}</div>
+  {% endif %}
+
+  {% if launch_day and not (rows.monthly and rows.yearly) %}
+  <div class="alert alert-warning" role="alert">
+    {% if launched %}
+    {{ _("Billing started on %(day)s, but a rhythm has no price. No band can subscribe, and the free months run out all the same.", day=launch_day | day) }}
+    {% else %}
+    {{ _("Billing starts on %(day)s, but a rhythm has no price. No band will be able to subscribe, and the free months will run out all the same.", day=launch_day | day) }}
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="alert alert-info" role="status">
+    {{ _("Every subscription follows the price list. A new price applies to the periods that start once it is in effect, and 30 days after the subscribers were told. A new price waits and applies to nobody until it is announced: announcing it e-mails the board of every subscription of its rhythm.") }}
+  </div>
+
+  <div class="row row-cards mb-3">
+    {% for rhythm, label in rhythms.items() %}
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">{{ label }}</h3>
+        </div>
+        {% if rows[rhythm] %}
+        <div class="table-responsive">
+          <table class="table card-table">
+            <thead>
+              <tr>
+                <th scope="col">{{ _("Price") }}</th>
+                <th scope="col">{{ _("From") }}</th>
+                <th scope="col">{{ _("State") }}</th>
+                <th scope="col"><span class="visually-hidden">{{ _("Actions") }}</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in rows[rhythm] %}
+              {% set state = states[row.state.value] %}
+              <tr>
+                <td>{{ euros(row.price.amount_cents) }}</td>
+                <td>{{ (row.applies_from or row.price.effective_on) | day }}</td>
+                <td><span class="badge {{ state[1] }}">{{ state[0] }}</span></td>
+                <td class="text-end">
+                  {% if row.state.value == 'waiting' %}
+                  <form method="POST" class="d-inline">
+                    <input type="hidden" name="action" value="announce">
+                    <input type="hidden" name="token" value="{{ token }}">
+                    <input type="hidden" name="price_id" value="{{ row.price.id }}">
+                    <button type="submit" class="btn btn-sm btn-primary">{{ _("Announce") }}</button>
+                  </form>
+                  {% endif %}
+                  {% if row.removable %}
+                  <form method="POST" class="d-inline">
+                    <input type="hidden" name="action" value="remove">
+                    <input type="hidden" name="token" value="{{ token }}">
+                    <input type="hidden" name="price_id" value="{{ row.price.id }}">
+                    <button type="submit" class="btn btn-sm">{{ _("Remove") }}</button>
+                  </form>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="card-body text-secondary">{{ _("No price yet: no band can subscribe.") }}</div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Add a price") }}</h3>
+    </div>
+    <div class="card-body">
+      <form method="POST">
+        <input type="hidden" name="action" value="add">
+        <input type="hidden" name="token" value="{{ token }}">
+        <div class="row g-2 mb-2">
+          <div class="col-md-4">
+            <label class="form-label" for="price-rhythm">{{ _("Rhythm") }}</label>
+            <select class="form-select" id="price-rhythm" name="rhythm" required>
+              {% for rhythm, label in rhythms.items() %}
+              <option value="{{ rhythm }}" {% if values and values.rhythm == rhythm %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="price-amount">{{ _("Price in euros") }}</label>
+            <input class="form-control" id="price-amount" name="amount" inputmode="decimal" required value="{{ values.amount if values else '' }}">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="price-day">{{ _("From") }}</label>
+            <input class="form-control" id="price-day" name="effective_on" type="date" required value="{{ values.effective_on if values else '' }}">
+          </div>
+        </div>
+        <p class="text-secondary small">
+          {{ _("The first price of a rhythm applies at once. A later one takes effect 30 days from today at the earliest.") }}
+        </p>
+        <button type="submit" class="btn btn-primary">{{ _("Add") }}</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

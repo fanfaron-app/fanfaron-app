@@ -1,0 +1,27 @@
+{
+    "name": "fanfaron-e2e",
+    "version": "0.1.0",
+    "license": "MIT",
+    "private": true,
+    "type": "module",
+    "packageManager": "pnpm@11.21.0",
+    "scripts": {
+        "check": "tsc --noEmit",
+        "test": "npx bddgen && playwright test",
+        "test:ui": "npx bddgen && playwright test --ui",
+        "test:debug": "npx bddgen && playwright test --debug",
+        "lint": "biome check .",
+        "format": "biome check --write ."
+    },
+    "devDependencies": {
+        "@biomejs/biome": "^2.6.10",
+        "@playwright/test": "^1.65.1",
+        "@types/node": "^24.19.4",
+        "playwright-bdd": "^9.2.1",
+        "typescript": "^6.0.3"
+    },
+    "dependencies": {
+        "@types/better-sqlite3": "^9.6.0",
+        "better-sqlite3": "^13.2.0"
+    }
+}

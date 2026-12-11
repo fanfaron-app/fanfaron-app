@@ -1,0 +1,12 @@
+{# The action of a mail, as wide as the text column, like the app's main
+   buttons on a phone. The colour sits on the cell, so a client that ignores
+   the link's padding still shows the button. #}
+{% macro button(url, label, margin) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:{{ margin }};">
+<tr>
+<td align="center" style="border-radius:8px;background-color:{{ button_color }};">
+<a href="{{ url }}" style="display:block;padding:12px 24px;border-radius:8px;font-family:{{ font }};font-size:16px;line-height:24px;font-weight:600;text-align:center;color:{{ button_text_color }};text-decoration:none;">{{ label }}</a>
+</td>
+</tr>
+</table>
+{%- endmacro %}

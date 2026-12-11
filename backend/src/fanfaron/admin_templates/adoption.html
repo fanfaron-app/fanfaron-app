@@ -1,0 +1,191 @@
+{% extends "sqladmin/layout.html" %}
+
+{# The charts are drawn here, from the coordinates the service computed: no
+   script, and the browser's own tooltip tells each week's value. The colours
+   are SVG attributes, as the backoffice loads no stylesheet of its own. #}
+{% macro axis(chart) %}
+  <text x="0" y="9" font-size="10" fill="#667382">{{ chart.top }}</text>
+  <line x1="0" y1="12.5" x2="320" y2="12.5" stroke="#e6e7e9"></line>
+  <line x1="0" y1="60.5" x2="320" y2="60.5" stroke="#e6e7e9"></line>
+  {% for tick in chart.ticks %}
+  <text x="{{ tick.x }}" y="122" font-size="10" fill="#667382">{{ tick.label }}</text>
+  {% endfor %}
+{% endmacro %}
+
+{% macro chart_table(chart) %}
+<details class="mt-2">
+  <summary class="text-secondary small">{{ _("Week by week") }}</summary>
+  <table class="table table-sm mt-2 mb-0">
+    <thead><tr><th>{{ _("Week of") }}</th><th class="text-end">{{ chart.title }}</th></tr></thead>
+    <tbody>
+      {% for week in chart.weeks %}
+      <tr><td>{{ week.label }}</td><td class="text-end">{{ week.value if week.value is not none else _("Not counted") }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</details>
+{% endmacro %}
+
+{% macro line_card(chart) %}
+<div class="col-md-6 col-xl-4">
+  <div class="card">
+    <div class="card-body">
+      <div class="subheader">{{ chart.title }}</div>
+      <div class="h1 mb-1">{{ chart.headline }} <span class="fs-4 fw-normal text-secondary">{{ chart.note }}</span></div>
+      <svg viewBox="0 0 320 126" class="w-100 text-primary" role="img" aria-label="{{ chart.aria }}">
+        {{ axis(chart) }}
+        <line x1="0" y1="108.5" x2="320" y2="108.5" stroke="#c9cfd6"></line>
+        <polyline points="{{ chart.points }}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></polyline>
+        {% if chart.dot %}<circle cx="{{ chart.dot[0] }}" cy="{{ chart.dot[1] }}" r="4" fill="currentColor"></circle>{% endif %}
+        {% for hit in chart.hits %}
+        <rect x="{{ hit.x }}" y="12" width="{{ hit.width }}" height="96" fill="transparent"><title>{{ hit.label }}</title></rect>
+        {% endfor %}
+      </svg>
+      {{ chart_table(chart) }}
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro bar_card(chart) %}
+<div class="col-md-6 col-xl-4">
+  <div class="card">
+    <div class="card-body">
+      <div class="subheader">{{ chart.title }}</div>
+      <div class="h1 mb-1">{{ chart.headline if chart.headline is not none else '–' }} <span class="fs-4 fw-normal text-secondary">{{ _("last week") }}</span></div>
+      <div class="text-secondary">{{ chart.note }}</div>
+      {% if chart.empty %}
+      <p class="text-secondary border rounded p-3 mt-2 mb-0">{{ _("No week counted yet. The first count shows once a whole week has gone by.") }}</p>
+      {% else %}
+      <svg viewBox="0 0 320 126" class="w-100 text-primary" role="img" aria-label="{{ chart.aria }}">
+        {{ axis(chart) }}
+        {% for bar in chart.bars %}
+        <rect x="{{ bar.x }}" y="{{ bar.y }}" width="{{ bar.width }}" height="{{ bar.height }}" rx="1.5" fill="currentColor"><title>{{ bar.label }}</title></rect>
+        {% endfor %}
+        <line x1="0" y1="108.5" x2="320" y2="108.5" stroke="#c9cfd6"></line>
+      </svg>
+      {{ chart_table(chart) }}
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro rate(value) %}{{ '–' if value is none else '%d%%' | format((value * 100) | round) }}{% endmacro %}
+
+{% block content %}
+<div class="col-12">
+  <div>
+  <nav class="btn-group" aria-label="{{ _('Period') }}">
+    {% for key, label in periods.items() %}
+    <a class="btn{{ ' btn-primary' if key == period else '' }}" href="{{ url_for('admin:view-adoption').include_query_params(period=key) }}"{% if key == period %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <p class="text-secondary mt-2 mb-0">
+    {{ _("Deleted bands and closed accounts are gone from the curves, from their first week on.") }}
+    {{ ngettext("Musicians count from their invitation, and the feed is kept %(num)d day.", "Musicians count from their invitation, and the feed is kept %(num)d days.", retention_days) }}
+  </p>
+  </div>
+</div>
+
+<div class="col-12"><h2 class="page-title">{{ _("Growth") }}</h2></div>
+{% for chart in page.growth %}{{ line_card(chart) }}{% endfor %}
+
+<div class="col-12"><h2 class="page-title">{{ _("Activity per week") }}</h2></div>
+{% for chart in page.activity %}{{ bar_card(chart) }}{% endfor %}
+
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Sections bands use") }}</h3>
+      <span class="card-subtitle ms-auto">{{ ngettext("Of %(num)d band", "Of %(num)d bands", page.bands) }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>{{ _("Section") }}</th><th>{{ _("Turned on") }}</th><th>{{ _("Used in 30 days") }}</th></tr></thead>
+        <tbody>
+          {% for section in page.sections %}
+          <tr>
+            <td>{{ section.name }}</td>
+            <td>{{ _("%(part)d of %(whole)d", part=section.on, whole=page.bands) }}</td>
+            <td>
+              {% if section.used is not none %}
+              <div class="d-flex align-items-center gap-2">
+                <progress class="progress progress-sm w-25" value="{{ section.used }}" max="{{ page.bands or 1 }}" aria-label="{{ ngettext('%(section)s: used by %(part)d of %(num)d band', '%(section)s: used by %(part)d of %(num)d bands', page.bands, section=section.name, part=section.used) }}"></progress>
+                <span>{{ _("%(part)d of %(whole)d", part=section.used, whole=page.bands) }}</span>
+              </div>
+              {% endif %}
+              <div class="small text-secondary">{{ section.how }}</div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="col-12"><h2 class="page-title">{{ _("Engagement") }}</h2></div>
+<div class="col-sm-6 col-lg-3">
+  <div class="card">
+    <div class="card-body">
+      <div class="subheader">{{ _("Band size") }}</div>
+      <div class="h1 mb-1">{{ '–' if page.engagement.band_size is none else '%g' | format(page.engagement.band_size) }} <span class="fs-4 fw-normal text-secondary">{{ _("musicians, median") }}</span></div>
+      {% if page.engagement.smallest_band is not none %}<div class="text-secondary">{{ _("From %(smallest)d to %(largest)d", smallest=page.engagement.smallest_band, largest=page.engagement.largest_band) }}</div>{% endif %}
+    </div>
+  </div>
+</div>
+<div class="col-sm-6 col-lg-3">
+  <div class="card">
+    <div class="card-body">
+      <div class="subheader">{{ _("Attendance answers") }}</div>
+      <div class="h1 mb-1">{{ rate(page.engagement.answer_rate) }}</div>
+      <div class="text-secondary">{{ _("Musicians who answered, for the events held in 30 days") }}</div>
+    </div>
+  </div>
+</div>
+<div class="col-sm-6 col-lg-3">
+  <div class="card">
+    <div class="card-body">
+      <div class="subheader">{{ _("Announcements read") }}</div>
+      <div class="h1 mb-1">{{ rate(page.engagement.read_rate) }}</div>
+      <div class="text-secondary">{{ _("Members who read an announcement within 7 days") }}</div>
+    </div>
+  </div>
+</div>
+<div class="col-sm-6 col-lg-3">
+  <div class="card">
+    <div class="card-body">
+      <div class="subheader">{{ _("Push notifications") }}</div>
+      <div class="h1 mb-1">{{ rate(page.engagement.push_rate) }}</div>
+      <div class="text-secondary">{{ _("Accounts active in 30 days with a device subscribed") }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="col-12"><h2 class="page-title">{{ _("Channels") }}</h2></div>
+{% for title, note, shares, total in [
+  (_("Where active accounts use the app"), ngettext("In 30 days, of %(num)d account", "In 30 days, of %(num)d accounts", page.active_30d), page.platforms, page.active_30d),
+  (_("How accounts sign in"), ngettext("Of %(num)d account", "Of %(num)d accounts", page.accounts), page.logins, page.accounts),
+] %}
+<div class="col-md-6">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ title }}</h3>
+      <span class="card-subtitle ms-auto">{{ note }}</span>
+    </div>
+    <div class="card-body">
+      {% for share in shares %}
+      <div class="row align-items-center g-2 mb-2">
+        <div class="col-4">{{ share.name }}</div>
+        <div class="col"><progress class="progress" value="{{ share.count }}" max="{{ total or 1 }}" aria-label="{{ _('%(name)s: %(part)d of %(whole)d', name=share.name, part=share.count, whole=total) }}"></progress></div>
+        <div class="col-2 text-end">{{ share.count }}</div>
+      </div>
+      {% else %}
+      <p class="text-secondary mb-0">{{ _("No account in 30 days.") }}</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endfor %}
+{% endblock %}

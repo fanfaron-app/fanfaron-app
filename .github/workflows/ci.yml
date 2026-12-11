@@ -1,0 +1,330 @@
+# Fanfaron.app CI: tests and API compatibility, on main and on pull requests.
+# It builds no image: images.yml does, for a release tag or on demand.
+
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push cancels the run of the older one on a pull request. Pushes to
+# main queue instead: the deployment refuses a commit whose CI did not
+# succeed, so a cancelled run would leave a commit that can never be deployed.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_name != 'main' }}
+
+# Every job asks for what it needs.
+permissions: {}
+
+# Colours in the job logs. The tools see no terminal here and would print plain
+# text otherwise. mypy has its own switch.
+env:
+  FORCE_COLOR: "1"
+  MYPY_FORCE_COLOR: "1"
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    container: ghcr.io/astral-sh/uv:python3.14-trixie-slim@sha256:112f89760bd54b63c84d140151ea5f3d849278e54f6f939f2c40a57f3e33d895
+    # Inside the workspace on purpose, not in the image's home directory. The
+    # workspace is a docker volume and the container's home is its writable
+    # layer: two filesystems, so uv cannot hardlink the cache into .venv.
+    env:
+      UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Keyed on the lockfile: a resolved set of wheels is exactly what uv.lock
+      # names, so a hit makes `uv sync` a link farm rather than a download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .uv-cache
+          key: uv-${{ hashFiles('backend/uv.lock') }}
+          restore-keys: uv-
+      - run: uv sync --frozen --extra dev
+        working-directory: backend
+      - name: Ruff
+        run: uv run ruff check src tests scripts alembic
+        working-directory: backend
+      # Mypy takes about 40 s from scratch, and under a second from a cache.
+      # One cache a day per branch: the first green run of the day saves it,
+      # the later runs restore it. The lockfile is in the key: a new mypy or
+      # plugin version makes the old cache useless.
+      - name: Day of the mypy cache
+        id: mypy-day
+        run: echo "day=$(date +%F)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: backend/.mypy_cache
+          key: mypy-${{ github.ref_name }}-${{ hashFiles('backend/uv.lock') }}-${{ steps.mypy-day.outputs.day }}
+          restore-keys: mypy-${{ github.ref_name }}-${{ hashFiles('backend/uv.lock') }}-
+      - name: Mypy
+        run: uv run mypy src
+        working-directory: backend
+      # The tests run on SQLite and on PostgreSQL 18, the version production
+      # runs. Debian ships 17, so PostgreSQL comes from the PGDG repository.
+      # pytest-postgresql starts its own servers, so Debian's default cluster
+      # is not created.
+      - name: Install PostgreSQL 18
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends postgresql-common ca-certificates curl
+          /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          mkdir -p /etc/postgresql-common/createcluster.d
+          echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.d/tests.conf
+          apt-get install -y --no-install-recommends postgresql-18
+      # PostgreSQL refuses to run as root. A plain user runs the tests, and it
+      # owns the backend directory, where the tests write.
+      - name: Test user
+        run: |
+          useradd --create-home tests
+          chown -R tests .
+        working-directory: backend
+      # 4 workers: the runner has 4 cores.
+      - name: Tests + coverage (100%), on SQLite and PostgreSQL
+        run: |
+          runuser -u tests -- env PATH="/usr/lib/postgresql/18/bin:$PATH" \
+            .venv/bin/python -m pytest -n 4 --db sqlite --db postgresql --cov=fanfaron --cov-report=term-missing
+        working-directory: backend
+
+  # Compares the API description with the one in production. Fails on a change
+  # that would break an installed older client: an APK or a cached PWA keeps
+  # calling the API it was built for. The rules are in backend/.oasdiff.yaml.
+  # The tests keep backend/openapi.json in step with the code.
+  api-compat:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Compared with the version in production, not with the previous push:
+      # a breaking change stays red until it is accepted in
+      # oasdiff-accepted.txt, instead of passing on the next push. The API
+      # says which commit it runs.
+      - name: Find the version in production
+        id: prod
+        run: |
+          version=$(curl -fsS --max-time 20 https://fanfaron.app/api/health | jq -r '.version // empty')
+          echo "sha=$version" >> "$GITHUB_OUTPUT"
+      - name: Breaking changes since the version in production
+        env:
+          BASE: ${{ steps.prod.outputs.sha }}
+        run: |
+          if [ -z "$BASE" ]; then
+            echo "::warning::The API in production does not say its version: nothing to compare."
+            exit 0
+          fi
+          # The checkout is shallow: fetch the base unless it is already here.
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null \
+            && ! git fetch --depth=1 origin "$BASE"; then
+            # Failing open here would let a breaking change reach prod.
+            echo "::error::Cannot fetch $BASE, the version in prod."
+            exit 1
+          fi
+          if ! git cat-file -e "$BASE:backend/openapi.json" 2>/dev/null; then
+            echo "No API description at $BASE: nothing to compare."
+            exit 0
+          fi
+          echo "Comparing with $BASE, the version in production."
+          git show "$BASE:backend/openapi.json" > base-openapi.json
+          # The tool's own image, so that Renovate follows its version. Run from
+          # here rather than as the job's container: the image is Alpine, where
+          # the actions cannot run.
+          docker run --rm -v "$PWD:/work" -w /work \
+            tufin/oasdiff:v1.39.0@sha256:004bef22058ace818b61f0eb2f05efb89fc6a3882f68bf4db0b6a86f40723fe0 \
+            breaking base-openapi.json openapi.json
+        working-directory: backend
+
+  frontend:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    container: node:24-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: corepack enable
+      # pnpm's content-addressable store, not node_modules: the store is what
+      # costs network, node_modules is links into it. In the workspace for the
+      # reason spelled out on UV_CACHE_DIR above.
+      - id: pnpm-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .pnpm-store
+          key: pnpm-frontend-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+          restore-keys: pnpm-frontend-
+      - run: pnpm install --frozen-lockfile --store-dir "$GITHUB_WORKSPACE/.pnpm-store"
+        working-directory: frontend
+      # On a new lockfile, the store comes from an older key and keeps the
+      # packages that are no longer used. The prune removes the files that no
+      # node_modules links to, so the store does not grow at each update. Each
+      # job has its own key prefix: a store pruned for one job lacks the
+      # packages of the other.
+      - name: Prune the pnpm store
+        if: steps.pnpm-cache.outputs.cache-hit != 'true'
+        run: pnpm store prune --store-dir "$GITHUB_WORKSPACE/.pnpm-store"
+        working-directory: frontend
+      - name: Biome
+        run: pnpm exec biome check .
+        working-directory: frontend
+      - name: svelte-check
+        run: pnpm run check
+        working-directory: frontend
+      # The production build, to catch what only it breaks. Every build input
+      # is in the key, and there are no restore-keys: a near-enough bundle is
+      # the wrong application. Keep this list and the e2e job's `spa-dev` one
+      # in step.
+      - id: spa
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: frontend/build
+          key: spa-web-${{ hashFiles('frontend/src/**', 'frontend/static/**', 'frontend/messages/**', 'frontend/project.inlang/**', 'frontend/plugins/**', 'frontend/vite.config.ts', 'frontend/svelte.config.js', 'frontend/tsconfig.json', 'frontend/package.json', 'frontend/pnpm-lock.yaml', 'frontend/.env.web') }}
+
+      - name: Build SPA
+        if: steps.spa.outputs.cache-hit != 'true'
+        run: pnpm build
+        working-directory: frontend
+
+      # A source map left in the bundle would be served to anyone.
+      - name: Check that no source map is left
+        run: |
+          maps=$(find build -name '*.map')
+          if [ -n "$maps" ]; then
+            echo "Source maps left in the bundle:"
+            echo "$maps"
+            exit 1
+          fi
+        working-directory: frontend
+
+  e2e:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    # Keep this tag in step with e2e/package.json's @playwright/test: the image
+    # ships the browsers, and Playwright refuses to drive a build it did not
+    # pin.
+    container: mcr.microsoft.com/playwright:v1.65.1-jammy@sha256:b0ee5ce5e14ac42c394c0564a0a30adbda052153c611561bb2d31263593d6dd8
+    # A run that spends its time re-spawning servers must fail, not idle until
+    # the runner's own limit.
+    timeout-minutes: 30
+    # The fixtures spawn a fakeredis TCP server per worker, for the API's
+    # sessions and for Dramatiq. So e2e needs no external services, just the
+    # seeded SQLite database.
+    env:
+      UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The Playwright image ships node but no Python: install uv directly.
+      - name: Install uv + enable corepack
+        run: |
+          command -v curl >/dev/null || (apt-get update && apt-get install -y --no-install-recommends curl ca-certificates)
+          curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin INSTALLER_NO_MODIFY_PATH=1 sh
+          uv --version
+          # From Playwright 1.64 the image runs Node 26, which no longer bundles
+          # corepack, and installs yarn globally. corepack ships its own yarn
+          # shims, so npm refuses to install it over yarn's. This project uses
+          # no yarn: --force replaces them.
+          npm install -g --force corepack@0.37.0
+          corepack enable
+      # Both pnpm workspaces share one store, hence a single key over both
+      # lockfiles.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .uv-cache
+          key: uv-${{ hashFiles('backend/uv.lock') }}
+          restore-keys: uv-
+      - id: pnpm-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .pnpm-store
+          key: pnpm-e2e-${{ hashFiles('frontend/pnpm-lock.yaml', 'e2e/pnpm-lock.yaml') }}
+          # Not a bare `pnpm-`: the frontend store is pruned without the e2e
+          # packages, so it comes second.
+          restore-keys: |
+            pnpm-e2e-
+            pnpm-frontend-
+      # This image ships no Python, so uv downloads the one that
+      # backend/.python-version names.
+      - run: uv sync --frozen --extra dev
+        working-directory: backend
+      - run: pnpm install --frozen-lockfile --store-dir "$GITHUB_WORKSPACE/.pnpm-store"
+        working-directory: frontend
+      - run: pnpm install --frozen-lockfile --store-dir "$GITHUB_WORKSPACE/.pnpm-store"
+        working-directory: e2e
+      # After both installs: a package used by only one of the two workspaces
+      # must stay.
+      - name: Prune the pnpm store
+        if: steps.pnpm-cache.outputs.cache-hit != 'true'
+        run: pnpm store prune --store-dir "$GITHUB_WORKSPACE/.pnpm-store"
+        working-directory: e2e
+
+      # The same two gates the frontend job has, on the e2e workspace. Ahead of
+      # the seed and the build so a type error fails before either runs.
+      - name: Biome
+        run: pnpm lint
+        working-directory: e2e
+      - name: Typecheck
+        run: pnpm check
+        working-directory: e2e
+
+      # The global setup builds the SPA in development mode before spawning the
+      # workers. Cache that bundle, for the commits that leave the frontend
+      # alone. The key has to name everything the build reads: miss one input
+      # and a stale bundle is served to a green suite. No restore-keys: a
+      # near-enough bundle is the wrong application. Keep this list and the
+      # frontend job's `spa-web` one in step: they differ only by the .env file
+      # the mode loads.
+      - id: spa
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            frontend/build
+            frontend/.svelte-kit
+          key: spa-dev-${{ hashFiles('frontend/src/**', 'frontend/static/**', 'frontend/messages/**', 'frontend/project.inlang/**', 'frontend/plugins/**', 'frontend/vite.config.ts', 'frontend/svelte.config.js', 'frontend/tsconfig.json', 'frontend/package.json', 'frontend/pnpm-lock.yaml', 'frontend/.env.development') }}
+
+      # bddgen loads the step files, which read the seed database at import
+      # time, so it must exist before `pnpm test`. Mirrors `just db-reset-e2e`.
+      - name: Seed the e2e database
+        working-directory: backend
+        run: DATABASE_URL=sqlite+aiosqlite:///fanfaron_e2e.db uv run python scripts/seed_e2e.py
+      - name: e2e (Playwright BDD)
+        run: pnpm test
+        working-directory: e2e
+        env:
+          E2E_SKIP_BUILD: ${{ steps.spa.outputs.cache-hit == 'true' && '1' || '' }}
+
+  # The same audit as the prek hook, for the pull requests of contributors who
+  # do not run it.
+  workflows:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    container: ghcr.io/astral-sh/uv:python3.14-trixie-slim@sha256:112f89760bd54b63c84d140151ea5f3d849278e54f6f939f2c40a57f3e33d895
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Offline: the online audits need a token.
+      - name: zizmor
+        run: uvx zizmor@1.33.1 --no-progress --offline .github/
+
+  # The one check that branch protection requires, and that the deployment
+  # looks for: it fails when any job failed or was skipped.
+  all-green:
+    if: always()
+    needs: [backend, api-compat, frontend, e2e, workflows]
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Logo of the second demo band, shown when its concert clashes with an event
+     of the first band. Same style as logo.svg, in another colour.
+     Rendered with: rsvg-convert -w 512 -h 512 harbour.svg -o harbour.png -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <circle cx="256" cy="256" r="248" fill="#1F3A5F"/>
+  <circle cx="256" cy="256" r="222" fill="none" stroke="#F3E3C3" stroke-width="8"/>
+  <g fill="#F3E3C3">
+    <circle cx="256" cy="122" r="24" fill="none" stroke="#F3E3C3" stroke-width="14"/>
+    <rect x="190" y="160" width="132" height="20" rx="10"/>
+    <rect x="246" y="140" width="20" height="252" rx="10"/>
+    <path d="M150 300 Q158 398 256 404 Q354 398 362 300" fill="none" stroke="#F3E3C3" stroke-width="20" stroke-linecap="round"/>
+    <path d="M150 262 L122 322 L178 314 Z"/>
+    <path d="M362 262 L334 314 L390 322 Z"/>
+    <path d="M150 440 q53 -26 106 0 t106 0" fill="none" stroke="#F3E3C3" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 22"/>
+  </g>
+</svg>

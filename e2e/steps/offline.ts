@@ -1,0 +1,363 @@
+import type { Locator, Page } from '@playwright/test';
+import { createBdd } from 'playwright-bdd';
+import { expect, test } from '../fixtures';
+import { createEvent, getFanfareSlug } from '../helpers/db';
+
+const { Given, When, Then } = createBdd(test);
+
+const fanfareSlug = getFanfareSlug();
+
+// Above the probe's 30 s ceiling, plus the time to reload what it refreshes.
+const PROBE_WAIT_MS = 40_000;
+
+/** A header action, an answer chip: whatever carries this accessible name and is
+ *  on screen. Master-detail renders a header per pane, so the visible one wins. */
+function action(page: Page, label: string): Locator {
+    // Named by an aria-label, by its own text (the answers of the event page
+    // are radios), or by the start of a longer name (a musician's answer
+    // button says the answer after the musician).
+    const pattern = new RegExp(
+        `^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
+    );
+    return page
+        .locator(`[aria-label="${label}"]`)
+        .or(page.getByRole('radio', { name: label, exact: true }))
+        .or(page.getByRole('button', { name: pattern }))
+        .filter({ visible: true })
+        .first();
+}
+
+When('I go offline', async ({ page }) => {
+    await page.context().setOffline(true);
+    // Playwright's setOffline fails requests but doesn't fire the DOM event a
+    // real browser dispatches on connectivity loss; simulate it.
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+});
+
+When('I go back online', async ({ page }) => {
+    await page.context().setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+});
+
+Given('the browser reports no network when it starts', async ({ page }) => {
+    // Not `setOffline`: the point is a browser that *claims* to be offline while
+    // requests actually work, which is what `navigator.onLine` does when it lags
+    // behind the interface. The app reads it once at startup, and no `online`
+    // event ever follows a drop that never happened.
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'onLine', {
+            configurable: true,
+            get: () => false,
+        });
+    });
+});
+
+Given('the server errors on the announcements list', async ({ page }) => {
+    // Answered, not aborted: the app has to see the server reply, so that the
+    // store knows the link works and the browser's own lie is the only thing
+    // left that could make the screen talk about the network.
+    await page.route(/\/announcements\?/, (route) =>
+        route.fulfill({ status: 500, body: '' }),
+    );
+});
+
+Given('the announcements list cannot reach the server', async ({ page }) => {
+    // Aborted, which a fetch reports the way a lost link does — the one case
+    // where naming the network is right.
+    await page.route(/\/announcements\?/, (route) => route.abort());
+});
+
+Then('the failure does not blame the network', async ({ page }) => {
+    await expect(page.getByText('Something went wrong')).toBeVisible();
+    await expect(
+        page.getByText("This content isn't available offline."),
+    ).toHaveCount(0);
+});
+
+Then('the failure blames the network', async ({ page }) => {
+    await expect(
+        page.getByText("This content isn't available offline."),
+    ).toBeVisible();
+});
+
+Given('the app is kept on this device', async ({ page }) => {
+    // `ready` resolves only once a worker is *active*, which cannot happen
+    // before its install event — and so its precaching — has finished. Waiting
+    // on `navigator.serviceWorker.controller` instead would wait for ever: a
+    // first-ever worker does not claim the page that installed it, and the next
+    // launch is the one it serves. Which is the launch this scenario is about.
+    await page.evaluate(() =>
+        navigator.serviceWorker.ready.then(() => undefined),
+    );
+});
+
+When('I launch the app again', async ({ page }) => {
+    await page.reload();
+});
+
+Then('the app is running', async ({ page }) => {
+    // The page it was launched on, chrome and all. Without a worker to answer
+    // the navigation this launch reaches the browser's ERR_INTERNET_DISCONNECTED
+    // page, where none of this exists.
+    //
+    // Deliberately not the app's offline notice, which is what it renders when a
+    // load comes up empty: that was the outcome here until two separate bugs
+    // were fixed — the route's own code was not on the device, and the cache was
+    // read before the session naming it was restored — and asserting it would
+    // have frozen both into the suite as the expected behaviour.
+    await expect(
+        page.getByRole('navigation', { name: 'Navigation' }),
+    ).toBeVisible();
+    await expect(
+        page.getByRole('heading', { name: 'Sheet music' }),
+    ).toBeVisible();
+});
+
+Given('the server stops answering', async ({ page }) => {
+    // Every API call fails while the browser still reports a network: the case
+    // no OS event ever announces, a server down or a link that drops packets.
+    await page.route('**/api/**', (route) => route.abort());
+});
+
+Given('the server is down behind the proxy', async ({ page }) => {
+    // The proxy answers, with its own error page: what nginx sends while the
+    // server restarts for a deployment.
+    await page.route('**/api/**', (route) =>
+        route.fulfill({
+            status: 502,
+            contentType: 'text/html',
+            body: '<html><body><h1>502 Bad Gateway</h1></body></html>',
+        }),
+    );
+});
+
+Given('the server refuses the announcements list for now', async ({ page }) => {
+    // The same status as a proxy whose server is down, but in JSON: the server
+    // itself answered.
+    await page.route(/\/announcements\?/, (route) =>
+        route.fulfill({ status: 503, json: { detail: 'Try again later' } }),
+    );
+});
+
+When('the server answers again', async ({ page }) => {
+    await page.unroute('**/api/**');
+});
+
+Then(
+    'the {string} button comes back without leaving the page',
+    async ({ page }, name: string) => {
+        // Nothing on the page sends a request by itself, so only the
+        // reachability probe can notice the server is back. It waits a random
+        // delay below a ceiling that reaches 30 s, hence the timeout above it.
+        const url = page.url();
+        await expect(page.getByRole('button', { name })).toBeEnabled({
+            timeout: PROBE_WAIT_MS,
+        });
+        expect(page.url()).toBe(url);
+    },
+);
+
+Given(
+    'the band adds the event {string} meanwhile',
+    async ({ workerServers }, name: string) => {
+        createEvent(
+            workerServers.dbPath,
+            fanfareSlug,
+            name,
+            '2027-09-01T20:00:00Z',
+        );
+    },
+);
+
+When('I go to {string} in the navigation', async ({ page }, label: string) => {
+    // Inside the app, not a reload: a reload with no server cannot start the
+    // app at all, while a navigation draws the page from the offline cache.
+    await page
+        .getByRole('navigation', { name: 'Navigation' })
+        .filter({ visible: true })
+        .first()
+        .getByRole('link', { name: label })
+        .click();
+});
+
+Then(
+    'the text {string} appears without leaving the page',
+    async ({ page }, text: string) => {
+        // Same wait as for the button above: only the probe notices the
+        // server, after a random delay, and the reload it starts follows.
+        const url = page.url();
+        await expect(page.getByText(text).first()).toBeVisible({
+            timeout: PROBE_WAIT_MS,
+        });
+        expect(page.url()).toBe(url);
+    },
+);
+
+Then('the {string} action is available', async ({ page }, label: string) => {
+    await expect(action(page, label)).not.toHaveAttribute(
+        'aria-disabled',
+        'true',
+    );
+});
+
+Then('the {string} action is turned off', async ({ page }, label: string) => {
+    await expect(action(page, label)).toHaveAttribute('aria-disabled', 'true');
+});
+
+When('I tap the {string} action', async ({ page }, label: string) => {
+    // force, because the point of the step is to tap something Playwright
+    // considers disabled: `aria-disabled` fails its actionability check, while a
+    // real browser still delivers the click — which is the whole reason the
+    // control carries that attribute rather than `disabled`.
+    await action(page, label).click({ force: true });
+});
+
+Then('I am told the action needs a connection', async ({ page }) => {
+    await expect(
+        page.getByText("You're offline — this action isn't available."),
+    ).toBeVisible();
+});
+
+Then("I can read the piece's parts", async ({ page }) => {
+    // The reader entry point only renders once the piece's parts are known, so
+    // it standing there means the metadata this scenario is about to read
+    // offline has landed.
+    await expect(
+        page.getByRole('button', { name: 'Play', exact: true }).first(),
+    ).toBeVisible();
+});
+
+Given('I navigate to the offline settings page', async ({ page }) => {
+    await page.goto(`/fanfare/${fanfareSlug}/settings/offline`);
+});
+
+/** The instrument's box, whose name says "My instrument" for the member's own desk. */
+function instrumentBox(page: Page, instrument: string): Locator {
+    return page.getByRole('checkbox', { name: instrument });
+}
+
+Given('parts download slowly', async ({ page }) => {
+    // The seeded library holds a single piece, so a sync is over long before a
+    // second instrument can be ticked. Stretch each part download to open a window
+    // wide enough to click in.
+    await page.route(/\/uploads\/piece-.*\.pdf/, async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await route.continue();
+    });
+});
+
+Given('the library cannot sync again', async ({ page }) => {
+    // The sheet music layout reconciles on mount, which would download whatever
+    // the queue dropped and hide the very bug this checks for. Refused by the
+    // server rather than aborted: an aborted request reads as a connection
+    // loss, and the recovery that follows invalidates every load
+    // mid-navigation. Not a 503 with no body either, which reads as a proxy
+    // whose server is down: the same loss.
+    await page.route(/\/pieces\/manifest/, (route) =>
+        route.fulfill({ status: 500, body: '' }),
+    );
+});
+
+When(
+    'I start keeping the {string} parts offline',
+    async ({ page }, instrument: string) => {
+        const box = instrumentBox(page, instrument);
+        await box.click();
+        await expect(box).toBeChecked();
+        // Deliberately does not wait for the sync to settle: what comes next has
+        // to happen while it runs.
+        await expect(page.getByText(/Downloading/)).toBeVisible();
+    },
+);
+
+Then(
+    'the {string} parts can be picked right away',
+    async ({ page }, instrument: string) => {
+        // Read once, with no retrying: the claim is that the box is live *now*,
+        // while the sync runs. An auto-waiting assertion would sit there until
+        // the sync ended and pass whether or not the boxes were frozen.
+        expect(await instrumentBox(page, instrument).isEnabled()).toBe(true);
+    },
+);
+
+When(
+    'I keep the {string} parts offline',
+    async ({ page }, instrument: string) => {
+        const box = instrumentBox(page, instrument);
+        await box.click();
+        await expect(box).toBeChecked();
+        // Ticked boxes stay disabled for the whole sync (download + metadata warming) and
+        // come back enabled once it settles — which is what the steps that follow
+        // depend on. Given a generous window rather than the default: one
+        // scenario stretches every part download to 1.5s on purpose, which alone
+        // eats most of it, and four workers sharing the machine ate the rest.
+        await expect(box).toBeEnabled({ timeout: 20000 });
+    },
+);
+
+When('I also keep inactive pieces offline', async ({ page }) => {
+    const field = page.locator('label', {
+        hasText: 'Also keep inactive pieces',
+    });
+    await field.getByText('Also keep inactive pieces', { exact: true }).click();
+    const input = field.locator('input[type="checkbox"]');
+    await expect(input).toBeChecked();
+    // Frozen for the whole sync, like a ticked instrument: enabled again once the
+    // inactive pieces' parts have come down.
+    await expect(input).toBeEnabled({ timeout: 20000 });
+});
+
+When(
+    'I stop keeping the {string} parts offline',
+    async ({ page }, instrument: string) => {
+        const box = instrumentBox(page, instrument);
+        await box.click();
+        await expect(box).not.toBeChecked();
+    },
+);
+
+Then(
+    'the {string} parts are kept offline',
+    async ({ page }, instrument: string) => {
+        await expect(instrumentBox(page, instrument)).toBeChecked();
+        await expect(page.getByText('Saved on this device')).toBeVisible();
+    },
+);
+
+Then('nothing is kept offline', async ({ page }) => {
+    await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(0);
+    await expect(page.getByText('Saved on this device')).toHaveCount(0);
+});
+
+// Read inside the reader, the only place that tells a part on the device from
+// one that was left behind. The reader being up on a desk is the positive half,
+// so an absent dialog cannot pass this by default; the two negatives name the
+// two ways a part fails to come up.
+//
+// Deliberately not "a page is drawn": rendering also needs pdf.js's worker,
+// which on the web is an ordinary asset off the HTTP cache rather than
+// something the offline library keeps — asserting on it would test the
+// browser's cache, not the download this scenario is about. The packaged app
+// serves it from its own bundle, and that is where offline reading is validated.
+Then('the part is available offline', async ({ page }) => {
+    const dialog = page.locator('dialog[open]');
+    // The toolbar's file action is the positive half: it renders only when a
+    // part is actually showing for the picked desk, and it lives in the chrome
+    // rather than in a sheet, so the pre-rendered neighbours cannot answer for
+    // it — a text probe can, they are only `inert` and `aria-hidden`, which
+    // getByText does not filter on.
+    await expect(
+        dialog.getByRole('button', { name: 'Download' }),
+    ).toBeVisible();
+    await expect(
+        dialog.getByText("This content isn't available offline."),
+    ).toHaveCount(0);
+});
+
+Then('the part is not available offline', async ({ page }) => {
+    await expect(
+        page
+            .locator('dialog[open]')
+            .getByText("This content isn't available offline."),
+    ).toBeVisible();
+});

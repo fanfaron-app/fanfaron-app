@@ -1,0 +1,26 @@
+{# The sidebar menu. sqladmin folds each group of views into a dropdown that
+   starts closed. Here a group is a heading, with its views always shown below
+   it. A view with no group is a plain entry, as in sqladmin. #}
+{% from 'sqladmin/_macros.html' import menu_item %}
+
+{% macro display_menu(menu, request) %}
+<div class="navbar-nav">
+  {% for item in menu.items %}
+  {% if item.type_ == "View" %}
+  {{ menu_item(item, request) }}
+  {% elif item.type_ == "Category" %}
+  {# A group whose views are all hidden shows no heading. #}
+  {% set group = namespace(shown=false) %}
+  {% for child in item.children %}
+  {% if child.is_visible(request) and child.is_accessible(request) %}{% set group.shown = true %}{% endif %}
+  {% endfor %}
+  {% if group.shown %}
+  <div class="subheader px-3 pt-3 pb-1" data-menu-group="{{ item.name }}">{{ item.display_name }}</div>
+  {% for child in item.children %}
+  {{ menu_item(child, request) }}
+  {% endfor %}
+  {% endif %}
+  {% endif %}
+  {% endfor %}
+</div>
+{% endmacro %}

@@ -1,0 +1,19 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!--
+  Overrides src/main for the staging flavor. The launcher label is the point:
+  two installs sharing an icon and a name are indistinguishable on a phone, and
+  the whole reason for applicationIdSuffix is that both can be there at once.
+
+  package_name and custom_url_scheme are dead weight today — nothing in this
+  project, in Capacitor 8 or in the installed plugins reads either, by name or
+  by getIdentifier. They are overridden anyway because they declare identity:
+  the day an intent-filter picks up custom_url_scheme, two apps claiming
+  app.fanfaron would have Android hand the scheme to whichever it pleases, and
+  that is a miserable bug to track down.
+-->
+<resources>
+    <string name="app_name">Fanfaron (staging)</string>
+    <string name="title_activity_main">Fanfaron (staging)</string>
+    <string name="package_name">app.fanfaron.staging</string>
+    <string name="custom_url_scheme">app.fanfaron.staging</string>
+</resources>

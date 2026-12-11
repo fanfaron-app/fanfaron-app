@@ -1,0 +1,1055 @@
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Literal
+from uuid import UUID, uuid7
+
+from fastapi import APIRouter, Depends, Request, status
+from pydantic import Field, model_validator
+from sqlalchemy import func
+from sqlalchemy.orm import selectinload
+from sqlmodel import col, delete, select
+
+from fanfaron.config import settings
+from fanfaron.errors import ApiError, ErrorCode
+from fanfaron.i18n import negotiate_locale
+from fanfaron.models import (
+    Diet,
+    Fanfare,
+    GarmentCut,
+    GarmentSize,
+    Instrument,
+    InvitationLink,
+    Musician,
+    MusicianRole,
+    User,
+    feature_available,
+)
+from fanfaron.routers.dependencies import (
+    BandFanfare,
+    BandMusician,
+    CurrentUser,
+    DbSession,
+    IdentifiedUser,
+    RedisConn,
+    RequestModel,
+    SuccessResponse,
+    allowed_when_read_only,
+    refuse_in_demo,
+    refuse_new_members_if_read_only,
+    require_board,
+)
+from fanfaron.schemas import DocModel
+from fanfaron.services.activity import (
+    record_member_joined,
+    record_member_left,
+)
+from fanfaron.services.billing import pays_for
+from fanfaron.services.departure import drop_upcoming_answers, recheck_line_ups
+from fanfaron.services.identifier import NormalizedIdentifier
+from fanfaron.services.invitations import Channel, invite
+from fanfaron.services.notifications import (
+    notify_musician_left,
+)
+from fanfaron.services.roster import (
+    board_clauses,
+    has_band_access,
+    on_roster_clauses,
+)
+from fanfaron.services.storage import logo_url
+from fanfaron.services.visibility import (
+    display_name,
+    visible_identity,
+    visible_logistics,
+    visible_name,
+)
+from fanfaron.tasks import evaluate_role, schedule_debounced
+
+router = APIRouter(prefix="/api/fanfare/{slug}", tags=["musicians"])
+
+
+# --- Request / Response models ---
+
+
+class MusicianUpdateRequest(RequestModel):
+    role: MusicianRole | None = None
+    """Member, board or guest — the three are exclusive."""
+
+    primary_instrument_id: UUID | None = None
+    """Primary instrument ID."""
+
+
+class SelfUpdateRequest(RequestModel):
+    primary_instrument_id: UUID | None = None
+    """Primary instrument ID."""
+
+    # Spelled out as the two roles a musician may give themselves rather than
+    # "anything but BOARD", so a future privileged role has to opt in
+    # deliberately instead of being self-service by omission.
+    role: Literal[MusicianRole.MEMBER, MusicianRole.GUEST] | None = None
+    """Own place on the line-up: step off as a guest, or come back onto it.
+    The board seat is not among them — only the board hands it out."""
+
+    share_email: bool | None = None
+    """Whether to share your email with non-board members of this fanfare."""
+
+    share_phone: bool | None = None
+    """Whether to share your phone with non-board members of this fanfare."""
+
+
+class InviteRequest(RequestModel):
+    identifier: NormalizedIdentifier
+    """Email address or phone number of the person to invite.
+
+    Normalized like a login identifier: a phone typed as 06… has to become the
+    same E.164 the account holds, or the invitation misses the existing account
+    and hands the provider a number it cannot dial."""
+
+    notify: bool = True
+    """Send the invitation by SMS or mail. Off, nobody is told and a new account
+    joins the band at once; an existing account still has to accept. The
+    band's invitation quota applies either way, unless the inviter's account may
+    invite in bulk."""
+
+    name: str = Field(default="", max_length=200)
+    """Name given to the account if this call creates it with `notify` off.
+    Required then, so the board does not see a nameless member. Ignored with
+    `notify` on: the invitee names themselves."""
+
+    @model_validator(mode="after")
+    def _silent_needs_a_name(self) -> "InviteRequest":
+        """Refuse a silent invitation without a name."""
+        if not self.notify and not self.name.strip():
+            raise ValueError("name is required when notify is false")
+        return self
+
+
+class AcceptInvitationRequest(RequestModel):
+    primary_instrument_id: UUID | None = None
+    """Instrument the joining musician plays."""
+
+
+class MusicianInstrumentResponse(DocModel):
+    """The instrument section a member is counted in."""
+
+    id: UUID
+    kind: str
+
+
+class MusicianResponse(DocModel):
+    """A member of the band, as `_serialize_musician` sends it.
+
+    The contact fields are what this reader is allowed to see rather than what
+    the account holds, which is why they are all optional.
+    """
+
+    id: UUID
+    user_name: str
+    """Empty for a pending invitee whose invitation carried no identifier."""
+
+    email: str | None
+    phone: str | None
+    avatar: str | None
+    garment_cut: GarmentCut | None
+    """Null unless this reader may see it — the board, or the member themselves."""
+
+    garment_size: GarmentSize | None
+    diet: Diet | None
+    primary_instrument: MusicianInstrumentResponse | None
+    role: str
+    is_board: bool
+    is_pending: bool
+    """Invited but not yet joined. Everything about the account stays out of the
+    response while this is true."""
+
+    has_left: bool
+    created_at: datetime
+
+
+class InvitedMusicianResponse(MusicianResponse):
+    """The member just invited, and how they were told."""
+
+    sent_by: Channel | None
+    """`sms` for a phone number the SMS reached, `email` otherwise. A phone
+    number can get `email` when the SMS was refused and the account had an
+    address to fall back on. None when the invitation was made without
+    notifying anyone."""
+
+
+class InvitationPreviewResponse(DocModel):
+    """The band a pending invitee is being asked to join.
+
+    Flat, unlike the link preview in `invitations`: that one answers a stranger
+    holding a URL, this one answers someone the band already named.
+    """
+
+    name: str
+    slug: str
+    logo: str | None
+    instruments: list[MusicianInstrumentResponse]
+
+
+class InvitationLinkResponse(DocModel):
+    token: str
+    """Opaque token to embed in the shareable /join/{token} URL."""
+
+    expires_at: datetime
+    """When the link stops working."""
+
+
+# --- Helpers ---
+
+
+def _serialize_musician(
+    musician: Musician, *, viewer_is_board: bool, viewer_user_id: UUID
+) -> MusicianResponse:
+    """Serialize a musician with user and instrument info. Contact fields are
+    filtered for non-board viewers per the member's sharing flags."""
+
+    def _without_account(*, user_name: str, has_left: bool) -> MusicianResponse:
+        """The row with everything about the account left out."""
+        return MusicianResponse(
+            id=musician.id,
+            user_name=user_name,
+            email=None,
+            phone=None,
+            avatar=None,
+            garment_cut=None,
+            garment_size=None,
+            diet=None,
+            primary_instrument=None,
+            role=musician.role.value,
+            is_board=musician.is_board,
+            is_pending=musician.is_pending,
+            has_left=has_left,
+            created_at=musician.created_at,
+        )
+
+    # Nobody has agreed to anything yet, so the invitee's account stays out of
+    # this: all the board gets back is the identifier it typed in. Handled before
+    # `user` is read at all, which is what keeps the answer independent of
+    # whether an account was found — the difference was the enumeration oracle.
+    if musician.is_pending:
+        return _without_account(
+            user_name=musician.invited_identifier or "", has_left=False
+        )
+
+    user_name = visible_name(musician)
+
+    if musician.left_at is not None:
+        return _without_account(user_name=user_name, has_left=True)
+
+    instrument = None
+    if musician.primary_instrument:
+        instrument = MusicianInstrumentResponse(
+            id=musician.primary_instrument.id,
+            kind=musician.primary_instrument.kind,
+        )
+    email, phone, avatar = visible_identity(
+        musician, viewer_is_board=viewer_is_board, viewer_user_id=viewer_user_id
+    )
+    garment_cut, garment_size, diet = visible_logistics(
+        musician, viewer_is_board=viewer_is_board, viewer_user_id=viewer_user_id
+    )
+
+    return MusicianResponse(
+        id=musician.id,
+        user_name=user_name,
+        email=email,
+        phone=phone,
+        avatar=avatar,
+        garment_cut=garment_cut,
+        garment_size=garment_size,
+        diet=diet,
+        primary_instrument=instrument,
+        role=musician.role.value,
+        is_board=musician.is_board,
+        is_pending=musician.is_pending,
+        has_left=False,
+        created_at=musician.created_at,
+    )
+
+
+def _note_role_change(musician: Musician, old_role: MusicianRole) -> None:
+    """Record a role change for the check that announces it once edits settle.
+
+    The first change of a burst keeps the role from before it. Each change
+    stamps a new change id, so only the check queued by the last one acts.
+    """
+    if musician.role_before_change is None:
+        musician.role_before_change = old_role
+    musician.role_change_id = uuid7()
+
+
+async def _guard_line_up_change(
+    session: DbSession,
+    fanfare_id: UUID,
+    musician: Musician,
+    new_role: MusicianRole,
+) -> None:
+    """Refuse a role change that would leave the band without a line-up or
+    without a board. Shared by the self-service and the board routes: the two
+    used to guard on their own and drifted, which let the sole board member
+    step down through the self-service one."""
+    if new_role == musician.role:
+        return
+
+    roster = list(
+        (
+            await session.execute(
+                select(Musician).where(
+                    Musician.fanfare_id == fanfare_id,
+                    *on_roster_clauses(),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    if new_role == MusicianRole.GUEST and len(roster) <= 1:
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.LAST_MUSICIAN_GUEST,
+            detail="Cannot become a guest as the last musician",
+        )
+
+    # Any move out of BOARD gives up the seat — handing it over or stepping off
+    # the line-up — so one guard covers them all.
+    if musician.is_board and len([m for m in roster if m.is_board]) <= 1:
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.LAST_BOARD_MEMBER,
+            detail="Cannot remove the last board member",
+        )
+
+    if new_role != MusicianRole.BOARD:
+        await _guard_payer(session, fanfare_id, musician)
+
+
+async def _guard_payer(
+    session: DbSession, fanfare_id: UUID, musician: Musician
+) -> None:
+    """Refuse to take the person who pays the subscription off the board:
+    another board member takes over the payment first."""
+    if musician.user_id is None or not musician.is_board:
+        return
+
+    if await pays_for(session, fanfare_id, musician.user_id):
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.PAYER_ON_BOARD,
+            detail="The person who pays stays on the board",
+        )
+
+
+# --- Endpoints ---
+
+
+@router.post(
+    "/leave",
+    summary="Leave the band",
+    responses={
+        400: {"description": "Cannot leave"},
+        401: {"description": "Not authenticated"},
+        403: {"description": "Not an active musician"},
+    },
+)
+@allowed_when_read_only
+async def leave_band(
+    fanfare: BandFanfare,
+    musician: BandMusician,
+    user: CurrentUser,
+    session: DbSession,
+) -> SuccessResponse:
+    """Leave the band. Sets left_at and removes board status."""
+    active_filter = (Musician.fanfare_id == fanfare.id, *on_roster_clauses())
+
+    if musician.is_board:
+        board_result = await session.execute(
+            select(Musician).where(
+                Musician.fanfare_id == fanfare.id,
+                *board_clauses(),
+            )
+        )
+        if len(board_result.scalars().all()) <= 1:
+            raise ApiError(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code=ErrorCode.LAST_BOARD_MEMBER_LEAVE,
+                detail="Cannot leave as the last board member",
+            )
+
+    await _guard_payer(session, fanfare.id, musician)
+    member_result = await session.execute(select(Musician).where(*active_filter))
+    if len(member_result.scalars().all()) <= 1:
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.LAST_MUSICIAN_LEAVE,
+            detail="Cannot leave as the last musician",
+        )
+
+    musician.left_at = datetime.now(UTC)
+    musician.role = MusicianRole.MEMBER
+    session.add(musician)
+    dropped = await drop_upcoming_answers(session, [musician.id], musician.left_at)
+    record_member_left(
+        session,
+        fanfare_id=fanfare.id,
+        musician_id=musician.id,
+        actor_id=user.id,
+    )
+    await session.commit()
+    if feature_available(fanfare, "playability"):
+        recheck_line_ups(dropped)
+
+    musician_name = display_name(user)
+    await notify_musician_left(session, fanfare.id, musician_name, user.id)
+
+    return SuccessResponse(success=True)
+
+
+@router.get(
+    "/musicians",
+    summary="List musicians",
+    responses={
+        401: {"description": "Not authenticated"},
+        403: {"description": "Not a musician"},
+    },
+)
+async def list_musicians(
+    fanfare: BandFanfare,
+    musician: BandMusician,
+    user: CurrentUser,
+    session: DbSession,
+) -> list[MusicianResponse]:
+    """List musicians. Board sees all; members see the line-up plus the guests,
+    who have to be reachable — calling one in is done outside the app."""
+    stmt = (
+        select(Musician)
+        .join(User, col(Musician.user_id) == col(User.id))
+        .where(Musician.fanfare_id == fanfare.id)
+        .options(
+            selectinload(Musician.user),
+            selectinload(Musician.primary_instrument),
+        )
+        .order_by(func.unaccent(User.name))
+    )
+    result = await session.execute(stmt)
+    musicians = result.scalars().all()
+
+    if musician.is_board:
+        return [
+            _serialize_musician(m, viewer_is_board=True, viewer_user_id=user.id)
+            for m in musicians
+        ]
+
+    return [
+        _serialize_musician(m, viewer_is_board=False, viewer_user_id=user.id)
+        for m in musicians
+        if has_band_access(m)
+    ]
+
+
+@router.post(
+    "/musicians/invite",
+    summary="Invite a musician",
+    responses={
+        400: {
+            "description": "Already a musician, unreachable identifier, or a phone"
+            " number that cannot receive the sign-in SMS"
+        },
+        401: {"description": "Not authenticated"},
+        403: {"description": "Not a board member"},
+        429: {"description": "Too many invitations"},
+    },
+    dependencies=[Depends(require_board)],
+)
+async def invite_musician(
+    body: InviteRequest,
+    request: Request,
+    fanfare: BandFanfare,
+    user: CurrentUser,
+    session: DbSession,
+    redis: RedisConn,
+) -> InvitedMusicianResponse:
+    """Invite a musician by email or phone. Creates user if needed."""
+    sent = await invite(
+        session,
+        redis,
+        fanfare,
+        body.identifier,
+        locale=negotiate_locale(request.headers.get("accept-language")),
+        notify=body.notify,
+        name=body.name.strip(),
+        unlimited=user.can_bulk_invite,
+    )
+
+    # A pending musician is serialized from its own columns, so nothing touches
+    # the invitee's account. A member who joined at once is shown in full, and
+    # that account is one this call created.
+    if not sent.musician.is_pending:
+        await session.refresh(
+            sent.musician, attribute_names=["user", "primary_instrument"]
+        )
+    serialized = _serialize_musician(
+        sent.musician, viewer_is_board=True, viewer_user_id=user.id
+    )
+    # dict() keeps the nested models as they are, where model_dump would turn
+    # them into dicts only for them to be validated again.
+    return InvitedMusicianResponse(**dict(serialized), sent_by=sent.sent_by)
+
+
+@router.post(
+    "/invitations/link",
+    summary="Create a shareable invitation link",
+    responses={
+        401: {"description": "Not authenticated"},
+        403: {"description": "Not a board member"},
+    },
+    dependencies=[Depends(require_board)],
+)
+async def create_invitation_link(
+    fanfare: BandFanfare,
+    user: CurrentUser,
+    session: DbSession,
+) -> InvitationLinkResponse:
+    """Return the band's current invitation link, creating one when none is valid."""
+    refuse_in_demo(fanfare)
+    now = datetime.now(UTC)
+    existing = (
+        (
+            await session.execute(
+                select(InvitationLink)
+                .where(
+                    InvitationLink.fanfare_id == fanfare.id,
+                    col(InvitationLink.expires_at) > now,
+                )
+                .order_by(col(InvitationLink.expires_at).desc())
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if existing:
+        return InvitationLinkResponse(
+            token=existing.token, expires_at=existing.expires_at
+        )
+
+    link = InvitationLink(
+        fanfare_id=fanfare.id,
+        token=secrets.token_urlsafe(16),
+        created_by=user.id,
+        expires_at=now + timedelta(days=settings.invitation_link_ttl_days),
+    )
+    session.add(link)
+    await session.commit()
+    await session.refresh(link)
+
+    return InvitationLinkResponse(token=link.token, expires_at=link.expires_at)
+
+
+# Declared before `DELETE /invitations/{musician_id}`: routes match in order, so
+# the other one would claim "link" as a musician id and answer 422.
+@router.delete(
+    "/invitations/link",
+    summary="Revoke the band's invitation link",
+    responses={
+        401: {"description": "Not authenticated"},
+        403: {"description": "Not a board member"},
+    },
+    dependencies=[Depends(require_board)],
+)
+@allowed_when_read_only
+async def revoke_invitation_link(
+    fanfare: BandFanfare,
+    session: DbSession,
+) -> SuccessResponse:
+    """Drop the band's invitation links, so a URL that got out stops working.
+
+    A link is a credential anyone holding it can spend, and it used to have no
+    way off except waiting out its week: minting returns the live one rather than
+    a fresh one, so there was nothing a board could do about a URL posted in the
+    wrong group. Deleting the row rather than flagging it keeps the token out of
+    the table it is looked up in.
+    """
+    await session.execute(
+        delete(InvitationLink).where(col(InvitationLink.fanfare_id) == fanfare.id)
+    )
+    await session.commit()
+    return SuccessResponse(success=True)
+
+
+@router.get(
+    "/invitation",
+    summary="Get a pending invitation's band info",
+    responses={
+        401: {"description": "Not authenticated"},
+        404: {"description": "No pending invitation"},
+    },
+)
+async def get_invitation(
+    slug: str,
+    user: CurrentUser,
+    session: DbSession,
+) -> InvitationPreviewResponse:
+    """Band preview and instruments for the current user's pending invitation."""
+    fanfare_result = await session.execute(select(Fanfare).where(Fanfare.slug == slug))
+    fanfare = fanfare_result.scalar_one_or_none()
+    if not fanfare:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="Fanfare not found",
+        )
+
+    musician = (
+        await session.execute(
+            select(Musician).where(
+                Musician.user_id == user.id,
+                Musician.fanfare_id == fanfare.id,
+                Musician.is_pending,
+            )
+        )
+    ).scalar_one_or_none()
+    if not musician:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="No pending invitation found",
+        )
+
+    instruments = (
+        (
+            await session.execute(
+                select(Instrument)
+                .where(
+                    Instrument.fanfare_id == fanfare.id,
+                    col(Instrument.on_line_up).is_(True),
+                )
+                .order_by(col(Instrument.position))
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    return InvitationPreviewResponse(
+        name=fanfare.name,
+        slug=fanfare.slug,
+        logo=logo_url(fanfare.logo),
+        instruments=[
+            MusicianInstrumentResponse(id=i.id, kind=i.kind) for i in instruments
+        ],
+    )
+
+
+@router.post(
+    "/invitations/accept",
+    summary="Accept invitation",
+    responses={
+        400: {"description": "Invalid instrument"},
+        401: {"description": "Not authenticated"},
+        403: {"description": "The band does not take new members for now"},
+        404: {"description": "No pending invitation"},
+    },
+)
+async def accept_invitation(
+    slug: str,
+    user: IdentifiedUser,
+    session: DbSession,
+    body: AcceptInvitationRequest | None = None,
+) -> MusicianResponse:
+    """Accept a pending invitation, optionally recording the instrument played."""
+    fanfare_result = await session.execute(select(Fanfare).where(Fanfare.slug == slug))
+    fanfare = fanfare_result.scalar_one_or_none()
+    if not fanfare:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="Fanfare not found",
+        )
+
+    musician_result = await session.execute(
+        select(Musician)
+        .where(
+            Musician.user_id == user.id,
+            Musician.fanfare_id == fanfare.id,
+            Musician.is_pending,
+        )
+        .options(
+            selectinload(Musician.user),
+            selectinload(Musician.primary_instrument),
+        )
+    )
+    musician = musician_result.scalar_one_or_none()
+
+    if not musician:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="No pending invitation found",
+        )
+    await refuse_new_members_if_read_only(session, fanfare)
+
+    instrument_id = body.primary_instrument_id if body else None
+    if instrument_id:
+        instrument = (
+            await session.execute(
+                select(Instrument).where(
+                    Instrument.id == instrument_id,
+                    Instrument.fanfare_id == fanfare.id,
+                    col(Instrument.on_line_up).is_(True),
+                )
+            )
+        ).scalar_one_or_none()
+        if not instrument:
+            raise ApiError(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code=ErrorCode.INVALID_INSTRUMENT,
+                detail="Invalid instrument",
+            )
+        musician.primary_instrument_id = instrument_id
+
+    musician.is_pending = False
+    session.add(musician)
+    record_member_joined(
+        session,
+        fanfare_id=fanfare.id,
+        musician_id=musician.id,
+        actor_id=user.id,
+    )
+    await session.commit()
+    await session.refresh(musician, attribute_names=["user", "primary_instrument"])
+
+    return _serialize_musician(
+        musician, viewer_is_board=musician.is_board, viewer_user_id=user.id
+    )
+
+
+@router.post(
+    "/invitations/decline",
+    summary="Decline invitation",
+    responses={
+        401: {"description": "Not authenticated"},
+        404: {"description": "No pending invitation"},
+    },
+)
+async def decline_invitation(
+    slug: str,
+    user: CurrentUser,
+    session: DbSession,
+) -> SuccessResponse:
+    """Decline a pending invitation. Removes the musician from the fanfare."""
+    fanfare_result = await session.execute(select(Fanfare).where(Fanfare.slug == slug))
+    fanfare = fanfare_result.scalar_one_or_none()
+    if not fanfare:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="Fanfare not found",
+        )
+
+    musician_result = await session.execute(
+        select(Musician).where(
+            Musician.user_id == user.id,
+            Musician.fanfare_id == fanfare.id,
+            Musician.is_pending,
+        )
+    )
+    musician = musician_result.scalar_one_or_none()
+
+    if not musician:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="No pending invitation found",
+        )
+
+    await session.delete(musician)
+    await session.commit()
+
+    return SuccessResponse(success=True)
+
+
+@router.delete(
+    "/invitations/{musician_id}",
+    summary="Cancel a pending invitation",
+    responses={
+        400: {"description": "Musician is not pending"},
+        401: {"description": "Not authenticated"},
+        403: {"description": "Not a board member"},
+        404: {"description": "Musician not found"},
+    },
+    dependencies=[Depends(require_board)],
+)
+@allowed_when_read_only
+async def cancel_invitation(
+    musician_id: UUID,
+    fanfare: BandFanfare,
+    session: DbSession,
+) -> SuccessResponse:
+    """Cancel a pending invitation. Board only."""
+    result = await session.execute(
+        select(Musician).where(
+            Musician.id == musician_id,
+            Musician.fanfare_id == fanfare.id,
+        )
+    )
+    target = result.scalar_one_or_none()
+    if not target:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="Musician not found",
+        )
+
+    if not target.is_pending:
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.NOT_PENDING_INVITATION,
+            detail="Musician is not a pending invitation",
+        )
+
+    await session.delete(target)
+    await session.commit()
+
+    return SuccessResponse(success=True)
+
+
+@router.patch(
+    "/musicians/me",
+    summary="Update own instrument",
+    responses={
+        400: {"description": "Invalid instrument"},
+        401: {"description": "Not authenticated"},
+        403: {"description": "Not an active musician"},
+    },
+)
+@allowed_when_read_only
+async def update_own_musician(
+    body: SelfUpdateRequest,
+    fanfare: BandFanfare,
+    musician: BandMusician,
+    user: CurrentUser,
+    session: DbSession,
+) -> MusicianResponse:
+    """Update the authenticated member's instrument in a fanfare."""
+    update_data = body.model_dump(exclude_unset=True)
+
+    if "primary_instrument_id" in update_data:
+        instrument_id = update_data["primary_instrument_id"]
+        if instrument_id is not None:
+            inst_result = await session.execute(
+                select(Instrument).where(
+                    Instrument.id == instrument_id,
+                    Instrument.fanfare_id == fanfare.id,
+                    col(Instrument.on_line_up).is_(True),
+                )
+            )
+            if not inst_result.scalar_one_or_none():
+                raise ApiError(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    code=ErrorCode.INVALID_INSTRUMENT,
+                    detail="Invalid instrument",
+                )
+
+    # Changing one's own place on the line-up leaves the same holes as leaving
+    # the band, so it takes the same guards.
+    old_role = musician.role
+    await _guard_line_up_change(
+        session, fanfare.id, musician, update_data.get("role", old_role)
+    )
+
+    for field, value in update_data.items():
+        setattr(musician, field, value)
+
+    # The board owns the line-up, so it hears about a member stepping off it —
+    # and about them coming back, or its picture would stay stale. It hears
+    # once the edits settle, and only if the role changed by then.
+    role_changed = musician.role != old_role
+    if role_changed:
+        _note_role_change(musician, old_role)
+    session.add(musician)
+    await session.commit()
+    await session.refresh(musician, attribute_names=["user", "primary_instrument"])
+    if role_changed:
+        schedule_debounced(
+            evaluate_role,
+            str(musician.id),
+            str(musician.role_change_id),
+            str(user.id),
+            "self",
+        )
+
+    return _serialize_musician(
+        musician, viewer_is_board=musician.is_board, viewer_user_id=user.id
+    )
+
+
+@router.delete(
+    "/musicians/{musician_id}",
+    summary="Remove a musician from the band (board only)",
+    responses={
+        400: {"description": "Invalid target"},
+        401: {"description": "Not authenticated"},
+        403: {"description": "Not a board member"},
+        404: {"description": "Musician not found"},
+    },
+    dependencies=[Depends(require_board)],
+)
+@allowed_when_read_only
+async def remove_musician(
+    musician_id: UUID,
+    fanfare: BandFanfare,
+    user: CurrentUser,
+    session: DbSession,
+) -> SuccessResponse:
+    """Take a musician off the band. Board only.
+
+    There was no way to do this: `left_at` was only ever written by someone
+    about themselves, and the best a board could manage was `role: GUEST` —
+    a guest still reads everything the band has. Sets `left_at` rather than
+    deleting the row, the person's answers and reimbursements pointing at it.
+    """
+    result = await session.execute(
+        select(Musician).where(
+            Musician.id == musician_id,
+            Musician.fanfare_id == fanfare.id,
+        )
+    )
+    target = result.scalar_one_or_none()
+    if not target:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="Musician not found",
+        )
+
+    if target.is_pending:
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.CANCEL_INVITATION_INSTEAD,
+            detail="Cancel the invitation instead",
+        )
+    if target.left_at is not None:
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.MUSICIAN_ALREADY_LEFT,
+            detail="Musician has already left",
+        )
+    # This refusal is also what keeps the band from losing its board and from
+    # emptying: the caller is a board member and stays one, so removing anybody
+    # else leaves at least them. Counting the board or the roster on top, the way
+    # `leave` has to, would be dead code here — and counting the roster would
+    # refuse to remove a guest from a band whose line-up is down to the caller,
+    # a guest not being part of it.
+    if target.user_id == user.id:
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.USE_LEAVE_INSTEAD,
+            detail="Use leave to step off the band yourself",
+        )
+
+    await _guard_payer(session, fanfare.id, target)
+    target.left_at = datetime.now(UTC)
+    target.role = MusicianRole.MEMBER
+    session.add(target)
+    dropped = await drop_upcoming_answers(session, [target.id], target.left_at)
+    record_member_left(
+        session,
+        fanfare_id=fanfare.id,
+        musician_id=target.id,
+        actor_id=user.id,
+    )
+    await session.commit()
+    if feature_available(fanfare, "playability"):
+        recheck_line_ups(dropped)
+
+    await session.refresh(target, attribute_names=["user"])
+    await notify_musician_left(session, fanfare.id, visible_name(target), user.id)
+
+    return SuccessResponse(success=True)
+
+
+@router.patch(
+    "/musicians/{musician_id}",
+    summary="Update a musician",
+    responses={
+        400: {"description": "Invalid update"},
+        401: {"description": "Not authenticated"},
+        403: {"description": "Not a board member"},
+        404: {"description": "Musician not found"},
+    },
+    dependencies=[Depends(require_board)],
+)
+@allowed_when_read_only
+async def update_musician(
+    musician_id: UUID,
+    body: MusicianUpdateRequest,
+    fanfare: BandFanfare,
+    user: CurrentUser,
+    session: DbSession,
+) -> MusicianResponse:
+    """Update a musician's board status, status, or instrument."""
+    result = await session.execute(
+        select(Musician)
+        .where(Musician.id == musician_id, Musician.fanfare_id == fanfare.id)
+        .options(
+            selectinload(Musician.user),
+            selectinload(Musician.primary_instrument),
+        )
+    )
+    target = result.scalar_one_or_none()
+    if not target:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="Musician not found",
+        )
+
+    update_data = body.model_dump(exclude_unset=True)
+    old_role = target.role
+
+    await _guard_line_up_change(
+        session, fanfare.id, target, update_data.get("role", old_role)
+    )
+
+    if "primary_instrument_id" in update_data:
+        instrument_id = update_data["primary_instrument_id"]
+        if instrument_id is not None:
+            inst_result = await session.execute(
+                select(Instrument).where(
+                    Instrument.id == instrument_id,
+                    Instrument.fanfare_id == fanfare.id,
+                    col(Instrument.on_line_up).is_(True),
+                )
+            )
+            if not inst_result.scalar_one_or_none():
+                raise ApiError(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    code=ErrorCode.INVALID_INSTRUMENT,
+                    detail="Invalid instrument",
+                )
+
+    for field, value in update_data.items():
+        setattr(target, field, value)
+
+    # One field, one notification: a single move covers what used to be
+    # promotion, demotion and status change. It goes out once the edits
+    # settle, and only if the role changed by then: a wrong pick put right at
+    # once reaches nobody, and leaves nothing in the feed.
+    role_changed = target.role != old_role
+    if role_changed:
+        _note_role_change(target, old_role)
+    session.add(target)
+    await session.commit()
+    await session.refresh(target, attribute_names=["user", "primary_instrument"])
+    if role_changed:
+        schedule_debounced(
+            evaluate_role,
+            str(target.id),
+            str(target.role_change_id),
+            str(user.id),
+            "board",
+        )
+
+    return _serialize_musician(target, viewer_is_board=True, viewer_user_id=user.id)

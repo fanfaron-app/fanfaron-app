@@ -1,0 +1,41 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    "docker:pinDigests"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The variables.gradle entries Capacitor consumes. Renovate reads that file, but only pairs a variable with an artifact when the coordinate is written in a file it also reads — and these coordinates live in node_modules/@capacitor/android, which its default ignorePaths excludes. It therefore saw six of the eleven and said nothing about the rest. The comments in that file name the pairing it cannot infer.",
+      "managerFilePatterns": [
+        "/^frontend/android/variables\\.gradle$/"
+      ],
+      "matchStrings": [
+        "// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) registryUrl=(?<registryUrl>\\S+)\\s+\\w+ = '(?<currentValue>[^']+)'"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Those same five, on the dashboard rather than in a branch. Every one of them currently holds the value @capacitor/android defaults to, and Capacitor is the authority on what its WebView is tested against — so upstream being ahead of these is not the repository being behind, and a PR per release would be noise to close. What is worth having is the ability to see the gap when it matters, such as an advisory against androidx.core. Approval keeps both.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchFileNames": [
+        "frontend/android/variables.gradle"
+      ],
+      "groupName": "Capacitor's androidx floor",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "The Playwright image ships the browsers that @playwright/test drives, and Playwright refuses any other build. Bumped apart, the e2e job fails before a single test starts, as it did on 2026-11-05.",
+      "matchPackageNames": [
+        "@playwright/test",
+        "mcr.microsoft.com/playwright"
+      ],
+      "groupName": "Playwright"
+    }
+  ]
+}

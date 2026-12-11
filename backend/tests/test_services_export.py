@@ -1,0 +1,475 @@
+from datetime import UTC, date, datetime, timedelta
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from fanfaron.models import (
+    Activity,
+    ActivityType,
+    AnnouncementAttachment,
+    AttendanceStatus,
+    Diet,
+    ExpenseStatus,
+    GarmentCut,
+    GarmentSize,
+    InvitationLink,
+    MusicianRole,
+)
+from fanfaron.services.export import EXPORT_VERSION, build_export
+from tests.factories import (
+    AnnouncementFactory,
+    AnnouncementReadReceiptFactory,
+    AttendanceFactory,
+    EventFactory,
+    EventOrganizerFactory,
+    ExpenseAttachmentFactory,
+    ExpenseFactory,
+    FanfareFactory,
+    InstrumentFactory,
+    MusicianFactory,
+    NotificationPreferenceFactory,
+    PieceArrangerFactory,
+    PieceFactory,
+    PushSubscriptionFactory,
+    UserFactory,
+)
+
+
+async def _band_with_member(session: AsyncSession, user, **musician_kwargs):
+    """Create a band and put the user in it, returning both."""
+    fanfare = FanfareFactory()
+    session.add(fanfare)
+    await session.flush()
+
+    musician = MusicianFactory(
+        user_id=user.id,
+        fanfare_id=fanfare.id,
+        is_pending=False,
+        **musician_kwargs,
+    )
+    session.add(musician)
+    await session.flush()
+    return fanfare, musician
+
+
+async def test_export_covers_the_account_and_its_devices(async_session: AsyncSession):
+    user = UserFactory(
+        name="Zoé Trompette",
+        phone="+33600000001",
+        garment_cut=GarmentCut.FITTED,
+        garment_size=GarmentSize.M,
+        diet=Diet.VEGETARIAN,
+        locale="fr",
+    )
+    async_session.add(user)
+    await async_session.flush()
+    async_session.add(PushSubscriptionFactory(user_id=user.id))
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    assert result["export_version"] == EXPORT_VERSION
+    assert result["application"] == "Fanfaron"
+    assert result["notes"]
+    assert result["account"]["name"] == "Zoé Trompette"
+    assert result["account"]["email"] == user.email
+    assert result["account"]["phone"] == "+33600000001"
+    assert len(result["account"]["devices"]) == 1
+    assert result["account"]["devices"][0]["transport"] == "FCM"
+    assert result["account"]["garment_cut"] == "FITTED"
+    assert result["account"]["garment_size"] == "M"
+    assert result["account"]["diet"] == "VEGETARIAN"
+    assert result["account"]["locale"] == "fr"
+
+
+async def test_export_says_nothing_of_answers_never_given(async_session: AsyncSession):
+    """The keys are always there, so a reader can tell "not said" from "the
+    export does not cover it"."""
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    assert result["account"]["garment_cut"] is None
+    assert result["account"]["garment_size"] is None
+    assert result["account"]["diet"] is None
+    assert result["account"]["locale"] is None
+
+
+async def test_export_never_leaks_a_device_token(async_session: AsyncSession):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    subscription = PushSubscriptionFactory(user_id=user.id)
+    async_session.add(subscription)
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    assert subscription.token not in str(result)
+
+
+async def test_export_lists_the_membership_of_each_band(async_session: AsyncSession):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+
+    fanfare, musician = await _band_with_member(async_session, user)
+    instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
+    async_session.add(instrument)
+    await async_session.flush()
+    musician.primary_instrument_id = instrument.id
+    musician.role = MusicianRole.BOARD
+    musician.share_phone = True
+    async_session.add(musician)
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    assert len(result["bands"]) == 1
+    band = result["bands"][0]
+    assert band["band"] == {"name": fanfare.name, "slug": fanfare.slug}
+    assert band["membership"]["role"] == "BOARD"
+    assert band["membership"]["primary_instrument"] == "TRUMPET"
+    assert band["membership"]["shares_phone"] is True
+    assert band["membership"]["left_at"] is None
+    assert band["membership"]["invited_at"] is None
+
+
+async def test_export_keeps_the_bands_the_user_has_left(async_session: AsyncSession):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    left_at = datetime.now(UTC) - timedelta(days=30)
+    await _band_with_member(async_session, user, left_at=left_at)
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    assert result["bands"][0]["membership"]["left_at"] == left_at.isoformat()
+
+
+async def test_export_reports_notification_preferences_when_stored(
+    async_session: AsyncSession,
+):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    _, musician = await _band_with_member(async_session, user)
+    async_session.add(
+        NotificationPreferenceFactory(musician_id=musician.id, expenses=False)
+    )
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    preferences = result["bands"][0]["notification_preferences"]
+    assert preferences == {
+        "events": True,
+        "announcements": True,
+        "expenses": False,
+        "management": True,
+    }
+
+
+async def test_export_leaves_untouched_notification_preferences_empty(
+    async_session: AsyncSession,
+):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    await _band_with_member(async_session, user)
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    assert result["bands"][0]["notification_preferences"] is None
+
+
+async def test_export_details_every_answer_to_an_event(async_session: AsyncSession):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    fanfare, musician = await _band_with_member(async_session, user)
+
+    start = datetime.now(UTC) + timedelta(days=7)
+    event = EventFactory(
+        fanfare_id=fanfare.id,
+        name="Bastille Day parade",
+        start_date=start,
+        location="Bordeaux",
+        event_type="FESTIVAL",
+    )
+    async_session.add(event)
+    await async_session.flush()
+    alternate = InstrumentFactory(fanfare_id=fanfare.id, kind="SOUSAPHONE")
+    async_session.add(alternate)
+    await async_session.flush()
+    async_session.add(
+        AttendanceFactory(
+            event_id=event.id,
+            musician_id=musician.id,
+            status=AttendanceStatus.MAYBE,
+            comment="Depends on my train",
+            alternate_instrument_id=alternate.id,
+        )
+    )
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    answer = result["bands"][0]["attendances"][0]
+    assert answer["event"]["name"] == "Bastille Day parade"
+    assert answer["event"]["type"] == "FESTIVAL"
+    assert answer["event"]["location"] == "Bordeaux"
+    assert answer["event"]["start_date"] == start.isoformat()
+    assert answer["answer"] == "MAYBE"
+    assert answer["comment"] == "Depends on my train"
+    assert answer["alternate_instrument"] == "SOUSAPHONE"
+
+
+async def test_export_names_the_events_the_user_organizes(async_session: AsyncSession):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    fanfare, musician = await _band_with_member(async_session, user)
+    event = EventFactory(fanfare_id=fanfare.id, name="Winter concert")
+    async_session.add(event)
+    await async_session.flush()
+    async_session.add(EventOrganizerFactory(event_id=event.id, musician_id=musician.id))
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    assert result["bands"][0]["organized_events"][0]["name"] == "Winter concert"
+
+
+async def test_export_details_expenses_and_names_their_receipts(
+    async_session: AsyncSession,
+):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    fanfare, musician = await _band_with_member(async_session, user)
+    event = EventFactory(fanfare_id=fanfare.id)
+    async_session.add(event)
+    await async_session.flush()
+    expense = ExpenseFactory(
+        fanfare_id=event.fanfare_id,
+        event_id=event.id,
+        musician_id=musician.id,
+        comment="Train ticket",
+        amount=4250,
+        status=ExpenseStatus.REIMBURSED,
+        reimbursed_amount=0,
+        board_note="Out of budget",
+    )
+    async_session.add(expense)
+    await async_session.flush()
+    async_session.add(
+        ExpenseAttachmentFactory(expense_id=expense.id, original_name="ticket.pdf")
+    )
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    claim = result["bands"][0]["expenses"][0]
+    assert claim["comment"] == "Train ticket"
+    assert "description" not in claim
+    assert claim["amount_cents"] == 4250
+    assert claim["status"] == "REIMBURSED"
+    assert claim["board_note"] == "Out of budget"
+    assert "refusal_reason" not in claim
+    assert claim["receipts"] == ["ticket.pdf"]
+
+
+async def test_export_includes_announcements_written_and_read(
+    async_session: AsyncSession,
+):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    fanfare, musician = await _band_with_member(async_session, user)
+
+    written = AnnouncementFactory(
+        fanfare_id=fanfare.id,
+        author_id=musician.id,
+        title="Rehearsal moved",
+        content="We start at 8pm.",
+    )
+    read = AnnouncementFactory(
+        fanfare_id=fanfare.id, author_id=musician.id, title="Costumes"
+    )
+    async_session.add_all([written, read])
+    await async_session.flush()
+    async_session.add(
+        AnnouncementAttachment(
+            announcement_id=written.id,
+            filename="stored-plan.pdf",
+            original_name="plan.pdf",
+            content_type="application/pdf",
+        )
+    )
+    async_session.add(
+        AnnouncementReadReceiptFactory(announcement_id=read.id, musician_id=musician.id)
+    )
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    band = result["bands"][0]
+    authored = next(
+        item for item in band["announcements"] if item["title"] == "Rehearsal moved"
+    )
+    assert authored["content"] == "We start at 8pm."
+    assert authored["attachments"] == ["plan.pdf"]
+    assert band["announcements_read"][0]["title"] == "Costumes"
+    assert band["announcements_read"][0]["read_at"]
+
+
+async def test_export_lists_the_sheet_music_the_user_arranged(
+    async_session: AsyncSession,
+):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    fanfare, musician = await _band_with_member(async_session, user)
+    async_session.add(
+        PieceFactory(
+            fanfare_id=fanfare.id,
+            title="Petite fleur",
+            composer="Sidney Bechet",
+            arrangers=[PieceArrangerFactory(musician_id=musician.id)],
+        )
+    )
+    # Credited to somebody else, so the export is shown to leave it out.
+    async_session.add(
+        PieceFactory(
+            fanfare_id=fanfare.id,
+            title="Caravan",
+            arrangers=[PieceArrangerFactory(name="Serge Karamasov")],
+        )
+    )
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    arranged = result["bands"][0]["sheet_music_arranged"]
+    assert [p["title"] for p in arranged] == ["Petite fleur"]
+    assert arranged[0]["composer"] == "Sidney Bechet"
+
+
+async def test_export_records_invitations_by_date_without_their_token(
+    async_session: AsyncSession,
+):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    fanfare, _ = await _band_with_member(async_session, user)
+    expires_at = datetime.now(UTC) + timedelta(days=7)
+    async_session.add(
+        InvitationLink(
+            fanfare_id=fanfare.id,
+            token="secret-invite-token",
+            created_by=user.id,
+            expires_at=expires_at,
+        )
+    )
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    invitation = result["bands"][0]["invitations_created"][0]
+    assert invitation["expires_at"] == expires_at.isoformat()
+    assert "secret-invite-token" not in str(result)
+
+
+async def test_export_summarizes_the_users_own_activity(async_session: AsyncSession):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    fanfare, _ = await _band_with_member(async_session, user)
+    async_session.add(
+        Activity(
+            fanfare_id=fanfare.id,
+            actor_id=user.id,
+            type=ActivityType.PIECE_ADDED,
+            payload={"title": "Caravan"},
+        )
+    )
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    activity = result["bands"][0]["activity"]
+    assert activity[0]["type"] == "PIECE_ADDED"
+    # The payload is denormalized band context, not the user's own data.
+    assert "Caravan" not in str(result)
+
+
+async def test_export_holds_nothing_about_other_members(async_session: AsyncSession):
+    other = UserFactory(name="Someone Else", phone="+33600000009")
+    user = UserFactory()
+    async_session.add_all([other, user])
+    await async_session.flush()
+
+    fanfare, musician = await _band_with_member(async_session, user)
+    other_musician = MusicianFactory(
+        user_id=other.id, fanfare_id=fanfare.id, is_pending=False
+    )
+    async_session.add(other_musician)
+    await async_session.flush()
+
+    event = EventFactory(fanfare_id=fanfare.id)
+    async_session.add(event)
+    await async_session.flush()
+    async_session.add_all(
+        [
+            AttendanceFactory(event_id=event.id, musician_id=musician.id),
+            AttendanceFactory(event_id=event.id, musician_id=other_musician.id),
+            AnnouncementFactory(fanfare_id=fanfare.id, author_id=other_musician.id),
+        ]
+    )
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    band = result["bands"][0]
+    assert len(band["attendances"]) == 1
+    assert band["announcements"] == []
+    assert "Someone Else" not in str(result)
+    assert "+33600000009" not in str(result)
+
+
+async def test_export_of_a_user_without_a_band_stays_valid(
+    async_session: AsyncSession,
+):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    assert result["bands"] == []
+    assert result["account"]["devices"] == []
+
+
+async def test_export_gives_the_day_of_a_claim_with_no_event(
+    async_session: AsyncSession,
+):
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    fanfare, musician = await _band_with_member(async_session, user)
+    async_session.add(
+        ExpenseFactory(
+            fanfare_id=fanfare.id, musician_id=musician.id, spent_on=date(2099, 3, 4)
+        )
+    )
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    claim = result["bands"][0]["expenses"][0]
+    assert claim["event"] is None
+    assert claim["spent_on"] == "2099-03-04"

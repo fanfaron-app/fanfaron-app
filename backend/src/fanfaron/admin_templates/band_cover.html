@@ -1,0 +1,193 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+{% set sources = {'gift': _('Gift'), 'subscription': _('Subscription'), 'transfer': _('Bank transfer')} %}
+{# One wrapper for the whole page: d-block undoes the flex that the layout's
+   row-deck puts on each column, which would set the cards side by side. #}
+<div class="col-12 d-block">
+  {% if error %}
+  <div class="alert alert-danger" role="alert">{{ error }}</div>
+  {% endif %}
+  {% if message %}
+  <div class="alert alert-success" role="status">{{ message }}</div>
+  {% endif %}
+  {% if not launched %}
+  <div class="alert alert-info" role="status">
+    {{ _("Billing is not launched: every band is covered, and no cover can be offered.") }}
+  </div>
+  {% endif %}
+
+  <form method="GET" class="card mb-3">
+    <div class="card-body d-flex gap-2 align-items-end">
+      <div class="flex-fill">
+        <label class="form-label" for="cover-band">{{ _("Band") }}</label>
+        <select class="form-select" id="cover-band" name="fanfare_id" required>
+          <option value="">{{ _("Choose a band") }}</option>
+          {% for item in bands %}
+          <option value="{{ item.id }}" {% if band and band.id == item.id %}selected{% endif %}>{{ item.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn">{{ _("Show") }}</button>
+    </div>
+  </form>
+
+  {% if band %}
+  <div class="row row-cards mb-3">
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">{{ band.name }}</h3>
+        </div>
+        <div class="card-body">
+          <dl class="row mb-0">
+            <dt class="col-6">{{ _("State") }}</dt>
+            <dd class="col-6">
+              {% if cover.state == 'read_only' %}
+              <span class="badge bg-red-lt">{{ _("Read-only") }}</span>
+              {% elif cover.state == 'free' %}
+              <span class="badge bg-blue-lt">{{ _("Free months") }}</span>
+              {% else %}
+              <span class="badge bg-green-lt">{{ _("Covered") }}</span>
+              {% endif %}
+            </dd>
+            <dt class="col-6">{{ _("Created") }}</dt>
+            <dd class="col-6">{{ band.created_at | day }}</dd>
+            <dt class="col-6">{{ _("Free until") }}</dt>
+            <dd class="col-6">{{ free_end | day if free_end else '–' }}</dd>
+            <dt class="col-6">{{ _("Covered until") }}</dt>
+            <dd class="col-6">
+              {% if cover.state == 'read_only' %}–{% elif cover.until %}{{ cover.until | day }}{% else %}{{ _("no end") }}{% endif %}
+            </dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-6">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">{{ _("Offer time") }}</h3>
+        </div>
+        <div class="card-body">
+          <form method="POST" class="mb-3">
+            <input type="hidden" name="action" value="offer">
+            <input type="hidden" name="token" value="{{ token }}">
+            <input type="hidden" name="fanfare_id" value="{{ band.id }}">
+            <div class="row g-2 mb-2">
+              <div class="col-4">
+                <label class="form-label" for="offer-months">{{ _("Months") }}</label>
+                <input class="form-control" id="offer-months" name="months" type="number" min="1" max="36" value="3" required>
+              </div>
+              <div class="col-8">
+                <label class="form-label" for="offer-note">{{ _("Why (only shown here)") }}</label>
+                <input class="form-control" id="offer-note" name="note" maxlength="200">
+              </div>
+            </div>
+            <p class="text-secondary small">
+              {{ _("The months come after the cover the band already has. A read-only band gets them from now on.") }}
+            </p>
+            <button type="submit" class="btn btn-primary" {% if not launched %}disabled{% endif %}>{{ _("Offer") }}</button>
+          </form>
+          <form method="POST">
+            <input type="hidden" name="action" value="without_end">
+            <input type="hidden" name="token" value="{{ token }}">
+            <input type="hidden" name="fanfare_id" value="{{ band.id }}">
+            <div class="mb-2">
+              <label class="form-label" for="without-end-note">{{ _("Why (only shown here)") }}</label>
+              <input class="form-control" id="without-end-note" name="note" maxlength="200">
+            </div>
+            <button type="submit" class="btn" {% if not launched %}disabled{% endif %}>{{ _("Offer cover with no end") }}</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% set subscription = billing.subscription %}
+  <div class="card mb-3">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Subscription") }}</h3>
+      {% if subscription %}
+      <div class="card-actions">
+        <a href="{{ url_for('admin:details', identity='subscription', pk=subscription.id) }}">{{ _("Details") }}</a>
+      </div>
+      {% endif %}
+    </div>
+    <div class="card-body">
+      {% if subscription %}
+      <dl class="row mb-0">
+        <dt class="col-3">{{ _("Status") }}</dt>
+        <dd class="col-9">{{ subscription.status.value }}{% if subscription.cancelled_at %}, {{ _("cancelled on %(day)s", day=subscription.cancelled_at | day) }}{% endif %}</dd>
+        <dt class="col-3">{{ _("Price") }}</dt>
+        <dd class="col-9">{{ euros(subscription.amount_cents) }}, {{ subscription.rhythm.value }}</dd>
+        <dt class="col-3">{% if subscription.cancelled_at %}{{ _("Ends on") }}{% else %}{{ _("Next payment") }}{% endif %}</dt>
+        <dd class="col-9">{{ subscription.next_due_on | day }}</dd>
+        {% if billing.amount_due_cents %}
+        <dt class="col-3">{{ _("Amount due") }}</dt>
+        <dd class="col-9">{{ euros(billing.amount_due_cents) }}, {{ _("failed payment of %(day)s", day=subscription.past_due_on | day) }}</dd>
+        {% endif %}
+        <dt class="col-3">{{ _("Way to pay") }}</dt>
+        <dd class="col-9">{% if billing.mandate %}{{ billing.mandate }}{% else %}–{% endif %}</dd>
+        <dt class="col-3">{{ _("Payer") }}</dt>
+        <dd class="col-9">{{ billing.payer.name if billing.payer else '–' }}</dd>
+      </dl>
+      {% else %}
+      <p class="text-secondary mb-0">{{ _("No subscription.") }}</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("History") }}</h3>
+    </div>
+    <div class="table-responsive">
+      <table class="table card-table">
+        <thead>
+          <tr>
+            <th scope="col">{{ _("Source") }}</th>
+            <th scope="col">{{ _("From") }}</th>
+            <th scope="col">{{ _("To") }}</th>
+            <th scope="col">{{ _("Note") }}</th>
+            <th scope="col"><span class="visually-hidden">{{ _("Actions") }}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% if free_end %}
+          <tr>
+            <td>{{ _("Free months") }}</td>
+            <td>–</td>
+            <td>{{ free_end | day }}</td>
+            <td class="text-secondary">{{ _("automatic") }}</td>
+            <td></td>
+          </tr>
+          {% endif %}
+          {% for item in history %}
+          <tr {% if item.revoked_at %}class="text-secondary"{% endif %}>
+            <td>{{ sources.get(item.source.value, item.source.value) }}</td>
+            <td>{{ item.starts_at | day }}</td>
+            <td>{{ item.ends_at | day if item.ends_at else _("no end") }}</td>
+            <td>
+              {{ item.note or '' }}
+              {% if item.revoked_at %}<span class="badge">{{ _("taken back %(day)s", day=item.revoked_at | day) }}</span>{% endif %}
+            </td>
+            <td class="text-end">
+              {% if item.source.value == 'gift' and not item.revoked_at %}
+              <form method="POST">
+                <input type="hidden" name="action" value="revoke">
+                <input type="hidden" name="token" value="{{ token }}">
+                <input type="hidden" name="fanfare_id" value="{{ band.id }}">
+                <input type="hidden" name="cover_id" value="{{ item.id }}">
+                <button type="submit" class="btn btn-sm btn-outline-danger">{{ _("Take back") }}</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,38 @@
+{
+    // .jsonc and not .json: a comment in biome.json makes biome drop "extends"
+    // silently — no error, it just stops inheriting and formats with its own
+    // defaults. Measured on this very file.
+    "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+    // One style for the whole repository, declared once. The frontend config is
+    // the one that already existed, so it is the source rather than a third
+    // copy of the same settings.
+    "extends": ["../frontend/biome.json"],
+    // The inherited vcs.useIgnoreFile looks for an ignore file next to the
+    // config, and there is no e2e/.gitignore — biome errors out instead of
+    // falling back. Pointing at the repository root both fixes that and picks
+    // up the entries already there for e2e/.features-gen, e2e/.auth and
+    // test-results.
+    "vcs": {
+        "root": ".."
+    },
+    "linter": {
+        "rules": {
+            "correctness": {
+                // Playwright reads the step's own source to work out which
+                // fixtures to build, and rejects a first argument that is not
+                // destructured ("First argument must use the object
+                // destructuring pattern"). A step that takes captures but no
+                // fixture therefore has to write {}, which is exactly what this
+                // rule forbids.
+                "noEmptyPattern": "off"
+            },
+            "style": {
+                // A test states what the seed guarantees. When that stops being
+                // true the run should fail loudly, which is what ! does; the
+                // alternative the rule pushes towards (?.) turns a broken
+                // assumption into an undefined that travels.
+                "noNonNullAssertion": "off"
+            }
+        }
+    }
+}

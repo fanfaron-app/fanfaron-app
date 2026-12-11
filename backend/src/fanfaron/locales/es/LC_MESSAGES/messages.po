@@ -1,0 +1,695 @@
+# Spanish translations for Fanfaron.
+# Copyright (C) 2026 Fanfaron.app
+# This file is distributed under the same license as the Fanfaron project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Fanfaron VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-11-28 15:32+0100\n"
+"PO-Revision-Date: 2026-11-28 15:32+0100\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: es\n"
+"Language-Team: es <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n == 1 ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "A read-only band can still be read, sheet music included, offline too. But nobody can add or change an event, a piece or an announcement, nor answer an attendance, and its invitations are frozen."
+msgstr "En solo lectura todo se puede consultar, partituras incluidas, también sin conexión. Pero nadie puede añadir ni modificar eventos, temas ni anuncios, ni indicar su asistencia, y las invitaciones quedan en pausa."
+
+msgid "Alto saxophone"
+msgstr "Saxofón alto"
+
+msgid "Amount"
+msgstr "Importe"
+
+msgid "Amount claimed"
+msgstr "Importe solicitado"
+
+msgid "Amount reimbursed"
+msgstr "Importe reembolsado"
+
+#, python-brace-format
+msgid "Announcement of {band}"
+msgstr "Anuncio de {band}"
+
+msgid "Any change of date or amount is told at least 7 days before the payment. You can cancel at any time in the subscription settings."
+msgstr "Cualquier cambio de fecha o de importe se avisa al menos 7 días antes del pago. Puede cancelar en cualquier momento en los ajustes de la suscripción."
+
+msgid "Attendance updated"
+msgstr "Asistencia modificada"
+
+msgid "Banjo"
+msgstr "Banjo"
+
+msgid "Baritone saxophone"
+msgstr "Saxofón barítono"
+
+msgid "Bass drum"
+msgstr "Bombo"
+
+msgid "Board's note"
+msgstr "Nota de la junta"
+
+msgid "Busking"
+msgstr "Música en la calle"
+
+msgid "By SEPA direct debit from the association's account, or by card. No commitment, cancel online. Invoice in the association's name."
+msgstr "Por domiciliación SEPA en la cuenta de la asociación, o con tarjeta. Sin permanencia, cancelable en línea. Factura a nombre de la asociación."
+
+msgid "Cancelled"
+msgstr "Cancelado"
+
+#, python-brace-format
+msgid "Cancelled: {title}"
+msgstr "Cancelado: {title}"
+
+#, python-brace-format
+msgid "Cancelling takes a few clicks in the subscription settings: nothing more is charged, and {band} becomes read-only on {date}."
+msgstr "Cancelar lleva unos pocos clics en los ajustes de la suscripción: no se cobra nada más, y {band} pasa a solo lectura el {date}."
+
+#, python-brace-format
+msgid "Card ending in {digits}"
+msgstr "Tarjeta terminada en {digits}"
+
+msgid "Category"
+msgstr "Categoría"
+
+msgid "Clarinet"
+msgstr "Clarinete"
+
+msgid "Conductor"
+msgstr "Guion"
+
+msgid "Confirmed"
+msgstr "Confirmado"
+
+msgid "Contract"
+msgstr "Bolo"
+
+msgid "Date"
+msgstr "Fecha"
+
+msgid "Decision date"
+msgstr "Fecha de decisión"
+
+msgid "Deletion cancelled"
+msgstr "Eliminación cancelada"
+
+msgid "Deletion requested"
+msgstr "Eliminación solicitada"
+
+msgid "Details"
+msgstr "Detalles"
+
+#, python-brace-format
+msgid "Download it from the band's exports page until {date}."
+msgstr "Descárgalo desde la página de exportaciones de la banda hasta el {date}."
+
+msgid "Download the export"
+msgstr "Descargar la exportación"
+
+msgid "Drinks and food"
+msgstr "Comida y bebida"
+
+msgid "Drums"
+msgstr "Batería"
+
+msgid "End"
+msgstr "Fin"
+
+msgid "Euphonium"
+msgstr "Bombardino"
+
+msgid "Event"
+msgstr "Evento"
+
+msgid "Event cancelled"
+msgstr "Evento cancelado"
+
+msgid "Event confirmed"
+msgstr "Evento confirmado"
+
+msgid "Event deleted"
+msgstr "Evento eliminado"
+
+msgid "Events"
+msgstr "Eventos"
+
+msgid "Expenses"
+msgstr "Gastos"
+
+msgid "Expenses settled"
+msgstr "Gastos liquidados"
+
+msgid "Export ready"
+msgstr "Exportación lista"
+
+msgid "Fanfaron.app helps marching bands organize events, track attendance, and host their sheet music and setlists."
+msgstr "Fanfaron.app ayuda a las bandas a organizar sus eventos, llevar el control de la asistencia y alojar sus partituras y setlists."
+
+#. TRANSLATORS: a text message, in the GSM 7-bit alphabet where possible.
+#, python-brace-format
+msgid "Fanfaron: the payment for {band} failed. Pay it before {date}, or the band becomes read-only: {url}"
+msgstr "Fanfaron: el pago de {band} ha fallado. Puede pagarlo antes del {date}; si no, la banda pasa a solo lectura: {url}"
+
+#. TRANSLATORS: a text message. Use only letters of the GSM 7-bit alphabet
+#. where the language allows it: a single other letter, such as ç or ã,
+#. halves its length and doubles its cost.
+#, python-brace-format
+msgid "Fanfaron: without a subscription, {band} becomes read-only on {date}. Manage it: {url}"
+msgstr "Fanfaron: {band} pasa a solo lectura el {date}, salvo que se suscriba. Gestionar: {url}"
+
+#. TRANSLATORS: a text message, in the GSM 7-bit alphabet where possible.
+#, python-brace-format
+msgid "Fanfaron: {band} is now read-only. To reopen it: {url}"
+msgstr "Fanfaron: {band} ha pasado a solo lectura. Para reabrirla: {url}"
+
+msgid "Festival"
+msgstr "Festival"
+
+msgid "Flute"
+msgstr "Flauta"
+
+#, python-brace-format
+msgid "From the payment of {date}, the subscription costs {price}."
+msgstr "A partir del pago del {date}, la suscripción cuesta {price}."
+
+#, python-brace-format
+msgid "From the payment of {date}, {band} pays {price}."
+msgstr "A partir del pago del {date}, {band} paga {price}."
+
+msgid "Hello,"
+msgstr "Hola:"
+
+#, python-brace-format
+msgid ""
+"Hello,\n"
+"\n"
+"Here is the invoice for the Fanfaron subscription of {band}.\n"
+"\n"
+"You find every invoice in the band settings, under Subscription. You can also cancel the subscription there:\n"
+"{link}\n"
+"\n"
+"Fanfaron"
+msgstr ""
+"Hola:\n"
+"\n"
+"aquí tienes la factura de la suscripción a Fanfaron de {band}.\n"
+"\n"
+"Encontrarás todas las facturas en los ajustes de la banda, en Suscripción. Allí también puedes cancelar la suscripción:\n"
+"{link}\n"
+"\n"
+"Fanfaron"
+
+#, python-brace-format
+msgid ""
+"Hello,\n"
+"\n"
+"Here is the invoice for the year of Fanfaron that {band} paid.\n"
+"\n"
+"You find every invoice in the band settings, under Subscription:\n"
+"{link}\n"
+"\n"
+"Fanfaron"
+msgstr ""
+"Hola:\n"
+"\n"
+"aquí tienes la factura del año de Fanfaron que pagó {band}.\n"
+"\n"
+"Encontrarás todas las facturas en los ajustes de la banda, en Suscripción:\n"
+"{link}\n"
+"\n"
+"Fanfaron"
+
+msgid "Here are its details, a week ahead."
+msgstr "Aquí tiene los detalles, con una semana de antelación."
+
+msgid "If you didn't request this code, please ignore this email."
+msgstr "Si no has pedido este código, ignora este correo."
+
+#, python-brace-format
+msgid "If you do not agree, cancel the subscription before {date}: {band} stays open to the end of the period paid, and nothing more is charged."
+msgstr "Si no está de acuerdo, cancele la suscripción antes del {date}: {band} sigue abierta hasta el final del periodo pagado, y no se cobra nada más."
+
+msgid "Inter-band"
+msgstr "Encuentro de bandas"
+
+#, python-brace-format
+msgid "Invitation to join {band}"
+msgstr "Invitación para unirte a {band}"
+
+#, python-brace-format
+msgid "Invoice for the Fanfaron subscription of {band}"
+msgstr "Factura de la suscripción a Fanfaron de {band}"
+
+#, python-brace-format
+msgid "It has had no subscription since {date}."
+msgstr "No tiene suscripción desde el {date}."
+
+#, python-brace-format
+msgid "It is more than the {total} you chose to pay: you will pay the new price."
+msgstr "Es más que los {total} que eligió pagar: pagará el nuevo precio."
+
+msgid "It renews for one more year, unless you cancel it before."
+msgstr "Se renueva por un año más, salvo que la cancele antes."
+
+#, python-brace-format
+msgid "It was cancelled within 14 days after its first payment: the {amount} paid are refunded, the way they were paid."
+msgstr "Se canceló en los 14 días siguientes a su primer pago: los {amount} pagados se reembolsan por el mismo medio."
+
+#, python-brace-format
+msgid "Join {name} on Fanfaron.app"
+msgstr "Únete a {name} en Fanfaron.app"
+
+#, python-brace-format
+msgid "Last day to stop the renewal: {date}"
+msgstr "Último día para detener la renovación: {date}"
+
+msgid "Line-up change"
+msgstr "Cambio en la formación"
+
+msgid "Link"
+msgstr "Enlace"
+
+msgid "Location"
+msgstr "Lugar"
+
+#, python-brace-format
+msgid "Manage the subscription of {band}"
+msgstr "Gestionar la suscripción de {band}"
+
+msgid "Mandate reference"
+msgstr "Referencia del mandato"
+
+msgid "Monthly"
+msgstr "Mensual"
+
+msgid "Musician"
+msgstr "Músico"
+
+msgid "Musician left"
+msgstr "Baja de un músico"
+
+msgid "Musicians present"
+msgstr "Músicos presentes"
+
+msgid "My events"
+msgstr "Mis eventos"
+
+msgid "My events (confirmed)"
+msgstr "Mis eventos (confirmados)"
+
+#, python-brace-format
+msgid "New amount for the subscription of {band}"
+msgstr "Nuevo importe de la suscripción de {band}"
+
+msgid "New announcement"
+msgstr "Nuevo anuncio"
+
+msgid "New event"
+msgstr "Nuevo evento"
+
+msgid "New expense claim"
+msgstr "Nuevo gasto"
+
+#, python-brace-format
+msgid "New price for the subscription of {band}"
+msgstr "Nuevo precio de la suscripción de {band}"
+
+#, python-brace-format
+msgid "New way to pay for {band}"
+msgstr "Nueva forma de pago para {band}"
+
+msgid "Next payment"
+msgstr "Próximo pago"
+
+#, python-brace-format
+msgid "Next payment for {band}: {amount} on {date}"
+msgstr "Próximo pago de {band}: {amount} el {date}"
+
+msgid "No category"
+msgstr "Sin categoría"
+
+msgid "No event"
+msgstr "Sin evento"
+
+msgid "Nothing more will be charged."
+msgstr "No se cobrará nada más."
+
+msgid "Now read-only"
+msgstr "Ahora en solo lectura"
+
+msgid "Open the app"
+msgstr "Abrir la aplicación"
+
+msgid "Open the app to accept the invitation."
+msgstr "Abre la aplicación para aceptar la invitación."
+
+msgid "Open the app to accept:"
+msgstr "Abre la aplicación para aceptarla:"
+
+msgid "Or copy this link into your browser:"
+msgstr "O copia este enlace en tu navegador:"
+
+msgid "Or open this link:"
+msgstr "O abre este enlace:"
+
+#, python-brace-format
+msgid "Pay the amount due before {date}, by card or another way, in the subscription settings. Otherwise {band} becomes read-only on that day."
+msgstr "Pague el importe pendiente antes del {date}, con tarjeta u otro medio, en los ajustes de la suscripción. Si no, {band} pasa a solo lectura ese día."
+
+msgid "Pending"
+msgstr "Pendiente"
+
+msgid "Percussion"
+msgstr "Percusión"
+
+msgid "Read-only soon"
+msgstr "Pronto en solo lectura"
+
+msgid "Refused"
+msgstr "Rechazado"
+
+msgid "Rehearsal"
+msgstr "Ensayo"
+
+msgid "Residency"
+msgstr "Residencia"
+
+msgid "Rhythm"
+msgstr "Ritmo"
+
+msgid "Role changed"
+msgstr "Rol modificado"
+
+#, python-brace-format
+msgid "SEPA direct debit, account ending in {digits}"
+msgstr "Adeudo directo SEPA, cuenta terminada en {digits}"
+
+#, python-brace-format
+msgid "Setlist of {band}"
+msgstr "Setlist de {band}"
+
+msgid "Settled"
+msgstr "Liquidado"
+
+#, python-brace-format
+msgid "Sheet music of {band}"
+msgstr "Partitura de {band}"
+
+msgid "Snare drum"
+msgstr "Caja"
+
+msgid "Soprano saxophone"
+msgstr "Saxofón soprano"
+
+msgid "Sousaphone"
+msgstr "Sousafón"
+
+msgid "Start"
+msgstr "Inicio"
+
+msgid "Status"
+msgstr "Estado"
+
+msgid "Tenor saxophone"
+msgstr "Saxofón tenor"
+
+msgid "Thank you. Here is the next payment."
+msgstr "Gracias. Este es el próximo pago."
+
+msgid "The Fanfaron.app logo"
+msgstr "El logotipo de Fanfaron.app"
+
+#, python-brace-format
+msgid "The archive holds all the data of {band}: members, events, sheet music, expenses and their files."
+msgstr "El archivo contiene todos los datos de {band}: miembros, eventos, partituras, gastos y sus ficheros."
+
+#, python-brace-format
+msgid "The board asked for {band} to be deleted: its subscription is cancelled, and nothing more will be charged."
+msgstr "La junta ha pedido eliminar {band}: su suscripción está cancelada, y no se cobrará nada más."
+
+msgid "The contact details of the members are personal data. Keep this archive safe, and share it only with people who need it."
+msgstr "Los datos de contacto de los miembros son datos personales. Guarda este archivo en un lugar seguro y compártelo solo con quien lo necesite."
+
+msgid "The dates and the amount stay the same. Here is the next payment."
+msgstr "Las fechas y el importe no cambian. Este es el próximo pago."
+
+#, python-brace-format
+msgid "The export of {band} is ready"
+msgstr "La exportación de {band} está lista"
+
+#, python-brace-format
+msgid "The export of {band} is ready to download"
+msgstr "La exportación de {band} está lista para descargar"
+
+msgid "The folders hold the files as they were uploaded: sheet music, attachments, receipts and invoices."
+msgstr "Las carpetas contienen los ficheros tal como se subieron: partituras, adjuntos, justificantes y facturas."
+
+msgid "The next payments come on the same day each month."
+msgstr "Los pagos siguientes serán el mismo día cada mes."
+
+msgid "The next payments come on the same day each year."
+msgstr "Los pagos siguientes serán el mismo día cada año."
+
+#, python-brace-format
+msgid "The payment for {band} failed"
+msgstr "El pago de {band} ha fallado"
+
+#, python-brace-format
+msgid "The payment of {amount} did not go through."
+msgstr "El pago de {amount} no se ha completado."
+
+#, python-brace-format
+msgid "The subscription of {band} is cancelled"
+msgstr "La suscripción de {band} está cancelada"
+
+#, python-brace-format
+msgid "The subscription of {band} is confirmed"
+msgstr "La suscripción de {band} está confirmada"
+
+#, python-brace-format
+msgid "The subscription of {band} renews on {date}"
+msgstr "La suscripción de {band} se renueva el {date}"
+
+#, python-brace-format
+msgid "This archive holds the data of {band} on Fanfaron.app, on {date}."
+msgstr "Este archivo contiene los datos de {band} en Fanfaron.app, a fecha de {date}."
+
+#, python-brace-format
+msgid "This code is valid for {minutes} minutes."
+msgstr "Este código es válido durante {minutes} minutos."
+
+msgid "This happens unless it subscribes before that day."
+msgstr "Salvo que se suscriba antes de ese día."
+
+#, python-brace-format
+msgid "To download it: {url}"
+msgstr "Para descargarlo: {url}"
+
+#, python-brace-format
+msgid "To manage the subscription: {url}"
+msgstr "Para gestionar la suscripción: {url}"
+
+#, python-brace-format
+msgid "To stop it, cancel the subscription before that day: nothing more is charged, and {band} becomes read-only on {date}."
+msgstr "Para evitarlo, cancele la suscripción antes de ese día: no se cobra nada más, y {band} pasa a solo lectura el {date}."
+
+msgid "Total"
+msgstr "Total"
+
+msgid "Travel"
+msgstr "Desplazamientos"
+
+msgid "Trombone"
+msgstr "Trombón"
+
+msgid "Trumpet"
+msgstr "Trompeta"
+
+msgid "Tuba"
+msgstr "Tuba"
+
+msgid "Type"
+msgstr "Tipo"
+
+msgid "Untitled event"
+msgstr "Evento sin título"
+
+msgid "Volunteer"
+msgstr "Voluntariado"
+
+msgid "Way to pay"
+msgstr "Forma de pago"
+
+msgid "Yearly"
+msgstr "Anual"
+
+#, python-brace-format
+msgid "You are now a board member of {fanfare}"
+msgstr "Ahora eres miembro de la junta de {fanfare}"
+
+#, python-brace-format
+msgid "You are now a guest of {fanfare}, and no longer notified of the band's activity"
+msgstr "Ahora eres invitado de {fanfare} y ya no recibirás notificaciones de la actividad de la banda"
+
+#, python-brace-format
+msgid "You are now a member of {fanfare}"
+msgstr "Ahora eres miembro de {fanfare}"
+
+msgid "You can change it, or go back to the price, at any time in the subscription settings."
+msgstr "Puede cambiarlo, o volver al precio, en cualquier momento en los ajustes de la suscripción."
+
+#, python-brace-format
+msgid "You chose to pay {total}: that does not change."
+msgstr "Eligió pagar {total}: eso no cambia."
+
+msgid "You get this email because a band invited this address on"
+msgstr "Recibes este correo porque una banda ha invitado a esta dirección en"
+
+msgid "You get this email because someone asked to sign in with this address on"
+msgstr "Recibes este correo porque alguien ha pedido iniciar sesión con esta dirección en"
+
+#, python-brace-format
+msgid "You get this email because you asked for the export of {band} on"
+msgstr "Recibes este correo porque pediste la exportación de {band} en"
+
+#, python-brace-format
+msgid "You get this email because you sit on the board of {band} on"
+msgstr "Recibes este correo porque formas parte de la junta directiva de {band} en"
+
+#, python-brace-format
+msgid "You've been invited to join {band} on Fanfaron."
+msgstr "Te han invitado a unirte a {band} en Fanfaron."
+
+#. TRANSLATORS: a text message. Use only letters of the GSM 7-bit alphabet
+#. (no á, í, ó, ú, ã, õ, ê, ç…): a single other letter halves its length and
+#. doubles its cost.
+#, python-brace-format
+msgid "You've been invited to join {band} on Fanfaron. {url}"
+msgstr "Te han invitado a unirte a {band} en Fanfaron: {url}"
+
+#, python-brace-format
+msgid "Your attendance for {event} was updated by a board member"
+msgstr "Un miembro de la junta ha modificado tu asistencia para {event}"
+
+#, python-brace-format
+msgid "Your login code for {name}"
+msgstr "Tu código de acceso para {name}"
+
+#, python-brace-format
+msgid "Your login code for {name} is:"
+msgstr "Tu código de acceso para {name} es:"
+
+msgid "agenda.ics holds the events. Most calendar applications can import it."
+msgstr "agenda.ics contiene los eventos. La mayoría de las aplicaciones de calendario pueden importarlo."
+
+msgid "fanfare.json holds every record of the band: members, events and answers, pieces, setlists, announcements, expenses and invoices. Records point to each other by their id, and to their files by their path in this archive. Another service can read it back."
+msgstr "fanfare.json contiene todos los datos de la banda: miembros, eventos y respuestas, temas, setlists, anuncios, gastos y facturas. Los datos se refieren unos a otros por su identificador, y a sus ficheros por su ruta en este archivo. Otro servicio puede volver a leerlos."
+
+#, python-brace-format
+msgid "{amount} a month"
+msgstr "{amount} al mes"
+
+#, python-brace-format
+msgid "{amount} a month for the whole band"
+msgstr "{amount} al mes para toda la banda"
+
+#, python-brace-format
+msgid "{amount} a year"
+msgstr "{amount} al año"
+
+#, python-brace-format
+msgid "{band} (confirmed)"
+msgstr "{band} (confirmados)"
+
+#, python-brace-format
+msgid "{band} becomes read-only on {date}"
+msgstr "{band} quedará en solo lectura el {date}"
+
+#, python-brace-format
+msgid "{band} is now read-only"
+msgstr "{band} ya está en solo lectura"
+
+#, python-brace-format
+msgid "{band} is read-only from today. You can subscribe again at any time."
+msgstr "{band} está en solo lectura desde hoy. Puede volver a suscribirse en cualquier momento."
+
+#, python-brace-format
+msgid "{band} stays open, and becomes read-only on {date}. You can subscribe again at any time."
+msgstr "{band} sigue abierta y pasa a solo lectura el {date}. Puede volver a suscribirse en cualquier momento."
+
+#, python-brace-format
+msgid "{count} expense settled — {total}"
+msgid_plural "{count} expenses settled — {total}"
+msgstr[0] "{count} gasto liquidado — {total}"
+msgstr[1] "{count} gastos liquidados — {total}"
+msgstr[2] "{count} gastos liquidados — {total}"
+
+#, python-brace-format
+msgid "{count} tune"
+msgid_plural "{count} tunes"
+msgstr[0] "{count} tema"
+msgstr[1] "{count} temas"
+msgstr[2] "{count} temas"
+
+#. TRANSLATORS: what the claim is for, such as "Travel", then its amount.
+#, python-brace-format
+msgid "{description} — {amount}"
+msgstr "{description} — {amount}"
+
+#, python-brace-format
+msgid "{fanfare} becomes read-only on {date}. The details went to the board."
+msgstr "{fanfare} quedará en solo lectura el {date}. Los detalles se han enviado a la junta directiva."
+
+#, python-brace-format
+msgid "{fanfare} deletion has been cancelled"
+msgstr "Se ha cancelado la eliminación de {fanfare}"
+
+#, python-brace-format
+msgid "{fanfare} is now read-only. The details went to the board."
+msgstr "{fanfare} ya está en solo lectura. Los detalles se han enviado a la junta directiva."
+
+#, python-brace-format
+msgid "{fanfare} is scheduled for deletion"
+msgstr "La eliminación de {fanfare} está programada"
+
+#. TRANSLATORS: a text message. Use only letters of the GSM 7-bit alphabet
+#. (no á, í, ó, ú, ã, õ, ê, ç…): a single other letter halves its length and
+#. doubles its cost.
+#, python-brace-format
+msgid "{host} - Code: {code} (valid {minutes} min)"
+msgstr "{host} - Clave: {code} (caduca en {minutes} min)"
+
+#. TRANSLATORS: {label} is an event's name or type, such as "Rehearsal". {day}
+#. is the day it starts, such as "Saturday, June 1".
+#, python-brace-format
+msgid "{label} on {day}"
+msgstr "{label} del {day}"
+
+#. TRANSLATORS: a line of the table, in the text version of an e-mail.
+#, python-brace-format
+msgid "{label}: {value}"
+msgstr "{label}: {value}"
+
+#, python-brace-format
+msgid "{name} has left the band"
+msgstr "{name} ha dejado la banda"
+
+#, python-brace-format
+msgid "{name} invites you to Fanfaron.app, where the band plans its events."
+msgstr "{name} te invita a Fanfaron.app, donde la banda prepara sus eventos."
+
+#, python-brace-format
+msgid "{name} is a member again"
+msgstr "{name} vuelve a ser miembro"
+
+#, python-brace-format
+msgid "{name} is now a guest"
+msgstr "{name} pasa a ser invitado"
+

@@ -1,0 +1,153 @@
+<script lang="ts">
+import { Toast } from '@skeletonlabs/skeleton-svelte';
+import { QueryClientProvider } from '@tanstack/svelte-query';
+import { SvelteQueryDevtools } from '@tanstack/svelte-query-devtools';
+import { onMount } from 'svelte';
+import { markAppStarted } from '#lib/app-started.ts';
+import { setupAppLinks } from '#lib/capacitor-app-links.ts';
+import { setupKeyboardListeners } from '#lib/capacitor-keyboard.ts';
+import { setupNetworkListener } from '#lib/capacitor-network.ts';
+import { setupSystemBars } from '#lib/capacitor-system-bars.ts';
+import MaintenanceScreen from '#lib/components/MaintenanceScreen.svelte';
+import OutdatedScreen from '#lib/components/OutdatedScreen.svelte';
+import PullToRefresh from '#lib/components/PullToRefresh.svelte';
+import { linkManifest } from '#lib/manifest-link.ts';
+import * as m from '#lib/paraglide/messages.js';
+import { getLocale } from '#lib/paraglide/runtime.js';
+import { queryClient } from '#lib/query.ts';
+import { startReachabilityProbe } from '#lib/reachability.ts';
+import { followUpdate, registerServiceWorker } from '#lib/service-worker.ts';
+import { navProgress } from '#lib/stores/navProgress.svelte.ts';
+import {
+    clientOutdated,
+    connected,
+    maintenance,
+    setConnected,
+} from '#lib/stores/network.ts';
+import { followOtherTabsTheme } from '#lib/theme.ts';
+import { toaster } from '#lib/toast.ts';
+import { navigateWithTransition } from '#lib/view-transition.ts';
+import { dev } from '$app/env';
+import { afterNavigate, onNavigate, refreshAll } from '$app/navigation';
+import { navigating, updated } from '$app/state';
+import '../app.css';
+
+let { children } = $props();
+let showLoadingBar = $state(false);
+let loadingBarTimeout: ReturnType<typeof setTimeout> | undefined;
+let wasDisconnected = false;
+
+$effect(() => {
+    if (navigating.to && !navProgress.silent) {
+        loadingBarTimeout = setTimeout(() => {
+            showLoadingBar = true;
+        }, 150);
+    } else {
+        clearTimeout(loadingBarTimeout);
+        showLoadingBar = false;
+    }
+});
+
+$effect(() => {
+    const locale = getLocale();
+    document.documentElement.lang = locale;
+    linkManifest(locale);
+});
+
+onMount(() => {
+    markAppStarted();
+    setupSystemBars();
+    setupKeyboardListeners();
+    setupNetworkListener(setConnected);
+    setupAppLinks();
+    registerServiceWorker();
+    const stopProbe = startReachabilityProbe({ onRecovery: revalidate });
+    const stopTheme = followOtherTabsTheme();
+    return () => {
+        stopProbe();
+        stopTheme();
+    };
+});
+
+// SvelteKit polls for a new version every hour and when the tab comes back.
+// Once it sees one, look for the new service worker, which offers the reload.
+$effect(() => {
+    if (updated.current) return followUpdate();
+});
+
+/** Reload every query and every load, for pages drawn from the offline cache. */
+function revalidate(): void {
+    // Queries first (marks every entry stale), then the loaders: pages that
+    // still read `data.x` from a load only refresh on refreshAll, and their
+    // fetchQuery would otherwise be served the entry it just cached.
+    queryClient.invalidateQueries();
+    refreshAll();
+}
+
+// Revalidate cached data when connectivity comes back, and only on the two
+// signals that prove it: the OS reporting the network back, or the reachability
+// probe finding the server again. Not on any fetch that happens to succeed: a
+// succeeding fetch is inferred, and while the link is dropping it flickers.
+// Each flicker used to fire this whole block, whose requests failed and left
+// the app on the offline error screen. See the note on the two signals in
+// `stores/network.ts`.
+$effect(() => {
+    const isConnected = $connected;
+    if (wasDisconnected && isConnected) revalidate();
+    wasDisconnected = !isConnected;
+});
+
+afterNavigate((navigation) => {
+    if (navigation.type === 'enter') return;
+    // Only the query changed, as when a filter is ticked: the user stays on
+    // the page and keeps the focus where it is.
+    if (navigation.from?.url?.pathname === navigation.to?.url?.pathname) return;
+    const autofocusEl = document.querySelector<HTMLElement>('[autofocus]');
+    (autofocusEl ?? document.getElementById('main-content'))?.focus();
+});
+
+onNavigate(navigateWithTransition);
+</script>
+
+<QueryClientProvider client={queryClient}>
+<a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:btn focus:preset-filled-primary-500">
+    {m.common_skipToContent()}
+</a>
+
+{#if showLoadingBar}
+    <div class="fixed top-0 inset-x-0 z-[60] h-0.5" style:padding-top="var(--sai-top)">
+        <div class="h-full bg-primary-500 animate-pulse"></div>
+    </div>
+{/if}
+
+<PullToRefresh />
+<div id="main-content" tabindex="-1" class="outline-none" inert={$maintenance || $clientOutdated}>
+    {@render children()}
+</div>
+
+<Toast.Group {toaster}>
+    {#snippet children(toast)}
+        <Toast {toast}>
+            <Toast.Message>
+                <Toast.Description>{toast.description}</Toast.Description>
+            </Toast.Message>
+            {#if toast.action}
+                <Toast.ActionTrigger class="btn btn-sm preset-tonal">
+                    {toast.action.label}
+                </Toast.ActionTrigger>
+            {/if}
+            <Toast.CloseTrigger />
+        </Toast>
+    {/snippet}
+</Toast.Group>
+
+{#if $maintenance}
+    <MaintenanceScreen />
+{:else if $clientOutdated}
+    <OutdatedScreen />
+{/if}
+
+{#if dev}
+    <SvelteQueryDevtools />
+{/if}
+</QueryClientProvider>

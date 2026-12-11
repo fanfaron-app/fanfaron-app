@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Logo of the demo band, the one the store screenshots show. It has no text,
+     so it serves every language. Rendered with: rsvg-convert -w 512 -h 512 logo.svg -o logo.png -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <circle cx="256" cy="256" r="248" fill="#B8432F"/>
+  <circle cx="256" cy="256" r="222" fill="none" stroke="#F3E3C3" stroke-width="8"/>
+  <g fill="#F3E3C3" transform="rotate(-18 256 256) translate(2 14)">
+    <ellipse cx="88" cy="244" rx="7" ry="13"/>
+    <path d="M92 238 L112 236 L112 252 L92 250 Z"/>
+    <rect x="110" y="235" width="226" height="18" rx="9"/>
+    <path d="M168 253 L168 262 Q168 286 192 286 L300 286 Q318 286 318 268 L318 253 L304 253 L304 266 Q304 272 298 272 L194 272 Q182 272 182 262 L182 253 Z"/>
+    <rect x="200" y="196" width="20" height="96" rx="5"/>
+    <rect x="232" y="196" width="20" height="96" rx="5"/>
+    <rect x="264" y="196" width="20" height="96" rx="5"/>
+    <rect x="195" y="184" width="30" height="14" rx="4"/>
+    <rect x="227" y="184" width="30" height="14" rx="4"/>
+    <rect x="259" y="184" width="30" height="14" rx="4"/>
+    <path d="M332 234 C364 232 388 214 414 178 L428 178 L428 310 L414 310 C388 274 364 256 332 254 Z"/>
+  </g>
+  <g fill="#F3E3C3">
+    <path d="M150 360 q53 -26 106 0 t106 0" fill="none" stroke="#F3E3C3" stroke-width="8" stroke-linecap="round" stroke-dasharray="2 22"/>
+    <path d="M256 92 l7 15 16 2 -12 11 3 16 -14 -8 -14 8 3 -16 -12 -11 16 -2 z"/>
+    <path d="M196 112 l5 10 11 1 -8 8 2 11 -10 -5 -10 5 2 -11 -8 -8 11 -1 z"/>
+    <path d="M316 112 l5 10 11 1 -8 8 2 11 -10 -5 -10 5 2 -11 -8 -8 11 -1 z"/>
+  </g>
+</svg>

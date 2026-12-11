@@ -1,0 +1,280 @@
+import {
+    focusManager,
+    MutationObserver,
+    notifyManager,
+    QueryObserver,
+} from '@tanstack/svelte-query';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { apiFetch } from '#lib/api.ts';
+import {
+    ApiError,
+    apiQuery,
+    ensureDetail,
+    followUp,
+    qk,
+    queryClient,
+    queryErrorMessage,
+    retryQuery,
+} from './query';
+
+vi.mock('#lib/api.ts', () => ({ apiFetch: vi.fn() }));
+
+describe('retryQuery', () => {
+    it('never retries what the server has already settled', () => {
+        // A 4xx is a statement about the request, not about the link: asking
+        // twice more only delays the error the screen has to show anyway, and
+        // on a 401 it delays the login that would fix it.
+        for (const status of [400, 401, 403, 404, 409, 422, 429]) {
+            expect(retryQuery(0, new ApiError(status))).toBe(false);
+        }
+    });
+
+    it('retries a server fault and a network throw', () => {
+        // The two failures another radio window can plausibly fix. They only
+        // help because reads declare `networkMode: "always"`: under
+        // `offlineFirst` these retries were paused rather than run, and a paused
+        // retry never settles.
+        for (const status of [500, 502, 503, 504]) {
+            expect(retryQuery(0, new ApiError(status))).toBe(true);
+        }
+        expect(retryQuery(0, new TypeError('Failed to fetch'))).toBe(true);
+        expect(
+            retryQuery(0, new DOMException('Deadline', 'TimeoutError')),
+        ).toBe(true);
+    });
+
+    it('gives up after a bounded number of attempts', () => {
+        // What makes the wait bounded: offline with nothing cached, three fast
+        // failures and about a second and a half, then the screen says so.
+        expect(retryQuery(1, new TypeError('Failed to fetch'))).toBe(true);
+        expect(retryQuery(2, new TypeError('Failed to fetch'))).toBe(false);
+        expect(retryQuery(9, new ApiError(503))).toBe(false);
+    });
+});
+
+describe('queryErrorMessage', () => {
+    const fallback = () => 'fallback';
+
+    it('shows the message of the refusal code', async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            Response.json({ code: 'billing_not_open' }, { status: 409 }),
+        );
+        const err = await apiQuery('/quote').catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(ApiError);
+        expect(queryErrorMessage(err, fallback)).toBe(
+            'Subscriptions are not open yet.',
+        );
+    });
+
+    it('falls back when the body is not JSON', async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response('<html>', { status: 502 }),
+        );
+        const err = await apiQuery('/quote').catch((e: unknown) => e);
+        expect(queryErrorMessage(err, fallback)).toBe('fallback');
+    });
+
+    it('falls back when the request got no answer', () => {
+        expect(queryErrorMessage(new TypeError('offline'), fallback)).toBe(
+            'fallback',
+        );
+    });
+});
+
+describe('meta.invalidates', () => {
+    it('invalidates the declared queries once a write succeeds', async () => {
+        queryClient.setQueryData(qk.fanfare('brass'), { name: 'Brass' });
+        queryClient.setQueryData(qk.fanfare('other'), { name: 'Other' });
+        const write = new MutationObserver(queryClient, {
+            mutationFn: async () => 'ok',
+            meta: { invalidates: [qk.fanfare('brass')] },
+        });
+        await write.mutate();
+        // The declared band is now stale; the other one is untouched.
+        expect(
+            queryClient.getQueryState(qk.fanfare('brass'))?.isInvalidated,
+        ).toBe(true);
+        expect(
+            queryClient.getQueryState(qk.fanfare('other'))?.isInvalidated,
+        ).toBe(false);
+    });
+
+    it('keeps the invalidation from a read sent before the write', async () => {
+        queryClient.setQueryData(qk.fanfare('raced'), { name: 'Before' });
+        // A read in flight when the write lands: its answer predates the write.
+        void queryClient
+            .fetchQuery({
+                queryKey: qk.fanfare('raced'),
+                queryFn: () =>
+                    new Promise((resolve) =>
+                        setTimeout(() => resolve({ name: 'Stale' }), 20),
+                    ),
+                staleTime: 0,
+            })
+            .catch(() => {});
+        const write = new MutationObserver(queryClient, {
+            mutationFn: async () => 'ok',
+            meta: { invalidates: [qk.fanfare('raced')] },
+        });
+        await write.mutate();
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        expect(
+            queryClient.getQueryState(qk.fanfare('raced'))?.isInvalidated,
+        ).toBe(true);
+        expect(queryClient.getQueryData(qk.fanfare('raced'))).toEqual({
+            name: 'Before',
+        });
+    });
+
+    it('lets a first load finish when a write invalidates its key', async () => {
+        // A page load waiting for a detail that was never cached: cancelling
+        // it would fail the page.
+        const load = queryClient.fetchQuery({
+            queryKey: qk.fanfare('loading'),
+            queryFn: () =>
+                new Promise((resolve) =>
+                    setTimeout(() => resolve({ name: 'Loaded' }), 20),
+                ),
+        });
+        const write = new MutationObserver(queryClient, {
+            mutationFn: async () => 'ok',
+            meta: { invalidates: [qk.fanfare('loading')] },
+        });
+        await write.mutate();
+        await expect(load).resolves.toEqual({ name: 'Loaded' });
+    });
+
+    it('leaves the cache alone when a write fails', async () => {
+        queryClient.setQueryData(qk.fanfare('failed'), { name: 'Failed' });
+        const write = new MutationObserver(queryClient, {
+            mutationFn: async () => {
+                throw new Error('refused');
+            },
+            meta: { invalidates: [qk.fanfare('failed')] },
+        });
+        await write.mutate().catch(() => {});
+        expect(
+            queryClient.getQueryState(qk.fanfare('failed'))?.isInvalidated,
+        ).toBe(false);
+    });
+});
+
+describe('ensureDetail', () => {
+    const key = qk.event('brass', 'e1');
+    const path = '/api/fanfare/brass/events/e1';
+
+    it('waits for the network when nothing is cached', async () => {
+        queryClient.removeQueries({ queryKey: key });
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(JSON.stringify({ name: 'Fresh' })),
+        );
+        expect(await ensureDetail(key, path)).toEqual({ name: 'Fresh' });
+    });
+
+    it('serves a stale copy at once and refreshes it in the background', async () => {
+        queryClient.setQueryData(key, { name: 'Old' }, { updatedAt: 0 });
+        // The refresh never answers: the call must not wait for it.
+        vi.mocked(apiFetch).mockReturnValueOnce(new Promise(() => {}));
+        expect(await ensureDetail(key, path)).toEqual({ name: 'Old' });
+        expect(apiFetch).toHaveBeenLastCalledWith(path);
+        await queryClient.cancelQueries({ queryKey: key });
+    });
+
+    it('rejects with the status when the server refuses an uncached detail', async () => {
+        // The load tells a refusal (redirect) from an unreachable server (503)
+        // by this error.
+        queryClient.removeQueries({ queryKey: key });
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(null, { status: 404 }),
+        );
+        await expect(ensureDetail(key, path)).rejects.toEqual(
+            new ApiError(404),
+        );
+    });
+
+    it('waits for the server once a write invalidated the copy', async () => {
+        // Back from the edit page: the edit must show, not the old copy.
+        queryClient.setQueryData(key, { name: 'Before edit' });
+        await queryClient.invalidateQueries({ queryKey: key });
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(JSON.stringify({ name: 'After edit' })),
+        );
+        expect(await ensureDetail(key, path)).toEqual({ name: 'After edit' });
+    });
+
+    it('does not refresh a copy that is still fresh', async () => {
+        queryClient.setQueryData(key, { name: 'Recent' });
+        vi.mocked(apiFetch).mockClear();
+        expect(await ensureDetail(key, path)).toEqual({ name: 'Recent' });
+        expect(apiFetch).not.toHaveBeenCalled();
+    });
+});
+
+describe('notifyManager', () => {
+    it('hands state to the screens before the next input event', async () => {
+        const seen = vi.fn();
+        notifyManager.batch(() => notifyManager.schedule(seen));
+        await Promise.resolve();
+        expect(seen).toHaveBeenCalledOnce();
+    });
+});
+
+describe('followUp', () => {
+    it('never fails the write it follows', async () => {
+        await expect(
+            followUp(Promise.reject(new Error('navigation failed'))),
+        ).resolves.toBeUndefined();
+    });
+});
+
+describe('coming back to the app', () => {
+    // The app mounts the client through QueryClientProvider; that is what
+    // subscribes it to the focus and online managers.
+    beforeAll(() => queryClient.mount());
+    afterAll(() => queryClient.unmount());
+
+    /** Show a query on screen, with data fetched `age` ms ago. */
+    function shown(key: string, age: number) {
+        const queryFn = vi.fn(async () => ({ name: 'fresh' }));
+        queryClient.setQueryData(
+            qk.fanfare(key),
+            { name: 'old' },
+            {
+                updatedAt: Date.now() - age,
+            },
+        );
+        // Not on mount: only coming back may refetch here.
+        const observer = new QueryObserver(queryClient, {
+            queryKey: qk.fanfare(key),
+            queryFn,
+            refetchOnMount: false,
+        });
+        const unsubscribe = observer.subscribe(() => {});
+        return { queryFn, unsubscribe };
+    }
+
+    /** Hide the app, then show it again. */
+    function comeBack() {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+        focusManager.setFocused(undefined);
+    }
+
+    it('refreshes a screen whose data is older than staleTime', async () => {
+        const screen = shown('stale-on-screen', 60_000);
+        comeBack();
+        await vi.waitFor(() => expect(screen.queryFn).toHaveBeenCalledOnce());
+        screen.unsubscribe();
+    });
+
+    it('leaves fresh data alone', async () => {
+        const fresh = shown('fresh-on-screen', 1_000);
+        // The control: a stale screen next to it, refetched by the same return.
+        const stale = shown('stale-next-to-it', 60_000);
+        comeBack();
+        await vi.waitFor(() => expect(stale.queryFn).toHaveBeenCalledOnce());
+        expect(fresh.queryFn).not.toHaveBeenCalled();
+        fresh.unsubscribe();
+        stale.unsubscribe();
+    });
+});

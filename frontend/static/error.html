@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fanfaron</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+        }
+        .container {
+            text-align: center;
+            max-width: 400px;
+        }
+        .icon {
+            font-size: 3rem;
+            margin-bottom: 1.5rem;
+            opacity: 0.6;
+        }
+        h1 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin-bottom: 0.75rem;
+        }
+        p {
+            font-size: 0.9rem;
+            color: #94a3b8;
+            line-height: 1.5;
+            margin-bottom: 2rem;
+        }
+        button {
+            background: #6366f1;
+            color: white;
+            border: none;
+            padding: 0.75rem 2rem;
+            border-radius: 0.5rem;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        button:active { background: #4f46e5; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="icon">⚡</div>
+        <h1 id="heading">Connection error</h1>
+        <p id="message">Unable to reach the server. Check your connection and try again.</p>
+        <button type="button" id="retry" onclick="window.location.href='/'">Retry</button>
+    </div>
+    <script>
+        // The English wording lives in the markup, matching <html lang="en">,
+        // so the page still reads if this script never runs — which, on the
+        // page shown when something already went wrong, is not a remote case.
+        if (/^fr\b/i.test(navigator.language)) {
+            document.getElementById('heading').textContent = 'Connexion impossible';
+            document.getElementById('message').textContent =
+                'Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.';
+            document.getElementById('retry').textContent = 'Réessayer';
+            document.documentElement.lang = 'fr';
+        }
+    </script>
+</body>
+</html>

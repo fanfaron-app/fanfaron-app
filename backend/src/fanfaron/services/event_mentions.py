@@ -1,0 +1,60 @@
+"""How a text sent outside the app refers to an event: its label and its day.
+
+Several events share a label ("Rehearsal"). A notification that only gave the
+label would not say which event it is about. The day is written in the
+reader's language and time zone, which can differ from one recipient to the
+next.
+"""
+
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
+
+from fanfaron.formatting import day_text
+from fanfaron.i18n import Localized, Msg
+from fanfaron.models.event import Event
+from fanfaron.models.event_type import event_title
+
+# TRANSLATORS: {label} is an event's name or type, such as "Rehearsal". {day}
+# is the day it starts, such as "Saturday, June 1".
+_ON_DAY = Msg("{label} on {day}")
+
+
+@dataclass(frozen=True)
+class EventMention:
+    """What a text needs to refer to an event. A copy, so the text can still be
+    written once the event is deleted."""
+
+    label: Localized
+    start: datetime
+    all_day: bool
+
+    def day(self, tz: ZoneInfo) -> date:
+        """The day the event starts on for a reader in `tz`. An all-day event
+        keeps its date wherever it is read."""
+        return self.start.date() if self.all_day else self.start.astimezone(tz).date()
+
+    def shows_year(self, tz: ZoneInfo, now: datetime | None = None) -> bool:
+        """Whether a text gives the year: only when it is not the current one."""
+        this_year = (now or datetime.now(UTC)).astimezone(tz).year
+        return self.day(tz).year != this_year
+
+    def day_label(self, locale: str, tz: ZoneInfo, now: datetime | None = None) -> str:
+        """The day the event starts on, such as "Saturday, November 22"."""
+        return day_text(
+            self.day(tz), locale, weekday=True, year=self.shows_year(tz, now)
+        )
+
+    def render(self, locale: str, tz: ZoneInfo, now: datetime | None = None) -> str:
+        """The event's label and its day, such as "Concert on Saturday,
+        November 22". The year shows when it is not the current one."""
+        return _ON_DAY.render(
+            locale, label=self.label, day=self.day_label(locale, tz, now)
+        )
+
+
+def event_mention(event: Event) -> EventMention:
+    """What texts need to refer to this event."""
+    return EventMention(
+        label=event_title(event), start=event.start_date, all_day=event.all_day
+    )

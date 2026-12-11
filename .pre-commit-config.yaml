@@ -1,0 +1,54 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.3
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^backend/
+      - id: ruff-format
+        files: ^backend/
+
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: bash -c 'cd backend && uv run mypy src'
+        language: system
+        files: ^backend/src/.*\.py$
+        pass_filenames: false
+
+  - repo: local
+    hooks:
+      - id: biome
+        name: biome
+        entry: pnpm --prefix frontend lint
+        language: system
+        files: ^frontend/.*\.(js|ts|svelte)$
+        pass_filenames: false
+
+  - repo: local
+    hooks:
+      - id: biome-e2e
+        name: biome (e2e)
+        entry: pnpm --prefix e2e lint
+        language: system
+        files: ^e2e/.*\.ts$
+        pass_filenames: false
+
+  # Security findings in the GitHub Actions workflows: injection through
+  # expressions, unpinned actions, credentials left in checkouts.
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+        # gradlew is Gradle's own, rewritten by the wrapper task: a finding
+        # there is not ours to fix and a `shellcheck disable` would be
+        # overwritten by the next bump. It passes at the default severity, so
+        # nothing is hidden — only the optional checks .shellcheckrc turns on
+        # have anything to say about it.
+        exclude: ^frontend/android/gradlew$

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% from "macros.html" import button %}
+{% block content %}
+<p style="margin:0;">{{ text.intro }}</p>
+{{ button(url, text.button, "24px 0") }}
+<p style="margin:0;font-size:14px;line-height:20px;color:{{ muted_color }};">{{ text.link }}<br><a href="{{ url }}" style="color:{{ link_color }};">{{ url }}</a></p>
+{% endblock %}

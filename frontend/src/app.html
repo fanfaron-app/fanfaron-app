@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr" data-theme="cerberus">
+	<head>
+		<meta charset="utf-8" />
+		<!-- Three files cover every browser: the SVG modern ones prefer, the ICO
+		     they fall back to (16/32/48 in one file), and the single PNG size
+		     Apple reads. No WebP anywhere — no browser reads a WebP favicon. -->
+		<link rel="icon" href="%sveltekit.assets%/icon.svg" type="image/svg+xml" />
+		<link rel="icon" href="%sveltekit.assets%/favicon.ico" sizes="32x32" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
+		<!-- One manifest per language: lang.js links the reader's. -->
+		<link rel="manifest" href="%sveltekit.assets%/manifest-en.webmanifest" />
+		<meta name="theme-color" content="#1B2440" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<!-- What crawlers read: link preview bots and search engines do not run
+		     the app, so they never see the tags it sets. One language only, since
+		     this file is the same for everyone: French, the bands' language, as
+		     the lang attribute says until lang.js sets the reader's. The
+		     recognised preview bots get a card in their own language from
+		     /api/link-preview instead (see the nginx template). No og:url: on any
+		     page but the home page, it would claim to be the home page. Keep the
+		     description in step with about_description in messages/fr.json. -->
+		<!-- Each page sets its own title once the app runs: Svelte writes
+		     document.title, which replaces this one rather than adding another. -->
+		<title>Fanfaron.app</title>
+		<meta name="description" content="Fanfaron.app aide les fanfares à organiser leurs événements, suivre les présences et héberger les partitions et setlists." />
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="Fanfaron.app" />
+		<meta property="og:title" content="Fanfaron.app" />
+		<meta property="og:description" content="Fanfaron.app aide les fanfares à organiser leurs événements, suivre les présences et héberger les partitions et setlists." />
+		<meta property="og:image" content="https://fanfaron.app/og-image.png" />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:alt" content="Le logo de Fanfaron.app" />
+		<meta property="og:locale" content="fr_FR" />
+		<meta name="twitter:card" content="summary_large_image" />
+		<!-- Blocking on purpose: they set the theme and the language before the
+		     first paint. The language is what decides whether a browser offers
+		     to translate the page. -->
+		<script src="%sveltekit.assets%/theme.js"></script>
+		<script src="%sveltekit.assets%/lang.js"></script>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

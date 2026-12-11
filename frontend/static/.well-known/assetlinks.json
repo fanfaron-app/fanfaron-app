@@ -1,0 +1,22 @@
+[
+    {
+        "relation": ["delegate_permission/common.handle_all_urls"],
+        "target": {
+            "namespace": "android_app",
+            "package_name": "app.fanfaron",
+            "sha256_cert_fingerprints": [
+                "31:EB:AD:89:31:CB:B6:50:93:69:DD:CB:23:18:68:8E:8D:50:8B:85:E2:DE:50:C4:D0:10:F1:09:25:A6:20:8E"
+            ]
+        }
+    },
+    {
+        "relation": ["delegate_permission/common.handle_all_urls"],
+        "target": {
+            "namespace": "android_app",
+            "package_name": "app.fanfaron.staging",
+            "sha256_cert_fingerprints": [
+                "22:D8:65:F8:F3:6E:D2:37:B2:0F:AB:90:E2:51:44:09:C9:68:1C:FE:9D:5D:CA:28:44:35:6F:0F:77:F7:31:CE"
+            ]
+        }
+    }
+]

@@ -1,0 +1,6 @@
+rules:
+  adhoc-packages:
+    # The e2e job installs corepack with npm, at a pinned version: the
+    # Playwright image runs a Node that no longer bundles it.
+    ignore:
+      - ci.yml

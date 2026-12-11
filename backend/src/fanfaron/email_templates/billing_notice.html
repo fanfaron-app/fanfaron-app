@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "macros.html" import button %}
+{% block content %}
+<p style="margin:0 0 16px;font-size:20px;line-height:28px;font-weight:700;">{{ text.title }}</p>
+{% for paragraph in paragraphs %}
+<p style="margin:0 0 16px;">{{ paragraph }}</p>
+{% endfor %}
+{% if facts %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;border-top:1px solid #e5e7eb;">
+{% for label, value in facts %}
+<tr>
+<td style="padding:8px 12px 8px 0;border-bottom:1px solid #e5e7eb;font-size:14px;line-height:20px;color:{{ muted_color }};">{{ label }}</td>
+<td style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-size:16px;line-height:24px;font-weight:600;text-align:right;">{{ value }}</td>
+</tr>
+{% endfor %}
+</table>
+{% endif %}
+{% if box %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
+<tr>
+<td style="border-radius:12px;background-color:#f6ecd6;padding:16px 20px;">
+<p style="margin:0;font-size:18px;line-height:26px;font-weight:700;color:#3b2606;">{{ box }}</p>
+</td>
+</tr>
+</table>
+{% endif %}
+{% for paragraph in after %}
+<p style="margin:0 0 16px;">{{ paragraph }}</p>
+{% endfor %}
+{{ button(url, text.button, "8px 0 24px") }}
+<p style="margin:0;font-size:14px;line-height:20px;color:{{ muted_color }};">{{ text.link }}<br><a href="{{ url }}" style="color:{{ link_color }};">{{ url }}</a></p>
+{% endblock %}

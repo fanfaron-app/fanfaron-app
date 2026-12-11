@@ -1,0 +1,15 @@
+node_modules
+.svelte-kit
+build
+.env
+.env.*
+!.env.example
+# Mode files are tracked: they hold the API URL of a public site and a Sentry
+# DSN that ships in the bundle anyway. Untracked, CI built against whichever
+# file happened to be missing — which is how the deployed bundle ended up with
+# an empty VITE_API_URL nobody had decided on. Anything else stays ignored.
+!.env.development
+!.env.web
+!.env.mobile.prod
+!.env.mobile.staging
+src/lib/paraglide/

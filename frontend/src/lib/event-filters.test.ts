@@ -1,0 +1,163 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    activeFilterCount,
+    DEFAULT_STATUSES,
+    defaultFilters,
+    filtersHideEvents,
+    rememberedFilters,
+    rememberFilters,
+    startingFilters,
+    writeFilters,
+} from './event-filters';
+import { EVENT_TYPES } from './eventTypes';
+
+/** A storage of this test's own, as the tests run outside a browser. */
+function fakeStorage(): Storage {
+    const items = new Map<string, string>();
+    return {
+        getItem: (key) => items.get(key) ?? null,
+        setItem: (key, value) => {
+            items.set(key, value);
+        },
+        removeItem: (key) => {
+            items.delete(key);
+        },
+        clear: () => items.clear(),
+        key: (index) => [...items.keys()][index] ?? null,
+        get length() {
+            return items.size;
+        },
+    };
+}
+
+beforeEach(() => {
+    vi.stubGlobal('localStorage', fakeStorage());
+});
+
+describe('event filters kept per band', () => {
+    it('keeps a band its own filters', () => {
+        rememberFilters('turbo', {
+            statuses: ['CONFIRMED'],
+            typeIds: ['CONTRACT'],
+        });
+        expect(rememberedFilters('turbo')).toEqual({
+            statuses: ['CONFIRMED'],
+            typeIds: ['CONTRACT'],
+        });
+        expect(rememberedFilters('beat')).toBeNull();
+    });
+
+    it('keeps nothing for the default filters', () => {
+        rememberFilters('turbo', {
+            statuses: ['CONFIRMED'],
+            typeIds: ['CONTRACT'],
+        });
+        rememberFilters('turbo', defaultFilters());
+        expect(rememberedFilters('turbo')).toBeNull();
+    });
+
+    it('drops values the app no longer knows', () => {
+        localStorage.setItem(
+            'event-filters:turbo',
+            JSON.stringify({
+                statuses: ['CONFIRMED', 'GONE'],
+                typeIds: ['CONTRACT', 'GONE'],
+            }),
+        );
+        expect(rememberedFilters('turbo')).toEqual({
+            statuses: ['CONFIRMED'],
+            typeIds: ['CONTRACT'],
+        });
+    });
+
+    it('ignores what it cannot read', () => {
+        localStorage.setItem('event-filters:turbo', '{not json');
+        expect(rememberedFilters('turbo')).toBeNull();
+    });
+
+    it('keeps the statuses when the types are no longer known', () => {
+        localStorage.setItem(
+            'event-filters:turbo',
+            JSON.stringify({ statuses: ['CANCELLED'], typeIds: ['GONE'] }),
+        );
+        expect(rememberedFilters('turbo')).toEqual({
+            statuses: ['CANCELLED'],
+            typeIds: [...EVENT_TYPES],
+        });
+    });
+});
+
+describe('the filters a page opens with', () => {
+    it('takes the link filters over the kept ones', () => {
+        rememberFilters('turbo', {
+            statuses: ['CANCELLED'],
+            typeIds: ['CONTRACT'],
+        });
+        expect(
+            startingFilters(new URLSearchParams('status=CONFIRMED'), 'turbo'),
+        ).toEqual({ statuses: ['CONFIRMED'], typeIds: [...EVENT_TYPES] });
+        expect(startingFilters(new URLSearchParams(), 'turbo')).toEqual({
+            statuses: ['CANCELLED'],
+            typeIds: ['CONTRACT'],
+        });
+        expect(startingFilters(new URLSearchParams(), 'beat')).toEqual(
+            defaultFilters(),
+        );
+    });
+
+    it('reads an empty or unknown link filter as the default', () => {
+        expect(
+            startingFilters(new URLSearchParams('status=GONE&type='), 'turbo'),
+        ).toEqual(defaultFilters());
+    });
+
+    it('writes only the filters that differ from the defaults', () => {
+        const params = new URLSearchParams('status=CANCELLED&type=CONTRACT');
+        writeFilters(params, defaultFilters());
+        expect(params.toString()).toBe('');
+        writeFilters(params, {
+            statuses: [...DEFAULT_STATUSES, 'CANCELLED'],
+            typeIds: ['CONTRACT'],
+        });
+        expect(params.get('status')).toBe('PENDING,CONFIRMED,CANCELLED');
+        expect(params.get('type')).toBe('CONTRACT');
+    });
+});
+
+describe('activeFilterCount', () => {
+    it('is zero for the defaults', () => {
+        expect(activeFilterCount(DEFAULT_STATUSES, EVENT_TYPES)).toBe(0);
+    });
+
+    it('counts each status added or removed and each type left out', () => {
+        expect(
+            activeFilterCount(['CONFIRMED', 'CANCELLED'], EVENT_TYPES.slice(2)),
+        ).toBe(4);
+    });
+});
+
+describe('filtersHideEvents', () => {
+    it('is false for the defaults', () => {
+        const { statuses, typeIds } = defaultFilters();
+        expect(filtersHideEvents(statuses, typeIds)).toBe(false);
+    });
+
+    it('is false when a status is only added', () => {
+        expect(
+            filtersHideEvents(
+                [...DEFAULT_STATUSES, 'CANCELLED'],
+                [...EVENT_TYPES],
+            ),
+        ).toBe(false);
+    });
+
+    it('is true when a default status is left out', () => {
+        expect(filtersHideEvents(['CONFIRMED'], [...EVENT_TYPES])).toBe(true);
+    });
+
+    it('is true when a type is left out', () => {
+        expect(filtersHideEvents([...DEFAULT_STATUSES], ['REHEARSAL'])).toBe(
+            true,
+        );
+    });
+});

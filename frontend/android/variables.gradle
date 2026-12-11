@@ -1,0 +1,32 @@
+ext {
+    minSdkVersion = 26
+    compileSdkVersion = 37
+    targetSdkVersion = 37
+    // Where aapt2, zipalign and apksigner come from. Named here so app/build.gradle
+    // and the image that builds the release APKs cannot drift apart — see the
+    // note on buildToolsVersion there.
+    buildToolsVersion = '37.0.0'
+    // The annotated entries below are the ones nothing else in the repository
+    // names: @capacitor/android reads them from under node_modules, so the
+    // coordinate they pin is written nowhere Renovate looks and it had no way to
+    // tell they were behind. The annotation is that missing half — see the
+    // customManager in renovate.json. Anything unannotated is already paired,
+    // because app/build.gradle spells its coordinate out.
+    // renovate: datasource=maven depName=androidx.activity:activity registryUrl=https://dl.google.com/dl/android/maven2
+    androidxActivityVersion = '1.13.0'
+    androidxAppCompatVersion = '1.8.0'
+    androidxCoordinatorLayoutVersion = '1.3.0'
+    // renovate: datasource=maven depName=androidx.core:core registryUrl=https://dl.google.com/dl/android/maven2
+    androidxCoreVersion = '1.19.1'
+    // renovate: datasource=maven depName=androidx.fragment:fragment registryUrl=https://dl.google.com/dl/android/maven2
+    androidxFragmentVersion = '1.9.1'
+    coreSplashScreenVersion = '1.2.0'
+    // renovate: datasource=maven depName=androidx.webkit:webkit registryUrl=https://dl.google.com/dl/android/maven2
+    androidxWebkitVersion = '1.17.1'
+    playServicesAuthApiPhoneVersion = '18.3.1'
+    junitVersion = '4.13.2'
+    androidxJunitVersion = '1.3.0'
+    androidxEspressoCoreVersion = '3.7.0'
+    // renovate: datasource=maven depName=org.apache.cordova:framework registryUrl=https://repo1.maven.org/maven2
+    cordovaAndroidVersion = '15.1.0'
+}

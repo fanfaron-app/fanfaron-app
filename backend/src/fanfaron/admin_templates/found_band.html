@@ -1,0 +1,81 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+{# One wrapper for the whole page: d-block undoes the flex that the layout's
+   row-deck puts on each column, which would set the cards side by side. #}
+<div class="col-12 d-block">
+  {% if error %}
+  <div class="alert alert-danger" role="alert">{{ error }}</div>
+  {% endif %}
+
+  {% if result %}
+  <div class="alert {{ 'alert-warning' if result.failed else 'alert-success' }}" role="status">
+    <p>
+      <a href="{{ url_for('admin:details', identity='fanfare', pk=result.fanfare.id) }}">{{ result.fanfare.name }}</a>
+    </p>
+    {% if result.invited %}
+    <p>{{ _("Invited to the board: %(contacts)s", contacts=result.invited | join(', ')) }}</p>
+    {% endif %}
+    {% if result.failed %}
+    <p>{{ _("Not invited:") }}</p>
+    <ul>
+      {% for contact, reason in result.failed.items() %}
+      <li>{{ _("%(contact)s: %(reason)s", contact=contact, reason=reason) }}</li>
+      {% endfor %}
+    </ul>
+    <p>{{ _("Retry them with the second form once the cause is fixed.") }}</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="card mb-3">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Found a band for its board") }}</h3>
+    </div>
+    <div class="card-body">
+      <p class="text-secondary">
+        {{ _("The band is created empty, without you in it. Each contact receives an invitation and joins as a board member once they accept. The board then picks the instruments and invites the musicians.") }}
+      </p>
+      <form method="POST">
+        <input type="hidden" name="action" value="found">
+        <input type="hidden" name="token" value="{{ token }}">
+        <div class="mb-3">
+          <label class="form-label" for="found-name">{{ _("Band name") }}</label>
+          <input class="form-control" id="found-name" name="name" required maxlength="200"
+            value="{{ values.get('name', '') if values and values.get('action') == 'found' else '' }}">
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="found-contacts">{{ _("Board: one email or phone number per line") }}</label>
+          <textarea class="form-control" id="found-contacts" name="contacts" rows="4" required>{{ values.get('contacts', '') if values and values.get('action') == 'found' else '' }}</textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">{{ _("Create the band and invite its board") }}</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card" id="invite">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Invite to a band's board") }}</h3>
+    </div>
+    <div class="card-body">
+      <form method="POST">
+        <input type="hidden" name="action" value="invite">
+        <input type="hidden" name="token" value="{{ token }}">
+        <div class="mb-3">
+          <label class="form-label" for="invite-band">{{ _("Band") }}</label>
+          <select class="form-select" id="invite-band" name="fanfare_id" required>
+            <option value="">{{ _("Choose a band") }}</option>
+            {% for band in bands %}
+            <option value="{{ band.id }}" {% if values and values.get('fanfare_id') == band.id | string %}selected{% endif %}>{{ band.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="invite-contacts">{{ _("One email or phone number per line") }}</label>
+          <textarea class="form-control" id="invite-contacts" name="contacts" rows="3" required>{{ values.get('contacts', '') if values and values.get('action') == 'invite' else '' }}</textarea>
+        </div>
+        <button type="submit" class="btn">{{ _("Invite to the board") }}</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

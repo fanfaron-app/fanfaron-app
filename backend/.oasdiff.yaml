@@ -1,0 +1,32 @@
+# oasdiff, run by the CI on openapi.json between the version in production and
+# this one (`oasdiff breaking`). Fails on any change that breaks a client
+# already installed: an old APK or a cached PWA keeps calling the API it was
+# built for.
+#
+# To remove a field, first mark it deprecated with a sunset date, in a release
+# of its own:
+#     Field(deprecated=True, json_schema_extra={"x-sunset": "2027-01-31"})
+# then remove it once that date has passed. oasdiff refuses the removal before.
+# Two cases where the sunset is not enough, and the removal goes in
+# oasdiff-accepted.txt once the date has passed:
+# - a response field with a default: oasdiff ignores the sunset of an optional
+#   response field;
+# - a field typed by a model: oasdiff ignores a sunset written next to a `$ref`
+#   (oasdiff issue 1361).
+#
+# Adding a value to an enum that a response uses also fails. Check that the
+# installed clients handle an unknown value, then accept it in
+# oasdiff-accepted.txt.
+fail-on: ERR
+# The sunset date must be at least 30 days after the deprecation. The CI checks
+# it until the deprecation is in production, so leave a few days of margin.
+deprecation-days-stable: 30
+# Two rules raised to errors. A request model refuses unknown fields, so an old
+# client that still sends a removed field gets a 422. And FastAPI marks a
+# response field with a default as optional, so removing it would only be info,
+# while an old client reads it all the same.
+severity-levels: oasdiff-levels.txt
+# Breaking changes made on purpose, once checked against the installed clients:
+# one line each, as `oasdiff breaking --format singleline` prints them. Empty
+# the file once the change is deployed.
+err-ignore: oasdiff-accepted.txt

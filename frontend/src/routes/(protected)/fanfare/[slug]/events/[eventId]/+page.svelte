@@ -1,0 +1,1260 @@
+<script lang="ts">
+import { Capacitor } from '@capacitor/core';
+import { CapacitorCalendar } from '@ebarooni/capacitor-calendar';
+import {
+    CalendarDays,
+    CalendarPlus,
+    Check,
+    ChevronDown,
+    ChevronRight,
+    ClipboardList,
+    Clock,
+    FileText,
+    ListMusic,
+    Lock,
+    MapPin,
+    MessageSquare,
+    Music,
+    Navigation,
+    Pencil,
+    Plus,
+    ReceiptEuro,
+    Share2,
+    UserCheck,
+    UtensilsCrossed,
+} from '@lucide/svelte';
+import { createMutation, createQuery } from '@tanstack/svelte-query';
+import { tick, untrack } from 'svelte';
+import type { Attachment } from '#lib/attachments.ts';
+import AnswerCounts from '#lib/components/AnswerCounts.svelte';
+import AttachmentGrid from '#lib/components/AttachmentGrid.svelte';
+import AttendanceChoice from '#lib/components/AttendanceChoice.svelte';
+import AttendanceCycleButton from '#lib/components/AttendanceCycleButton.svelte';
+import Avatar from '#lib/components/Avatar.svelte';
+import BandAvatar from '#lib/components/BandAvatar.svelte';
+import EventStatusDot from '#lib/components/EventStatusDot.svelte';
+import EventStatusTag from '#lib/components/EventStatusTag.svelte';
+import Fab from '#lib/components/Fab.svelte';
+import InstrumentIcon from '#lib/components/InstrumentIcon.svelte';
+import InstrumentSheet from '#lib/components/InstrumentSheet.svelte';
+import Markdown from '#lib/components/Markdown.svelte';
+import MemberAvatar from '#lib/components/MemberAvatar.svelte';
+import MemberName from '#lib/components/MemberName.svelte';
+import NoteCard from '#lib/components/NoteCard.svelte';
+import PageHeader from '#lib/components/PageHeader.svelte';
+import PickerSheet from '#lib/components/PickerSheet.svelte';
+import PlayLink from '#lib/components/PlayLink.svelte';
+import SectionSummary from '#lib/components/SectionSummary.svelte';
+import { leaveWhenGone } from '#lib/detail-query.svelte.ts';
+import { setlistLength, tunesLine } from '#lib/duration.ts';
+import { writeErrorMessage } from '#lib/errors.ts';
+import {
+    type AttendanceItem,
+    answerTotals,
+    type Playability,
+    sectionGroups,
+    summarySections,
+} from '#lib/event-musicians.ts';
+import {
+    deviceCalendarDates,
+    eventWhenLines,
+    formatEventRange,
+    formatEventSpan,
+    isOver,
+} from '#lib/eventDates.ts';
+import { eventLabel, eventRefLabel, eventTypeLabel } from '#lib/eventTypes.ts';
+import { type FeatureFlags, featureAvailable } from '#lib/features.ts';
+import { showAnswer, showAnswerInEventLists } from '#lib/feed-answers.ts';
+import { displayLocale } from '#lib/format.ts';
+import { instrumentKindLabel } from '#lib/instruments.ts';
+import {
+    DIET_ICONS,
+    DIETS,
+    type Diet,
+    dietIcon,
+    dietLabel,
+    tallyDiets,
+} from '#lib/logistics.ts';
+import { buildMapUrl } from '#lib/map.ts';
+import { attendanceOptions } from '#lib/mutations/attendance.ts';
+import { writeJson } from '#lib/mutations/write.ts';
+import { ALL_SCOPE, setlistHref } from '#lib/nav.ts';
+import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
+import * as m from '#lib/paraglide/messages.js';
+import type { InstrumentOption } from '#lib/pieces.ts';
+import { apiQuery, invalidateSection, qk, queryClient } from '#lib/query.ts';
+import { shareThing } from '#lib/share.ts';
+import { auth, currentUser } from '#lib/stores/auth.ts';
+import { badges } from '#lib/stores/badges.ts';
+import { toaster } from '#lib/toast.ts';
+import { page } from '$app/state';
+
+/** What this component reads, rather than one route's whole data.
+ *
+ * It renders from two places — its own route and the activity feed's
+ * polymorphic detail route — whose loads return different shapes sharing what
+ * is needed here. Naming one route's `PageData` would fit one caller and reject
+ * the other, which is what the `any` was hiding. The bodies keep the shapes the
+ * loads already claim for them; nothing new is invented here. */
+interface Props {
+    data: {
+        fanfare: { slug: string; name: string } & FeatureFlags;
+        musician: {
+            id: string;
+            is_board: boolean;
+            primary_instrument_id: string | null;
+        };
+        instruments: InstrumentOption[];
+        event: EventDetail;
+        canEdit: boolean;
+        attendances: AttendanceItem[];
+        organizers: OrganizerItem[];
+        playability: Playability;
+        conflicts: ConflictItem[];
+        setlists: AttachedSetlist[];
+        attachments: Attachment[];
+        previousEventId: string | null;
+        nextEventId: string | null;
+    };
+    preview?: boolean;
+    /** A swipe has committed to this preview: declare the header now, so the
+     *  chrome names the panel sliding in rather than the one leaving. */
+    committed?: boolean;
+    backHref?: string;
+}
+
+let { data, preview = false, committed = false, backHref }: Props = $props();
+
+const fanfareSlug = $derived(data.fanfare.slug);
+const playabilityOn = $derived(featureAvailable(data.fanfare, 'playability'));
+// Scope slug ('all' in the aggregated view, the band slug in mono): drives the
+// back/return navigation so it stays in the scope the detail was opened from.
+const scopeSlug = $derived(page.params.slug);
+
+// The load prefetched this into the cache; read it via createQuery so the
+// attendance mutation's invalidate refreshes the open detail. initialData covers
+// the swipe-preview case (data from a neighbor's preloadData).
+const query = createQuery(() => ({
+    queryKey: qk.event(data.fanfare.slug, data.event.id),
+    // biome-ignore lint/suspicious/noExplicitAny: raw event detail payload
+    queryFn: (): Promise<any> =>
+        apiQuery(`/api/fanfare/${data.fanfare.slug}/events/${data.event.id}`),
+    initialData: {
+        event: data.event,
+        can_edit: data.canEdit,
+        attendances: data.attendances,
+        organizers: data.organizers,
+        playability: data.playability,
+        previous_event_id: data.previousEventId,
+        next_event_id: data.nextEventId,
+        setlists: data.setlists,
+        attachments: data.attachments,
+    },
+}));
+
+interface EventDetail {
+    id: string;
+    name: string | null;
+    /** The code of its short link. Absent from a copy cached before the API
+     *  sent it. */
+    share_code?: string;
+    start_date: string;
+    end_date: string | null;
+    all_day: boolean;
+    location: string | null;
+    gps_lat: number | null;
+    gps_lon: number | null;
+    notes: string | null;
+    // Null for anyone but board members and this event's organizers — the API
+    // strips it rather than trusting the client to hide it.
+    private_notes: string | null;
+    event_type: string | null;
+    confirmation_status: string;
+    /** On the band's public calendar once confirmed. Absent from an API older
+     *  than it. */
+    is_public?: boolean;
+    meal_provided?: boolean;
+    created_at: string;
+}
+
+interface OrganizerItem {
+    musician_id: string;
+    name: string;
+    avatar: string | null;
+    email: string | null;
+    phone: string | null;
+    has_left: boolean;
+}
+
+interface ConflictItem {
+    type: 'overlap' | 'same_day';
+    event_name: string | null;
+    event_type?: string | null;
+    event_id: string;
+    fanfare_name: string;
+    fanfare_slug: string;
+    fanfare_logo: string | null;
+    confirmation_status: string;
+    start_date: string;
+    end_date: string | null;
+    all_day: boolean;
+    my_status: string | null;
+}
+
+interface AttachedSetlist {
+    id: string;
+    name: string;
+    tune_count: number;
+    /** Absent from a copy cached before the API sent them. */
+    duration_seconds?: number;
+    untimed_count?: number;
+    first_piece_id: string | null;
+}
+
+// svelte-ignore state_referenced_locally
+let event: EventDetail = $state(data.event);
+// Board members and this event's own organizers. Declared here because
+// detailActions reads it below.
+// svelte-ignore state_referenced_locally
+let canEdit: boolean = $state(data.canEdit);
+
+// Over, as the "upcoming" list has it: an event going on is still ahead.
+const isPast = $derived(isOver(event));
+
+// Mobile shows Share while the event is ahead, and Expenses always: a claim can
+// come before the event (a train ticket bought in advance). On desktop both
+// always show (the `primary` flag only gates mobile).
+const detailActions = $derived([
+    {
+        icon: Share2,
+        label: m.eventDetail_share(),
+        onclick: shareEvent,
+        primary: !isPast,
+        // The share sheet and the clipboard are both local.
+        offlineSafe: true,
+    },
+    {
+        icon: ReceiptEuro,
+        // Board members manage the event's whole expense list; other members get
+        // a shortcut to file their own expense, pre-filled with this event.
+        label: data.musician.is_board
+            ? m.expenses_heading()
+            : m.expenses_newExpense(),
+        href: data.musician.is_board
+            ? `/fanfare/${fanfareSlug}/expenses/by-event/${event.id}`
+            : `/fanfare/${fanfareSlug}/expenses/new?event=${event.id}`,
+        primary: true,
+        // Board members are only navigating, to a list that may well be cached;
+        // for everyone else this opens a creation form, which needs the server.
+        offlineSafe: data.musician.is_board,
+    },
+    // Deleting the event lives in its edit page, not here: reading and
+    // destroying are different intents.
+    ...(canEdit
+        ? [
+              {
+                  icon: Pencil,
+                  label: m.common_edit(),
+                  href: `/fanfare/${fanfareSlug}/events/${event.id}/edit`,
+              },
+          ]
+        : []),
+]);
+// svelte-ignore state_referenced_locally
+let attendances: AttendanceItem[] = $state(data.attendances);
+// svelte-ignore state_referenced_locally
+let organizers: OrganizerItem[] = $state(data.organizers);
+// svelte-ignore state_referenced_locally
+let playability: Playability | null = $state(data.playability);
+// svelte-ignore state_referenced_locally
+let previousEventId: string | null = $state(data.previousEventId);
+// svelte-ignore state_referenced_locally
+let nextEventId: string | null = $state(data.nextEventId);
+// svelte-ignore state_referenced_locally
+let conflicts: ConflictItem[] = $state(data.conflicts);
+// svelte-ignore state_referenced_locally
+let setlists: AttachedSetlist[] = $state(data.setlists);
+// svelte-ignore state_referenced_locally
+let attachments: Attachment[] = $state(data.attachments);
+// query.data re-runs its readers on every status change of the query, such as
+// a refetch that starts. A $derived re-runs them only when the data changes.
+// Without it, a refetch shows the old answer again on a conflict the user
+// just answered.
+const detail = $derived(query.data);
+// Mirror the query cache into the local state the rest of the component reads.
+$effect.pre(() => {
+    const r = detail;
+    event = r.event;
+    attendances = r.attendances;
+    organizers = r.organizers;
+    playability = r.playability;
+    previousEventId = r.previous_event_id;
+    nextEventId = r.next_event_id;
+    conflicts = r.event.conflicts ?? [];
+    setlists = r.setlists ?? [];
+    attachments = r.attachments ?? [];
+    canEdit = r.can_edit ?? false;
+});
+
+// The load may show a cached copy: leave if the refresh finds the event gone.
+leaveWhenGone(query, () => ({
+    href: backHref ?? `/fanfare/${scopeSlug}/events`,
+    queryKey: qk.event(data.fanfare.slug, data.event.id),
+    enabled: !preview,
+}));
+
+async function reloadEvent() {
+    // Refetch the cached event; $effect.pre mirrors the fresh data into the
+    // local state used across this component.
+    await query.refetch();
+}
+
+// Patch my_status of an event in every cached event list and in the activity
+// page (its imminent band and feed), so they reflect the detail change at once.
+function syncListStatus(
+    status: string | null,
+    eventId: string = event.id,
+    alternateKind?: string | null,
+) {
+    showAnswer(eventId, status);
+    showAnswerInEventLists(eventId, status, alternateKind);
+}
+
+/** The instrument of my answer, as the list shows it: its kind when it is
+ *  not my main one, null otherwise. */
+function alternateKind(): string | null {
+    return getAlternateInstrumentId() ? (chosenInstrument?.kind ?? null) : null;
+}
+
+/** Apply an answer given on a conflicting event, optimistically. */
+function setConflictStatus(eventId: string, status: string | null) {
+    conflicts = conflicts.map((c) =>
+        c.event_id === eventId ? { ...c, my_status: status } : c,
+    );
+    syncListStatus(status, eventId);
+}
+
+function getAlternateInstrumentId(): string | null {
+    if (!selectedInstrumentId) return null;
+    if (selectedInstrumentId === data.musician.primary_instrument_id)
+        return null;
+    return selectedInstrumentId;
+}
+
+// My answer, with the instrument and the comment shown. The page shows it once
+// the server has it, from the refetched event.
+const answer = createMutation(() => ({
+    ...attendanceOptions(fanfareSlug, event.id),
+    // The page waits for the answer to roll a choice back. Paused while
+    // offline, it would wait until the network returns: the retries run out
+    // instead, and the choice goes back.
+    networkMode: 'always' as const,
+    onSuccess: () => reloadEvent(),
+}));
+
+/** Send my answer for this event. True once the server has it. */
+async function sendAnswer(status: string): Promise<boolean> {
+    if (writesBlocked()) return false;
+    try {
+        await answer.mutateAsync({
+            status,
+            alternate_instrument_id: getAlternateInstrumentId(),
+            comment: myComment.trim() || null,
+        });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/** Answer for this event, and show it on the list too. */
+async function setStatus(status: string) {
+    if (!(await sendAnswer(status))) return;
+    badges.refresh();
+    // Update the persistent master list's attendance dot without a rebuild.
+    syncListStatus(status, event.id, alternateKind());
+}
+
+/** Why my comment did not reach the server, until it does. */
+let commentError = $state<string | null>(null);
+
+// The page is reused from one event to the next: a comment refused on one
+// says nothing of the other.
+$effect(() => {
+    void event.id;
+    return () => {
+        commentError = null;
+    };
+});
+
+/** Save the comment of my answer, when it changed. */
+async function saveComment() {
+    if (!myCurrentStatus || myCurrentStatus === 'NOT_ANSWERED') return;
+    if ((myComment.trim() || null) === (myAttendance?.comment ?? null)) {
+        commentError = null;
+        return;
+    }
+    if (writesBlocked()) return;
+    try {
+        await answer.mutateAsync({
+            status: myCurrentStatus,
+            alternate_instrument_id: getAlternateInstrumentId(),
+            comment: myComment.trim() || null,
+        });
+        commentError = null;
+    } catch (err) {
+        commentError = writeErrorMessage(err, m.autosave_notSaved);
+    }
+}
+
+/** Save the instrument I play at this event. True once the server has it. */
+async function saveInstrument(): Promise<boolean> {
+    if (!myCurrentStatus || myCurrentStatus === 'NOT_ANSWERED') return false;
+    return sendAnswer(myCurrentStatus);
+}
+
+/** Switch to another instrument, and back if the server did not take it. */
+async function pickInstrument(id: string) {
+    const previous = selectedInstrumentId;
+    if (id === previous) return;
+    selectedInstrumentId = id;
+    if (!(await saveInstrument())) {
+        selectedInstrumentId = previous;
+        return;
+    }
+    // The list shows the instrument beside my answer.
+    showAnswerInEventLists(event.id, myCurrentStatus, alternateKind());
+}
+
+/** A setlist's page, as in the library, in the scope the event was opened
+ *  from: the all-bands view stays the all-bands view. With `read`, the page
+ *  opens on its first tune, full-screen. */
+function setlistLink(sl: AttachedSetlist, read = false): string {
+    return setlistHref({
+        isAll: scopeSlug === ALL_SCOPE,
+        slug: fanfareSlug,
+        setlistId: sl.id,
+        read,
+    });
+}
+
+async function addToCalendar() {
+    const platform = Capacitor.getPlatform();
+    if (platform === 'ios' || platform === 'android') {
+        await CapacitorCalendar.createEventWithPrompt({
+            title: eventLabel(event),
+            ...deviceCalendarDates(event, platform),
+            location: event.location ?? undefined,
+            description: event.notes ?? undefined,
+        });
+    } else {
+        window.open(
+            `/api/fanfare/${fanfareSlug}/events/${event.id}/export.ics`,
+        );
+    }
+}
+
+function shareEvent() {
+    const lines = [formatEventRange(event)];
+    if (event.location) lines.push(event.location);
+    return shareThing({
+        slug: fanfareSlug,
+        kind: 'event',
+        id: event.id,
+        code: event.share_code,
+        title: eventLabel(event),
+        text: lines.join('\n'),
+    });
+}
+
+const myAttendance = $derived(
+    attendances.find((a) => a.musician_id === data.musician.id) ?? null,
+);
+
+const myCurrentStatus = $derived(myAttendance?.status ?? null);
+
+// --- The status row ---------------------------------------------------------
+
+/** A status the board just picked, shown until the event is loaded again. */
+let pickedStatus = $state<{ eventId: string; status: string } | null>(null);
+const shownConfirmation: string = $derived(
+    pickedStatus?.eventId === event.id
+        ? pickedStatus.status
+        : event.confirmation_status,
+);
+
+/** What a status reads as. */
+function statusLabel(status: string): string {
+    if (status === 'CONFIRMED') return m.events_confirmed();
+    if (status === 'CANCELLED') return m.events_cancelled();
+    return m.events_toConfirm();
+}
+
+const confirmationLabel = $derived(statusLabel(shownConfirmation));
+
+// Said under the status, so nobody is surprised to find the event on the
+// band's website. A cancelled event leaves the public calendar.
+const publicLine = $derived(
+    !event.is_public || shownConfirmation === 'CANCELLED'
+        ? null
+        : shownConfirmation === 'CONFIRMED'
+          ? m.eventDetail_onPublicCalendar()
+          : m.eventDetail_onPublicCalendarOnceConfirmed(),
+);
+
+const STATUS_CHOICES = $derived([
+    {
+        items: ['PENDING', 'CONFIRMED', 'CANCELLED'].map((status) => ({
+            id: status,
+            label: statusLabel(status),
+        })),
+    },
+]);
+let statusMenuOpen = $state(false);
+/** The event whose status change is on its way to the server. */
+let statusSavingFor = $state<string | null>(null);
+const statusSaving = $derived(statusSavingFor === event.id);
+let statusButton: HTMLButtonElement | undefined = $state();
+
+/** Set the event's status from its page, as the edit form does. */
+async function pickStatus(status: string) {
+    statusMenuOpen = false;
+    // One change at a time: two requests in flight could land out of order.
+    if (status === shownConfirmation || statusSaving || writesBlocked()) return;
+    // Taken now: a swipe while the request runs shows another event.
+    const forEvent = event.id;
+    const slug = fanfareSlug;
+    pickedStatus = { eventId: forEvent, status };
+    statusSavingFor = forEvent;
+    try {
+        await writeJson('PATCH', `/api/fanfare/${slug}/events/${forEvent}`, {
+            confirmation_status: status,
+        });
+        // The server has it: keep it in the cache, so a reload that fails
+        // does not bring the old status back.
+        queryClient.setQueryData(
+            qk.event(slug, forEvent),
+            // biome-ignore lint/suspicious/noExplicitAny: raw event detail payload
+            (old: any) =>
+                old
+                    ? {
+                          ...old,
+                          event: { ...old.event, confirmation_status: status },
+                      }
+                    : old,
+        );
+        // The agenda shows the status too, and the menu's count leaves out
+        // cancelled events.
+        invalidateSection('events', 'event');
+        badges.refresh();
+    } catch (err) {
+        toaster.error({
+            description: writeErrorMessage(err, m.autosave_notSaved),
+        });
+    }
+    if (statusSavingFor === forEvent) statusSavingFor = null;
+    if (pickedStatus?.eventId === forEvent) pickedStatus = null;
+}
+
+let myComment = $state('');
+let selectedInstrumentId = $state('');
+let instrumentSheetOpen = $state(false);
+let instrumentButton: HTMLButtonElement | undefined = $state();
+const chosenInstrument = $derived(
+    data.instruments.find(
+        (instrument: { id: string }) => instrument.id === selectedInstrumentId,
+    ) ?? null,
+);
+
+// The saved comment, copied into the field when another event shows or when
+// the server holds a new one. A refetch (back on the tab, another write)
+// brings a new copy of the same comment: that leaves the text being typed
+// alone, and so does a change that lands while the field is in use.
+let syncedComment: string | null = null;
+$effect(() => {
+    const saved = myAttendance?.comment ?? '';
+    const key = `${event.id}\n${saved}`;
+    if (key === syncedComment) return;
+    const typing = untrack(
+        () => commentField != null && document.activeElement === commentField,
+    );
+    syncedComment = key;
+    if (!typing) myComment = saved;
+});
+
+// --- My diet, when a meal is provided ---------------------------------------
+
+/** A diet I just picked, shown until the profile is read again. */
+let pickedDiet = $state<Diet | null>(null);
+const myDiet: Diet | null = $derived(
+    pickedDiet ?? ($currentUser?.diet as Diet | null | undefined) ?? null,
+);
+const MyDietIcon = $derived(myDiet ? DIET_ICONS[myDiet] : UtensilsCrossed);
+const DIET_CHOICES = $derived([
+    { items: DIETS.map((diet) => ({ id: diet, label: dietLabel(diet) })) },
+]);
+let dietMenuOpen = $state(false);
+let dietButton: HTMLButtonElement | undefined = $state();
+
+/** Set my diet in my profile, as the profile page does. It counts in the
+ *  meals of this event, and of every other one. */
+async function pickDiet(diet: string) {
+    dietMenuOpen = false;
+    if (diet === myDiet || writesBlocked()) return;
+    pickedDiet = diet as Diet;
+    try {
+        await writeJson('PATCH', '/api/auth/profile', { diet });
+        await auth.check(true);
+        // The meal count of the event reads the diets of its musicians.
+        invalidateSection('events', 'event');
+    } catch (err) {
+        // Only a failed save goes back to the stored diet. After a saved one,
+        // the picked diet stays shown even if the profile could not be read
+        // again.
+        pickedDiet = null;
+        toaster.error({
+            description: writeErrorMessage(err, m.autosave_notSaved),
+        });
+    }
+}
+
+/** The event whose comment field I opened. Keyed on the event, as the page
+ *  is reused from one event to the next. */
+let commentOpenFor = $state<string | null>(null);
+let commentField: HTMLTextAreaElement | undefined = $state();
+
+// The comment is a row, like the rest of the answer: its text, or "Add a
+// comment" when there is none. A tap turns it into a field; leaving the field
+// turns it back. A field in use stays open while its text is erased, and so
+// does one whose save failed, to retry.
+const commentEditing = $derived(
+    commentOpenFor === event.id || commentError !== null,
+);
+
+/** Open the comment field, with the cursor in it. */
+async function openComment() {
+    commentOpenFor = event.id;
+    await tick();
+    commentField?.focus();
+}
+
+/** Save the comment on leaving its field, and show it as a row again. */
+function leaveComment() {
+    void saveComment();
+    commentOpenFor = null;
+}
+
+$effect(() => {
+    selectedInstrumentId =
+        myAttendance?.instrument_id ??
+        data.musician.primary_instrument_id ??
+        '';
+});
+
+// The date on its two lines: the day, then the times.
+const when = $derived(eventWhenLines(event));
+
+// A row of the event's header, and the action at its end (MD3 list item).
+const HEADER_ROW =
+    'relative flex min-h-14 w-full items-center gap-4 rounded-xl px-3 py-1 text-left row-press transition-colors hover:bg-surface-100-900';
+// The same disc as the action buttons of the lists (the setlists' play
+// button, the agenda's quick answer), so an action looks the same everywhere.
+const HEADER_ACTION =
+    'grid size-10 shrink-0 place-items-center rounded-full bg-primary-500/20 text-primary-800-200';
+
+const mapUrl = $derived(
+    event.location
+        ? buildMapUrl(event.location, event.gps_lat, event.gps_lon)
+        : null,
+);
+
+// Unique per instance: the swipe previews mount this page twice more.
+const uid = $props.id();
+
+// The board's count of each section, shown in "Who is coming": only with
+// required headcounts on, since without them the counts have no target to be
+// read against.
+const summary = $derived(
+    data.musician.is_board && playabilityOn
+        ? summarySections(
+              sectionGroups(attendances, data.instruments, playability),
+              playability,
+          )
+        : null,
+);
+
+// The counts of the "who is coming" rows at the top of the event.
+const answerTotalsNow = $derived(answerTotals(attendances));
+
+// For a musician, the faces and names of those who come instead.
+const presentMusicians = $derived(
+    attendances.filter((a) => a.status === 'PRESENT'),
+);
+/** How many faces show before "+n". */
+const FACES = 5;
+/** How many names are spelled out before "and n more". */
+const NAMES = 2;
+// "Anne, Éloi and 12 more".
+const presentNames = $derived.by(() => {
+    const names = presentMusicians.slice(0, NAMES).map((a) => a.musician_name);
+    const rest = presentMusicians.length - names.length;
+    if (rest > 0) names.push(m.eventDetail_othersCount({ count: rest }));
+    return new Intl.ListFormat(displayLocale(), { type: 'conjunction' }).format(
+        names,
+    );
+});
+const dietTallies = $derived(tallyDiets(attendances));
+const mealTotals = $derived(
+    dietTallies.reduce(
+        (sum, tally) => ({
+            present: sum.present + tally.present,
+            maybe: sum.maybe + tally.maybe,
+        }),
+        { present: 0, maybe: 0 },
+    ),
+);
+
+/** The event's musician list, in the band's own scope like its edit page. */
+const musiciansHref = $derived(
+    `/fanfare/${fanfareSlug}/events/${event.id}/musicians`,
+);
+</script>
+
+<svelte:head>
+	{#if !preview}
+		<title>{eventLabel(event)} - {data.fanfare.name} - Fanfaron.app</title>
+	{/if}
+</svelte:head>
+
+{#if !preview || committed}
+	<!-- The kind of event under its name, as the band's name is in the all-bands
+	     view. Not for an event without a name: its title already says it. -->
+	<PageHeader
+		title={eventLabel(event)}
+		subtitle={event.name && event.event_type ? eventTypeLabel(event.event_type) : null}
+		actions={detailActions}
+		backHref={backHref ?? `/fanfare/${scopeSlug}/events`}
+	/>
+{/if}
+
+<section class="space-y-6">
+	<div class="space-y-3">
+		<!-- MD3 list rows: the whole row is the target, and the action at its
+		     end says what a tap does. On a cancelled event, their text turns
+		     grey. -->
+		<div class="-mx-3 {shownConfirmation === 'CANCELLED' ? 'text-surface-600-400' : ''}">
+			<!-- The status comes first: it says whether the event takes place.
+			     Whoever runs the event changes it here; the others only read it. -->
+			{#snippet statusText()}
+				<span class="grid size-6 shrink-0 place-items-center"><EventStatusDot status={shownConfirmation} size="row" decorative /></span>
+				<span class="min-w-0 flex-1">
+					<span class="block">{confirmationLabel}</span>
+					{#if publicLine}
+						<span class="block text-sm text-surface-600-400">{publicLine}</span>
+					{/if}
+				</span>
+			{/snippet}
+			{#if canEdit && !preview}
+				<button
+					bind:this={statusButton}
+					use:writeGuard
+					type="button"
+					class="{HEADER_ROW} aria-disabled:opacity-60"
+					aria-haspopup="dialog"
+					aria-expanded={statusMenuOpen}
+					aria-busy={statusSaving}
+					aria-disabled={statusSaving}
+					onclick={() => {
+						// Still focusable while saving, so the menu can give the
+						// focus back to it; a tap does nothing until the server
+						// answers.
+						if (!statusSaving) statusMenuOpen = true;
+					}}
+					data-event-status
+				>
+					{@render statusText()}
+					<span class={HEADER_ACTION}>
+						<ChevronDown size={20} aria-hidden="true" />
+						<span class="sr-only">{m.eventDetail_changeStatus()}</span>
+					</span>
+				</button>
+				<PickerSheet
+					bind:open={statusMenuOpen}
+					title={m.eventEdit_status()}
+					groups={STATUS_CHOICES}
+					value={shownConfirmation}
+					itemId={(choice) => choice.id}
+					itemLabel={(choice) => choice.label}
+					noSearch
+					onpick={(status) => void pickStatus(status)}
+					anchor={() => statusButton ?? null}
+				>
+					{#snippet item(choice)}
+						<span class="flex items-center gap-3">
+							<EventStatusDot status={choice.id} decorative />
+							{choice.label}
+						</span>
+					{/snippet}
+				</PickerSheet>
+			{:else}
+				<div class="flex min-h-14 items-center gap-4 px-3 py-1" data-event-status>
+					{@render statusText()}
+				</div>
+			{/if}
+			<button type="button" class={HEADER_ROW} onclick={addToCalendar}>
+				<CalendarDays size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+				<span class="min-w-0 flex-1">
+					<span class="block">{when.day}</span>
+					{#if when.detail}
+						<span class="block text-sm text-surface-600-400">{when.detail}</span>
+					{/if}
+				</span>
+				<span class={HEADER_ACTION}>
+					<CalendarPlus size={20} aria-hidden="true" />
+					<span class="sr-only">{m.eventDetail_addToCalendar()}</span>
+				</span>
+			</button>
+			{#if event.location}
+				{#if mapUrl}
+					<a
+						href={mapUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						class={HEADER_ROW}
+						aria-label={m.activity_directionsTo({ place: event.location })}
+					>
+						<MapPin size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+						<span class="min-w-0 flex-1">{event.location}</span>
+						<span class={HEADER_ACTION}><Navigation size={20} aria-hidden="true" /></span>
+					</a>
+				{:else}
+					<div class="flex min-h-14 items-center gap-4 px-3 py-1">
+						<MapPin size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+						<span class="min-w-0 flex-1">{event.location}</span>
+					</div>
+				{/if}
+			{/if}
+			{#if organizers.length > 0}
+				<!-- Not a row to tap: each organizer opens their own card. -->
+				<div class="flex min-h-14 items-center gap-4 px-3 py-1" data-organizers>
+					<ClipboardList size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+					<div class="min-w-0 flex-1">
+						<span class="block text-sm text-surface-600-400">{m.eventDetail_organizers({ count: organizers.length })}</span>
+						<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+							{#each organizers as organizer (organizer.musician_id)}
+								{@const person = {
+									musicianId: organizer.musician_id,
+									name: organizer.name,
+									avatar: organizer.avatar,
+									email: organizer.email,
+									phone: organizer.phone,
+									hasLeft: organizer.has_left,
+								}}
+								<div class="flex items-center gap-1">
+									<MemberAvatar slug={fanfareSlug} {person} besideName />
+									<MemberName slug={fanfareSlug} {person} />
+								</div>
+							{/each}
+						</div>
+					</div>
+				</div>
+			{/if}
+			<!-- Who is coming, as rows like the ones above: for the board, the
+			     count of each section first; then the count of each answer; for
+			     whoever runs the event, the meals. Each leads to the musician list,
+			     on its own view. -->
+			{#if summary && summary.length > 0}
+				<!-- Not a row to tap: each chip opens the list on its section, and
+				     the button at the end opens it on the sections view. -->
+				<div class="flex min-h-14 items-center gap-4 px-3 py-2">
+					<Music size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+					<div class="min-w-0 flex-1">
+						<SectionSummary
+							sections={summary}
+							heading={false}
+							href={(anchor) => `${musiciansHref}?section=${encodeURIComponent(anchor)}`}
+						/>
+					</div>
+					<a href="{musiciansHref}?view=sections" class="relative {HEADER_ACTION} button-press" data-sections-list>
+						<ChevronRight size={20} aria-hidden="true" />
+						<span class="sr-only">{m.eventDetail_allSections()}</span>
+					</a>
+				</div>
+			{/if}
+			<a href="{musiciansHref}?view=answers" class={HEADER_ROW} data-attendance-summary>
+				<UserCheck size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+				<span class="min-w-0 flex-1 py-2">
+					<span class="sr-only">{m.eventDetail_whoIsComing()}</span>
+					<!-- Whoever runs the event reads the counts; a musician
+					     wants to see who will be there. -->
+					{#if canEdit}
+						<AnswerCounts totals={answerTotalsNow} />
+					{:else if presentMusicians.length > 0}
+						<span class="flex items-center gap-3" data-present-faces>
+							<span class="flex shrink-0" aria-hidden="true">
+								{#each presentMusicians.slice(0, FACES) as att, index (att.musician_id)}
+									<span class="separator-ring -m-0.5 rounded-full {index > 0 ? '-ml-2.5' : ''}">
+										<Avatar avatar={att.avatar} name={att.musician_name} />
+									</span>
+								{/each}
+								{#if presentMusicians.length > FACES}
+									<span class="separator-ring -m-0.5 -ml-2.5 grid size-9 place-items-center rounded-full bg-surface-200-800 text-xs font-semibold">+{presentMusicians.length - FACES}</span>
+								{/if}
+							</span>
+							<span class="min-w-0 text-sm">{presentNames}</span>
+						</span>
+					{:else}
+						<span class="text-surface-600-400">{m.eventDetail_nobodyComingYet()}</span>
+					{/if}
+				</span>
+				<span class={HEADER_ACTION}><ChevronRight size={20} aria-hidden="true" /></span>
+			</a>
+			{#if canEdit && event.meal_provided}
+				<a href="{musiciansHref}?view=meals" class={HEADER_ROW} data-meal-total>
+					<UtensilsCrossed size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+					<span class="min-w-0 flex-1">
+						<span class="block">
+							{m.eventDetail_mealCount({ count: mealTotals.present })}
+							{#if mealTotals.maybe > 0}
+								<span class="text-warning-700-300">{m.eventDetail_mealsIfMaybe({ count: mealTotals.maybe })}</span>
+							{/if}
+						</span>
+						<!-- The count of each diet, with its icon: what the caterer is
+						     told. The "maybe" of a diet follow its count, in orange. -->
+						{#if dietTallies.length > 0}
+							<span class="flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-surface-600-400" data-diet-counts>
+								{#each dietTallies as tally (tally.diet ?? 'none')}
+									{@const DietIcon = dietIcon(tally.diet)}
+									<span class="inline-flex items-center gap-1" data-diet={tally.diet ?? 'none'}>
+										<DietIcon size={16} aria-hidden="true" />
+										<span class="sr-only">{dietLabel(tally.diet)}</span>
+										<span class="tabular-nums">{tally.present}</span>
+										{#if tally.maybe > 0}
+											<span class="text-warning-700-300 tabular-nums">+{tally.maybe}</span>
+										{/if}
+									</span>
+								{/each}
+							</span>
+						{/if}
+					</span>
+					<span class={HEADER_ACTION}><ChevronRight size={20} aria-hidden="true" /></span>
+				</a>
+			{/if}
+		</div>
+
+	</div>
+
+	<!-- Before my answer, which they may change: each event at the same
+	     time, or on the same day, can be answered on the spot. Rows as in the setlists' box: the band's logo,
+	     the kind of clash in the agenda's colours (overlap in error, same day
+	     in warning) and the other event's status, then which event, when and
+	     in which band. The answer button sits beside the link, not inside: a
+	     button nested in an anchor is invalid, and the tap would race the
+	     navigation. The link's press layer is not positioned on the link
+	     but on the row, so a tap darkens the whole row, the button's
+	     corner included; the button sits above it. The row lights up on
+	     hover, unless the pointer is on the button, which shows its own. -->
+	{#if conflicts.length > 0}
+		<div class="space-y-3">
+			<h2 class="font-semibold">{m.eventDetail_scheduleOverlaps()}</h2>
+			<ul class="overflow-hidden rounded-container border border-surface-200-800 divide-y divide-surface-200-800">
+				{#each conflicts as conflict (conflict.event_id)}
+					{@const overlap = conflict.type === 'overlap'}
+					<li class="relative flex items-center gap-1 pr-2 transition-colors hover:not-has-[.button-press:hover]:bg-surface-100-900" data-conflict={conflict.type}>
+						<a
+							href="/fanfare/{conflict.fanfare_slug}/events/{conflict.event_id}"
+							class="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pl-4 pr-1 row-press focus-visible:outline-offset-[-2px]"
+						>
+							<BandAvatar logo={conflict.fanfare_logo} name={conflict.fanfare_name} size={40} />
+							<span class="min-w-0 flex-1">
+								<span class="flex items-center gap-1.5 text-xs font-semibold {overlap ? 'text-error-700-300' : 'text-warning-700-300'}">
+									{#if overlap}
+										<Clock size={14} strokeWidth={2.5} aria-hidden="true" />
+									{:else}
+										<CalendarDays size={14} strokeWidth={2.5} aria-hidden="true" />
+									{/if}
+									{overlap ? m.events_conflictOverlap() : m.events_conflictSameDay()}
+									<EventStatusTag status={conflict.confirmation_status} />
+								</span>
+								<span class="block truncate text-sm font-medium">{eventRefLabel(conflict)}</span>
+								<span class="block truncate text-xs text-surface-600-400">{formatEventSpan(conflict)} · {conflict.fanfare_name}</span>
+							</span>
+						</a>
+						<!-- Above the press layer, which covers the whole row. -->
+						<div class="relative z-[1]">
+							<AttendanceCycleButton
+								currentStatus={conflict.my_status === 'NOT_ANSWERED' ? null : conflict.my_status}
+								fanfareSlug={conflict.fanfare_slug}
+								eventId={conflict.event_id}
+								eventName={eventRefLabel(conflict)}
+								onStatusChange={(status) => setConflictStatus(conflict.event_id, status)}
+								readonly={isOver(conflict)}
+							/>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
+
+	<!-- Keyed on the event so a swipe builds fresh nodes. Reused nodes let
+	     `transition-colors` interpolate the previous event's answer into this
+	     one, which reads as a 150ms flash of the wrong status; a click inside
+	     the page keeps the same nodes, and keeps its transition. -->
+	{#key event.id}
+		<!-- How I come: my answer, the instrument I play and a comment. The
+		     instrument and the comment refine an answer, so they show once there
+		     is one. -->
+		<div class="space-y-3">
+			<h2 class="font-semibold">{m.eventDetail_myResponse()}</h2>
+			<AttendanceChoice value={myCurrentStatus} onchange={setStatus} />
+			{#if myCurrentStatus && myCurrentStatus !== 'NOT_ANSWERED'}
+				{#if myCurrentStatus === 'PRESENT' || myCurrentStatus === 'MAYBE'}
+					<!-- The instrument I play, as a row like those at the top of the
+					     page: no label above it, the icon says what it is, and the
+					     label is read with the value. Most people always play the
+					     same one, so the list opens in a sheet, or a menu under the
+					     row on a wide window. -->
+					<div class="-mx-3">
+						<button
+							bind:this={instrumentButton}
+							type="button"
+							aria-haspopup="dialog"
+							aria-expanded={instrumentSheetOpen}
+							aria-labelledby="{uid}-instrument-label {uid}-instrument-value"
+							onclick={() => { instrumentSheetOpen = true; }}
+							class={HEADER_ROW}
+						>
+							<InstrumentIcon kind={chosenInstrument?.kind ?? null} size={24} class="shrink-0 text-surface-600-400" />
+							<span class="min-w-0 flex-1">
+								<span id="{uid}-instrument-label" class="sr-only">{m.eventDetail_myInstrument()}</span>
+								<span id="{uid}-instrument-value" class="block truncate">{chosenInstrument ? instrumentKindLabel(chosenInstrument.kind) : m.common_noInstrument()}</span>
+							</span>
+							<span class={HEADER_ACTION}><ChevronDown size={20} aria-hidden="true" /></span>
+						</button>
+					</div>
+					<!-- Not in the swipe previews, which never open it. -->
+					{#if !preview}
+						<InstrumentSheet
+							bind:open={instrumentSheetOpen}
+							title={m.eventDetail_myInstrument()}
+							instruments={data.instruments}
+							value={selectedInstrumentId}
+							mine={data.musician.primary_instrument_id}
+							onpick={(id) => void pickInstrument(id)}
+							anchor={() => instrumentButton ?? null}
+						/>
+					{/if}
+				{/if}
+				{#if event.meal_provided && (myCurrentStatus === 'PRESENT' || myCurrentStatus === 'MAYBE')}
+					<!-- A meal is provided: the row says so, and gives my diet,
+					     which counts in the meals. Unset, it asks for it. The diet
+					     belongs to the profile, so the menu says it holds for every
+					     meal. -->
+					<div class="-mx-3">
+						<button
+							bind:this={dietButton}
+							use:writeGuard
+							type="button"
+							aria-haspopup="dialog"
+							aria-expanded={dietMenuOpen}
+							onclick={() => { dietMenuOpen = true; }}
+							class={HEADER_ROW}
+							data-my-diet
+						>
+							<MyDietIcon size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+							<span class="min-w-0 flex-1">
+								<span class="block">{m.event_mealProvided()}</span>
+								<span class="block text-sm {myDiet ? 'text-surface-600-400' : 'text-warning-700-300'}">
+									{myDiet ? dietLabel(myDiet) : m.eventDetail_giveDiet()}
+								</span>
+							</span>
+							<span class={HEADER_ACTION}><ChevronDown size={20} aria-hidden="true" /></span>
+						</button>
+						{#if !preview}
+							<PickerSheet
+								bind:open={dietMenuOpen}
+								title={m.eventDetail_dietMenuTitle()}
+								groups={DIET_CHOICES}
+								value={myDiet ?? ''}
+								itemId={(choice) => choice.id}
+								itemLabel={(choice) => choice.label}
+								noSearch
+								onpick={(diet) => void pickDiet(diet)}
+								anchor={() => dietButton ?? null}
+							>
+								{#snippet item(choice)}
+									{@const Icon = DIET_ICONS[choice.id as Diet]}
+									<span class="flex items-center gap-3">
+										<Icon size={20} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+										{choice.label}
+									</span>
+								{/snippet}
+							</PickerSheet>
+						{/if}
+					</div>
+				{/if}
+				<div class="-mx-3">
+					{#if commentEditing}
+						<!-- The same geometry as the row it replaces, so nothing moves on
+						     a tap: same height, the text at the same place and size, a
+						     disc at the end. An underline says the text is being typed.
+						     Grows with its text where the browser can, so a long comment
+						     reads whole. Enter saves, as in a one-line field: the
+						     keyboard's key says "done". -->
+						<div class="flex min-h-14 items-center gap-4 px-3 py-1">
+							<MessageSquare size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+							<label class="min-w-0 flex-1">
+								<span class="sr-only">{m.eventDetail_comment()}</span>
+								<textarea
+									bind:this={commentField}
+									class="block w-full resize-none border-0 border-b-2 border-primary-500 bg-transparent px-0 py-2.5 leading-6 [field-sizing:content] focus:outline-none focus:ring-0"
+									rows="1"
+									enterkeyhint="done"
+									aria-describedby={commentError ? `${uid}-comment-error` : undefined}
+									bind:value={myComment}
+									onfocus={() => { commentOpenFor = event.id; }}
+									onblur={leaveComment}
+									onkeydown={(e) => {
+										// Not while an input method composes: its Enter picks
+										// the characters (Safari only says so by keyCode 229).
+										if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+											e.preventDefault();
+											(e.target as HTMLTextAreaElement).blur();
+										}
+									}}
+								></textarea>
+							</label>
+							<!-- Leaving the field saves: the button only leaves it. It keeps
+							     the focus from moving to itself first, so the comment is saved
+							     once, by the field. -->
+							<button
+								type="button"
+								class="relative {HEADER_ACTION} button-press"
+								onmousedown={(e) => e.preventDefault()}
+								onclick={() => commentField?.blur()}
+							>
+								<Check size={20} aria-hidden="true" />
+								<span class="sr-only">{m.eventDetail_saveComment()}</span>
+							</button>
+						</div>
+					{:else if myComment.trim()}
+						<!-- The comment as a row: a tap edits it. -->
+						<button type="button" class={HEADER_ROW} onclick={openComment} data-my-comment>
+							<MessageSquare size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+							<span class="min-w-0 flex-1 whitespace-pre-line leading-6 line-clamp-3">{myComment}</span>
+							<span class={HEADER_ACTION}>
+								<Pencil size={18} aria-hidden="true" />
+								<span class="sr-only">{m.eventDetail_editComment()}</span>
+							</span>
+						</button>
+					{:else}
+						<!-- Most answers carry no comment: an empty field under each
+						     one would read as a box to fill in. -->
+						<button type="button" class={HEADER_ROW} onclick={openComment}>
+							<MessageSquare size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+							<span class="min-w-0 flex-1 text-surface-600-400">{m.eventDetail_addComment()}</span>
+							<span class={HEADER_ACTION}><Plus size={20} aria-hidden="true" /></span>
+						</button>
+					{/if}
+				</div>
+				<!-- As on the edit pages: a save that goes through shows nothing,
+				     one that fails says so under its field. -->
+				{#if commentError}
+					<p id="{uid}-comment-error" class="flex flex-wrap items-center gap-x-2 text-xs text-error-600-400" role="alert">
+						<span>{commentError}</span>
+						<!-- Keeps the focus in the field: leaving it would save once more. -->
+						<button type="button" class="relative inline-flex min-h-12 items-center rounded-full px-3 text-sm font-semibold text-primary-800-200 button-press" onmousedown={(e) => e.preventDefault()} onclick={saveComment}>{m.autosave_retry()}</button>
+					</p>
+				{/if}
+			{/if}
+		</div>
+	{/key}
+
+	<!-- What to know before going: the notes, then the files they refer to
+	     (the poster, the running order, the map). Under my answer: answering
+	     is the first thing to do, and the notes are read once. -->
+	{#if event.private_notes || event.notes || attachments.length > 0}
+		<div class="space-y-3">
+			<h2 class="font-semibold">{m.eventDetail_infos()}</h2>
+			<!-- Keyed on the event: a swipe folds long notes again. -->
+			{#key event.id}
+				<!-- Ahead of the public notes, and filled with a lock, because the
+				     difference that matters is who reads it: whoever writes a phone
+				     number here has to see at a glance that the band at large will not
+				     get it. The server already withholds the field, so this only
+				     decides the look. -->
+				{#if event.private_notes}
+					<NoteCard
+						title={m.eventDetail_privateNotes()}
+						readers={m.eventDetail_privateNotesReaders()}
+						icon={Lock}
+						filled
+						remember={{ note: `${event.id}:private`, text: event.private_notes }}
+					>
+						<Markdown content={event.private_notes} class="text-sm" />
+					</NoteCard>
+				{/if}
+				{#if event.notes}
+					<NoteCard
+						title={m.eventDetail_notes()}
+						icon={FileText}
+						remember={{ note: `${event.id}:public`, text: event.notes }}
+					>
+						<Markdown content={event.notes} class="text-sm" />
+					</NoteCard>
+				{/if}
+			{/key}
+		<!-- Straight after the notes, because that is what they are: the poster, the
+		     running order, the map the notes refer to. The answer below is pushed
+		     down by however much they weigh — a PDF or a full-width photo can be a
+		     screenful on its own. -->
+		<!-- No heading: a row of thumbnails under the notes reads as belonging to
+		     them, which is the point of putting it there. -->
+		{#if attachments.length > 0}
+			<AttachmentGrid {attachments} viewerTitle={eventLabel(event)} />
+		{/if}
+		</div>
+	{/if}
+
+	{#if setlists.length > 0}
+		<div class="space-y-3">
+			<h2 class="font-semibold">{m.setlists_heading()}</h2>
+			<!-- As in the library: the row opens the setlist, the round button
+			     beside it reads it full-screen. -->
+			<ul class="overflow-hidden rounded-container border border-surface-200-800 divide-y divide-surface-200-800">
+				{#each setlists as sl (sl.id)}
+					{@const playHref = sl.first_piece_id ? setlistLink(sl, true) : null}
+					<li class="relative">
+						<a
+							href={setlistLink(sl)}
+							class="relative flex min-h-14 items-center gap-4 py-2 pl-4 row-press transition-colors hover:bg-surface-100-900 focus-visible:outline-offset-[-2px] {playHref ? 'pr-14' : 'pr-4'}"
+						>
+							<ListMusic size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+							<span class="min-w-0 flex-1">
+								<span class="block font-medium line-clamp-1">{sl.name}</span>
+								<span class="block text-sm text-surface-600-400">{tunesLine(sl.tune_count, setlistLength(sl))}</span>
+							</span>
+						</a>
+						{#if playHref}
+							<PlayLink href={playHref} name={sl.name} />
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
+
+</section>
+
+<!-- The same right as the header's edit action: an organizer off the board
+     edits their event too. -->
+{#if !preview && canEdit}
+	<Fab href="/fanfare/{data.fanfare.slug}/events/{event.id}/edit" label={m.common_edit()}>
+		{#snippet icon()}
+			<Pencil size={24} />
+		{/snippet}
+	</Fab>
+{/if}
+
+

@@ -1,0 +1,497 @@
+<script lang="ts">
+import { ReceiptEuro } from '@lucide/svelte';
+import { createMutation, createQuery } from '@tanstack/svelte-query';
+import Avatar from '#lib/components/Avatar.svelte';
+import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+import InstrumentPickerField from '#lib/components/InstrumentPickerField.svelte';
+import LoadFailure from '#lib/components/LoadFailure.svelte';
+import MemberBadge from '#lib/components/MemberBadge.svelte';
+import PageHeader from '#lib/components/PageHeader.svelte';
+import SegmentedChoice from '#lib/components/SegmentedChoice.svelte';
+import SkeletonList from '#lib/components/SkeletonList.svelte';
+import ZoomableAvatar from '#lib/components/ZoomableAvatar.svelte';
+import { writeErrorMessage } from '#lib/errors.ts';
+import { displayLocale } from '#lib/format.ts';
+import { dietLabel, garmentLabel } from '#lib/logistics.ts';
+import { roleLabel } from '#lib/members.ts';
+import { refreshMembership } from '#lib/membership.ts';
+import {
+    type MusicianUpdate,
+    updateMusicianOptions,
+} from '#lib/mutations/musicians.ts';
+import { writeDelete } from '#lib/mutations/write.ts';
+import { blockedOffline } from '#lib/offline/guard.ts';
+import * as m from '#lib/paraglide/messages.js';
+import { formatPhone } from '#lib/phone.ts';
+import type { InstrumentInfo, MusicianItem } from '#lib/queries/musicians.ts';
+import { musiciansOptions } from '#lib/queries/musicians.ts';
+import { apiQuery, followUp, qk, queryClient } from '#lib/query.ts';
+import type { HeaderAction } from '#lib/stores/headerActions.ts';
+import { goto } from '$app/navigation';
+import { page } from '$app/state';
+import type { PageData } from './$types';
+
+interface Props {
+    data: PageData;
+    /** Shown beside the routed card during a swipe: read only. */
+    preview?: boolean;
+    /** A swipe has committed to this preview: declare the header now, so the
+     *  header shows the card sliding in rather than the one leaving. */
+    committed?: boolean;
+    /** The musician of a preview. The routed card reads it from the URL. */
+    musicianId?: string;
+}
+
+let { data, preview = false, committed = false, musicianId }: Props = $props();
+
+const ROLES = ['MEMBER', 'BOARD', 'GUEST'] as const;
+// What a musician off the board may set on their own card: the board seat is
+// handed out, never taken.
+const OWN_ROLES = ['MEMBER', 'GUEST'] as const;
+
+const slug = $derived(data.fanfare.slug);
+const id = $derived(musicianId ?? (page.params.musicianId as string));
+const listHref = $derived(`/fanfare/${slug}/settings/members`);
+const isBoard = $derived(data.musician.is_board);
+
+// Same query key as the master list, so the two share one cache entry and an
+// optimistic setQueryData below updates both without a refetch.
+const query = createQuery(() => musiciansOptions(slug));
+const list = $derived(query.data ?? []);
+const musician = $derived(list.find((mu) => mu.id === id) ?? null);
+const displayName = $derived(musician?.user_name || m.musicians_newUser());
+const boardCount = $derived(
+    list.filter((mu) => !mu.is_pending && !mu.has_left && mu.is_board).length,
+);
+
+/** Optimistically replace a musician in the shared cache. */
+function upsert(updated: MusicianItem) {
+    queryClient.setQueryData(musiciansOptions(slug).queryKey, (old) =>
+        (old ?? []).map((mu) => (mu.id === updated.id ? updated : mu)),
+    );
+}
+/** Optimistically drop a musician (cancelled invitation) from the cache. */
+function drop(mid: string) {
+    queryClient.setQueryData(musiciansOptions(slug).queryKey, (old) =>
+        (old ?? []).filter((mu) => mu.id !== mid),
+    );
+}
+// Leaving settles nothing the band owes, and once somebody is off the roster
+// their contact details go with the membership — so the removal dialog says how
+// many claims are still waiting. The list endpoint carries no total, hence the
+// count of what comes back: nobody holds a hundred pending claims.
+const pendingClaims = createQuery(() => ({
+    queryKey: qk.expenses(slug, { musicianId: id, status: 'PENDING' }),
+    queryFn: () =>
+        apiQuery<{ items: unknown[] }>(
+            `/api/fanfare/${slug}/expenses?status=PENDING&musician_id=${id}&limit=100`,
+        ),
+    enabled: isBoard && !preview,
+}));
+const pendingClaimCount = $derived(pendingClaims.data?.items?.length ?? 0);
+
+// A band must keep at least one board member: the sole board member can't
+// switch themselves off (backend enforces it too).
+const isLastBoard = $derived(!!musician?.is_board && boardCount <= 1);
+const joinedLabel = $derived(
+    musician
+        ? m.musicians_joined({
+              date: new Date(musician.created_at).toLocaleDateString(
+                  displayLocale(),
+              ),
+          })
+        : '',
+);
+
+// The per-musician expense shortcut is navigation, so it lives in the header
+// (like the event header), not in the body. primary keeps it on mobile too.
+const headerActions: HeaderAction[] = $derived(
+    musician && isBoard && !musician.is_pending && !musician.has_left
+        ? [
+              {
+                  icon: ReceiptEuro,
+                  label: m.expenses_heading(),
+                  href: `/fanfare/${slug}/expenses/by-musician/${musician.id}`,
+                  primary: true,
+                  offlineSafe: true,
+              },
+          ]
+        : [],
+);
+
+const uid = $props.id();
+let error = $state('');
+
+// The band context carries the signed-in member's own role and instrument, so
+// a change to one's own row invalidates it.
+const selfInvalidates = $derived(
+    musician?.id === data.musician.id ? [qk.fanfare(slug)] : [],
+);
+// The instruments list counts the musicians of each instrument.
+const instrumentInvalidates = $derived([
+    ...selfInvalidates,
+    qk.instruments(slug),
+]);
+
+// Optimistic: the segmented control should feel instant, so move the shared
+// cache entry in onMutate and restore the snapshot if the request fails. Both
+// guards live server-side (last board member, last musician), so a rejected
+// move has to roll the segment back. `scope` serialises mutations on this
+// membership so two PATCHes are never in flight at once.
+const roleMutation = createMutation(() => ({
+    ...updateMusicianOptions(slug, id),
+    scope: { id: `musician-${id}` },
+    meta: { invalidates: selfInvalidates },
+    onMutate: ({ role = '' }: MusicianUpdate) => {
+        const snapshot = musician;
+        if (snapshot) upsert({ ...snapshot, role, is_board: role === 'BOARD' });
+        return { snapshot };
+    },
+    onSuccess: (updated: MusicianItem) => {
+        upsert(updated);
+        // One's own role: the shell and this page read it from the account.
+        if (updated.id === data.musician.id) followUp(refreshMembership());
+    },
+    onError: (err: Error, _value, context) => {
+        if (context?.snapshot) upsert(context.snapshot);
+        error = writeErrorMessage(err, m.musicians_failedToUpdate);
+    },
+}));
+
+const instrumentMutation = createMutation(() => ({
+    ...updateMusicianOptions(
+        slug,
+        musician?.id === data.musician.id ? 'me' : id,
+    ),
+    scope: { id: `musician-${id}` },
+    meta: { invalidates: instrumentInvalidates },
+    // Optimistic, as the role: the field shows the new instrument at once.
+    onMutate: ({ primary_instrument_id }: MusicianUpdate) => {
+        const snapshot = musician;
+        const instrument = (data.instruments as InstrumentInfo[]).find(
+            (i) => i.id === primary_instrument_id,
+        );
+        if (snapshot) {
+            upsert({ ...snapshot, primary_instrument: instrument ?? null });
+        }
+        return { snapshot };
+    },
+    onSuccess: (updated: MusicianItem) => upsert(updated),
+    onError: (err: Error, _value, context) => {
+        if (context?.snapshot) upsert(context.snapshot);
+        error = writeErrorMessage(err, m.musicians_failedToUpdateInstrument);
+    },
+}));
+
+// The musician is passed to mutate: the card may show another one by the time
+// the request ends, after a swipe.
+const cancelMutation = createMutation(() => ({
+    scope: { id: `musician-${id}` },
+    mutationFn: (mid: string) =>
+        writeDelete(`/api/fanfare/${slug}/invitations/${mid}`),
+    onSuccess: (_result, mid: string) => {
+        drop(mid);
+        if (id === mid) goto(listHref);
+    },
+    onError: (err: Error) => {
+        error = writeErrorMessage(err, m.musicians_failedToCancelInvitation);
+    },
+}));
+
+const removeMutation = createMutation(() => ({
+    scope: { id: `musician-${id}` },
+    mutationFn: (mid: string) =>
+        writeDelete(`/api/fanfare/${slug}/musicians/${mid}`),
+    // Removing a musician takes their answers to the events to come: the
+    // event lists, details and the feed's upcoming events count them no more.
+    meta: { invalidates: [['events'], ['event'], ['activity']] },
+    onSuccess: (_result, mid: string) => {
+        drop(mid);
+        if (id === mid) goto(listHref);
+    },
+    onError: (err: Error) => {
+        error = writeErrorMessage(err, m.musicians_failedToRemove);
+    },
+}));
+
+const busy = $derived(
+    roleMutation.isPending ||
+        instrumentMutation.isPending ||
+        cancelMutation.isPending ||
+        removeMutation.isPending,
+);
+
+let showRemoveDialog = $state(false);
+// The role a board member picked for themselves off the board, held until
+// they confirm: only another board member can give the seat back.
+let leavingBoardFor = $state<string | null>(null);
+
+// A swipe keeps this page and changes the musician: what was said or opened
+// about the last one goes.
+$effect.pre(() => {
+    void id;
+    error = '';
+    showRemoveDialog = false;
+    leavingBoardFor = null;
+});
+
+function updateRole(newRole: string) {
+    if (!musician || musician.role === newRole) return;
+    if (blockedOffline()) return;
+    if (musician.id === data.musician.id && musician.role === 'BOARD') {
+        leavingBoardFor = newRole;
+        return;
+    }
+    error = '';
+    roleMutation.mutate({ role: newRole });
+}
+
+/** Step down from the board, as confirmed. */
+function confirmLeaveBoard() {
+    const role = leavingBoardFor;
+    leavingBoardFor = null;
+    if (!role || blockedOffline()) return;
+    error = '';
+    roleMutation.mutate({ role });
+}
+
+// A musician off the board sets their own role through their own route.
+const ownRoleMutation = createMutation(() => ({
+    ...updateMusicianOptions(slug, 'me'),
+    scope: { id: `musician-${id}` },
+    meta: { invalidates: [qk.fanfare(slug)] },
+    onMutate: ({ role = '' }: MusicianUpdate) => {
+        const snapshot = musician;
+        if (snapshot) upsert({ ...snapshot, role });
+        return { snapshot };
+    },
+    onSuccess: (updated: MusicianItem) => {
+        upsert(updated);
+        followUp(refreshMembership());
+    },
+    onError: (err: Error, _value, context) => {
+        if (context?.snapshot) upsert(context.snapshot);
+        error = writeErrorMessage(err, m.musicians_failedToUpdate);
+    },
+}));
+
+/** Step off the line-up, or come back to it, from one's own card. */
+function updateOwnRole(role: string) {
+    if (!musician || musician.role === role || ownRoleMutation.isPending)
+        return;
+    if (blockedOffline()) return;
+    error = '';
+    ownRoleMutation.mutate({ role });
+}
+
+function updateInstrument(instrumentId: string | null) {
+    if (!musician) return;
+    if (blockedOffline()) return;
+    error = '';
+    instrumentMutation.mutate({ primary_instrument_id: instrumentId });
+}
+
+function cancelInvitation() {
+    if (!musician) return;
+    if (blockedOffline()) return;
+    error = '';
+    cancelMutation.mutate(musician.id);
+}
+
+function removeMusician() {
+    if (!musician) return;
+    if (blockedOffline()) return;
+    error = '';
+    removeMutation.mutate(musician.id);
+}
+</script>
+
+<svelte:head>
+	{#if !preview}
+		<title>{musician?.user_name || m.fanfare_navMembers()} - {data.fanfare.name} - Fanfaron</title>
+	{/if}
+</svelte:head>
+
+{#if !preview || committed}
+	<PageHeader title={musician?.user_name || m.fanfare_navMembers()} actions={headerActions} backHref={listHref} />
+{/if}
+
+{#if error}
+	<div class="card preset-filled-error-500 p-3 text-sm mb-4" role="alert">{error}</div>
+{/if}
+
+{#if !musician}
+	{#if query.isPending}
+		<SkeletonList count={1} lines={3} />
+	{:else if query.isError}
+		<!-- Not "not found": the roster never arrived, so this says nothing about
+		     whether the musician exists. -->
+		<LoadFailure retry={() => query.refetch()} compact />
+	{:else}
+		<p class="text-surface-500 text-sm py-6 text-center">{m.musicians_notFound()}</p>
+	{/if}
+{:else}
+	<section class="space-y-6">
+		<!-- Identity -->
+		<div class="flex items-center gap-4">
+			{#if musician.avatar}
+				<ZoomableAvatar avatar={musician.avatar} name={displayName} size="md" />
+			{:else}
+				<Avatar avatar={null} name={displayName} size="md" />
+			{/if}
+			<div class="min-w-0">
+				<div class="flex items-center gap-2 flex-wrap">
+					<h2 class="text-xl font-bold">{displayName}</h2>
+					<MemberBadge left={musician.has_left} board={musician.is_board} guest={musician.role === 'GUEST'} />
+				</div>
+				{#if !musician.is_pending && !musician.has_left}
+					<p class="text-sm text-surface-500">{joinedLabel}</p>
+				{/if}
+			</div>
+		</div>
+
+		<!-- Contacts -->
+		{#if musician.email || musician.phone}
+			<div class="space-y-1 text-sm">
+				{#if musician.email}
+					<a href="mailto:{musician.email}" class="block text-surface-600-400 hover:text-primary-800-200">{musician.email}</a>
+				{/if}
+				{#if musician.phone}
+					<a href="sms:{musician.phone}" class="block text-surface-600-400 hover:text-primary-800-200">{formatPhone(musician.phone)}</a>
+				{/if}
+			</div>
+		{/if}
+
+		<!-- What the band orders and cooks for them. The server has already
+		     decided whether this reader may see it, so the values being there at
+		     all is the permission: no role test here. -->
+		{#if musician.garment_cut || musician.garment_size || musician.diet}
+			<div class="grid grid-cols-2 gap-3 text-sm">
+				{#if musician.garment_cut || musician.garment_size}
+					<div>
+						<span class="block text-xs font-medium text-surface-500">{m.musicians_garment()}</span>
+						<span>{garmentLabel(musician.garment_cut, musician.garment_size)}</span>
+					</div>
+				{/if}
+				{#if musician.diet}
+					<div>
+						<span class="block text-xs font-medium text-surface-500">{m.musicians_diet()}</span>
+						<span>{dietLabel(musician.diet)}</span>
+					</div>
+				{/if}
+			</div>
+		{/if}
+
+		<!-- Board management -->
+		{#if isBoard && !musician.has_left}
+			{#if musician.is_pending}
+				<div class="border-t border-surface-200-800 pt-6 space-y-3">
+					<p class="text-sm text-surface-500">{m.musicians_awaitingResponse()}</p>
+					<button
+						type="button"
+						class="btn preset-filled-error-500 w-full"
+						disabled={busy}
+						onclick={cancelInvitation}
+					>
+						{m.musicians_cancelInvitation()}
+					</button>
+				</div>
+			{:else}
+				<div class="border-t border-surface-200-800 pt-6 space-y-4">
+					<InstrumentPickerField
+						label={m.musicians_instrument()}
+						instruments={data.instruments}
+						value={musician.primary_instrument?.id ?? ''}
+						onpick={(instrumentId) => updateInstrument(instrumentId || null)}
+						disabled={cancelMutation.isPending || removeMutation.isPending}
+					/>
+					<!-- The three roles are exclusive, so they share one control:
+					     two widgets that silently corrected each other was the
+					     confusing part. The last board member cannot step down. -->
+					<fieldset class="space-y-1">
+						<legend id="{uid}-role" class="text-xs font-medium text-surface-500 mb-1">{m.musicians_roleLabel()}</legend>
+						<!-- Manual: the arrows move the focus and Space or Enter changes
+						     the role, so an arrow meant to scroll cannot promote anyone.
+						     A choice made while the last one saves is ignored rather than
+						     disabling the options, which would drop the keyboard focus. -->
+						<!-- New buttons for each musician: after a swipe, the reused ones
+						     would fade from the last musician's role (transition-colors),
+						     and the old role would show for a moment. A click keeps them,
+						     and their transition. -->
+						{#key musician.id}
+							<SegmentedChoice
+								manual
+								labelledby="{uid}-role"
+								options={ROLES.map((option) => ({
+									value: option,
+									label: roleLabel(option),
+									disabled: isLastBoard && musician.role === 'BOARD' && option !== 'BOARD',
+								}))}
+								value={musician.role}
+								onchange={(role) => { if (!busy) updateRole(role); }}
+							/>
+						{/key}
+						<p class="text-xs text-surface-500">
+							{#if isLastBoard && musician.role === 'BOARD'}
+								{m.musicians_boardLastHint()}
+							{:else if musician.role === 'GUEST'}
+								{m.musicians_guestExplainer()}
+							{:else}
+								{m.musicians_boardHint()}
+							{/if}
+						</p>
+					</fieldset>
+
+					<!-- Last, and outlined: taking somebody off the band is rare
+					     next to setting an instrument or a role. -->
+					{#if musician.id !== data.musician.id}
+						<div class="border-t border-surface-200-800 pt-4">
+							<button
+								type="button"
+								class="btn preset-outlined-error-500 w-full"
+								disabled={busy}
+								onclick={() => (showRemoveDialog = true)}
+							>
+								{m.musicians_remove()}
+							</button>
+						</div>
+					{/if}
+				</div>
+			{/if}
+		{:else if musician.id === data.musician.id && !musician.has_left && !musician.is_pending}
+			<!-- Off the board, a musician steps off the line-up or back on their
+			     own, as on the membership page. -->
+			<fieldset class="border-t border-surface-200-800 pt-6 space-y-1">
+				<legend id="{uid}-own-role" class="text-xs font-medium text-surface-500 mb-1">{m.musicians_roleLabel()}</legend>
+				<SegmentedChoice
+					manual
+					labelledby="{uid}-own-role"
+					options={OWN_ROLES.map((option) => ({ value: option, label: roleLabel(option) }))}
+					value={musician.role}
+					onchange={updateOwnRole}
+				/>
+				<p class="text-xs text-surface-500">{m.musicians_guestExplainer()}</p>
+			</fieldset>
+		{/if}
+	</section>
+{/if}
+
+{#if !preview}
+<ConfirmDialog
+	bind:open={showRemoveDialog}
+	description={m.musicians_removeConfirm()}
+	warning={pendingClaimCount > 0
+		? m.musicians_removePendingExpenses({ count: pendingClaimCount })
+		: undefined}
+	confirmLabel={m.musicians_remove()}
+	onConfirm={removeMusician}
+/>
+<ConfirmDialog
+	open={leavingBoardFor !== null}
+	description={m.bandPreferences_leaveBoardConfirm()}
+	confirmLabel={leavingBoardFor === 'GUEST' ? m.musicians_becomeGuest() : m.bandPreferences_leaveBoard()}
+	confirmClass="btn preset-filled-warning-500"
+	onConfirm={confirmLeaveBoard}
+	onCancel={() => (leavingBoardFor = null)}
+/>
+{/if}

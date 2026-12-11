@@ -1,0 +1,407 @@
+{% extends "sqladmin/layout.html" %}
+{% set step_names = {'invite': _('invitations'), 'event': _('event'), 'sheet_music': _('sheet music'), 'announcement': _('announcement')} %}
+{% macro band_link(fanfare) %}<a href="{{ url_for('admin:details', identity='fanfare', pk=fanfare.id) }}">{{ fanfare.name }}</a>{% endmacro %}
+{% macro cover_link(fanfare) %}<a class="btn btn-sm" href="{{ url_for('admin:view-band_cover').include_query_params(fanfare_id=fanfare.id) }}">{{ _("Offer cover") }}</a>{% endmacro %}
+{% block content %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-body">
+      <form method="GET" class="row g-2 align-items-end" role="search">
+        <div class="col-md">
+          <label class="form-label" for="home-search">{{ _("Find an account or a band") }}</label>
+          <input class="form-control" type="search" id="home-search" name="q" value="{{ query }}" placeholder="{{ _('Name, e-mail or phone') }}">
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-primary">{{ _("Search") }}</button>
+        </div>
+      </form>
+      <nav class="btn-list mt-3" aria-label="{{ _('Quick actions') }}">
+        <a class="btn" href="{{ url_for('admin:view-found_band') }}"><i class="fa-solid fa-flag me-2" aria-hidden="true"></i>{{ _("Found a band") }}</a>
+        <a class="btn" href="{{ url_for('admin:view-found_band') }}#invite"><i class="fa-solid fa-user-plus me-2" aria-hidden="true"></i>{{ _("Invite to a board") }}</a>
+        <a class="btn" href="{{ url_for('admin:view-band_cover') }}"><i class="fa-solid fa-gift me-2" aria-hidden="true"></i>{{ _("Offer cover") }}</a>
+        <a class="btn" href="{{ url_for('admin:list', identity='otp-code') }}"><i class="fa-solid fa-key me-2" aria-hidden="true"></i>{{ _("Read a login code") }}</a>
+      </nav>
+    </div>
+  </div>
+</div>
+
+{% if results %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Search results for “%(query)s”", query=query) }}</h3>
+    </div>
+    {% if not results.users and not results.fanfares %}
+    <div class="card-body text-secondary">{{ _("No account or band matches.") }}</div>
+    {% else %}
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>{{ _("Found") }}</th><th>{{ _("Name") }}</th><th>{{ _("Contact") }}</th><th>{{ _("Created") }}</th></tr></thead>
+        <tbody>
+          {% for user in results.users %}
+          <tr>
+            <td>{{ _("Account") }}</td>
+            <td><a href="{{ url_for('admin:details', identity='user', pk=user.id) }}">{{ user.name or _("(no name yet)") }}</a></td>
+            <td>{{ user.email or '' }}{% if user.email and user.phone %}, {% endif %}{{ user.phone or '' }}</td>
+            <td class="text-secondary">{{ user.created_at | day }}</td>
+          </tr>
+          {% endfor %}
+          {% for fanfare in results.fanfares %}
+          <tr>
+            <td>{{ _("Band") }}</td>
+            <td>{{ band_link(fanfare) }}</td>
+            <td class="text-secondary">{{ fanfare.slug }}</td>
+            <td class="text-secondary">{{ fanfare.created_at | day }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% set ending = covers.ending if covers else [] %}
+{% set read_only = covers.read_only if covers else [] %}
+{% set todo = invitations | length + new_bands | length + bandless | length + deleting | length + ending | length + read_only | length + billing.past_due | length + billing.stuck | length %}
+<div class="col-12">
+  <h2 class="page-title">{{ _("To do") }} <span class="badge bg-blue-lt ms-2">{{ todo }}</span></h2>
+</div>
+
+{% if invitations %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Board invitations waiting for more than 7 days") }}</h3>
+      <span class="badge bg-blue-lt ms-2">{{ invitations | length }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>{{ _("Band") }}</th><th>{{ _("Invited") }}</th><th>{{ _("Sent") }}</th></tr></thead>
+        <tbody>
+          {% for invitation in invitations %}
+          <tr>
+            <td>
+              {{ band_link(invitation.fanfare) }}
+              {% if not invitation.board_joined %}<span class="badge bg-red-lt ms-2">{{ _("Nobody on the board yet") }}</span>{% endif %}
+            </td>
+            <td>{{ invitation.contact }}</td>
+            <td class="text-secondary">{{ days_ago(invitation.invited_at, now) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if new_bands %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("New bands with steps left") }}</h3>
+      <span class="badge bg-blue-lt ms-2">{{ new_bands | length }}</span>
+      <span class="card-subtitle ms-auto">{{ ngettext("Their “Get started” card, in the first %(num)d day", "Their “Get started” card, in the first %(num)d days", card_lifetime_days) }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>{{ _("Band") }}</th><th>{{ _("Created") }}</th><th>{{ _("Get started") }}</th><th>{{ _("Last activity") }}</th></tr></thead>
+        <tbody>
+          {% for band in new_bands %}
+          {% set done = band.steps_done %}
+          {% set total = band.card.steps | length %}
+          <tr>
+            <td>{{ band_link(band.fanfare) }}</td>
+            <td class="text-secondary">{{ days_ago(band.fanfare.created_at, now) }}</td>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <progress class="progress progress-sm w-50" value="{{ done }}" max="{{ total }}" aria-label="{{ ngettext('%(band)s: %(done)d of %(num)d step done', '%(band)s: %(done)d of %(num)d steps done', total, band=band.fanfare.name, done=done) }}"></progress>
+                <span>{{ _("%(part)d of %(whole)d", part=done, whole=total) }}</span>
+              </div>
+              <div class="small text-secondary">
+                {% if not band.board_joined %}{{ _("Board not joined yet") }}{% else %}{{ _("Left:") }} {% for step in band.steps_left %}{{ step_names[step] }}{{ ', ' if not loop.last }}{% endfor %}{% endif %}
+              </div>
+            </td>
+            <td>
+              {% if band.last_activity is none %}<span class="text-secondary">{{ _("None") }}</span>
+              {% elif is_quiet(band, now) %}<span class="badge bg-yellow-lt">{{ days_ago(band.last_activity, now) }}</span>
+              {% else %}<span class="text-secondary">{{ days_ago(band.last_activity, now) }}</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if bandless %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Accounts without a band") }}</h3>
+      <span class="badge bg-blue-lt ms-2">{{ bandless | length }}</span>
+      {% if not band_creation_open %}<span class="card-subtitle ms-auto">{{ _("Band creation is closed: they can only join one") }}</span>{% endif %}
+    </div>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>{{ _("Name") }}</th><th>{{ _("Contact") }}</th><th>{{ _("Signed up") }}</th><th>{{ _("Demo band") }}</th><th><span class="visually-hidden">{{ _("Action") }}</span></th></tr></thead>
+        <tbody>
+          {% for account in bandless %}
+          <tr>
+            <td><a href="{{ url_for('admin:details', identity='user', pk=account.user.id) }}">{{ account.user.name or _("(no name yet)") }}</a></td>
+            <td>{{ account.user.email or account.user.phone or '' }}</td>
+            <td class="text-secondary">{{ days_ago(account.user.created_at, now) }}</td>
+            <td>{% if account.opened_demo %}{{ _("Opened") }}{% else %}<span class="text-secondary">{{ _("Not opened") }}</span>{% endif %}</td>
+            <td class="text-end">
+              {% if account.user.can_create_bands %}<span class="badge bg-green-lt">{{ _("Can create bands") }}</span>
+              {% elif not band_creation_open %}<a class="btn btn-sm" href="{{ url_for('admin:edit', identity='user', pk=account.user.id) }}">{{ _("Let them create bands") }}</a>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if billing.past_due %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Subscriptions with a failed payment") }}</h3>
+      <span class="badge bg-blue-lt ms-2">{{ billing.past_due | length }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>{{ _("Band") }}</th><th>{{ _("Payment due on") }}</th><th>{{ _("Read-only from") }}</th></tr></thead>
+        <tbody>
+          {% for subscription in billing.past_due %}
+          <tr>
+            <td><a href="{{ url_for('admin:details', identity='subscription', pk=subscription.id) }}">{{ subscription.band_name }}</a></td>
+            <td class="text-secondary">{{ subscription.past_due_on | day }}</td>
+            <td>{{ (subscription.past_due_on + grace) | day }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if billing.stuck %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Payments with no answer from Mollie") }}</h3>
+      <span class="badge bg-red-lt ms-2">{{ billing.stuck | length }}</span>
+    </div>
+    <div class="card-body text-secondary">
+      {{ _("The daily job looks for them on Mollie. Still here, Mollie could not be reached, or the payment needs a look on Mollie's dashboard.") }}
+    </div>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>{{ _("Band") }}</th><th>{{ _("Kind") }}</th><th>{{ _("Amount") }}</th><th>{{ _("Created") }}</th></tr></thead>
+        <tbody>
+          {% for payment in billing.stuck %}
+          <tr>
+            <td><a href="{{ url_for('admin:details', identity='payment', pk=payment.id) }}">{{ payment.band_name }}</a></td>
+            <td>{{ payment.kind.value }}</td>
+            <td>{{ euros(payment.amount_cents) }}</td>
+            <td class="text-secondary">{{ days_ago(payment.created_at, now) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if deleting %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Bands being deleted") }}</h3>
+      <span class="badge bg-blue-lt ms-2">{{ deleting | length }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>{{ _("Band") }}</th><th>{{ _("Asked on") }}</th><th>{{ _("Deleted on") }}</th></tr></thead>
+        <tbody>
+          {% for fanfare, due in deleting %}
+          <tr>
+            <td>{{ band_link(fanfare) }}</td>
+            <td class="text-secondary">{{ fanfare.deletion_requested_at | day }}</td>
+            <td>{{ due | day }} <span class="text-secondary">({{ days_left(due, now) }})</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if ending %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Cover ending within 30 days") }}</h3>
+      <span class="badge bg-blue-lt ms-2">{{ ending | length }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>{{ _("Band") }}</th><th>{{ _("Covered until") }}</th><th>{{ _("Cover") }}</th><th><span class="visually-hidden">{{ _("Action") }}</span></th></tr></thead>
+        <tbody>
+          {% for row in ending %}
+          <tr>
+            <td>{{ band_link(row.fanfare) }}</td>
+            <td>{{ row.cover.until | day }} <span class="text-secondary">({{ days_left(row.cover.until, now) }})</span></td>
+            <td class="text-secondary">{{ _("Free months") if row.cover.state == 'free' else _("Offered") }}</td>
+            <td class="text-end">{{ cover_link(row.fanfare) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if read_only %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Read-only bands") }}</h3>
+      <span class="badge bg-blue-lt ms-2">{{ read_only | length }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>{{ _("Band") }}</th><th>{{ _("Read-only since") }}</th><th><span class="visually-hidden">{{ _("Action") }}</span></th></tr></thead>
+        <tbody>
+          {% for row in read_only %}
+          <tr>
+            <td>{{ band_link(row.fanfare) }}</td>
+            <td>{{ row.read_only_since | day }} <span class="text-secondary">({{ days_ago(row.read_only_since, now) }})</span></td>
+            <td class="text-end">{{ cover_link(row.fanfare) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% set quiet = [] %}
+{% if not invitations %}{% set ignored = quiet.append(_('board invitations')) %}{% endif %}
+{% if not new_bands %}{% set ignored = quiet.append(_('new bands')) %}{% endif %}
+{% if not bandless %}{% set ignored = quiet.append(_('accounts without a band')) %}{% endif %}
+{% if not deleting %}{% set ignored = quiet.append(_('bands being deleted')) %}{% endif %}
+{% if covers and not ending %}{% set ignored = quiet.append(_('cover ending soon')) %}{% endif %}
+{% if covers and not read_only %}{% set ignored = quiet.append(_('read-only bands')) %}{% endif %}
+{% if quiet %}
+<div class="col-12">
+  <div class="card">
+    <div class="card-body">
+      <i class="fa-solid fa-check text-green me-2" aria-hidden="true"></i>{{ _("Nothing waiting in %(sections)s.", sections=quiet | join(', ')) }}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="col-12 d-flex align-items-baseline gap-3">
+  <h2 class="page-title">{{ _("Adoption") }}</h2>
+  <a href="{{ url_for('admin:view-adoption') }}">{{ _("See the trends") }}</a>
+</div>
+<div class="col-sm-6 col-lg-3">
+  <div class="card">
+    <div class="card-body">
+      <div class="subheader">{{ _("Active accounts") }}</div>
+      <div class="h1 mb-1">{{ adoption.active_7d }} <span class="fs-4 fw-normal text-secondary">{{ _("in 7 days") }}</span></div>
+      <div class="text-secondary">{{ ngettext("%(active)d in 30 days, of %(num)d account", "%(active)d in 30 days, of %(num)d accounts", adoption.accounts, active=adoption.active_30d) }}</div>
+    </div>
+  </div>
+</div>
+<div class="col-sm-6 col-lg-3">
+  <div class="card">
+    <div class="card-body">
+      <div class="subheader">{{ _("Active bands") }}</div>
+      <div class="h1 mb-1">{{ adoption.active_bands_7d }} <span class="fs-4 fw-normal text-secondary">{{ _("of %(whole)d, in 7 days", whole=adoption.bands) }}</span></div>
+      <div class="text-secondary">{{ _("With something new in their feed") }}</div>
+    </div>
+  </div>
+</div>
+<div class="col-sm-6 col-lg-3">
+  <div class="card">
+    <div class="card-body">
+      <div class="subheader">{{ _("New accounts") }}</div>
+      <div class="h1 mb-1">{{ adoption.new_accounts_30d }} <span class="fs-4 fw-normal text-secondary">{{ _("in 30 days") }}</span></div>
+      <div class="text-secondary">{{ _("%(count)d in no band", count=adoption.new_without_band_30d) }}</div>
+    </div>
+  </div>
+</div>
+{% if covers %}
+<div class="col-sm-6 col-lg-3">
+  <div class="card">
+    <div class="card-body">
+      <div class="subheader">{{ _("Bands with cover") }}</div>
+      <div class="h1 mb-1">{{ covers.counts.free + covers.counts.covered }} <span class="fs-4 fw-normal text-secondary">{{ _("of %(whole)d", whole=adoption.bands) }}</span></div>
+      <div class="text-secondary">{{ _("%(free)d in free months, %(read_only)d read-only", free=covers.counts.free, read_only=covers.counts.read_only) }}</div>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="col-sm-6 col-lg-3">
+  <div class="card">
+    <div class="card-body">
+      <div class="subheader">{{ _("Demo bands") }}</div>
+      <div class="h1 mb-1">{{ adoption.demos_opened_30d }} <span class="fs-4 fw-normal text-secondary">{{ _("opened in 30 days") }}</span></div>
+      <div class="text-secondary">{{ _("%(count)d by an account in no band", count=adoption.demos_opened_by_bandless_30d) }}</div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("App builds seen in 30 days") }}</h3>
+      <span class="card-subtitle ms-auto">{{ _("Minimum build: %(build)s", build=minimum_build or _("none")) }}</span>
+    </div>
+    {% if builds %}
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>{{ _("Platform") }}</th><th>{{ _("Build") }}</th><th>{{ _("Accounts") }}</th><th>{{ _("Last seen") }}</th></tr></thead>
+        <tbody>
+          {% for build in builds %}
+          <tr>
+            <td>{{ build.platform }}</td>
+            <td>
+              {{ build_date(build.build) }}
+              {% if build.native_build %}<span class="text-secondary">{{ _("(native %(build)s)", build=build.native_build) }}</span>{% endif %}
+              {% if outdated(build) %}<span class="badge bg-red-lt ms-2">{{ _("Refused") }}</span>{% endif %}
+            </td>
+            <td>{{ build.accounts }}</td>
+            <td class="text-secondary">{{ days_ago(build.last_seen, now) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="card-body text-secondary">{{ _("No app seen in 30 days.") }}</div>
+    {% endif %}
+    <div class="card-footer">
+      {% if more_builds > 0 %}<span class="text-secondary me-2">{{ ngettext("And %(num)d other build.", "And %(num)d other builds.", more_builds) }}</span>{% endif %}
+      <a href="{{ url_for('admin:list', identity='client-version') }}">{{ _("All app versions") }}</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

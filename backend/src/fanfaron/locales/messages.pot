@@ -1,0 +1,676 @@
+# Translations template for Fanfaron.
+# Copyright (C) 2026 Fanfaron.app
+# This file is distributed under the same license as the Fanfaron project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: Fanfaron VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-12-11 00:08+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "A read-only band can still be read, sheet music included, offline too. But nobody can add or change an event, a piece or an announcement, nor answer an attendance, and its invitations are frozen."
+msgstr ""
+
+msgid "Alto saxophone"
+msgstr ""
+
+msgid "Amount"
+msgstr ""
+
+msgid "Amount claimed"
+msgstr ""
+
+msgid "Amount reimbursed"
+msgstr ""
+
+#, python-brace-format
+msgid "Announcement of {band}"
+msgstr ""
+
+msgid "Any change of date or amount is told at least 7 days before the payment. You can cancel at any time in the subscription settings."
+msgstr ""
+
+msgid "Attendance updated"
+msgstr ""
+
+msgid "Banjo"
+msgstr ""
+
+msgid "Baritone saxophone"
+msgstr ""
+
+msgid "Bass drum"
+msgstr ""
+
+msgid "Board's note"
+msgstr ""
+
+msgid "Busking"
+msgstr ""
+
+msgid "By SEPA direct debit from the association's account, or by card. No commitment, cancel online. Invoice in the association's name."
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#, python-brace-format
+msgid "Cancelled: {title}"
+msgstr ""
+
+#, python-brace-format
+msgid "Cancelling takes a few clicks in the subscription settings: nothing more is charged, and {band} becomes read-only on {date}."
+msgstr ""
+
+#, python-brace-format
+msgid "Card ending in {digits}"
+msgstr ""
+
+msgid "Category"
+msgstr ""
+
+msgid "Clarinet"
+msgstr ""
+
+msgid "Conductor"
+msgstr ""
+
+msgid "Confirmed"
+msgstr ""
+
+msgid "Contract"
+msgstr ""
+
+msgid "Date"
+msgstr ""
+
+msgid "Decision date"
+msgstr ""
+
+msgid "Deletion cancelled"
+msgstr ""
+
+msgid "Deletion requested"
+msgstr ""
+
+msgid "Details"
+msgstr ""
+
+#, python-brace-format
+msgid "Download it from the band's exports page until {date}."
+msgstr ""
+
+msgid "Download the export"
+msgstr ""
+
+msgid "Drinks and food"
+msgstr ""
+
+msgid "Drums"
+msgstr ""
+
+msgid "End"
+msgstr ""
+
+msgid "Euphonium"
+msgstr ""
+
+msgid "Event"
+msgstr ""
+
+msgid "Event cancelled"
+msgstr ""
+
+msgid "Event confirmed"
+msgstr ""
+
+msgid "Event deleted"
+msgstr ""
+
+msgid "Events"
+msgstr ""
+
+msgid "Expenses"
+msgstr ""
+
+msgid "Expenses settled"
+msgstr ""
+
+msgid "Export ready"
+msgstr ""
+
+msgid "Fanfaron.app helps marching bands organize events, track attendance, and host their sheet music and setlists."
+msgstr ""
+
+#. TRANSLATORS: a text message, in the GSM 7-bit alphabet where possible.
+#, python-brace-format
+msgid "Fanfaron: the payment for {band} failed. Pay it before {date}, or the band becomes read-only: {url}"
+msgstr ""
+
+#. TRANSLATORS: a text message. Use only letters of the GSM 7-bit alphabet
+#. where the language allows it: a single other letter, such as ç or ã,
+#. halves its length and doubles its cost.
+#, python-brace-format
+msgid "Fanfaron: without a subscription, {band} becomes read-only on {date}. Manage it: {url}"
+msgstr ""
+
+#. TRANSLATORS: a text message, in the GSM 7-bit alphabet where possible.
+#, python-brace-format
+msgid "Fanfaron: {band} is now read-only. To reopen it: {url}"
+msgstr ""
+
+msgid "Festival"
+msgstr ""
+
+msgid "Flute"
+msgstr ""
+
+#, python-brace-format
+msgid "From the payment of {date}, the subscription costs {price}."
+msgstr ""
+
+#, python-brace-format
+msgid "From the payment of {date}, {band} pays {price}."
+msgstr ""
+
+msgid "Hello,"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Hello,\n"
+"\n"
+"Here is the invoice for the Fanfaron subscription of {band}.\n"
+"\n"
+"You find every invoice in the band settings, under Subscription. You can also cancel the subscription there:\n"
+"{link}\n"
+"\n"
+"Fanfaron"
+msgstr ""
+
+#, python-brace-format
+msgid ""
+"Hello,\n"
+"\n"
+"Here is the invoice for the year of Fanfaron that {band} paid.\n"
+"\n"
+"You find every invoice in the band settings, under Subscription:\n"
+"{link}\n"
+"\n"
+"Fanfaron"
+msgstr ""
+
+msgid "Here are its details, a week ahead."
+msgstr ""
+
+msgid "If you didn't request this code, please ignore this email."
+msgstr ""
+
+#, python-brace-format
+msgid "If you do not agree, cancel the subscription before {date}: {band} stays open to the end of the period paid, and nothing more is charged."
+msgstr ""
+
+msgid "Inter-band"
+msgstr ""
+
+#, python-brace-format
+msgid "Invitation to join {band}"
+msgstr ""
+
+#, python-brace-format
+msgid "Invoice for the Fanfaron subscription of {band}"
+msgstr ""
+
+#, python-brace-format
+msgid "It has had no subscription since {date}."
+msgstr ""
+
+#, python-brace-format
+msgid "It is more than the {total} you chose to pay: you will pay the new price."
+msgstr ""
+
+msgid "It renews for one more year, unless you cancel it before."
+msgstr ""
+
+#, python-brace-format
+msgid "It was cancelled within 14 days after its first payment: the {amount} paid are refunded, the way they were paid."
+msgstr ""
+
+#, python-brace-format
+msgid "Join {name} on Fanfaron.app"
+msgstr ""
+
+#, python-brace-format
+msgid "Last day to stop the renewal: {date}"
+msgstr ""
+
+msgid "Line-up change"
+msgstr ""
+
+msgid "Link"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+#, python-brace-format
+msgid "Manage the subscription of {band}"
+msgstr ""
+
+msgid "Mandate reference"
+msgstr ""
+
+msgid "Monthly"
+msgstr ""
+
+msgid "Musician"
+msgstr ""
+
+msgid "Musician left"
+msgstr ""
+
+msgid "Musicians present"
+msgstr ""
+
+msgid "My events"
+msgstr ""
+
+msgid "My events (confirmed)"
+msgstr ""
+
+#, python-brace-format
+msgid "New amount for the subscription of {band}"
+msgstr ""
+
+msgid "New announcement"
+msgstr ""
+
+msgid "New event"
+msgstr ""
+
+msgid "New expense claim"
+msgstr ""
+
+#, python-brace-format
+msgid "New price for the subscription of {band}"
+msgstr ""
+
+#, python-brace-format
+msgid "New way to pay for {band}"
+msgstr ""
+
+msgid "Next payment"
+msgstr ""
+
+#, python-brace-format
+msgid "Next payment for {band}: {amount} on {date}"
+msgstr ""
+
+msgid "No category"
+msgstr ""
+
+msgid "No event"
+msgstr ""
+
+msgid "Nothing more will be charged."
+msgstr ""
+
+msgid "Now read-only"
+msgstr ""
+
+msgid "Open the app"
+msgstr ""
+
+msgid "Open the app to accept the invitation."
+msgstr ""
+
+msgid "Open the app to accept:"
+msgstr ""
+
+msgid "Or copy this link into your browser:"
+msgstr ""
+
+msgid "Or open this link:"
+msgstr ""
+
+#, python-brace-format
+msgid "Pay the amount due before {date}, by card or another way, in the subscription settings. Otherwise {band} becomes read-only on that day."
+msgstr ""
+
+msgid "Pending"
+msgstr ""
+
+msgid "Percussion"
+msgstr ""
+
+msgid "Read-only soon"
+msgstr ""
+
+msgid "Refused"
+msgstr ""
+
+msgid "Rehearsal"
+msgstr ""
+
+msgid "Residency"
+msgstr ""
+
+msgid "Rhythm"
+msgstr ""
+
+msgid "Role changed"
+msgstr ""
+
+#, python-brace-format
+msgid "SEPA direct debit, account ending in {digits}"
+msgstr ""
+
+#, python-brace-format
+msgid "Setlist of {band}"
+msgstr ""
+
+msgid "Settled"
+msgstr ""
+
+#, python-brace-format
+msgid "Sheet music of {band}"
+msgstr ""
+
+msgid "Snare drum"
+msgstr ""
+
+msgid "Soprano saxophone"
+msgstr ""
+
+msgid "Sousaphone"
+msgstr ""
+
+msgid "Start"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "Tenor saxophone"
+msgstr ""
+
+msgid "Thank you. Here is the next payment."
+msgstr ""
+
+msgid "The Fanfaron.app logo"
+msgstr ""
+
+#, python-brace-format
+msgid "The archive holds all the data of {band}: members, events, sheet music, expenses and their files."
+msgstr ""
+
+#, python-brace-format
+msgid "The board asked for {band} to be deleted: its subscription is cancelled, and nothing more will be charged."
+msgstr ""
+
+msgid "The contact details of the members are personal data. Keep this archive safe, and share it only with people who need it."
+msgstr ""
+
+msgid "The dates and the amount stay the same. Here is the next payment."
+msgstr ""
+
+#, python-brace-format
+msgid "The export of {band} is ready"
+msgstr ""
+
+#, python-brace-format
+msgid "The export of {band} is ready to download"
+msgstr ""
+
+msgid "The folders hold the files as they were uploaded: sheet music, attachments, receipts and invoices."
+msgstr ""
+
+msgid "The next payments come on the same day each month."
+msgstr ""
+
+msgid "The next payments come on the same day each year."
+msgstr ""
+
+#, python-brace-format
+msgid "The payment for {band} failed"
+msgstr ""
+
+#, python-brace-format
+msgid "The payment of {amount} did not go through."
+msgstr ""
+
+#, python-brace-format
+msgid "The subscription of {band} is cancelled"
+msgstr ""
+
+#, python-brace-format
+msgid "The subscription of {band} is confirmed"
+msgstr ""
+
+#, python-brace-format
+msgid "The subscription of {band} renews on {date}"
+msgstr ""
+
+#, python-brace-format
+msgid "This archive holds the data of {band} on Fanfaron.app, on {date}."
+msgstr ""
+
+#, python-brace-format
+msgid "This code is valid for {minutes} minutes."
+msgstr ""
+
+msgid "This happens unless it subscribes before that day."
+msgstr ""
+
+#, python-brace-format
+msgid "To download it: {url}"
+msgstr ""
+
+#, python-brace-format
+msgid "To manage the subscription: {url}"
+msgstr ""
+
+#, python-brace-format
+msgid "To stop it, cancel the subscription before that day: nothing more is charged, and {band} becomes read-only on {date}."
+msgstr ""
+
+msgid "Total"
+msgstr ""
+
+msgid "Travel"
+msgstr ""
+
+msgid "Trombone"
+msgstr ""
+
+msgid "Trumpet"
+msgstr ""
+
+msgid "Tuba"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Untitled event"
+msgstr ""
+
+msgid "Volunteer"
+msgstr ""
+
+msgid "Way to pay"
+msgstr ""
+
+msgid "Yearly"
+msgstr ""
+
+#, python-brace-format
+msgid "You are now a board member of {fanfare}"
+msgstr ""
+
+#, python-brace-format
+msgid "You are now a guest of {fanfare}, and no longer notified of the band's activity"
+msgstr ""
+
+#, python-brace-format
+msgid "You are now a member of {fanfare}"
+msgstr ""
+
+msgid "You can change it, or go back to the price, at any time in the subscription settings."
+msgstr ""
+
+#, python-brace-format
+msgid "You chose to pay {total}: that does not change."
+msgstr ""
+
+msgid "You get this email because a band invited this address on"
+msgstr ""
+
+msgid "You get this email because someone asked to sign in with this address on"
+msgstr ""
+
+#, python-brace-format
+msgid "You get this email because you asked for the export of {band} on"
+msgstr ""
+
+#, python-brace-format
+msgid "You get this email because you sit on the board of {band} on"
+msgstr ""
+
+#, python-brace-format
+msgid "You've been invited to join {band} on Fanfaron."
+msgstr ""
+
+#. TRANSLATORS: a text message. Use only letters of the GSM 7-bit alphabet
+#. (no á, í, ó, ú, ã, õ, ê, ç…): a single other letter halves its length and
+#. doubles its cost.
+#, python-brace-format
+msgid "You've been invited to join {band} on Fanfaron. {url}"
+msgstr ""
+
+#, python-brace-format
+msgid "Your attendance for {event} was updated by a board member"
+msgstr ""
+
+#, python-brace-format
+msgid "Your login code for {name}"
+msgstr ""
+
+#, python-brace-format
+msgid "Your login code for {name} is:"
+msgstr ""
+
+msgid "agenda.ics holds the events. Most calendar applications can import it."
+msgstr ""
+
+msgid "fanfare.json holds every record of the band: members, events and answers, pieces, setlists, announcements, expenses and invoices. Records point to each other by their id, and to their files by their path in this archive. Another service can read it back."
+msgstr ""
+
+#, python-brace-format
+msgid "{amount} a month"
+msgstr ""
+
+#, python-brace-format
+msgid "{amount} a month for the whole band"
+msgstr ""
+
+#, python-brace-format
+msgid "{amount} a year"
+msgstr ""
+
+#, python-brace-format
+msgid "{band} (confirmed)"
+msgstr ""
+
+#, python-brace-format
+msgid "{band} becomes read-only on {date}"
+msgstr ""
+
+#, python-brace-format
+msgid "{band} is now read-only"
+msgstr ""
+
+#, python-brace-format
+msgid "{band} is read-only from today. You can subscribe again at any time."
+msgstr ""
+
+#, python-brace-format
+msgid "{band} stays open, and becomes read-only on {date}. You can subscribe again at any time."
+msgstr ""
+
+#, python-brace-format
+msgid "{count} expense settled — {total}"
+msgid_plural "{count} expenses settled — {total}"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-brace-format
+msgid "{count} tune"
+msgid_plural "{count} tunes"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: what the claim is for, such as "Travel", then its amount.
+#, python-brace-format
+msgid "{description} — {amount}"
+msgstr ""
+
+#, python-brace-format
+msgid "{fanfare} becomes read-only on {date}. The details went to the board."
+msgstr ""
+
+#, python-brace-format
+msgid "{fanfare} deletion has been cancelled"
+msgstr ""
+
+#, python-brace-format
+msgid "{fanfare} is now read-only. The details went to the board."
+msgstr ""
+
+#, python-brace-format
+msgid "{fanfare} is scheduled for deletion"
+msgstr ""
+
+#. TRANSLATORS: a text message. Use only letters of the GSM 7-bit alphabet
+#. (no á, í, ó, ú, ã, õ, ê, ç…): a single other letter halves its length and
+#. doubles its cost.
+#, python-brace-format
+msgid "{host} - Code: {code} (valid {minutes} min)"
+msgstr ""
+
+#. TRANSLATORS: {label} is an event's name or type, such as "Rehearsal". {day}
+#. is the day it starts, such as "Saturday, June 1".
+#, python-brace-format
+msgid "{label} on {day}"
+msgstr ""
+
+#. TRANSLATORS: a line of the table, in the text version of an e-mail.
+#, python-brace-format
+msgid "{label}: {value}"
+msgstr ""
+
+#, python-brace-format
+msgid "{name} has left the band"
+msgstr ""
+
+#, python-brace-format
+msgid "{name} invites you to Fanfaron.app, where the band plans its events."
+msgstr ""
+
+#, python-brace-format
+msgid "{name} is a member again"
+msgstr ""
+
+#, python-brace-format
+msgid "{name} is now a guest"
+msgstr ""
+

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<p style="margin:0;">{{ text.intro }}</p>
+<p style="margin:24px 0;padding:16px 0;border-radius:8px;background-color:{{ page_color }};font-family:{{ mono_font }};font-size:32px;line-height:40px;font-weight:700;letter-spacing:6px;text-align:center;color:{{ text_color }};">{{ code }}</p>
+<p style="margin:0 0 16px;">{{ text.validity }}</p>
+<p style="margin:0;color:{{ muted_color }};">{{ text.ignore }}</p>
+{% endblock %}

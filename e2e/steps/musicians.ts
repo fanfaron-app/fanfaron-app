@@ -1,0 +1,208 @@
+import type { Page } from '@playwright/test';
+import { createBdd } from 'playwright-bdd';
+import { expect, test } from '../fixtures';
+import {
+    bandSlugByLetter,
+    createEvent,
+    getFanfareSlug,
+    seedPendingInvitation,
+    setMusicianRole,
+} from '../helpers/db';
+import { swipeAcross } from '../helpers/swipe';
+
+const { Given, When, Then } = createBdd(test);
+
+const fanfareSlug = getFanfareSlug();
+
+/** Open a musician's detail pane by clicking their row in the master list. */
+async function openMemberDetail(page: Page, musician: string) {
+    await page.getByRole('link', { name: musician }).first().click();
+    await page.waitForURL(/\/settings\/members\/[^/]+$/);
+    // The URL changes before the query resolves, and the pane renders a
+    // skeleton meanwhile: assertions on its absent parts would pass trivially.
+    await expect(
+        page.getByRole('heading', { name: musician, level: 2 }),
+    ).toBeVisible();
+}
+
+When('I swipe to the next musician', async ({ page }) => {
+    const before = page.url();
+    await swipeAcross(page, page.locator('[data-detail-pane]'), 'left');
+    await expect(page).not.toHaveURL(before);
+});
+
+// The card shows the musician's name too: only the bar at the top of the
+// screen tells whether the header followed the swipe.
+Then('the top bar reads {string}', async ({ page }, title: string) => {
+    await expect(
+        page
+            .locator('header')
+            .filter({ visible: true })
+            .getByRole('heading', { name: title, exact: true }),
+    ).toBeVisible();
+});
+
+Then('musicians have instruments assigned', async ({ page }) => {
+    // The master list shows each member's primary instrument as secondary text.
+    await expect(page.getByText('Trumpet').first()).toBeVisible();
+    await expect(page.getByText('Trombone').first()).toBeVisible();
+});
+
+Given('the band has a pending invitation', async ({ workerServers }) => {
+    seedPendingInvitation(
+        workerServers.dbPath,
+        fanfareSlug,
+        'pending-invite@example.com',
+    );
+});
+
+When('I invite a musician with a unique email', async ({ page }) => {
+    const uniqueEmail = `invited-${Date.now()}@example.com`;
+    await page.getByLabel('Email or phone number').fill(uniqueEmail);
+    await page.getByRole('button', { name: 'Invite' }).click();
+    await page.waitForURL(/\/settings\/members$/);
+});
+
+// Member, board and guest are exclusive, so the detail offers one segmented
+// control rather than a select plus a switch. The update is optimistic, but the
+// guards live server-side, so wait for the PATCH before asserting.
+const ROLE_LABELS: Record<string, string> = {
+    MEMBER: 'Member',
+    BOARD: 'Board',
+    GUEST: 'Guest',
+};
+
+When(
+    'I set {string} role to {string}',
+    async ({ page }, musician: string, role: string) => {
+        await openMemberDetail(page, musician);
+        const patch = page.waitForResponse(
+            (r) =>
+                r.url().includes('/musicians/') &&
+                r.request().method() === 'PATCH',
+        );
+        await page
+            .getByRole('radio', { name: ROLE_LABELS[role], exact: true })
+            .click();
+        await patch;
+    },
+);
+
+When(
+    'I open the musician detail for {string}',
+    async ({ page }, musician: string) => {
+        await openMemberDetail(page, musician);
+    },
+);
+
+When('I cancel the pending invitation', async ({ page }) => {
+    // Pending invitations sort first in the master; open the first musician
+    // (the invite link shares the /members/ prefix, so exclude it) and cancel.
+    await page
+        .locator('a[href*="/settings/members/"]:not([href$="/invite"])')
+        .first()
+        .click();
+    await page.waitForURL(/\/settings\/members\/[^/]+$/);
+    await page.getByRole('button', { name: 'Cancel invitation' }).click();
+});
+
+Then(
+    'the {string} role is {string}',
+    async ({ page }, _musician: string, role: string) => {
+        // The detail is already open from the preceding step.
+        await expect(
+            page.getByRole('radio', { name: ROLE_LABELS[role], exact: true }),
+        ).toHaveAttribute('aria-checked', 'true');
+    },
+);
+
+Then('I do not see the role selector', async ({ page }) => {
+    await expect(page.getByRole('radiogroup', { name: 'Role' })).toHaveCount(0);
+});
+
+Given(
+    '{string} is a guest of the band',
+    async ({ workerServers }, musician: string) => {
+        setMusicianRole(workerServers.dbPath, musician, fanfareSlug, 'GUEST');
+    },
+);
+
+// Guests are invisible on an event until they have an answer, so the board
+// picks them from a sheet that only lists the ones not already on the roster.
+When(
+    'I add the guest {string} to the event',
+    async ({ page }, musician: string) => {
+        await page.getByRole('button', { name: 'Add a guest' }).click();
+        const sheet = page.getByRole('dialog', { name: 'Add a guest' });
+        await sheet.getByRole('button', { name: musician }).click();
+    },
+);
+
+Given(
+    '{string} is a guest of band {string}',
+    async ({ workerServers }, musician: string, letter: string) => {
+        const slug = bandSlugByLetter(workerServers.dbPath, letter);
+        setMusicianRole(workerServers.dbPath, musician, slug, 'GUEST');
+    },
+);
+
+Given(
+    'band {string} has an event {string}',
+    async ({ workerServers }, letter: string, name: string) => {
+        const slug = bandSlugByLetter(workerServers.dbPath, letter);
+        const start = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
+        createEvent(workerServers.dbPath, slug, name, start);
+    },
+);
+
+/** Open the menu of the bands, on the logo at the top of the rail. The foot
+ *  of the rail lists them too, but only when the window is tall enough. */
+async function openBandMenu(page: Page) {
+    await page.getByRole('button', { name: 'Switch band' }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+}
+
+Then('I see the {string} entry', async ({ page }, name: string) => {
+    await openBandMenu(page);
+    await expect(
+        page.getByRole('menuitem', { name, exact: true }),
+    ).toBeVisible();
+});
+
+Then('I do not see the {string} entry', async ({ page }, name: string) => {
+    await openBandMenu(page);
+    await expect(page.getByRole('menuitem')).not.toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name, exact: true })).toHaveCount(
+        0,
+    );
+});
+
+Then('the {string} role option is disabled', async ({ page }, role: string) => {
+    await expect(
+        page.getByRole('radio', { name: ROLE_LABELS[role], exact: true }),
+    ).toBeDisabled();
+});
+
+/** A musician's row in the members list, which links to their page. */
+function memberRow(page: Page, musician: string) {
+    return page
+        .locator('a[href*="/settings/members/"]', { hasText: musician })
+        .first();
+}
+
+// Guests sit among the other members, with a badge.
+Then('{string} is listed as a guest', async ({ page }, musician: string) => {
+    await expect(
+        memberRow(page, musician).getByText('Guest', { exact: true }),
+    ).toBeVisible();
+});
+
+Then(
+    '{string} is not listed as a guest',
+    async ({ page }, musician: string) => {
+        await expect(memberRow(page, musician)).toBeVisible();
+        await expect(
+            memberRow(page, musician).getByText('Guest', { exact: true }),
+        ).toHaveCount(0);
+    },
+);

@@ -1,0 +1,512 @@
+/* Motion between views.
+
+   MD3 assigns a different transition to each kind of relationship between two
+   screens, so the movement itself says where you went. The kind is decided in
+   $lib/view-transition.ts and carried by `data-nav` on <html>.
+
+   Only the page content travels. The top app bar and the bottom bar carry
+   their own transition names, which pairs their snapshots and anchors them:
+   their contents cross-fade while the frame stays put (the bottom bar shows
+   only its live image, see below). That is the MD3 reading
+   of a persistent app bar — it belongs to the chrome, not to the destination,
+   so it does not slide along. A move made from the rail leaves the rail out
+   of the capture, and desktop master-detail goes further still; see below and
+   the bottom of this file. */
+
+:root {
+    --md-emphasized: cubic-bezier(0.2, 0, 0, 1);
+    --md-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+    --md-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+}
+
+[data-page-content] {
+    view-transition-name: fanfaron-content;
+}
+
+/* Named in CSS rather than inline, so the rules below can take the names away
+   again. */
+.vt-header {
+    view-transition-name: fanfaron-header;
+}
+
+.vt-rail {
+    view-transition-name: fanfaron-rail;
+}
+
+/* The Pieces / Setlists tabs. Between the two tabs they stay put like the app
+   bar: the list changes under them and only their active pill moves. Arriving
+   from another section they are part of the page, so they keep no name and
+   fade in with the content. `data-nav-tab` is set in $lib/view-transition.ts. */
+html[data-nav-tab] .vt-tabs {
+    view-transition-name: fanfaron-tabs;
+}
+
+/* The FAB floats over the content. Left in the root snapshot, it sank under
+   the content group for the whole transition, and the rows went over it. Its
+   own group is painted after the content, and the FAB of one page fades into
+   the next one's in place. At most one FAB is on screen at a time: a duplicate
+   name would cancel the whole transition. */
+.vt-fab {
+    view-transition-name: fanfaron-fab;
+}
+
+/* Same reason for a sheet that a link leaves (the « Plus » drawer, the band
+   switcher, the pickers): in the root snapshot it vanished under the old
+   content at once, leaving its grey backdrop under the page. Its own groups
+   are painted on top and fade out.
+
+   A sheet stays mounted when closed. A name on every mounted sheet would be
+   a duplicate, which cancels the whole transition. So a sheet gets a name
+   only while it shows (`data-visible`). A sheet sliding out after a pick
+   gets its own name, as another sheet may open at the same time. */
+.vt-sheet[data-visible="open"] {
+    view-transition-name: fanfaron-sheet;
+}
+
+.vt-sheet-backdrop[data-visible="open"] {
+    view-transition-name: fanfaron-sheet-backdrop;
+}
+
+.vt-sheet[data-visible="leaving"] {
+    view-transition-name: fanfaron-sheet-leaving;
+}
+
+.vt-sheet-backdrop[data-visible="leaving"] {
+    view-transition-name: fanfaron-sheet-leaving-backdrop;
+}
+
+/* Above the content. A group that only the new view has is painted over all
+   the others, and in one pane the content that comes in is one (see below). */
+::view-transition-group(fanfaron-header),
+::view-transition-group(fanfaron-nav),
+::view-transition-group(fanfaron-rail),
+::view-transition-group(fanfaron-tabs),
+::view-transition-group(fanfaron-fab),
+::view-transition-group(fanfaron-sheet),
+::view-transition-group(fanfaron-sheet-backdrop),
+::view-transition-group(fanfaron-sheet-leaving),
+::view-transition-group(fanfaron-sheet-leaving-backdrop) {
+    animation-duration: 200ms;
+    z-index: 1;
+}
+
+/* The bottom bar shows only its live image. Its pills animate in place (see
+   AppNav). A cross-fade with the old image would lay the old pill over the
+   new one. Tabs that change with the band switch at once, as in MD3.
+
+   The bar keeps its name. Without one, it would be part of the root snapshot
+   and fade out with the page. The rail avoids this by taking the name away
+   from the root too. That fails for the bar: lists run under it, so the
+   content group would paint over it.
+
+   A bar that appears or goes away has a single image, which still fades.
+   `:only-child` cannot go inside `:not()` here: the rule would be dropped. */
+::view-transition-old(fanfaron-nav) {
+    display: none;
+}
+
+::view-transition-new(fanfaron-nav) {
+    animation: none;
+}
+
+::view-transition-old(fanfaron-nav):only-child {
+    display: block;
+    animation: md-fade-out 200ms both;
+}
+
+::view-transition-new(fanfaron-nav):only-child {
+    animation: md-fade-in 200ms both;
+}
+
+/* --- A move made from the rail leaves the rail live --------------------- */
+/* A click on a rail entry is a top-level move, and the pointer is still on
+   that entry. A snapshot of the rail cannot keep its hover state: the
+   transition layer covers the window and takes the pointer, so the new
+   snapshot is taken without it. The hover background vanished and came back
+   within 200ms. The rail does not change anyway, apart from its active pill.
+   Chrome still drops :hover for a few frames when the transition starts: the
+   rail entries hide that with a delay, see app.css.
+
+   So for these moves the rail has no name, and neither has the root, which
+   would capture the rail along with everything else. The pointer goes through
+   the transition layer to the live rail. Other moves keep the root: the
+   container transform fades the page around the row through it, and the
+   pointer is not on the rail then.
+
+   Pages outside a band's shell (profile, band creation) name their content
+   with `.vt-content` for these moves only, or they would swap with no fade.
+   It is not `data-page-content`: the back gesture and the container transform
+   look pages up by that attribute. Below 600px the rail is not displayed. */
+@media (min-width: 600px) {
+    html[data-nav="top"]:has(nav[data-nav="rail"]),
+    html[data-nav="top"] .vt-rail {
+        view-transition-name: none;
+    }
+
+    html[data-nav="top"]:has(nav[data-nav="rail"]) .vt-content {
+        view-transition-name: fanfaron-content;
+    }
+
+    html[data-nav="top"]:has(nav[data-nav="rail"])::view-transition {
+        pointer-events: none;
+    }
+}
+
+/* In one pane (below 840px), the content that comes in has a name of its own.
+   With one name for both, the browser moves the group from the old content's box to the new
+   one's, and the scroll of the page is part of that box: a page that opens
+   scrolled, such as the agenda on today, slid up by as much, and the rows
+   above today went by. Apart, each view stays where it is.
+
+   Each one also scales around the middle of the screen, as MD3 shows it, not
+   around the middle of a page that may run far below it, and is cut where the
+   header ends. Otherwise what the header hides showed as it grew.
+   `data-nav-in`, the origins and the cuts are set in $lib/view-transition.ts.
+
+   Not on desktop, where $lib/view-transition.ts sets none of it: its
+   cross-fade adds up the two views with plus-lighter, which only works in one
+   group. Lists scroll in their pane there, not the page.
+
+   The cut is only at the top. The other sides reach far out, so that nothing
+   that overflows the content, such as a bleed into the side safe areas, is
+   cut. */
+html[data-nav-in] [data-page-content] {
+    view-transition-name: fanfaron-content-in;
+}
+
+/* The rail is in the page below 600px too, only hidden. */
+@media (min-width: 600px) {
+    html[data-nav="top"][data-nav-in]:has(nav[data-nav="rail"]) .vt-content {
+        view-transition-name: fanfaron-content-in;
+    }
+}
+
+html[data-nav-in]::view-transition-old(fanfaron-content) {
+    transform-origin: 50% var(--vt-old-origin-y, 50%);
+    clip-path: inset(var(--vt-old-clip-top, 0px) -100vmax -100vmax -100vmax);
+}
+
+html[data-nav-in]::view-transition-new(fanfaron-content-in) {
+    transform-origin: 50% var(--vt-new-origin-y, 50%);
+    clip-path: inset(var(--vt-new-clip-top, 0px) -100vmax -100vmax -100vmax);
+}
+
+@keyframes md-fade-out {
+    to {
+        opacity: 0;
+    }
+}
+
+@keyframes md-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+/* --- Top-level: fade through -------------------------------------------- */
+/* Destinations with no spatial relationship — the nav bar tabs, a scope switch,
+   or two items sitting at the same depth. They have no order, so nothing
+   slides: a slide would claim a lateral relationship that does not exist. The
+   outgoing view leaves over the first 30% of the duration and the incoming one
+   arrives over the last 70%, so two opaque layers are never stacked; only the
+   incoming one moves, growing from 92%. */
+
+@keyframes md-grow-in {
+    from {
+        transform: scale(0.92);
+    }
+}
+
+html:is([data-nav="top"], [data-nav="sibling"])::view-transition-old(
+    fanfaron-content
+) {
+    animation: md-fade-out 90ms var(--md-emphasized-accelerate) both;
+}
+
+html:is([data-nav="top"], [data-nav="sibling"])::view-transition-new(
+    fanfaron-content-in
+) {
+    animation:
+        md-fade-in 210ms 90ms var(--md-emphasized-decelerate) both,
+        md-grow-in 210ms 90ms var(--md-emphasized-decelerate) both;
+}
+
+/* --- Hierarchy: forward and backward ------------------------------------ */
+/* Parent to child with no single source element. Both views move along the Z
+   axis, towards the viewer going forward and away from it going back. MD3
+   specifies 80%/110% for full-screen Android; that reads as a lurch at phone
+   web sizes and upscales a blurry snapshot, so this is the tempered version. */
+
+@keyframes md-z-forward-out {
+    to {
+        transform: scale(1.05);
+    }
+}
+
+@keyframes md-z-forward-in {
+    from {
+        transform: scale(0.9);
+    }
+}
+
+@keyframes md-z-back-out {
+    to {
+        transform: scale(0.9);
+    }
+}
+
+@keyframes md-z-back-in {
+    from {
+        transform: scale(1.05);
+    }
+}
+
+html[data-nav="forward"]::view-transition-old(fanfaron-content) {
+    animation:
+        md-fade-out 90ms var(--md-emphasized-accelerate) both,
+        md-z-forward-out 300ms var(--md-emphasized) both;
+}
+
+html[data-nav="forward"]::view-transition-new(fanfaron-content-in) {
+    animation:
+        md-fade-in 210ms 90ms var(--md-emphasized-decelerate) both,
+        md-z-forward-in 300ms var(--md-emphasized) both;
+}
+
+html[data-nav="back"]::view-transition-old(fanfaron-content) {
+    animation:
+        md-fade-out 90ms var(--md-emphasized-accelerate) both,
+        md-z-back-out 300ms var(--md-emphasized) both;
+}
+
+html[data-nav="back"]::view-transition-new(fanfaron-content-in) {
+    animation:
+        md-fade-in 210ms 90ms var(--md-emphasized-decelerate) both,
+        md-z-back-in 300ms var(--md-emphasized) both;
+}
+
+/* --- Siblings: lateral (shared axis X) ---------------------------------- */
+/* Ordered neighbours: the previous/next pager. MD3 slides by 30dp only — the
+   fade does the work and the offset just points a direction. A full-width slide
+   is the gesture's job, and a swipe skips this transition entirely. */
+
+@keyframes md-x-next-out {
+    to {
+        transform: translateX(-30px);
+    }
+}
+
+@keyframes md-x-next-in {
+    from {
+        transform: translateX(30px);
+    }
+}
+
+@keyframes md-x-prev-out {
+    to {
+        transform: translateX(30px);
+    }
+}
+
+@keyframes md-x-prev-in {
+    from {
+        transform: translateX(-30px);
+    }
+}
+
+html[data-nav="lateral-next"]::view-transition-old(fanfaron-content) {
+    animation:
+        md-fade-out 90ms var(--md-emphasized-accelerate) both,
+        md-x-next-out 300ms var(--md-emphasized) both;
+}
+
+html[data-nav="lateral-next"]::view-transition-new(fanfaron-content-in) {
+    animation:
+        md-fade-in 210ms 90ms var(--md-emphasized-decelerate) both,
+        md-x-next-in 300ms var(--md-emphasized) both;
+}
+
+html[data-nav="lateral-prev"]::view-transition-old(fanfaron-content) {
+    animation:
+        md-fade-out 90ms var(--md-emphasized-accelerate) both,
+        md-x-prev-out 300ms var(--md-emphasized) both;
+}
+
+html[data-nav="lateral-prev"]::view-transition-new(fanfaron-content-in) {
+    animation:
+        md-fade-in 210ms 90ms var(--md-emphasized-decelerate) both,
+        md-x-prev-in 300ms var(--md-emphasized) both;
+}
+
+/* --- Container transform ------------------------------------------------ */
+/* The tapped row wears the content's transition name for the outgoing snapshot,
+   so the browser pairs the row's rectangle with the detail page's and grows one
+   into the other. Everything around it is left unnamed and therefore rides the
+   root snapshot, which fades — that surrounding fade is part of the pattern. */
+
+html[data-nav="morph"]::view-transition-group(fanfaron-content) {
+    animation-duration: 450ms;
+    animation-timing-function: var(--md-emphasized);
+}
+
+/* The arriving page is cropped to the container as it grows, which reads as the
+   page being uncovered from the row outwards. */
+html[data-nav="morph"]::view-transition-new(fanfaron-content) {
+    height: 100%;
+    object-fit: cover;
+    object-position: top left;
+}
+
+/* The leaving row must NOT be cropped the same way. It is barely 80px tall and
+   the container ends up past 1700px, so filling it means a fourteen-fold
+   upscale of whatever sits in its corner — a giant attendance dot, on screen
+   for as long as the row takes to fade. Keeping the browser's default (full
+   width, height from the aspect ratio) lets the row grow gently with the
+   container instead. */
+html[data-nav="morph"]::view-transition-old(fanfaron-content) {
+    height: auto;
+    object-position: top left;
+}
+
+html[data-nav="morph"]::view-transition-old(fanfaron-content),
+html[data-nav="morph"]::view-transition-old(root) {
+    animation: md-fade-out 150ms var(--md-emphasized-accelerate) both;
+}
+
+html[data-nav="morph"]::view-transition-new(fanfaron-content),
+html[data-nav="morph"]::view-transition-new(root) {
+    animation: md-fade-in 300ms 150ms var(--md-emphasized-decelerate) both;
+}
+
+/* --- Master-detail: the detail pane is the only view -------------------- */
+/* The patterns above assume the whole screen is changing, which is the mobile
+   case. On desktop, moving around inside a section changes exactly one pane:
+   the rail, the master list and the headers are pixel-identical on both sides.
+
+   Cross-fading them anyway is not free. A snapshot whose opacity is animated is
+   composited, so its text drops to greyscale antialiasing for the length of the
+   transition and every glyph shifts. Measured mid-transition against the
+   settled frame: 10% of the master's pixels and 7% of the rail's had moved —
+   more than the detail pane itself. plus-lighter makes the arithmetic exact on
+   flat colour but cannot give the text back; the only fix is to not take the
+   snapshot.
+
+   So on an intra-section move nothing but the detail pane is named, the root
+   included — leaving it named would capture everything the other rules just
+   unnamed. What has no name keeps painting live, untouched. :has() keeps this
+   to sections that actually have a detail pane; `top` is exempt because a
+   different section really does change both panes, and `morph` never arms on
+   desktop. */
+@media (min-width: 840px) {
+    html[data-nav]:not([data-nav="top"], [data-nav="morph"]):has(
+        [data-detail-pane]
+    ) {
+        view-transition-name: none;
+    }
+
+    html[data-nav]:not([data-nav="top"], [data-nav="morph"]):has(
+            [data-detail-pane]
+        )
+        :is([data-page-content], .vt-header, .vt-rail) {
+        view-transition-name: none;
+    }
+
+    html[data-nav]:not([data-nav="top"], [data-nav="morph"])
+        [data-detail-pane] {
+        view-transition-name: fanfaron-detail;
+    }
+}
+
+/* A pane this size cannot take the full-screen treatment. MD3's fade through is
+   sequential on purpose — the outgoing view is gone before the incoming one
+   starts — which on 900px of surface empties the frame and fills it back, and
+   the scale that comes with it stretches a blurry snapshot over the same area.
+   Both read as strain rather than as motion.
+
+   A symmetric cross-fade under plus-lighter never dips through the background
+   and never moves. Nothing slides either: the direction is already told by the
+   selection moving down the master list, which is the part of the screen the
+   eye is on. That is what the pager arrows get too — the slide belongs to
+   mobile, where there is no master to read it from. */
+@media (min-width: 840px) {
+    html[data-nav]::view-transition-group(fanfaron-detail) {
+        animation-duration: 150ms;
+    }
+
+    html[data-nav]::view-transition-old(fanfaron-detail) {
+        animation: md-fade-out 150ms linear both;
+        mix-blend-mode: plus-lighter;
+    }
+
+    html[data-nav]::view-transition-new(fanfaron-detail) {
+        animation: md-fade-in 150ms linear both;
+        mix-blend-mode: plus-lighter;
+    }
+}
+
+/* Top-level moves, and routes that have no detail pane at all — the attendance
+   matrix, anything outside a band's shell — still snapshot the whole content
+   area. There the master does change, so the fade is doing real work; keep it
+   symmetric and blended, since much of the frame around it still does not
+   move. */
+@media (min-width: 840px) {
+    html[data-nav]:not([data-nav="morph"])::view-transition-old(
+        fanfaron-content
+    ) {
+        animation: md-fade-out 140ms linear both;
+        mix-blend-mode: plus-lighter;
+    }
+
+    html[data-nav]:not([data-nav="morph"])::view-transition-new(
+        fanfaron-content
+    ) {
+        animation: md-fade-in 140ms linear both;
+        mix-blend-mode: plus-lighter;
+    }
+}
+
+/* --- Into and out of a full-page view ----------------------------------- */
+/* The attendance table replaces the whole shell: the header, the list and the
+   detail pane all change. `data-nav-full` is set in $lib/view-transition.ts.
+
+   On desktop the list's header is as wide as the list, and the table's header
+   spans the page. Paired, the header group grew from one width to the other
+   and stretched its snapshots. It has no name for these moves, so it goes
+   with the content.
+
+   A symmetric cross-fade laid the list, the empty pane and the table over one
+   another. So these moves fade through, as on mobile: the old view is gone
+   before the new one comes in. Without the scale, which reads as strain at
+   this size. */
+@media (min-width: 840px) {
+    html[data-nav-full] .vt-header {
+        view-transition-name: none;
+    }
+
+    html[data-nav="top"][data-nav-full]::view-transition-old(fanfaron-content) {
+        animation: md-fade-out 90ms var(--md-emphasized-accelerate) both;
+        mix-blend-mode: normal;
+    }
+
+    html[data-nav="top"][data-nav-full]::view-transition-new(fanfaron-content) {
+        animation: md-fade-in 210ms 90ms var(--md-emphasized-decelerate) both;
+        mix-blend-mode: normal;
+    }
+}
+
+/* On a phone the choice of upcoming or past events sits at the top of both
+   views. Fading out with the list and in with the table, it blinked. It keeps
+   its place instead, like the section tabs. Only between these two views
+   (`pair`): towards another section it would have no match, and would stay
+   alone over the new page. Each view shows a single one below 840px: the
+   table's other one is in its desktop header, which is not displayed. */
+@media (max-width: 839.98px) {
+    html[data-nav-full="pair"] .vt-period {
+        view-transition-name: fanfaron-period;
+    }
+
+    ::view-transition-group(fanfaron-period) {
+        animation-duration: 200ms;
+        z-index: 1;
+    }
+}

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import button %}
+{% block content %}
+<p style="margin:0 0 16px;font-size:20px;line-height:28px;font-weight:700;">{{ text.title }}</p>
+<p style="margin:0 0 16px;">{{ text.intro }}</p>
+<p style="margin:0 0 16px;">{{ text.read_only }}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
+<tr>
+<td style="border-radius:12px;background-color:#f6ecd6;padding:16px 20px;">
+{% if text.price %}
+<p style="margin:0 0 4px;font-size:18px;line-height:26px;font-weight:700;color:#3b2606;">{{ text.price }}</p>
+{% endif %}
+<p style="margin:0;font-size:14px;line-height:20px;color:#4a3209;">{{ text.terms }}</p>
+</td>
+</tr>
+</table>
+{{ button(url, text.button, "0 0 24px") }}
+<p style="margin:0;font-size:14px;line-height:20px;color:{{ muted_color }};">{{ text.link }}<br><a href="{{ url }}" style="color:{{ link_color }};">{{ url }}</a></p>
+{% endblock %}

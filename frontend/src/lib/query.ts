@@ -1,0 +1,374 @@
+// Shared TanStack Query setup. This is a static SPA (ssr = false), so a
+// module-level QueryClient is a single instance per browser tab. apiFetch stays
+// underneath every query, so Bearer auth, Accept-Language and the offline
+// write-through/fallback keep working transparently.
+//
+// ---------------------------------------------------------------------------
+// What lives in a query, and what deliberately does not
+// ---------------------------------------------------------------------------
+// IN: section lists, item details, the musician roster, the instrument list, the
+// form pickers that read those same collections, and the desktop "is this
+// section empty" probes. Anything read by more than one screen belongs here, so
+// one invalidation refreshes every consumer.
+//
+// A query read in more than one place is defined once, as queryOptions in
+// $lib/queries/: its key, how to fetch it and the type of its data together.
+// Screens spread it into createQuery and add what is theirs (`enabled`). Its
+// `queryKey` carries the data type, so `setQueryData` on it is checked.
+//
+// A write is a mutation that declares what it changes in `meta.invalidates`.
+// A write sent from more than one screen is defined once, as mutationOptions
+// in $lib/mutations/, and `writeJson` there sends it. Screens spread it and
+// add what is theirs: the keys they invalidate, an optimistic update, the
+// message of a failure.
+//
+// OUT, on purpose:
+//   - `auth` (stores/auth.ts) — owns the 401 handling, the 24h TTL and the
+//     offline profile fallback; `auth.check(true)` stays the refresh path for
+//     the user's bands and profile. The band context of the layout (band,
+//     own membership, instruments) is `qk.fanfare`: a write that changes it
+//     declares it in `meta.invalidates`.
+//   - `config` / `badges` — singletons with their own load-once / refresh
+//     semantics.
+//   - drag & drop orders — svelte-dnd-action emits a `consider` per frame; the
+//     transient order has to stay local.
+//   - `offline/library.ts` — warms the apiFetch cache by replaying exact URLs,
+//     which must bypass this layer.
+//   - writes that stay plain requests: the account's own (sign-in, profile,
+//     account identity, avatar, band creation), which `auth.check(true)` refreshes;
+//     the push subscription and the saved language; and the field autosaves, whose queue and retries AutoSaver owns.
+//
+// Two traps, each hit more than once while migrating:
+//   1. An $effect that both READS and WRITES the same state re-triggers itself
+//      (that was the members request loop). Read the trigger, then `untrack` the
+//      rest — or keep the bookkeeping in a plain non-reactive `let`.
+//   2. An $effect that seeds something the user also edits (a form field, a
+//      combobox's narrowed list) must seed ONCE, guarded by a plain `let`, or a
+//      background refetch overwrites what they are typing.
+import {
+    MutationCache,
+    notifyManager,
+    onlineManager,
+    QueryClient,
+    type QueryKey,
+} from '@tanstack/svelte-query';
+import { apiFetch } from '#lib/api.ts';
+import { apiErrorMessage, WriteError } from '#lib/errors.ts';
+import { offline } from '#lib/stores/network.ts';
+
+declare module '@tanstack/svelte-query' {
+    interface Register {
+        mutationMeta: {
+            /** Queries a write makes stale. Once it succeeds they are marked
+             *  stale before the mutation's own onSuccess runs; the ones on
+             *  screen refetch in the background. */
+            invalidates?: readonly QueryKey[];
+        };
+    }
+}
+
+// ---- Retrying ----
+// A flaky link is not an offline one, and telling them apart is the whole point
+// of what follows. Two retries, on the failures another attempt can plausibly
+// fix: a 5xx or a network-level throw, never a 4xx, which is the server stating
+// a fact about the request.
+//
+// The subtlety is that a retry has to be allowed to *run*. TanStack pauses one
+// while it believes we are offline — `canContinue` in query-core's retryer
+// exempts `networkMode: 'always'` and nothing else, `offlineFirst` included —
+// and a paused retryer's promise never settles. That is why reads below declare
+// `always`: a failed request flips our own reachable flag, which is what feeds
+// TanStack's onlineManager, so *every* network throw took the pausing branch and
+// the second attempt this count promises never happened. What happened instead
+// was a wait with no end — measured offline on a list nobody had cached, five
+// skeleton rows at four seconds and the same five at fifteen; and on a detail,
+// a navigation that never completed, 25 s with the pane on the previous item.
+//
+// Retrying against a radio that is off costs three fast failures and about a
+// second and a half, and then the screen can say so. That is the trade this
+// makes: a bounded wait everywhere, rather than a silent one that outlasts the
+// user's patience.
+const MAX_RETRIES = 2;
+
+/**
+ * Whether a failed query is worth attempting again.
+ *
+ * Only the failures another attempt could plausibly fix. A 4xx is the server
+ * stating a fact about the request — absent, forbidden, malformed — and asking
+ * twice more only delays the error the screen has to show anyway. A 5xx or a
+ * network-level throw says nothing about the request itself, and those are the
+ * ones a second radio window resolves.
+ */
+export function retryQuery(failureCount: number, error: Error): boolean {
+    if (failureCount >= MAX_RETRIES) return false;
+    if (error instanceof ApiError || error instanceof WriteError) {
+        return error.status >= 500;
+    }
+    return true;
+}
+
+/**
+ * Backoff for a request someone is waiting in front of.
+ *
+ * TanStack's own default climbs to thirty seconds, which is right for a
+ * background refetch and far too long for a list that is holding up a screen:
+ * past a few seconds the user has already decided the app is broken.
+ */
+function retryDelay(failureCount: number): number {
+    return Math.min(500 * 2 ** failureCount, 4_000);
+}
+
+export const queryClient = new QueryClient({
+    // One place turns what a write declares in `meta.invalidates` into
+    // invalidations, so a screen states what it changes rather than how to
+    // refresh it.
+    mutationCache: new MutationCache({
+        onSuccess: async (_data, _variables, _context, mutation) => {
+            const keys = mutation.meta?.invalidates ?? [];
+            // A read sent before the write would answer with the old data and
+            // clear the invalidation: cancel it first. Only a query that has
+            // data goes back to it. A first load has nothing to go back to: a
+            // cancel would fail the page that is waiting for it.
+            await Promise.all(
+                keys.map((queryKey) =>
+                    queryClient.cancelQueries({
+                        queryKey,
+                        predicate: (query) => query.state.data !== undefined,
+                    }),
+                ),
+            );
+            // Not awaited: the declared queries are marked stale at once, and
+            // the ones on screen refetch in the background instead of holding
+            // the mutation's own onSuccess (a page that navigates away).
+            for (const queryKey of keys) {
+                void queryClient.invalidateQueries({ queryKey });
+            }
+        },
+    }),
+    defaultOptions: {
+        queries: {
+            // A short freshness window is enough to dedupe hover-preloads and
+            // repeated visits without serving obviously stale data.
+            staleTime: 30_000,
+            gcTime: 5 * 60_000,
+            retry: retryQuery,
+            retryDelay,
+            // Run regardless of what we believe about the network, and — the
+            // reason this is not `offlineFirst` — keep running the retries.
+            // apiFetch serves its IndexedDB fallback when the fetch fails, so
+            // offline the first attempt still answers from the device; when it
+            // cannot, the attempts run out and the screen gets an error it can
+            // render instead of a promise that never settles.
+            networkMode: 'always',
+            // Coming back to the app refreshes the screens on show whose data
+            // is older than staleTime: a musician who reopens the app an hour
+            // later sees today's answers, not the ones of an hour ago. Coming
+            // back means the page becoming visible again; in the Android app,
+            // the app becoming active (capacitor-app.ts).
+            refetchOnWindowFocus: true,
+            refetchOnReconnect: true,
+        },
+        mutations: {
+            // Writes keep the pause, where it is the point rather than a trap:
+            // nothing is waiting on the promise (the button has already moved on
+            // optimistically), so a tap that goes out as the radio dies is held
+            // and replayed rather than asked for again.
+            networkMode: 'offlineFirst',
+            // Writes stay at zero by default, and it is not an oversight: a
+            // replayed creation creates twice, and a request that failed
+            // without an answer gives no way to tell "never arrived" from
+            // "arrived and the reply was lost". Only the writes that can state
+            // their own idempotence opt in, through `idempotentRetry` below.
+            retry: 0,
+        },
+    },
+});
+
+/**
+ * Retry options for a write that may safely be sent twice.
+ *
+ * Spread into a `createMutation` whose request is idempotent — a PUT that sets
+ * a value rather than appending one — so it survives the lost burst instead of
+ * asking the user to tap again. Everything a POST creates is excluded by
+ * construction: this has to be opted into per mutation.
+ */
+export const idempotentRetry = {
+    retry: retryQuery,
+    retryDelay,
+} as const;
+
+// Drive TanStack's online state from our own connectivity store, which reflects
+// both OS events and real fetch outcomes (navigator.onLine misses "server down
+// while the device still reports online").
+// Screens read the state of a query or a write in a microtask, not in a
+// timeout. With the default timeout, `isPending` was still false right after
+// `mutate()`: browsers handle input before timers, so a quick second tap went
+// through a guard such as `disabled={mutation.isPending}` and sent the
+// write twice.
+notifyManager.setScheduler(queueMicrotask);
+
+onlineManager.setEventListener((setOnline) =>
+    offline.subscribe((isOffline) => setOnline(!isOffline)),
+);
+
+/** Thrown by apiQuery on a non-ok HTTP status. Carries the status so a load
+ * function can tell apart "not found / forbidden" (redirect) from a network
+ * failure with no cache (offline). A network failure throws the raw fetch error
+ * instead — apiFetch only rejects when it can't even serve the offline cache.
+ * Also carries the response body, so a refusal is shown from its code. */
+export class ApiError extends Error {
+    constructor(
+        readonly status: number,
+        readonly body: unknown = null,
+    ) {
+        super(`Request failed with status ${status}`);
+        this.name = 'ApiError';
+    }
+}
+
+/** The message for a failed query: the message of the refusal's code, or
+ *  `fallback` when it carries none or never got an answer. */
+export function queryErrorMessage(
+    err: unknown,
+    fallback: () => string,
+): string {
+    return err instanceof ApiError
+        ? apiErrorMessage(err.body, fallback)
+        : fallback();
+}
+
+/** Standard query function: fetch through apiFetch, throw on a non-ok status so
+ * TanStack surfaces it as an error (offline fallback is handled inside apiFetch). */
+export async function apiQuery<T>(path: string): Promise<T> {
+    const res = await apiFetch(path);
+    if (!res.ok) {
+        throw new ApiError(res.status, await res.json().catch(() => null));
+    }
+    return res.json() as Promise<T>;
+}
+
+/** fetchQuery helper for load functions: serves the cache while fresh (so a
+ * repeat hover-preload no longer refetches) and throws ApiError on a non-ok
+ * status so the load can redirect vs error(503). Returns the untyped shape, so
+ * a +page.svelte can keep consuming `data.x` before it moves to createQuery.
+ *
+ * Every awaited fetch in a load belongs here rather than in a fetchQuery of its
+ * own, so that one place keeps the query options — `retryQuery` above is what
+ * guarantees the promise settles at all. */
+export function fetchDetail(
+    queryKey: QueryKey,
+    path: string,
+    // biome-ignore lint/suspicious/noExplicitAny: mirrors the previous response.json() shape during migration
+): Promise<any> {
+    return queryClient.fetchQuery({ queryKey, queryFn: () => apiQuery(path) });
+}
+
+/** Like fetchDetail, but serves a cached detail of any age at once and
+ * refreshes it in the background once stale; only an empty cache waits for
+ * the network. For a page that reads the same key with createQuery, which then
+ * shows the fresh answer when it lands (TanStack Router's `ensureQueryData`
+ * with `revalidateIfStale`).
+ *
+ * An invalidated entry waits for the network too: a write changed it, and the
+ * page must show that write (back from the edit page) and the neighbours it
+ * moved (see invalidateSection). */
+export function ensureDetail(
+    queryKey: QueryKey,
+    path: string,
+    // biome-ignore lint/suspicious/noExplicitAny: same shape as fetchDetail
+): Promise<any> {
+    if (queryClient.getQueryState(queryKey)?.isInvalidated) {
+        return fetchDetail(queryKey, path);
+    }
+    return queryClient.ensureQueryData({
+        queryKey,
+        queryFn: () => apiQuery(path),
+        revalidateIfStale: true,
+    });
+}
+
+/**
+ * Wait for what a screen does after a write that succeeded: navigate, reload.
+ * TanStack hands a rejection from `onSuccess` to `onError`, which would report
+ * a write the server took as failed and invite the user to send it again. So
+ * a failure here is ignored. The write stays pending until it is done.
+ */
+export async function followUp(task: Promise<unknown>): Promise<void> {
+    await task.catch(() => {});
+}
+
+/** Drop both cached families of a section after a mutation.
+ *
+ * The detail half matters as much as the list: a detail payload embeds its
+ * prev/next neighbour ids, so creating or deleting an item changes the *other*
+ * items' details too — and a load served from a stale entry would navigate to
+ * the wrong neighbour. Pass the two key prefixes, e.g. ('pieces', 'piece'). */
+export function invalidateSection(listKey: string, detailKey: string): void {
+    queryClient.invalidateQueries({ queryKey: [listKey] });
+    queryClient.invalidateQueries({ queryKey: [detailKey] });
+}
+
+// Query-key factory. Invalidation works by prefix: invalidateQueries({queryKey:
+// ['events']}) covers every filter/scope variant. `scope` is the effective band
+// slug for detail keys, or 'all' for the aggregated list endpoints.
+export const qk = {
+    config: () => ['config'] as const,
+    badges: () => ['badges'] as const,
+    fanfare: (slug: string) => ['fanfare', slug] as const,
+    musicians: (slug: string) => ['musicians', slug] as const,
+    instruments: (slug: string) => ['instruments', slug] as const,
+    expenseCategories: (slug: string) => ['expenseCategories', slug] as const,
+    // The getting started card of a new band, for its board.
+    gettingStarted: (slug: string) => ['gettingStarted', slug] as const,
+    // The band a pending invitee is asked to join, with its instruments.
+    invitation: (slug: string) => ['invitation', slug] as const,
+    events: (scope: string, filters?: unknown) =>
+        ['events', scope, filters ?? null] as const,
+    event: (scope: string, id: string) => ['event', scope, id] as const,
+    // The attendance table. Not under 'events': a tap in a cell refreshes the
+    // event lists, and must not reload the table it is changing.
+    matrix: (slug: string, filters: unknown) =>
+        ['matrix', slug, filters] as const,
+    announcements: (scope: string, filters?: unknown) =>
+        filters === undefined
+            ? (['announcements', scope] as const)
+            : (['announcements', scope, filters] as const),
+    announcement: (scope: string, id: string) =>
+        ['announcement', scope, id] as const,
+    expenses: (scope: string, filters?: unknown) =>
+        ['expenses', scope, filters ?? null] as const,
+    // variant carries the filter suffix: the prev/next neighbours embedded in the
+    // detail depend on it, so distinct filters must be distinct cache entries.
+    expense: (scope: string, id: string, variant = '') =>
+        ['expense', scope, id, variant] as const,
+    pieces: (scope: string, search: string, withInactive: boolean) =>
+        ['pieces', scope, search, withInactive ? 'all' : 'active'] as const,
+    // Every piece of a band, in one list. It stays under 'pieces' so that what
+    // drops the piece lists drops it too. The object in third place keeps it
+    // apart from a search of the paged list, which has a string there. Its data
+    // is an array, not the pages of the paged list: a `setQueriesData` on
+    // ['pieces'] meets both.
+    pieceIndex: (slug: string, withInactive: boolean) =>
+        [
+            'pieces',
+            slug,
+            { every: true },
+            withInactive ? 'all' : 'active',
+        ] as const,
+    // variant carries the setlist/position context that changes the neighbours.
+    piece: (scope: string, id: string, variant = '') =>
+        ['piece', scope, id, variant] as const,
+    setlists: (scope: string) => ['setlists', scope] as const,
+    setlist: (scope: string, id: string) => ['setlist', scope, id] as const,
+    activity: (scope: string) => ['activity', scope] as const,
+    notificationPreferences: (slug: string) =>
+        ['notification-preferences', slug] as const,
+    // A band's subscription, and what one would cost it.
+    billing: (slug: string) => ['billing', slug] as const,
+    quote: (slug: string, rhythm: string) =>
+        ['billing', slug, 'quote', rhythm] as const,
+    // The band's last export, which its board downloads.
+    bandExport: (slug: string) => ['band-export', slug] as const,
+    // The prices on the pricing page, the same for every band.
+    prices: () => ['prices'] as const,
+};

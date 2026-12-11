@@ -1,0 +1,187 @@
+[project]
+name = "fanfaron"
+version = "0.1.0"
+description = "Brass band management application"
+readme = "README.md"
+requires-python = ">=3.14"
+license = "MIT"
+dependencies = [
+    "fastapi>=0.115.0",
+    "sqlmodel>=0.0.22",
+    "pydantic-settings>=2.6.0",
+    "alembic>=1.14.0",
+    "asyncpg>=0.30.0",
+    "aiosqlite>=0.20.0",
+    "redis>=5.2.0",
+    "dramatiq[redis]>=1.17.0",
+    "babel>=2.19.0",
+    "sqladmin>=0.33.0",
+    "fastapi-storages>=0.3.0",
+    "pillow>=12.1.0",
+    "phonenumbers>=9.0.34",
+    "email-validator>=2.3.0",
+    "icalendar>=6.1.0",
+    "google-auth>=2.38.0",
+    "pywebpush>=2.0.0",
+    "mistune>=3.3.3",
+    "boto3>=1.43.50",
+    "granian[reload]>=2.7.9",
+    "periodiq>=0.14.0",
+    "sentry-sdk[fastapi]>=2.66.0",
+    "aiosmtplib>=5.1.2",
+    "httpx2>=2.7.0",
+    "pypdfium2>=5.12.1",
+    "alembic-postgresql-enum>=1.11.1",
+    "jinja2>=3.1.6",
+    "odfdo>=3.27.3",
+    "python-avatars>=1.4.1",
+    "mollie-api-py>=1.12.0",
+    "python-multipart>=0.0.34",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
+    "pytest-xdist>=3.5.0",
+    "pytest-asyncio>=0.24.0",
+    "mypy>=1.13.0",
+    "ruff>=0.8.0",
+    "factory-boy>=3.3.0",
+    "moto>=5.2.2",
+    "pytest-postgresql>=10.0.0",
+    "sqlmodel-mypy-plugin>=0.21.2",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fanfaron"]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 88
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # Pyflakes
+    "I",      # isort
+    "B",      # flake8-bugbear
+    "C4",     # flake8-comprehensions
+    "UP",     # pyupgrade
+    "ARG",    # flake8-unused-arguments
+    "SIM",    # flake8-simplify
+    "ANN",    # flake8-annotations: no function without types, as mypy strict
+    "FAST",   # FastAPI: parameters declared with Annotated
+]
+ignore = [
+    "E501",   # line too long (handled by formatter)
+    "UP037",  # remove quotes from type annotation (SQLModel needs quotes for forward refs)
+    "UP045",  # use X | None (SQLModel needs Optional for relationships)
+    "ANN401", # explicit Any: mypy strict allows it, SQLAlchemy statements need it
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = [
+    "ARG001",  # Unused fixture arguments are common in pytest
+    "ANN",     # mypy does not check the tests either
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["fanfaron", "tests"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+# The SQLModel plugin types model attributes as SQLAlchemy expressions. It
+# must come first: pydantic.mypy would otherwise take SQLModel classes for
+# plain Pydantic models.
+plugins = ["sqlmodel_mypy.plugin", "pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_typed = true
+init_forbid_extra = true
+
+[tool.sqlmodel-mypy]
+init_typed = true
+init_forbid_extra = true
+
+[[tool.mypy.overrides]]
+module = ["boto3", "boto3.*", "botocore", "botocore.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["fastapi_storages", "fastapi_storages.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["periodiq", "periodiq.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["pypdfium2", "pypdfium2.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["python_avatars"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = "fanfaron.services.calendar"
+disable_error_code = ["no-untyped-call"]
+
+[[tool.mypy.overrides]]
+module = ["pywebpush"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-ra -q -n auto"
+
+[tool.coverage.run]
+source = ["src/fanfaron"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+]
+
+[dependency-groups]
+dev = [
+    "fakeredis[lua]>=2.33.0",
+]
+
+# Server texts: `just i18n` extracts them and updates the catalogs, `just
+# i18n-compile` compiles the catalogs into the .mo files the app reads.
+[tool.babel.extract_messages]
+input-paths = "src/fanfaron"
+output-file = "src/fanfaron/locales/messages.pot"
+keywords = "Msg:1 Msg:1,2c,2t Plural:1,2"
+no-default-keywords = true
+add-comments = "TRANSLATORS:"
+project = "Fanfaron"
+copyright-holder = "Fanfaron.app"
+no-location = true
+sort-output = true
+no-wrap = true
+
+[tool.babel.update_catalog]
+input-file = "src/fanfaron/locales/messages.pot"
+output-dir = "src/fanfaron/locales"
+no-wrap = true
+no-fuzzy-matching = true
+ignore-obsolete = true
+ignore-pot-creation-date = true
+
+[tool.babel.compile_catalog]
+directory = "src/fanfaron/locales"
+domain = "messages admin"

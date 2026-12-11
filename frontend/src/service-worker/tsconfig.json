@@ -1,0 +1,4 @@
+{
+    "//": "The worker needs the webworker types where the app needs DOM, so the root tsconfig excludes this folder. Excluded means unchecked, and the build only strips types: this project is the pass that checks the worker. Wired into `pnpm check`.",
+    "extends": "$app/tsconfig/service-worker"
+}

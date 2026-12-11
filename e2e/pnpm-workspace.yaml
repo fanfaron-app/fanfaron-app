@@ -1,0 +1,24 @@
+# pnpm 11 moved build-script approval here (the package.json "pnpm" field is
+# ignored).
+#
+# better-sqlite3 must not be built, and must be told so explicitly. It ships
+# prebuilt Node-API binaries for eight platforms and loads prebuilds/linux-x64.node
+# on its own, so the build compiles a binary that is already there — and since
+# 13.0.0 there is nothing to fall back on when it cannot: up to 12.4.1 the install
+# script was `prebuild-install || node-gyp rebuild`, which downloaded the binary
+# and never needed a compiler; 13.0.0 replaced it with a bare `node-gyp rebuild`
+# and 13.0.2 dropped the script entirely, leaving npm's implicit rule for a
+# package carrying a binding.gyp — the same `node-gyp rebuild`, still without the
+# fallback. So `true` here demands make and a C++ toolchain, which the Playwright
+# image does not have.
+#
+# The entry itself is not optional either: strictDepBuilds is the v11 default, so
+# an undeclared package whose build is skipped fails the install on
+# ERR_PNPM_IGNORED_BUILDS. `false` is a decision rather than an omission — it is
+# what `pnpm approve-builds` writes when you deny a package — and it satisfies
+# that check without compiling anything.
+#
+# Biome leaves this file alone (see frontend/biome.json): pnpm writes it itself, for
+# example on `pnpm approve-builds`, in its own style.
+allowBuilds:
+  better-sqlite3: false

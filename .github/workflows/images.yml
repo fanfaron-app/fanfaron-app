@@ -1,0 +1,172 @@
+# The backend and frontend images that the deployment pulls from ghcr.io.
+#
+# Built for a release tag (`v*`), or on demand for a branch to try on staging
+# before it is merged. Each image is tagged with its commit; a release tag
+# adds the version. An image is built once per commit: tagging a commit that
+# already has its images only adds the tag, so production runs the very image
+# staging ran.
+#
+# Settings this workflow reads:
+#   - the secret SENTRY_AUTH_TOKEN (a GlitchTip token with project:releases)
+#     and the variables SENTRY_URL, SENTRY_ORG and SENTRY_PROJECT. The build
+#     uploads the source maps of the bundle it ships. Without the token, it
+#     skips the upload;
+#   - the packages must be public, so that the servers pull them without a
+#     token.
+#
+# retention.yml deletes the images without a release tag after two weeks.
+
+name: Images
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+# A tag and a manual run on the same commit must not both build it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  # Whether this commit already has its two images.
+  existing:
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: read
+    outputs:
+      built: ${{ steps.check.outputs.built }}
+    steps:
+      - id: check
+        env:
+          OWNER: ${{ github.repository_owner }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          creds="$GITHUB_ACTOR:$TOKEN"
+          built=true
+          for name in fanfaron-backend fanfaron-frontend; do
+            if ! skopeo inspect --creds "$creds" --raw "docker://ghcr.io/$OWNER/$name:$GITHUB_SHA" >/dev/null 2>&1; then
+              built=false
+            fi
+          done
+          echo "built=$built" >> "$GITHUB_OUTPUT"
+
+  spa:
+    needs: existing
+    if: needs.existing.outputs.built != 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    container: node:24-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: corepack enable
+      # No cache here: this bundle is the one that ships, built from scratch.
+      - run: pnpm install --frozen-lockfile
+        working-directory: frontend
+      # One bundle for staging and production alike, because /api is proxied
+      # by the vhost that serves it. The build uploads the source maps to
+      # GlitchTip, then deletes them (see vite.config.ts). The time limit is for
+      # the upload: a GlitchTip that never answers would otherwise hold the job.
+      - name: Build SPA
+        run: pnpm build
+        working-directory: frontend
+        timeout-minutes: 10
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_URL: ${{ vars.SENTRY_URL }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+      # A source map left in the bundle would be served to anyone.
+      - name: Check that no source map is left
+        run: |
+          maps=$(find build -name '*.map')
+          if [ -n "$maps" ]; then
+            echo "Source maps left in the bundle:"
+            echo "$maps"
+            exit 1
+          fi
+        working-directory: frontend
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spa
+          path: frontend/build
+          # Without it, .well-known/assetlinks.json never reaches the site.
+          include-hidden-files: true
+          retention-days: 1
+
+  images:
+    needs: [existing, spa]
+    # Runs when the images exist already (spa skipped) or once the SPA is built.
+    if: >-
+      always() && needs.existing.result == 'success' &&
+      (needs.spa.result == 'success' || needs.spa.result == 'skipped')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      OWNER: ${{ github.repository_owner }}
+      BUILT: ${{ needs.existing.outputs.built }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.existing.outputs.built != 'true'
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.existing.outputs.built != 'true'
+        with:
+          name: spa
+          path: spa-build
+
+      - name: Registry login
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "$TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build + push the backend image
+        if: needs.existing.outputs.built != 'true'
+        run: |
+          IMG="ghcr.io/$OWNER/fanfaron-backend:$GITHUB_SHA"
+          # Every job starts on an empty container store, so without a cache in
+          # the registry both `uv sync` layers are rebuilt from scratch on a
+          # commit that only touched src/. A separate package, so the cache
+          # tags do not show up as versions of the image itself.
+          #
+          # --cache-ttl caps how stale a reused layer may be: nothing here pulls
+          # security updates on its own, so a dependency layer that never
+          # expires would ship the same base packages forever.
+          CACHE="ghcr.io/$OWNER/fanfaron-backend-cache"
+          podman build -f containers/backend.Containerfile \
+              --cache-from "$CACHE" --cache-to "$CACHE" --cache-ttl 168h \
+              --build-arg FANFARON_VERSION="$GITHUB_SHA" \
+              -t "$IMG" backend
+          podman push "$IMG"
+
+      # Same tag as the backend: the deployment refuses a version unless both
+      # exist, so a host never serves a SPA from one commit against an API
+      # from another.
+      - name: Build + push the frontend image
+        if: needs.existing.outputs.built != 'true'
+        run: |
+          IMG="ghcr.io/$OWNER/fanfaron-frontend:$GITHUB_SHA"
+          podman build -f containers/frontend.Containerfile -t "$IMG" spa-build
+          podman push "$IMG"
+
+      # The version tag points at the images of the commit, built above or by
+      # an earlier run: a copy of the manifest, not a new build.
+      - name: Tag the release
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          for name in fanfaron-backend fanfaron-frontend; do
+            skopeo copy --all \
+              "docker://ghcr.io/$OWNER/$name:$GITHUB_SHA" \
+              "docker://ghcr.io/$OWNER/$name:$VERSION"
+          done

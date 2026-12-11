@@ -1,0 +1,9 @@
+# Every optional check, including the two nobody needs to be told twice:
+# require-variable-braces and require-double-brackets. The rest of them are about
+# error handling, and shell is where this repository's error handling is weakest
+# — garage-bootstrap.sh runs on every converge, backup.sh is the only copy of the
+# database that leaves the host.
+#
+# Here rather than in .pre-commit-config.yaml so that a shellcheck run by hand,
+# or by an editor, says exactly what the hook says.
+enable=all

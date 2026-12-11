@@ -1,0 +1,1013 @@
+@import "tailwindcss";
+
+/* Initialize Tailwind shadow/ring variables for Skeleton compatibility */
+@layer base {
+    html {
+        --sai-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+        --sai-bottom: var(
+            --safe-area-inset-bottom,
+            env(safe-area-inset-bottom, 0px)
+        );
+        /* Chrome on Android (135+) changes the bottom inset while the page
+           scrolls. Its bottom bar slides away and the inset grows.
+           Spaces at the bottom of a page use the largest inset. It does not
+           move, so the page keeps its size under the finger.
+           A bar fixed to the bottom keeps that padding too. It moves down by
+           `--sai-bottom-gap`, which is never above zero.
+           Browsers without `safe-area-max-inset-bottom` get the inset itself.
+           See developer.chrome.com/docs/css-ui/edge-to-edge. */
+        --sai-bottom-max: var(
+            --safe-area-inset-bottom,
+            max(
+                env(safe-area-inset-bottom, 0px),
+                env(safe-area-max-inset-bottom, 0px)
+            )
+        );
+        --sai-bottom-gap: calc(var(--sai-bottom) - var(--sai-bottom-max));
+        --sai-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+        --sai-right: var(
+            --safe-area-inset-right,
+            env(safe-area-inset-right, 0px)
+        );
+        --keyboard-height: 0px;
+        --header-height: 0px;
+
+        /* Skeleton 5 transitions `var(--default-transition-property)` on
+           buttons, chips, cards and disclosures, but nothing defines that
+           token — not Skeleton, not Tailwind. The declaration is invalid at
+           computed-value time, so it falls back to `all`, and buttons animate
+           their own geometry: a label change stretches the button over 150ms
+           instead of updating cleanly. This is Tailwind's own default list,
+           which is what v4 resolved to. */
+        --default-transition-property:
+            color, background-color, border-color, outline-color,
+            text-decoration-color, fill, stroke, --tw-gradient-from,
+            --tw-gradient-via, --tw-gradient-to, opacity, box-shadow, transform,
+            translate, scale, rotate, filter, -webkit-backdrop-filter,
+            backdrop-filter, display, content-visibility, overlay,
+            pointer-events;
+        overscroll-behavior-y: contain;
+        scroll-padding-top: calc(var(--header-height) + 16px);
+        scroll-padding-bottom: calc(64px + var(--sai-bottom-max));
+    }
+
+    body {
+        padding-top: var(--sai-top);
+        padding-left: var(--sai-left);
+        padding-right: var(--sai-right);
+    }
+
+    *,
+    ::after,
+    ::before {
+        --tw-shadow: 0 0 #0000;
+        --tw-shadow-colored: 0 0 #0000;
+        --tw-inset-shadow: 0 0 #0000;
+        --tw-inset-shadow-colored: 0 0 #0000;
+        --tw-ring-color: initial;
+        --tw-ring-shadow: 0 0 #0000;
+        --tw-inset-ring-shadow: 0 0 #0000;
+        --tw-ring-offset-shadow: 0 0 #0000;
+    }
+
+    button,
+    a,
+    nav,
+    [role="button"] {
+        -webkit-user-select: none;
+        user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+    }
+
+    /* Skeleton 5 stopped shipping this rule, which leaves the Tailwind
+       preflight `cursor: default` on every button. Invisible on touch, but on
+       desktop nothing tappable looks tappable any more. */
+    button:not(:disabled),
+    [role="button"]:not(:disabled) {
+        cursor: pointer;
+    }
+
+    .btn:active {
+        filter: brightness(0.85);
+    }
+
+    img {
+        -webkit-touch-callout: none;
+    }
+
+    /* Brass is too light to outline anything on a light surface: a darker
+       step there, a lighter one on a dark surface. */
+    :focus-visible {
+        outline: 2px solid var(--color-primary-700-300);
+        outline-offset: 2px;
+    }
+
+    ::-webkit-scrollbar {
+        display: none;
+    }
+
+    * {
+        scrollbar-width: none;
+    }
+}
+
+@import "@skeletonlabs/skeleton";
+@import "@skeletonlabs/skeleton-svelte";
+@import "@skeletonlabs/skeleton/themes/cerberus";
+@import "./view-transitions.css";
+
+/* Fanfaron's palette, in place of cerberus's colours (its spacing and type
+   stay, and its radii but the container's, set below). The colours come from the logo: brass for the primary, night blue
+   for the secondary and for the text on brass.
+
+   Green, red and night blue share one lightness per step, so their 500 badges
+   weigh the same and take white text at 4.7:1 or more. Brass and the warning
+   orange are light colours with their own ladders: their 500 takes night blue
+   text, as on the logo.
+
+   Text in brass uses 800 on a light surface and 200 on a dark one
+   (`text-primary-800-200`); outlines in brass use `-700-300`. Text in a status
+   colour uses `-600-400`, or `-700-300` on a tinted background.
+
+   What each colour means:
+   - primary: actions, selection, links, active tab;
+   - secondary: event status (solid when confirmed, tinted when to confirm),
+     board badge (tertiary is unused and matches it);
+   - success / warning / error: attendance (present / maybe / absent), expenses
+     (reimbursed / pending / refused), clashes (same day is warning, overlap is
+     error), and a section's playability (complete / complete only if the
+     "maybe" come / short): attendance again, at the level of a section. Its
+     disc carries a badge when it needs a look (+N, !), so the state never
+     rests on colour alone (SectionDisc). The warning is orange so it is never read as a brass selection;
+   - surface: backgrounds, text, borders, cancelled event.
+
+   Generated in OKLCH, chroma lowered to stay in sRGB. The text colour of each
+   step is the one with the higher contrast. */
+:root[data-theme="cerberus"] {
+    /* Cards and boxes: 12 px, the MD3 corner of a card. Cerberus has 8 px.
+       Use `card` or `rounded-container` rather than a fixed radius, so every
+       box of the app keeps one corner. */
+    --radius-container: 0.75rem;
+    --color-primary-50: oklch(0.975 0.026 85);
+    --color-primary-100: oklch(0.945 0.056 84);
+    --color-primary-200: oklch(0.905 0.094 82);
+    --color-primary-300: oklch(0.87 0.127 81);
+    --color-primary-400: oklch(0.835 0.145 80);
+    --color-primary-500: oklch(0.803 0.152 79.6);
+    --color-primary-600: oklch(0.7 0.145 76);
+    --color-primary-700: oklch(0.6 0.128 72);
+    --color-primary-800: oklch(0.5 0.11 68);
+    --color-primary-900: oklch(0.41 0.09 65);
+    --color-primary-950: oklch(0.33 0.07 62);
+    --color-primary-contrast-dark: var(--color-secondary-950);
+    --color-primary-contrast-light: var(--color-primary-50);
+    --color-primary-contrast-50: var(--color-primary-contrast-dark);
+    --color-primary-contrast-100: var(--color-primary-contrast-dark);
+    --color-primary-contrast-200: var(--color-primary-contrast-dark);
+    --color-primary-contrast-300: var(--color-primary-contrast-dark);
+    --color-primary-contrast-400: var(--color-primary-contrast-dark);
+    --color-primary-contrast-500: var(--color-primary-contrast-dark);
+    --color-primary-contrast-600: var(--color-primary-contrast-dark);
+    --color-primary-contrast-700: var(--color-primary-contrast-light);
+    --color-primary-contrast-800: var(--color-primary-contrast-light);
+    --color-primary-contrast-900: var(--color-primary-contrast-light);
+    --color-primary-contrast-950: var(--color-primary-contrast-light);
+    --color-secondary-50: oklch(0.97 0.012 269);
+    --color-secondary-100: oklch(0.93 0.024 269);
+    --color-secondary-200: oklch(0.86 0.04 269);
+    --color-secondary-300: oklch(0.78 0.06 269);
+    --color-secondary-400: oklch(0.66 0.08 269);
+    --color-secondary-500: oklch(0.54 0.095 269);
+    --color-secondary-600: oklch(0.49 0.09 269);
+    --color-secondary-700: oklch(0.44 0.08 269);
+    --color-secondary-800: oklch(0.38 0.07 269);
+    --color-secondary-900: oklch(0.32 0.06 269);
+    --color-secondary-950: oklch(0.27 0.054 269);
+    --color-secondary-contrast-dark: var(--color-secondary-950);
+    --color-secondary-contrast-light: var(--color-secondary-50);
+    --color-secondary-contrast-50: var(--color-secondary-contrast-dark);
+    --color-secondary-contrast-100: var(--color-secondary-contrast-dark);
+    --color-secondary-contrast-200: var(--color-secondary-contrast-dark);
+    --color-secondary-contrast-300: var(--color-secondary-contrast-dark);
+    --color-secondary-contrast-400: var(--color-secondary-contrast-dark);
+    --color-secondary-contrast-500: var(--color-secondary-contrast-light);
+    --color-secondary-contrast-600: var(--color-secondary-contrast-light);
+    --color-secondary-contrast-700: var(--color-secondary-contrast-light);
+    --color-secondary-contrast-800: var(--color-secondary-contrast-light);
+    --color-secondary-contrast-900: var(--color-secondary-contrast-light);
+    --color-secondary-contrast-950: var(--color-secondary-contrast-light);
+    --color-tertiary-50: var(--color-secondary-50);
+    --color-tertiary-100: var(--color-secondary-100);
+    --color-tertiary-200: var(--color-secondary-200);
+    --color-tertiary-300: var(--color-secondary-300);
+    --color-tertiary-400: var(--color-secondary-400);
+    --color-tertiary-500: var(--color-secondary-500);
+    --color-tertiary-600: var(--color-secondary-600);
+    --color-tertiary-700: var(--color-secondary-700);
+    --color-tertiary-800: var(--color-secondary-800);
+    --color-tertiary-900: var(--color-secondary-900);
+    --color-tertiary-950: var(--color-secondary-950);
+    --color-tertiary-contrast-dark: var(--color-secondary-contrast-dark);
+    --color-tertiary-contrast-light: var(--color-secondary-contrast-light);
+    --color-tertiary-contrast-50: var(--color-tertiary-contrast-dark);
+    --color-tertiary-contrast-100: var(--color-tertiary-contrast-dark);
+    --color-tertiary-contrast-200: var(--color-tertiary-contrast-dark);
+    --color-tertiary-contrast-300: var(--color-tertiary-contrast-dark);
+    --color-tertiary-contrast-400: var(--color-tertiary-contrast-dark);
+    --color-tertiary-contrast-500: var(--color-tertiary-contrast-light);
+    --color-tertiary-contrast-600: var(--color-tertiary-contrast-light);
+    --color-tertiary-contrast-700: var(--color-tertiary-contrast-light);
+    --color-tertiary-contrast-800: var(--color-tertiary-contrast-light);
+    --color-tertiary-contrast-900: var(--color-tertiary-contrast-light);
+    --color-tertiary-contrast-950: var(--color-tertiary-contrast-light);
+    --color-success-50: oklch(0.97 0.0225 150);
+    --color-success-100: oklch(0.93 0.045 150);
+    --color-success-200: oklch(0.86 0.075 150);
+    --color-success-300: oklch(0.78 0.1125 150);
+    --color-success-400: oklch(0.66 0.135 150);
+    --color-success-500: oklch(0.54 0.149 150);
+    --color-success-600: oklch(0.49 0.135 150);
+    --color-success-700: oklch(0.44 0.121 150);
+    --color-success-800: oklch(0.38 0.105 150);
+    --color-success-900: oklch(0.32 0.089 150);
+    --color-success-950: oklch(0.27 0.075 150);
+    --color-success-contrast-dark: var(--color-success-950);
+    --color-success-contrast-light: var(--color-success-50);
+    --color-success-contrast-50: var(--color-success-contrast-dark);
+    --color-success-contrast-100: var(--color-success-contrast-dark);
+    --color-success-contrast-200: var(--color-success-contrast-dark);
+    --color-success-contrast-300: var(--color-success-contrast-dark);
+    --color-success-contrast-400: var(--color-success-contrast-dark);
+    --color-success-contrast-500: var(--color-success-contrast-light);
+    --color-success-contrast-600: var(--color-success-contrast-light);
+    --color-success-contrast-700: var(--color-success-contrast-light);
+    --color-success-contrast-800: var(--color-success-contrast-light);
+    --color-success-contrast-900: var(--color-success-contrast-light);
+    --color-success-contrast-950: var(--color-success-contrast-light);
+    --color-warning-50: oklch(0.97 0.021 70);
+    --color-warning-100: oklch(0.93 0.048 66);
+    --color-warning-200: oklch(0.87 0.088 62);
+    --color-warning-300: oklch(0.81 0.129 58);
+    --color-warning-400: oklch(0.75 0.17 56);
+    --color-warning-500: oklch(0.69 0.171 55);
+    --color-warning-600: oklch(0.56 0.148 50);
+    --color-warning-700: oklch(0.48 0.133 47);
+    --color-warning-800: oklch(0.41 0.118 45);
+    --color-warning-900: oklch(0.34 0.09 43);
+    --color-warning-950: oklch(0.28 0.07 42);
+    --color-warning-contrast-dark: var(--color-secondary-950);
+    --color-warning-contrast-light: var(--color-warning-50);
+    --color-warning-contrast-50: var(--color-warning-contrast-dark);
+    --color-warning-contrast-100: var(--color-warning-contrast-dark);
+    --color-warning-contrast-200: var(--color-warning-contrast-dark);
+    --color-warning-contrast-300: var(--color-warning-contrast-dark);
+    --color-warning-contrast-400: var(--color-warning-contrast-dark);
+    --color-warning-contrast-500: var(--color-warning-contrast-dark);
+    --color-warning-contrast-600: var(--color-warning-contrast-light);
+    --color-warning-contrast-700: var(--color-warning-contrast-light);
+    --color-warning-contrast-800: var(--color-warning-contrast-light);
+    --color-warning-contrast-900: var(--color-warning-contrast-light);
+    --color-warning-contrast-950: var(--color-warning-contrast-light);
+    --color-error-50: oklch(0.97 0.014 27);
+    --color-error-100: oklch(0.93 0.035 27);
+    --color-error-200: oklch(0.86 0.075 27);
+    --color-error-300: oklch(0.78 0.128 27);
+    --color-error-400: oklch(0.66 0.18 27);
+    --color-error-500: oklch(0.54 0.2 27);
+    --color-error-600: oklch(0.49 0.19 27);
+    --color-error-700: oklch(0.44 0.17 27);
+    --color-error-800: oklch(0.38 0.144 27);
+    --color-error-900: oklch(0.32 0.12 27);
+    --color-error-950: oklch(0.27 0.1 27);
+    --color-error-contrast-dark: var(--color-error-950);
+    --color-error-contrast-light: var(--color-error-50);
+    --color-error-contrast-50: var(--color-error-contrast-dark);
+    --color-error-contrast-100: var(--color-error-contrast-dark);
+    --color-error-contrast-200: var(--color-error-contrast-dark);
+    --color-error-contrast-300: var(--color-error-contrast-dark);
+    --color-error-contrast-400: var(--color-error-contrast-dark);
+    --color-error-contrast-500: var(--color-error-contrast-light);
+    --color-error-contrast-600: var(--color-error-contrast-light);
+    --color-error-contrast-700: var(--color-error-contrast-light);
+    --color-error-contrast-800: var(--color-error-contrast-light);
+    --color-error-contrast-900: var(--color-error-contrast-light);
+    --color-error-contrast-950: var(--color-error-contrast-light);
+    --color-surface-50: oklch(0.99 0.003 269);
+    --color-surface-100: oklch(0.91 0.005 269);
+    --color-surface-200: oklch(0.81 0.008 269);
+    --color-surface-300: oklch(0.72 0.01 269);
+    --color-surface-400: oklch(0.62 0.014 269);
+    --color-surface-500: oklch(0.51 0.016 269);
+    --color-surface-600: oklch(0.45 0.016 269);
+    --color-surface-700: oklch(0.39 0.016 269);
+    --color-surface-800: oklch(0.32 0.016 269);
+    --color-surface-900: oklch(0.25 0.016 269);
+    --color-surface-950: oklch(0.18 0.014 269);
+    --color-surface-contrast-dark: var(--color-surface-950);
+    --color-surface-contrast-light: var(--color-surface-50);
+    --color-surface-contrast-50: var(--color-surface-contrast-dark);
+    --color-surface-contrast-100: var(--color-surface-contrast-dark);
+    --color-surface-contrast-200: var(--color-surface-contrast-dark);
+    --color-surface-contrast-300: var(--color-surface-contrast-dark);
+    --color-surface-contrast-400: var(--color-surface-contrast-dark);
+    --color-surface-contrast-500: var(--color-surface-contrast-light);
+    --color-surface-contrast-600: var(--color-surface-contrast-light);
+    --color-surface-contrast-700: var(--color-surface-contrast-light);
+    --color-surface-contrast-800: var(--color-surface-contrast-light);
+    --color-surface-contrast-900: var(--color-surface-contrast-light);
+    --color-surface-contrast-950: var(--color-surface-contrast-light);
+    --typo-anchor--color-light: var(--color-primary-800);
+    --typo-anchor--color-dark: var(--color-primary-200);
+}
+
+/* Outside production, another primary, so staging never passes for production.
+   `data-env` on <html> is set by $lib/environment.ts. The status lightness
+   ladder in another hue: these take white text, unlike brass, so their text
+   colours are set again. */
+:root[data-env="staging"] {
+    --color-primary-50: oklch(0.97 0.016 300);
+    --color-primary-100: oklch(0.93 0.039 300);
+    --color-primary-200: oklch(0.86 0.081 300);
+    --color-primary-300: oklch(0.78 0.131 300);
+    --color-primary-400: oklch(0.66 0.189 300);
+    --color-primary-500: oklch(0.54 0.21 300);
+    --color-primary-600: oklch(0.49 0.1995 300);
+    --color-primary-700: oklch(0.44 0.1785 300);
+    --color-primary-800: oklch(0.38 0.1512 300);
+    --color-primary-900: oklch(0.32 0.126 300);
+    --color-primary-950: oklch(0.27 0.105 300);
+    --color-primary-contrast-dark: var(--color-primary-950);
+    --color-primary-contrast-light: var(--color-primary-50);
+    --color-primary-contrast-50: var(--color-primary-contrast-dark);
+    --color-primary-contrast-100: var(--color-primary-contrast-dark);
+    --color-primary-contrast-200: var(--color-primary-contrast-dark);
+    --color-primary-contrast-300: var(--color-primary-contrast-dark);
+    --color-primary-contrast-400: var(--color-primary-contrast-dark);
+    --color-primary-contrast-500: var(--color-primary-contrast-light);
+    --color-primary-contrast-600: var(--color-primary-contrast-light);
+    --color-primary-contrast-700: var(--color-primary-contrast-light);
+    --color-primary-contrast-800: var(--color-primary-contrast-light);
+    --color-primary-contrast-900: var(--color-primary-contrast-light);
+    --color-primary-contrast-950: var(--color-primary-contrast-light);
+}
+
+:root[data-env="dev"] {
+    --color-primary-50: oklch(0.97 0.024 150);
+    --color-primary-100: oklch(0.93 0.048 150);
+    --color-primary-200: oklch(0.86 0.08 150);
+    --color-primary-300: oklch(0.78 0.12 150);
+    --color-primary-400: oklch(0.66 0.144 150);
+    --color-primary-500: oklch(0.54 0.149 150);
+    --color-primary-600: oklch(0.49 0.135 150);
+    --color-primary-700: oklch(0.44 0.121 150);
+    --color-primary-800: oklch(0.38 0.105 150);
+    --color-primary-900: oklch(0.32 0.089 150);
+    --color-primary-950: oklch(0.27 0.076 150);
+    --color-primary-contrast-dark: var(--color-primary-950);
+    --color-primary-contrast-light: var(--color-primary-50);
+    --color-primary-contrast-50: var(--color-primary-contrast-dark);
+    --color-primary-contrast-100: var(--color-primary-contrast-dark);
+    --color-primary-contrast-200: var(--color-primary-contrast-dark);
+    --color-primary-contrast-300: var(--color-primary-contrast-dark);
+    --color-primary-contrast-400: var(--color-primary-contrast-dark);
+    --color-primary-contrast-500: var(--color-primary-contrast-light);
+    --color-primary-contrast-600: var(--color-primary-contrast-light);
+    --color-primary-contrast-700: var(--color-primary-contrast-light);
+    --color-primary-contrast-800: var(--color-primary-contrast-light);
+    --color-primary-contrast-900: var(--color-primary-contrast-light);
+    --color-primary-contrast-950: var(--color-primary-contrast-light);
+}
+
+/* Dark mode follows the system unless this device forced a theme: `data-mode`
+   on <html> is set by static/theme.js and $lib/theme.ts. Skeleton reads this
+   same variant to set `color-scheme`, so its light-dark() colors follow. */
+@custom-variant dark {
+    &:where([data-mode="dark"], [data-mode="dark"] *) {
+        @slot;
+    }
+    @media (prefers-color-scheme: dark) {
+        &:where(
+            :root:not([data-mode="light"]),
+            :root:not([data-mode="light"]) *
+        ) {
+            @slot;
+        }
+    }
+}
+
+/* The Material 3 window size classes, replacing Tailwind's own scale rather than
+   sitting beside it. Tailwind's defaults (640/768/1024/1280/1536) match no
+   Material threshold, and leaving them available is how `md:` came to mean
+   "desktop" across 263 class names — one 768px line deciding both how you
+   navigate and how many panes fit, which are two different questions.
+   `--breakpoint-*: initial` drops the defaults so nobody can reach for them by
+   reflex.
+
+   The names are Material's, so a class says which question it answers:
+   `medium:` for navigation chrome, `expanded:` for the two-pane layout. See
+   $lib/breakpoints.ts for the same two lines in JS, and keep both in step.
+
+   Three traps, all of which cost a build. This block has to sit *after* the
+   @import rules: CSS wants imports first, and a @theme above them turns every
+   one into an invalid-position error. `@lg:` in AttendanceMatrix is a
+   *container* query — the --container-* namespace — so none of this touches it.
+   And `md` has to stay defined even though nothing of ours uses it: Skeleton's
+   own typography.css scales h1-h6 with `@variant md`, and dropping the token
+   fails the build with "Cannot use @variant with unknown variant: md" — which
+   only `pnpm build` reports, not `check` and not `lint`. It is an alias for
+   `expanded` here, and breakpoints.test.ts fails if `md:` reappears in src/. */
+@theme {
+    --breakpoint-*: initial;
+    --breakpoint-medium: 600px;
+    --breakpoint-expanded: 840px;
+    --breakpoint-large: 1200px;
+    --breakpoint-xlarge: 1600px;
+    --breakpoint-md: 840px;
+}
+
+/* The label above a form field, whatever draws the field: an input, a
+   picker that opens a sheet, a list of attachments. One size everywhere. */
+@utility field-label {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    font-weight: var(--font-weight-medium);
+}
+
+@utility card-edge {
+    margin-inline: calc(--spacing(4) * -1);
+    border-radius: 0;
+    border-inline-width: 0;
+    @variant medium {
+        margin-inline: 0;
+        border-radius: var(--radius-container);
+        border-inline-width: 1px;
+    }
+}
+
+/* The list-detail shell, which is the most duplicated pattern in the app — 13
+   copies across 8 section layouts. One pane in `compact` and `medium`, master
+   beside detail from `expanded` up, per Material's list-detail scaffold.
+
+   The master is a fixed column rather than a flexible one on purpose. `minmax`
+   would look like it shares the shortage, but grid maximizes non-flexible
+   tracks before it sizes the `fr`, so the master would take its full 24rem and
+   hand the detail whatever is left — 356px at an 840px window, once the 100px
+   rail is out. Two steps instead: 20rem where space is tight, 24rem from
+   `large` up, which is where a 1280px desktop already sat.
+
+   `minmax(0, 1fr)` and not `1fr`: the latter means `minmax(auto, 1fr)`, so a
+   wide child — an attendance matrix, a PDF page — would widen the column and
+   push the whole shell into a horizontal scroll. */
+@utility list-detail-shell {
+    @variant expanded {
+        /* The list sits away from the right edge, the detail pane from the
+           left one: neither top bar reaches past them (see safe-bleed-x). */
+        & > :first-child {
+            --bleed-right: 0px;
+        }
+        & > :nth-child(2) {
+            --bleed-left: 0px;
+        }
+        display: grid;
+        grid-template-columns: 20rem minmax(0, 1fr);
+        /* Spelled out, because the implicit row is sized `auto`: a master list
+           longer than the window would grow the row past the 100dvh set here
+           and take the whole document scrolling with it — rail, master and
+           detail sliding up together, and the panes' own overflow-y never
+           coming into play. `minmax(0, 1fr)` pins the row to the shell. */
+        grid-template-rows: minmax(0, 1fr);
+        /* Less the account footer that replaces the navigation for a user with
+           no band; without it the footer would sit below the window. Less the
+           read-only banner too, which sits above the panes. */
+        height: calc(
+            100dvh -
+            var(--account-footer-height, 0px) -
+            var(--banner-height, 0px)
+        );
+    }
+    @variant large {
+        grid-template-columns: 24rem minmax(0, 1fr);
+    }
+}
+
+/* The backdrop of the sign-in pages on a wide screen: the app's instruments,
+   scattered (static/instrument-pattern.svg, drawn by
+   scripts/instrument-pattern.ts). The tile is a mask, so the pattern takes
+   the text colour of the theme, faint, in both light and dark mode. It sits
+   behind the content of the element it is put on. */
+@utility instrument-backdrop {
+    position: relative;
+    isolation: isolate;
+    &::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background-color: var(--color-surface-950);
+        opacity: 0.09;
+        mask: url("/instrument-pattern.svg") 0 0 / 480px 480px repeat;
+        pointer-events: none;
+    }
+    @variant dark {
+        &::before {
+            background-color: var(--color-surface-50);
+            opacity: 0.07;
+        }
+    }
+}
+
+/* A top bar runs under the safe areas on the sides (a camera cutout, the
+   system bar of a phone held sideways), so its background and border reach
+   the edge of the screen. Only on a side where it touches the edge: a
+   container away from one sets --bleed-left or --bleed-right to 0px. The
+   content beside the rail does it on the left, in the (protected) layout;
+   the list beside a detail does it on the right, in list-detail-shell.
+   Without that, the bar would spill into the rail or into the detail pane. */
+@utility safe-bleed-x {
+    margin-left: calc(-1 * var(--bleed-left, var(--sai-left)));
+    margin-right: calc(-1 * var(--bleed-right, var(--sai-right)));
+    padding-left: var(--bleed-left, var(--sai-left));
+    padding-right: var(--bleed-right, var(--sai-right));
+}
+
+/* Press feedback has to land within ~100ms to feel like direct manipulation, so
+   it comes on with no delay and only the release is eased. Pair with a
+   transition-* utility. */
+/* Sets an element apart from what it overlaps (a badge on a disc, logos in a
+   stack) with a border of the page's colour. A border rather than a
+   box-shadow ring: Firefox draws a ring on its own pixels, and it comes out
+   uneven when the element sits between two pixels. The border takes 2px a
+   side inside the box: grow the box by 4px, or give it a -2px margin, and
+   move an absolute element 2px further out. */
+@utility separator-ring {
+    @apply border-2 border-surface-50-950;
+}
+
+@utility press-instant {
+    transition-duration: 200ms;
+    &:active {
+        transition-duration: 0s;
+    }
+}
+
+/* Press state layer for tappable rows, in the MD3 sense: a translucent veil of
+   the content colour laid over the row rather than a background swap, so a
+   selected row keeps its tint underneath. Needs a positioned ancestor — the row
+   itself, or the list item when the link is stretched over it. Put it on the
+   link, never on a container holding one: the layer stays clickable so that a
+   stretched link keeps covering its row. */
+@utility row-press {
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background-color: currentColor;
+        opacity: 0;
+        transition: opacity 200ms ease-out;
+    }
+
+    &:active::after {
+        opacity: 0.1;
+        transition-duration: 0s;
+    }
+}
+
+/* The press layer of row-press, with a lighter layer on hover too, for a
+   button. The layer covers the button's content, so a logo and its ring are
+   tinted alike. In a row, the row must not light up while the button is
+   hovered: give it `hover:not-has-[.button-press:hover]:` instead of `hover:`.
+   Each target then shows its own hover, as MD3 asks. */
+@utility button-press {
+    @apply row-press;
+
+    @media (hover: hover) {
+        &:hover::after {
+            opacity: 0.08;
+        }
+    }
+
+    /* Pressing wins over hovering. */
+    &:active::after {
+        opacity: 0.1;
+        transition-duration: 0s;
+    }
+}
+
+/* The screens of the first sign-in: login, code, name, invitation. One column,
+   centered in the window, so the content does not jump from one step to the
+   next. Leaves room for the account footer shown on some of them. Children
+   stretch to the full column width. */
+@utility onboarding-screen {
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    width: 100%;
+    max-width: var(--container-md);
+    min-height: calc(100svh - var(--account-footer-height, 0px));
+}
+
+/* A response under ~200ms reads as instant, so a skeleton that comes and goes
+   inside that window is read as a glitch rather than as feedback — and makes the
+   screen feel slower than showing nothing at all. Hold the skeleton transparent
+   for that long: a fast query never reveals one, a slow one fades in. Keep the
+   pulse on the inner blocks, since `animation` here owns the shorthand. */
+@utility skeleton-delayed {
+    animation: skeleton-reveal 150ms ease-out 200ms both;
+}
+
+@keyframes skeleton-reveal {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+/* A skeleton that mounts during a view transition shows at once: the page
+   fades in already. Set by $lib/view-transition.ts. */
+.skeleton-delayed[data-show-now] {
+    animation: none;
+}
+
+/* The copy of a skeleton that fades out over the list replacing it. Set by
+   $lib/load-reveal.svelte.ts. It takes the classes of the list box and stays
+   where the skeleton was on screen, even when the page scrolls. Out of the
+   flow, the list does not move. It is cut at the bottom of the list only: a
+   skeleton can reach above its box, as the agenda's does. */
+.reveal-copy {
+    position: fixed;
+    top: var(--reveal-top);
+    left: var(--reveal-left);
+    width: var(--reveal-width);
+    margin: 0;
+    clip-path: inset(
+        -100vmax -100vmax max(0px, calc(100% - var(--reveal-height, 100%)))
+            -100vmax
+    );
+    pointer-events: none;
+}
+
+/* Skeleton placeholder shown by the offlineImage action until an image loads. */
+.image-loading {
+    @apply animate-pulse bg-surface-200-800;
+}
+
+/* A control blocked offline or in a read-only band (see offline/guard.ts).
+   Set from script rather than written in a template, so it is a plain rule and
+   not an @utility: Tailwind only emits the utilities it finds in the sources. */
+.write-blocked {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* An indeterminate bar has no width for zag to set, so a sliver sweeps the
+   track instead. Global rather than scoped: the element it targets is rendered
+   by Skeleton's Progress.Range, so a component-scoped selector never reaches
+   it. Kept on the same track and colour as the determinate range, so an upload
+   turning into server-side work doesn't look like a new widget appearing. */
+.progress-indeterminate [data-part="range"][data-state="indeterminate"] {
+    width: 40%;
+    animation: progress-sweep 1.4s ease-in-out infinite;
+}
+
+/* Zag's circular progress derives its geometry from these two. Skeleton already
+   sets them — 96px, far too wide for a badge over an avatar — in a @layer base
+   rule that targets the <svg> itself, so this class has to sit on the <svg> too:
+   a value inherited from the root would lose to a direct declaration whatever
+   its specificity. Being outside any layer is what lets it win. */
+.progress-ring {
+    --size: 36px;
+    --thickness: 4px;
+}
+
+/* Stops short of clearing the track at either end: the easing lingers near the
+   extremes, and a sliver that leaves the frame entirely reads as a stall — the
+   one thing a progress indicator must never look like. */
+@keyframes progress-sweep {
+    from {
+        transform: translateX(-50%);
+    }
+    to {
+        transform: translateX(200%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .progress-indeterminate [data-part="range"][data-state="indeterminate"] {
+        width: 100%;
+        animation: none;
+        opacity: 0.4;
+    }
+}
+
+/* Skeleton sizes a field from its line height alone — 30px at the default
+   --field-size — and lets each native widget add its own intrinsic height on
+   top: 3px for a text input, 4px for datetime-local, nothing at all for a
+   select we flatten with `appearance: none`. That left three different heights
+   among the fields stacked in a single form. Pin them all to the tallest. */
+.input,
+.select,
+.textarea {
+    min-height: calc(2 * var(--field-size) + 2px);
+}
+
+/* Skeleton 5 shrank the combobox trigger from `btn-icon-sm` to `btn-icon-xs`,
+   which lands it at 22px — under the 24px floor of WCAG 2.2 SC 2.5.8, and the
+   spacing exception does not save it since the input sits 8px away. Back to
+   roughly its v4 size; the 34px field has room for it. */
+[data-scope="combobox"][data-part="trigger"] {
+    min-width: 26px;
+    min-height: 26px;
+}
+
+/* A rail entry is a Skeleton `btn`, which keeps its label on one line: a long
+   band name ran out of the 84px rail and was cut off. It wraps instead, and
+   the entry grows taller. The button's side padding goes down so a long word
+   such as "Défraiements" or "Announcements" still fits on its line. */
+[data-scope="navigation"][data-part="trigger-anchor"][data-layout="rail"],
+[data-scope="navigation"][data-part="trigger"][data-layout="rail"] {
+    padding-inline: 2px;
+}
+
+/* Chrome drops :hover from the entry under the pointer for a few frames when
+   a view transition starts. Without help, the hover background and the
+   brightness filter of a clicked rail entry fade out and come back. While a
+   view transition runs (`data-nav` on <html>), they wait 150ms before they
+   fade out, so the short loss does not show. Ordinary hover is not changed. */
+html[data-nav]
+    [data-scope="navigation"][data-layout="rail"]:is(
+        [data-part="trigger-anchor"],
+        [data-part="trigger"]
+    ) {
+    transition-property: background-color, filter;
+    transition-delay: 150ms;
+}
+
+html[data-nav]
+    [data-scope="navigation"][data-layout="rail"]:is(
+        [data-part="trigger-anchor"],
+        [data-part="trigger"]
+    ):hover {
+    transition-delay: 0s;
+}
+
+/* A word too long for its line breaks between syllables, with a hyphen, by
+   the rules of the page's language. A band name too, even in another
+   language. Only a word the browser finds no break in breaks anywhere. */
+[data-scope="navigation"][data-part="trigger-text"][data-layout="rail"] {
+    white-space: normal;
+    text-align: center;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+}
+
+/* Two independent axes, which is the part a viewport-only breakpoint gets
+   wrong: window size decides the layout, pointer type decides the target.
+   Deducing "finger" from "narrow screen" breaks on the devices we actually
+   ship to — a tablet running our APK is wide *and* touch.
+
+   Height first, as a property of the component rather than of the input. 40px
+   is our choice and not a claim of conformance: since Material 3 Expressive
+   there is no single button height to match but a scale — 32/36/40/48/56dp, of
+   which 40 is the medium — and Skeleton's 30px lands on none of its steps. At
+   30px a full-width primary action read as a thin bar (737×30 on the desktop
+   event form), and the same button stood 48px on mobile against 30 on desktop.
+   `btn-sm` stays out of both rules — it is the compact variant, and its 26px
+   still clears the WCAG minimum. */
+.btn:not(.btn-sm) {
+    min-height: 40px;
+}
+
+/* Then the 48dp touch target, wherever a finger is doing the pointing. */
+@media (pointer: coarse) {
+    .btn:not(.btn-sm) {
+        min-height: 48px;
+    }
+}
+
+/* A field's outline is a 1px stroke, which is 1.25 device pixels at a 125%
+   desktop scale — a width no rasteriser can paint. Firefox rounds it to a whole
+   device pixel *per edge*, so one side lands on 1 and another on 2 and the
+   outline reads as uneven; Chromium antialiases instead, which is why the same
+   page looks fine there. Pinning the stroke to exactly one device pixel leaves
+   nothing to round.
+
+   Skeleton builds the outline from a ring rather than a border, so the whole set
+   of fields follows this one token — see form-inputs.css. The values are 1/dpr
+   for the fractional scales a desktop actually offers; whole ratios need no rule
+   because 1px is already whole there. Ratios are matched exactly, since they
+   come from a fixed list (GNOME offers 1.25, 1.333…, 1.5, 1.666…, 1.75) rather
+   than a continuum. */
+@media (resolution: 1.25dppx) {
+    :root {
+        --default-ring-width: 0.8px;
+    }
+}
+@media (resolution: 1.3333333dppx) {
+    :root {
+        --default-ring-width: 0.75px;
+    }
+}
+@media (resolution: 1.5dppx) {
+    :root {
+        --default-ring-width: 0.6666667px;
+    }
+}
+@media (resolution: 1.6666666dppx) {
+    :root {
+        --default-ring-width: 0.6px;
+    }
+}
+@media (resolution: 1.75dppx) {
+    :root {
+        --default-ring-width: 0.5714286px;
+    }
+}
+
+select.select,
+select.input {
+    appearance: none;
+    padding-left: 0.75rem;
+    padding-right: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem;
+}
+
+/* A focused field shows a ring. Skeleton draws it in primary-500, and brass is
+   too light to see on a light field (1.9:1): a darker step there, a lighter one
+   on a dark field. */
+.input:is(:focus, :focus-within, :active),
+.select:is(:focus, :focus-within, :active),
+.textarea:is(:focus, :focus-within, :active) {
+    --tw-ring-color: var(--color-primary-700-300);
+}
+
+/* A field in error, in the MD3 sense: its edge takes the error colour and
+   keeps it while focused, so the field and the message under it read as one. */
+.input[aria-invalid="true"],
+.input[aria-invalid="true"]:focus,
+.input[aria-invalid="true"]:focus-within {
+    --tw-ring-color: var(--color-error-500);
+}
+
+/* Sheets (Sheet.svelte), after MD3's enter and exit. On a phone the sheet
+   slides in whole from its edge and settles, then slides out twice as fast.
+   The scrim fades in and out with it. From `medium` up it is a centered
+   dialog, which fades and grows a little instead.
+
+   The Dialog closes at once and sets `hidden` on its content. A hidden
+   element cannot be animated in every browser (Firefox cannot delay
+   `display: none`). So while a closed sheet slides out, it stays displayed,
+   out of reach (`inert`), and `visibility` turns hidden once the exit has
+   played. Then `data-visible` goes and the sheet is hidden again. */
+:root {
+    --sheet-enter-time: 400ms;
+    --sheet-exit-time: 200ms;
+}
+
+/* Where the FAB floats: above the nav bar on a phone, in the corner from
+   600px wide. The floating Today button lines up on its middle.
+   - `--fab-line`: the height of the FAB's middle above the bottom of the
+     screen.
+   - `--fab-room`: the height the FAB takes at the bottom of the screen, with
+     a gap above it. It counts the largest bottom inset, so it stays the same
+     while the page scrolls.
+   - `--fab-room-over-nav`: the same, above the nav bar. A page that ends on
+     the nav bar leaves this much under its content. */
+:root {
+    --fab-size: 3.5rem;
+    --fab-bottom: calc(5rem + var(--sai-bottom));
+    --fab-line: calc(var(--fab-bottom) + var(--fab-size) / 2);
+    --fab-bottom-max: calc(5rem + var(--sai-bottom-max));
+    --fab-room: calc(var(--fab-bottom-max) + var(--fab-size) + 0.5rem);
+    --fab-room-over-nav: calc(var(--fab-room) - var(--nav-bar-room, 0px));
+    @variant medium {
+        --fab-bottom: 1rem;
+        --fab-bottom-max: 1rem;
+    }
+}
+
+/* Going back to today from far away: the rows fade out, the agenda jumps,
+   and the rows fade in. This is the MD3 fade through. */
+[data-agenda-fade] {
+    transition: opacity 210ms var(--md-emphasized-decelerate);
+}
+
+[data-agenda-fade="out"] {
+    opacity: 0;
+    transition: opacity 90ms var(--md-emphasized-accelerate);
+}
+
+/* Tailwind's preflight hides `[hidden]` with `!important` in the base
+   layer. Only the same layer, with a stronger selector, can keep a leaving
+   sheet displayed. */
+@layer base {
+    [data-visible] > .sheet-panel[hidden] {
+        display: flex !important;
+    }
+
+    .sheet-scrim[hidden][data-visible] {
+        display: block !important;
+    }
+}
+
+.sheet-panel,
+.sheet-scrim {
+    visibility: hidden;
+    pointer-events: none;
+    transition-duration: var(--sheet-exit-time), 0s;
+    transition-delay: 0s, var(--sheet-exit-time);
+    transition-timing-function: var(--md-emphasized-accelerate), linear;
+}
+
+.sheet-panel[data-state="open"],
+.sheet-scrim[data-state="open"] {
+    visibility: visible;
+    pointer-events: auto;
+    transition-duration: var(--sheet-enter-time), 0s;
+    transition-delay: 0s, 0s;
+    transition-timing-function: var(--md-emphasized-decelerate), linear;
+}
+
+/* The edge the sheet comes from: 1 below the screen, -1 above it. */
+.sheet-panel {
+    --sheet-from: 1;
+    transition-property: transform, visibility;
+    transform: translateY(calc(var(--sheet-from) * 100%));
+    @variant medium {
+        transition-property: transform, visibility, opacity;
+        transition-duration: var(--sheet-exit-time), 0s, var(--sheet-exit-time);
+        transition-delay: 0s, var(--sheet-exit-time), 0s;
+        opacity: 0;
+        transform: scale(0.95);
+    }
+}
+
+.sheet-panel[data-edge="top"] {
+    --sheet-from: -1;
+}
+
+.sheet-panel[data-state="open"] {
+    transform: none;
+    @variant medium {
+        transition-duration:
+            var(--sheet-enter-time), 0s, var(--sheet-enter-time);
+        transition-delay: 0s;
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.sheet-scrim {
+    transition-property: opacity, visibility;
+    opacity: 0;
+}
+
+.sheet-scrim[data-state="open"] {
+    opacity: 1;
+}
+
+/* While a finger drags the sheet (sheet-drag.ts), it follows the finger at
+   once. On release it slides out or back from there. */
+.sheet-panel[data-dragging] {
+    transition: none;
+    transform: translateY(var(--sheet-drag));
+}
+
+/* On a phone, the parts that drag the sheet do not scroll the page. */
+[data-sheet-grab] {
+    @variant max-medium {
+        touch-action: none;
+    }
+}
+
+/* A sheet opens from hidden, so its first frame is the closed one. */
+@starting-style {
+    .sheet-panel[data-state="open"] {
+        visibility: hidden;
+        transform: translateY(calc(var(--sheet-from) * 100%));
+        @variant medium {
+            opacity: 0;
+            transform: scale(0.95);
+        }
+    }
+
+    .sheet-scrim[data-state="open"] {
+        visibility: hidden;
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sheet-panel,
+    .sheet-scrim {
+        transition: none;
+    }
+}

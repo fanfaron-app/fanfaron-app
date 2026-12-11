@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>fanfaron.app</title>
+  <!-- Rounded corners, for the contexts that draw the icon as-is: the browser
+       tab, the app's own About tile. Nothing masks these, so the shape has to be
+       in the file. The drawing is the sousaphone of instrument-icons.ts. -->
+  <rect width="512" height="512" rx="112" ry="112" fill="#1B2440"/>
+  <g transform="translate(96.004 96.004) scale(13.3330)" fill="none" stroke="#F2B233" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="5.5"/><circle cx="16" cy="8" r="5.5"/><circle cx="16" cy="8" r="2.2"/><path d="M4.56 20.29 12.29 12.56"/><path d="M6.98 21.4 13.4 14.98"/></g>
+</svg>

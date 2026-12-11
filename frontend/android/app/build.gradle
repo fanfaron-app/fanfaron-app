@@ -1,0 +1,257 @@
+apply plugin: 'com.android.application'
+
+// Capacitor 9's template declares what it reads from variables.gradle, so the
+// names resolve under AGP 9's new DSL.
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def playServicesAuthApiPhoneVersion = rootProject.ext.playServicesAuthApiPhoneVersion
+def junitVersion = rootProject.ext.junitVersion
+def androidxJunitVersion = rootProject.ext.androidxJunitVersion
+def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
+
+// Version identity comes from the caller, never from this file: an APK has to be
+// a function of the commit, like every other artefact this repo publishes.
+// `just android-apk` and the release build both derive these from git,
+// so the policy lives in one place and Gradle stays dumb.
+//
+// versionCode is minutes since the Unix epoch, taken from the commit's own date
+// rather than from the clock: monotonic along main, reproducible from a SHA, and
+// four millennia short of overflowing the Int the platform requires. A day- or
+// hour-resolution scheme would collide here — this repository sees several
+// commits an hour.
+def fanfaronVersionCode = (project.findProperty('fanfaronVersionCode') ?: '1') as Integer
+def fanfaronVersionName = project.findProperty('fanfaronVersionName') ?: 'dev'
+
+android {
+    namespace = "app.fanfaron"
+    compileSdk = rootProject.ext.compileSdkVersion
+    // Stated rather than left to AGP's default, so the aapt2/zipalign/apksigner
+    // that package a release are a decision instead of whatever AGP 9.0.1
+    // happens to prefer (36.0.0).
+    //
+    // It does NOT stop AGP installing that default alongside: measured in the CI
+    // image, which baked 36.1.0 only, and still ended a build with both 36.0.0
+    // and 36.1.0 under build-tools/ (AGP 9.0.1; the same holds for later pairs). So anything reaching for build-tools/* by
+    // glob gets two matches, hands the second to the first as an argument, and
+    // fails as "Unsupported command: /opt/.../apksigner". apk.yml picks the
+    // highest explicitly for that reason; do the same anywhere else.
+    buildToolsVersion = rootProject.ext.buildToolsVersion
+    defaultConfig {
+        applicationId "app.fanfaron"
+        minSdkVersion rootProject.ext.minSdkVersion
+        versionCode fanfaronVersionCode
+        versionName fanfaronVersionName
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        // The placeholder filename IS the error message. With no
+        // -PfanfaronKeystore, AGP fails the release variant with "Keystore file
+        // '.../keystore-not-provided-pass-PfanfaronKeystore.jks' not found for
+        // signing config 'release'", which says exactly what to do about it.
+        //
+        // That failure is the point. Left without a signingConfig, AGP happily
+        // emits app-<flavor>-release-unsigned.apk and reports success — and an
+        // APK nobody can install reaches a phone before anyone notices.
+        //
+        // The block is evaluated at configuration time whatever is being built,
+        // but only a release variant validates that the file is there, so
+        // `just android-apk` still assembles a debug APK with none of this set.
+        //
+        // Not `npx cap build android`, which does build-then-sign in one command
+        // and would make all of this unnecessary: it calls apksigner with no
+        // zipalign beforehand, and Android requires that order — signing first
+        // and aligning after invalidates the signature. AGP's own packaging task
+        // aligns and signs together, in the right order.
+        release {
+            storeFile file(project.findProperty('fanfaronKeystore')
+                ?: 'keystore-not-provided-pass-PfanfaronKeystore.jks')
+            storePassword project.findProperty('fanfaronKeystorePassword') ?: ''
+            keyAlias project.findProperty('fanfaronKeyAlias') ?: 'fanfaron'
+            // Falls back to the store password: a keystore holding a single key
+            // gains nothing from a second secret, and it halves the CI secret set.
+            keyPassword project.findProperty('fanfaronKeyPassword')
+                ?: project.findProperty('fanfaronKeystorePassword') ?: ''
+        }
+    }
+
+    // Product flavors are Capacitor's own answer for per-environment builds.
+    // The suffix is what lets a staging APK sit beside a production one on the
+    // same phone; the manifest's FileProvider authority is written
+    // ${applicationId}.fileprovider, so it follows the suffix by itself and the
+    // two installs cannot collide over it either.
+    //
+    // No versionNameSuffix: the caller passes the whole string, and appending
+    // "-staging" after the "+sha" build metadata would be malformed semver.
+    // `just` and CI build "0.1.0-staging+<sha>" instead.
+    flavorDimensions = ["environment"]
+    // appLinkHost is the site whose shared links open in the app. The site
+    // must list this app in /.well-known/assetlinks.json
+    // (frontend/static/.well-known/assetlinks.json), or Android leaves the
+    // links to the browser.
+    productFlavors {
+        prod {
+            dimension "environment"
+            manifestPlaceholders = [appLinkHost: "fanfaron.app"]
+        }
+        staging {
+            dimension "environment"
+            applicationIdSuffix ".staging"
+            manifestPlaceholders = [appLinkHost: "dev.fanfaron.app"]
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig = signingConfigs.release
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    // SMS Retriever, for the local SmsRetrieverPlugin: it reads the one SMS that
+    // carries this app's hash, so the OTP fills itself in without asking for the
+    // SMS permission.
+    implementation "com.google.android.gms:play-services-auth-api-phone:$playServicesAuthApiPhoneVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+}
+
+apply from: 'capacitor.build.gradle'
+
+// === Which bundle is in this APK ===
+//
+// `cap sync` (through its copy step) always writes the web bundle to src/main/assets/public, whatever
+// flavor is being assembled: the path is hardcoded in @capacitor/cli
+// (dist/config.js builds it as src/main/assets/public and only lets `flavor`
+// influence where it looks for the *output* APK). So what sits in that
+// directory is whichever `vite build --mode` ran last, and nothing structural
+// stops a staging bundle from being packaged, signed and installed as
+// production — right key, right applicationId, quietly talking to
+// dev.fanfaron.app.
+//
+// So assert it. Not against a label written by whoever ran the build, but
+// against the origin actually inlined in the bundle: VITE_API_URL is the only
+// reason the .env.mobile.* files exist, since a Capacitor page served from
+// capacitor://localhost cannot use a relative one. The expected value is read
+// from the very file Vite reads, never repeated here, so renaming a domain
+// cannot quietly make this check vacuous.
+//
+// One vocabulary throughout: `prod` and `staging` name the flavor, the vite
+// mode, the .env.mobile.* file, the pnpm script and the Ansible group alike, so
+// there is no table anywhere mapping one spelling to another.
+def flavorNames = ['prod', 'staging']
+
+def apiOriginFor = { String flavorName ->
+    def envFile = file("../../.env.mobile.${flavorName}")
+    if (!envFile.exists()) {
+        throw new GradleException("Missing ${envFile}: it is what names the API origin for the '${flavorName}' flavor.")
+    }
+    def prefix = 'VITE_API_URL='
+    def origin = envFile.readLines().find { it.startsWith(prefix) }?.substring(prefix.length())?.trim()
+    if (!origin) {
+        throw new GradleException("${envFile} sets no VITE_API_URL; a mobile bundle cannot use a relative origin.")
+    }
+    return origin
+}
+
+// The bundle calls an origin when the origin stands alone as a string, which is
+// how vite inlines VITE_API_URL. A longer URL that starts with it does not
+// count: the home page sets https://fanfaron.app/ as its canonical URL in every
+// environment.
+def callsOrigin = { List<String> texts, String origin ->
+    def pattern = ~/[`"']${java.util.regex.Pattern.quote(origin)}[`"']/
+    texts.any { pattern.matcher(it).find() }
+}
+
+flavorNames.each { flavorName ->
+    ['Debug', 'Release'].each { buildType ->
+        tasks.matching { it.name == "merge${flavorName.capitalize()}${buildType}Assets" }.configureEach {
+            doFirst {
+                def bundle = file('src/main/assets/public')
+                if (!bundle.exists()) {
+                    throw new GradleException(
+                        "No web bundle in ${bundle}. Build through `just android-apk ${flavorName}`, which "
+                        + "runs vite and cap sync first, rather than calling gradle directly.")
+                }
+                def expected = apiOriginFor(flavorName)
+                // JavaScript only, deliberately. VITE_API_URL is inlined into a
+                // chunk, so that is where the evidence is — while index.html
+                // carries a CSP whose connect-src allow-lists every environment
+                // at once, by design. Searching the HTML too would flag a
+                // perfectly good staging bundle for naming the production
+                // origin in a policy, which was this check's first false alarm.
+                def sources = fileTree(bundle).matching { include '**/*.js' }.files.collect { it.text }
+                if (!callsOrigin(sources, expected)) {
+                    throw new GradleException(
+                        "The bundle in ${bundle} does not call ${expected}, which the '${flavorName}' flavor "
+                        + "requires. It is stale or was built for another environment — rebuild with "
+                        + "`just android-apk ${flavorName}`.")
+                }
+                // This catches a bundle that calls both origins, which would mean
+                // a partial rebuild.
+                flavorNames.findAll { it != flavorName }.each { other ->
+                    def foreign = apiOriginFor(other)
+                    if (callsOrigin(sources, foreign)) {
+                        throw new GradleException(
+                            "The bundle in ${bundle} also calls ${foreign}, which belongs to the '${other}' "
+                            + "flavor. Delete the directory and rebuild with `just android-apk ${flavorName}`.")
+                    }
+                }
+                // And the bundle only matters if the webview actually loads it.
+                // capacitor.config.ts turns CAP_SERVER_URL into a server.url, so
+                // a stale line in .env — which `set dotenv-load` feeds to every
+                // just recipe — packages a laptop's dev server instead. The app
+                // then falls back to errorPath on any device that cannot reach
+                // it, which reads as "the API is down" and is nothing of the
+                // sort. Fatal for a release, a warning for debug, where live
+                // reload is a legitimate thing to be doing.
+                def capConfig = file('src/main/assets/capacitor.config.json')
+                def serverUrl = capConfig.exists()
+                    ? new groovy.json.JsonSlurper().parse(capConfig).server?.url
+                    : null
+                if (serverUrl) {
+                    def message = ("capacitor.config.json sends the webview to ${serverUrl} rather than the "
+                        + "packaged bundle. Unset CAP_SERVER_URL (it is probably in .env) and rebuild.")
+                    if (buildType == 'Release') {
+                        throw new GradleException(message)
+                    }
+                    logger.warn("WARNING: ${message}")
+                }
+                logger.lifecycle("Bundle checked: ${flavorName} talks to ${expected}")
+            }
+        }
+    }
+}
+
+// === Firebase ===
+//
+// Each flavor has its own Firebase project, per the Firebase docs on
+// environments: src/prod/google-services.json (fanfaron-d513a) and
+// src/staging/google-services.json (fanfaron-staging). Staging can then never
+// send a notification to a prod token. Without the file, the app crashes on
+// sign-in when it registers for push. The plugin fails the build when the file
+// is missing.
+//
+// The files are not in the repository: the release build adds them. To build
+// the app yourself, download them from your own Firebase project.
+apply plugin: 'com.google.gms.google-services'
