@@ -29,6 +29,9 @@ concurrency:
 
 permissions: {}
 
+env:
+  FORCE_COLOR: "1"
+
 jobs:
   # Whether this commit already has its two images.
   existing:

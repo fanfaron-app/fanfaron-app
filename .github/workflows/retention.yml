@@ -17,6 +17,9 @@ on:
 
 permissions: {}
 
+env:
+  FORCE_COLOR: "1"
+
 jobs:
   prune:
     runs-on: ubuntu-26.04
