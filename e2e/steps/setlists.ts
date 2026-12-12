@@ -920,3 +920,53 @@ Then(
         ).toHaveCount(0);
     },
 );
+
+// --- The arrows beside the sheet, with a mouse ---
+
+/** The arrow on one side of the sheet, in the reader. */
+function edgeArrow(page: Page, side: 'previous' | 'next') {
+    return page.locator(`[data-edge-arrow="${side}"]`);
+}
+
+When('I move the mouse over the sheet', async ({ page }) => {
+    const box = await page
+        .locator('dialog[open] .reader-edge-arrow')
+        .first()
+        .locator('..')
+        .boundingBox();
+    if (!box) throw new Error('The sheet is not on screen');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.move(box.x + box.width / 2 + 10, box.y + box.height / 2);
+});
+
+Then('I see the arrow on the right of the sheet', async ({ page }) => {
+    await expect(edgeArrow(page, 'next')).toHaveClass(
+        /reader-edge-arrow-shown/,
+    );
+});
+
+Then('I do not see an arrow on the left of the sheet', async ({ page }) => {
+    await expect(edgeArrow(page, 'previous')).toHaveCount(0);
+});
+
+When('I click the arrow on the right of the sheet', async ({ page }) => {
+    // The arrows fade 2 s after the mouse stops: hover first, as a hand does.
+    await edgeArrow(page, 'next').hover({ force: true });
+    await expect(edgeArrow(page, 'next')).toHaveClass(
+        /reader-edge-arrow-shown/,
+    );
+    await edgeArrow(page, 'next').click();
+});
+
+When('I leave the mouse still over the sheet', async ({ page }) => {
+    const box = await page.locator('dialog[open]').boundingBox();
+    if (!box) throw new Error('The reader is not on screen');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+});
+
+Then('the arrows beside the sheet fade out', async ({ page }) => {
+    await expect(edgeArrow(page, 'previous')).not.toHaveClass(
+        /reader-edge-arrow-shown/,
+        { timeout: 5000 },
+    );
+});

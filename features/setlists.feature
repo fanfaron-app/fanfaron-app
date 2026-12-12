@@ -419,6 +419,26 @@ Feature: Setlists
       When I open the tune "Seven Nation Army" from the setlist "Spring Concert"
       Then the setlist reads "Seven Nation Army" then "Caravan"
 
+  Rule: With a mouse, arrows beside the sheet go to the next tune
+
+    With a mouse, arrows show at mid-height on each side of the sheet while
+    the mouse moves, and lead to the previous and next tune. They fade out
+    once the mouse stays still, so they do not cover the staves. A zoomed
+    sheet has none: there, a mouse drag moves the sheet.
+
+    @member
+    Scenario: With a mouse, the arrow beside the sheet goes to the next tune
+      Given I am logged in as a member
+      And I have a setlist "Spring Concert" with tunes "Caravan, Pata Pata"
+      When I play the setlist "Spring Concert" from the setlists view
+      And I move the mouse over the sheet
+      Then I see the arrow on the right of the sheet
+      And I do not see an arrow on the left of the sheet
+      When I click the arrow on the right of the sheet
+      Then I am reading the tune "Pata Pata"
+      When I leave the mouse still over the sheet
+      Then the arrows beside the sheet fade out
+
   Rule: Only the board creates and edits setlists
 
     @member

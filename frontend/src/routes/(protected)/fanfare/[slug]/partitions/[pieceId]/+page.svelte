@@ -628,6 +628,48 @@ const chromeQuickReturn = {
         (sheetZoom.scroller?.hasAttribute('data-dragging') ?? false),
 };
 
+// With a mouse, arrows at mid-height on each side of the sheet go to the
+// previous and next piece, like the toolbar's arrows. They show while the
+// mouse moves. They fade out 2 s after it stops, so they do not cover the
+// staves. On a touch screen, a swipe does the same. Not on a zoomed sheet:
+// there, a mouse drag moves the sheet.
+const EDGE_ARROWS_LINGER_MS = 2000;
+let edgeArrowsShown = $state(false);
+let edgeArrowsTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Show the arrows, and hide them after a while. */
+function showEdgeArrows() {
+    edgeArrowsShown = true;
+    clearTimeout(edgeArrowsTimer);
+    edgeArrowsTimer = setTimeout(() => {
+        edgeArrowsShown = false;
+    }, EDGE_ARROWS_LINGER_MS);
+}
+
+/** Show the arrows when the mouse moves. They stay while it is on one. */
+function wakeEdgeArrows(event: PointerEvent) {
+    if (event.pointerType !== 'mouse') return;
+    showEdgeArrows();
+    if ((event.target as Element).closest('[data-edge-arrow]')) {
+        clearTimeout(edgeArrowsTimer);
+    }
+}
+
+/** Hide the arrows at once. */
+function hideEdgeArrows() {
+    clearTimeout(edgeArrowsTimer);
+    edgeArrowsShown = false;
+}
+
+/** Go to a neighbour from an arrow. The arrow under the mouse may go with the
+ *  piece, and no mouse move would then hide the other one. */
+function edgeArrowNavigate(href: string | null) {
+    void viewerNavigate(href);
+    showEdgeArrows();
+}
+
+$effect(() => () => clearTimeout(edgeArrowsTimer));
+
 // Zoom: a closer look at a passage. It ends with the sheet: another piece, desk
 // or voice opens at the width of the screen again. While zoomed, a horizontal
 // drag moves the sheet rather than going to the next piece.
@@ -816,6 +858,7 @@ async function onViewerClosed() {
     instrumentMenuOpen = false;
     pieceMenuOpen = false;
     chromeHidden = false;
+    hideEdgeArrows();
     sheetZoom.clear();
     const openedFrom = readerOpenedFrom;
     readerOpenedFrom = null;
@@ -1271,7 +1314,7 @@ const detailActions = $derived.by(() => {
 						{/if}
 					</div>
 				{/snippet}
-				<div class="flex-1 min-h-0">
+				<div class="relative flex-1 min-h-0" onpointermove={wakeEdgeArrows} onpointerleave={hideEdgeArrows}>
 					<SwipeContainer previousHref={readerPreviousHref} nextHref={readerNextHref} previous={prevSheet} next={nextSheet} bleed={false} fill eager replace disabled={zoomed} bind:committedSide>
 						<div
 							bind:this={sheetZoom.scroller}
@@ -1289,6 +1332,37 @@ const detailActions = $derived.by(() => {
 							{/if}
 						</div>
 					</SwipeContainer>
+					<!-- Out of the tab order and hidden from screen readers: the
+					     toolbar's arrows and the arrow keys do the same. A click does
+					     not focus them, or Space would go to another piece. -->
+					{#if previousHref && !zoomed}
+						<button
+							type="button"
+							data-edge-arrow="previous"
+							tabindex="-1"
+							aria-hidden="true"
+							onmousedown={(event) => event.preventDefault()}
+							onclick={() => edgeArrowNavigate(readerPreviousHref)}
+							class="reader-edge-arrow left-3"
+							class:reader-edge-arrow-shown={edgeArrowsShown}
+						>
+							<ChevronLeft size={28} />
+						</button>
+					{/if}
+					{#if nextHref && !zoomed}
+						<button
+							type="button"
+							data-edge-arrow="next"
+							tabindex="-1"
+							aria-hidden="true"
+							onmousedown={(event) => event.preventDefault()}
+							onclick={() => edgeArrowNavigate(readerNextHref)}
+							class="reader-edge-arrow right-6"
+							class:reader-edge-arrow-shown={edgeArrowsShown}
+						>
+							<ChevronRight size={28} />
+						</button>
+					{/if}
 				</div>
 			</div>
 
@@ -1373,6 +1447,38 @@ const detailActions = $derived.by(() => {
 		.reader-toolbar {
 			transition: none;
 		}
+	}
+
+	/* The arrows on each side of the sheet, for a mouse only. They fade in and
+	   out without moving. The right one stays clear of the scrollbar. */
+	.reader-edge-arrow {
+		position: absolute;
+		top: 50%;
+		translate: 0 -50%;
+		z-index: 10;
+		display: none;
+		place-items: center;
+		width: 3rem;
+		height: 3rem;
+		border-radius: 9999px;
+		color: var(--color-surface-950-50);
+		background: color-mix(in oklch, var(--color-surface-50-950) 85%, transparent);
+		box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 200ms ease-out;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		.reader-edge-arrow {
+			display: grid;
+		}
+	}
+	.reader-edge-arrow-shown {
+		opacity: 1;
+		pointer-events: auto;
+	}
+	.reader-edge-arrow:hover {
+		background: var(--color-surface-50-950);
 	}
 
 	.reader-dialog::backdrop {
