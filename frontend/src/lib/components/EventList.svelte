@@ -770,13 +770,15 @@ function answer(status: string | null): string | null {
 						<li
 							data-group={entry.group.id}
 							{@attach (el) => (openingId && ids.has(openingId) ? agenda.opening(el) : undefined)}
-							class="rounded-xl bg-surface-100-900"
+							class="rounded-xl {open ? 'bg-surface-100-900' : ''}"
 						>
-							<!-- The heading leads to the group's page; the ring, my answers to
+							<!-- Unfolded, a grey card holds the heading and its events.
+							     Folded, the group is one row, plain like an event's.
+							     The heading leads to the group's page; the ring, my answers to
 							     its events, folds and unfolds them, as the disc of an event
 							     answers it. The transparent border lines the ring up with the
 							     discs of the rows below. -->
-							<div class="relative flex items-center gap-1 rounded-xl border-2 transition-colors {currentGroupId === entry.group.id ? 'bg-primary-500/10 border-primary-500/30' : 'border-transparent hover:not-has-[.button-press:hover]:bg-surface-200-800'}">
+							<div class="relative flex items-center gap-1 rounded-xl border-2 transition-colors {currentGroupId === entry.group.id ? 'bg-primary-500/10 border-primary-500/30' : open ? 'border-transparent hover:not-has-[.button-press:hover]:bg-surface-200-800' : 'border-transparent hover:not-has-[.button-press:hover]:bg-surface-100-900'}">
 								<a
 									href={groupHref(entry)}
 									aria-current={currentGroupId === entry.group.id ? 'page' : undefined}
