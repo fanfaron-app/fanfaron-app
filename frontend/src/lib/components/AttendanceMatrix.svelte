@@ -867,13 +867,12 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
         z-index: 2;
         background: var(--color-surface-50-950);
     }
+    /* Grey like a group in the agenda: brass marks the selection and the
+       actions only. */
     th.matrix-group-cell {
         vertical-align: middle;
-        background: light-dark(
-            color-mix(in oklch, var(--color-primary-500) 18%, var(--color-surface-50)),
-            color-mix(in oklch, var(--color-primary-500) 22%, var(--color-surface-950))
-        );
-        box-shadow: inset -3px 0 0 var(--color-primary-500);
+        background: light-dark(var(--color-surface-100), var(--color-surface-900));
+        box-shadow: inset -3px 0 0 light-dark(var(--color-surface-400), var(--color-surface-600));
         border-bottom: 1px solid light-dark(var(--color-surface-200), var(--color-surface-800));
     }
     .matrix-group-none {
@@ -889,7 +888,7 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
         overflow: hidden;
     }
     .matrix-group-link:hover {
-        background: color-mix(in oklch, var(--color-primary-500) 12%, transparent);
+        background: light-dark(var(--color-surface-200), var(--color-surface-800));
     }
     .matrix-group-name {
         display: inline-block;
@@ -901,13 +900,13 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
         max-height: 100%;
         font-size: 0.7rem;
         font-weight: 700;
-        color: light-dark(var(--color-primary-800), var(--color-primary-200));
+        color: light-dark(var(--color-surface-950), var(--color-surface-50));
     }
     /* No room for the name on a phone: the bar alone, and the name stays for
        screen readers. */
     @media (max-width: 639.98px) {
         th.matrix-group-cell {
-            background: var(--color-primary-500);
+            background: light-dark(var(--color-surface-400), var(--color-surface-600));
             box-shadow: none;
         }
         .matrix-group-name {
