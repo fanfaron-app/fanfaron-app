@@ -16,7 +16,7 @@ const { data } = $props();
 const slug = $derived(data.fanfare.slug);
 
 const headerActions: HeaderAction[] = $derived([
-    pieceSearch.inactiveToggle(),
+    pieceSearch.archivesToggle(),
     {
         icon: Plus,
         label: m.partitions_newPiece(),

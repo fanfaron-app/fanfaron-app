@@ -7,7 +7,7 @@ import InfiniteList from '#lib/components/InfiniteList.svelte';
 import PlayLink from '#lib/components/PlayLink.svelte';
 import SkeletonRows from '#lib/components/SkeletonRows.svelte';
 import TextBar from '#lib/components/TextBar.svelte';
-import { pieceListSource, piecesWithInactive } from '#lib/list-sources.ts';
+import { pieceFilter, pieceListSource } from '#lib/list-sources.ts';
 import { neighborHref, READ_PARAM } from '#lib/nav.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { pieceSearch } from '#lib/stores/pieceSearch.svelte.ts';
@@ -28,8 +28,8 @@ interface Props {
     fanfareSlug: string;
     compact?: boolean;
     currentPieceId?: string;
-    /** The open piece is inactive: the list shows inactive pieces so it is there. */
-    currentPieceInactive?: boolean;
+    /** The open piece is archived: the list shows the archives so it is there. */
+    currentPieceArchived?: boolean;
     /** Aggregated "all bands" mode: fetch /api/auth/pieces and show the fanfare
      *  name, linking each item to its own band. */
     aggregated?: boolean;
@@ -42,26 +42,47 @@ const {
     fanfareSlug,
     compact = false,
     currentPieceId,
-    currentPieceInactive = false,
+    currentPieceArchived = false,
     aggregated = false,
     ownsSearch = true,
 }: Props = $props();
 
 // The search and the toggle live in the header (pieceSearch). Both start
-// afresh on each visit: the list is about what the band plays now. Unless the
-// open piece is inactive: it must be in the list beside it.
+// afresh on each visit: the list is about what the band plays now.
+// The open piece must be in the list beside it. When an archived piece opens,
+// the list shows the archives. When the open piece leaves the archives, the
+// list leaves them too. The list reacts once to each change. After that, the
+// user can turn the toggle off. Another active piece does not close the
+// archives: on a wide screen, the detail pane opens the first active piece by
+// itself.
 // svelte-ignore state_referenced_locally
-if (ownsSearch) pieceSearch.reset(currentPieceInactive);
+if (ownsSearch) pieceSearch.reset(currentPieceArchived);
+// svelte-ignore state_referenced_locally
+let followed = { id: currentPieceId, archived: currentPieceArchived };
 $effect(() => {
-    if (ownsSearch && currentPieceInactive) pieceSearch.showInactive = true;
+    const open = { id: currentPieceId, archived: currentPieceArchived };
+    if (!ownsSearch) return;
+    if (!open.id) {
+        followed = open;
+        return;
+    }
+    if (open.id === followed.id && open.archived === followed.archived) return;
+    const sameId = open.id === followed.id;
+    followed = open;
+    untrack(() => {
+        if (open.archived) pieceSearch.showArchived = true;
+        else if (sameId) pieceSearch.showArchived = false;
+    });
 });
 let complete = $state(false);
 let count = $state(0);
-/** Whether the band has inactive pieces, asked only when no active one shows. */
-let hasInactive = $state(false);
+/** Whether the band has archived pieces, asked only when no active one shows. */
+let hasArchived = $state(false);
 
 const searchQuery = $derived(pieceSearch.query);
-const withInactive = $derived(piecesWithInactive(pieceSearch));
+const filter = $derived(pieceFilter(pieceSearch));
+// Out of the archives, the archived pieces a search finds say so.
+const markArchived = $derived(!pieceSearch.showArchived);
 
 // A band switch, a new (debounced) search term or the toggle is a new query
 // key (cold, skeleton); a mutation invalidating ['pieces'] refetches in place.
@@ -73,24 +94,24 @@ let searchedScope = scope;
 $effect(() => {
     if (scope === searchedScope) return;
     searchedScope = scope;
-    if (ownsSearch) untrack(() => pieceSearch.reset(currentPieceInactive));
+    if (ownsSearch) untrack(() => pieceSearch.reset(currentPieceArchived));
 });
 const base = $derived(
     aggregated ? '/api/auth/pieces' : `/api/fanfare/${fanfareSlug}/pieces`,
 );
 
-const source = $derived(
-    pieceListSource<PieceItem>(scope, searchQuery, withInactive),
-);
+const source = $derived(pieceListSource<PieceItem>(scope, searchQuery, filter));
 
 // No active piece: an empty list must not claim the library is empty when it
-// only holds inactive pieces.
+// only holds archived pieces.
 $effect(() => {
-    if (withInactive || !complete || count > 0) return;
+    if (filter !== 'active' || !complete || count > 0) return;
+    // Not carried over from another band, or kept when the probe fails.
+    hasArchived = false;
     void apiFetch(`${base}?limit=1`)
         .then(async (response) => {
             if (!response.ok) return;
-            hasInactive = (await response.json()).items.length > 0;
+            hasArchived = (await response.json()).items.length > 0;
         })
         .catch(() => {});
 });
@@ -115,6 +136,13 @@ async function scrollToCurrent() {
 </script>
 
 <div class="space-y-3">
+	{#if pieceSearch.showArchived}
+		<!-- The header's toggle alone says little on a phone. -->
+		<h2 class="flex items-center gap-2 px-3 text-sm font-medium text-surface-700-300">
+			<Archive size={16} aria-hidden="true" />
+			{m.partitions_archives()}
+		</h2>
+	{/if}
 	<InfiniteList
 		queryKey={source.queryKey}
 		queryFn={source.queryFn}
@@ -133,10 +161,10 @@ async function scrollToCurrent() {
 							class="block rounded-lg px-3 py-2.5 border-2 relative row-press transition-colors {p.part_count > 0 ? 'pr-14' : ''} {currentPieceId === p.id ? 'bg-primary-500/10 border-primary-500/30' : 'border-transparent hover:bg-surface-100-900'}"
 						>
 							<span class="flex items-center gap-1.5 text-sm min-w-0">
-								<span class="font-medium line-clamp-1 {p.is_active ? '' : 'text-surface-500'}">{p.title}</span>
-								{#if !p.is_active}
+								<span class="font-medium line-clamp-1 {p.is_active || !markArchived ? '' : 'text-surface-500'}">{p.title}</span>
+								{#if !p.is_active && markArchived}
 									<Archive size={13} class="shrink-0 text-surface-400" aria-hidden="true" />
-									<span class="sr-only">{m.partitions_inactiveBadge()}</span>
+									<span class="sr-only">{m.partitions_archivedBadge()}</span>
 								{/if}
 								{#if aggregated}<span class="text-surface-400 line-clamp-1">{`· ${p.fanfare_name}`}</span>{/if}
 							</span>
@@ -158,10 +186,12 @@ async function scrollToCurrent() {
 				<p class="text-surface-600-400 text-sm py-4 text-center">
 					{m.common_noResults()}
 				</p>
-			{:else if !withInactive && hasInactive}
-				<EmptyState icon={FileMusic} message={m.partitions_allInactive()}>
-					<button type="button" class="btn btn-sm preset-tonal" onclick={() => (pieceSearch.showInactive = true)}>
-						{m.partitions_showInactive()}
+			{:else if pieceSearch.showArchived}
+				<EmptyState icon={Archive} message={m.partitions_noArchives()} />
+			{:else if hasArchived}
+				<EmptyState icon={FileMusic} message={m.partitions_allArchived()}>
+					<button type="button" class="btn btn-sm preset-tonal" onclick={() => (pieceSearch.showArchived = true)}>
+						{m.partitions_showArchives()}
 					</button>
 				</EmptyState>
 			{:else}

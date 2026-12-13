@@ -11,7 +11,7 @@ const { data } = $props();
 
 // Only the board creates setlists, as the layout's header and Fab say.
 const headerActions: HeaderAction[] = $derived([
-    setlistSearch.inactiveToggle(),
+    setlistSearch.archivesToggle(),
     ...(data.musician?.is_board
         ? [
               {

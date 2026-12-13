@@ -33,16 +33,16 @@ interface Props {
 
 let { open = $bindable(), slug, name, items, add, remove }: Props = $props();
 
-// Every piece, the inactive ones included: the switch then filters here,
+// Every piece, the archived ones included: the chip then filters here,
 // without a second request. The same pages are cached for the reader and
 // kept offline.
 const library = createQuery(() => ({
-    ...pieceIndexOptions(slug, true),
+    ...pieceIndexOptions(slug, 'all'),
     enabled: open,
 }));
 
 let query = $state('');
-let showInactive = $state(false);
+let includeArchived = $state(false);
 /** The last tune added, while it can be taken back. */
 let lastAdded = $state<{ item: SetlistItem; number: number } | null>(null);
 /** What the footer says about the last tap. */
@@ -54,21 +54,21 @@ let list = $state<HTMLDivElement | null>(null);
 $effect(() => {
     if (!open) return;
     query = '';
-    showInactive = false;
+    includeArchived = false;
     lastAdded = null;
     status = '';
 });
 
 const pieces = $derived(library.data ?? []);
-const hasInactive = $derived(pieces.some((p) => !p.is_active));
+const hasArchived = $derived(pieces.some((p) => !p.is_active));
 
 const shown = $derived.by(() => {
     const needle = foldText(query.trim());
-    // As in the library, a search looks through the inactive pieces too, so a
+    // As in the library, a search looks through the archived pieces too, so a
     // piece nobody plays any more is never taken for deleted.
     return pieces.filter(
         (p) =>
-            (showInactive || p.is_active || needle) &&
+            (includeArchived || p.is_active || needle) &&
             (!needle ||
                 foldText(`${p.title} ${p.composer ?? ''}`).includes(needle)),
     );
@@ -146,16 +146,16 @@ async function undo() {
 				class="w-full bg-transparent text-sm text-surface-900-100 focus:outline-none"
 			/>
 		</div>
-		{#if hasInactive}
+		{#if hasArchived}
 			<button
 				type="button"
-				aria-pressed={showInactive}
-				onclick={() => (showInactive = !showInactive)}
-				class="chip gap-1.5 {$coarsePointer ? 'h-10 px-4' : 'h-8'} {showInactive ? 'preset-filled-primary-100-900' : 'preset-outlined-surface-300-700'}"
+				aria-pressed={includeArchived}
+				onclick={() => (includeArchived = !includeArchived)}
+				class="chip gap-1.5 {$coarsePointer ? 'h-10 px-4' : 'h-8'} {includeArchived ? 'preset-filled-primary-100-900' : 'preset-outlined-surface-300-700'}"
 			>
 				<!-- A Material filter chip: the check shows once it is on. -->
-				{#if showInactive}<Check size={16} aria-hidden="true" />{/if}
-				{m.partitions_showInactive()}
+				{#if includeArchived}<Check size={16} aria-hidden="true" />{/if}
+				{m.partitions_includeArchived()}
 			</button>
 		{/if}
 	</div>
@@ -182,7 +182,7 @@ async function undo() {
 						{/if}
 					</span>
 					{#if !piece.is_active}
-						<span class="badge preset-outlined-surface-500 shrink-0 text-xs">{m.partitions_inactiveBadge()}</span>
+						<span class="badge preset-outlined-surface-500 shrink-0 text-xs">{m.partitions_archivedBadge()}</span>
 					{/if}
 					{#if at}
 						<span aria-hidden="true" class="badge preset-tonal-surface shrink-0 text-xs font-semibold">{m.setlists_positions({ positions: at.join(' · ') })}</span>

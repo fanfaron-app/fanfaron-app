@@ -888,18 +888,19 @@ function handleDelete() {
 	</div>
 
 	<div class="space-y-1">
+		<!-- On when archived: the API keeps the opposite, `is_active`. -->
 		<Switch
-			checked={isActive}
-			onCheckedChange={(e) => (isActive = e.checked)}
+			checked={!isActive}
+			onCheckedChange={(e) => (isActive = !e.checked)}
 			class="flex items-center justify-between gap-3"
 		>
-			<Switch.Label class="text-sm font-medium">{m.partitions_active()}</Switch.Label>
+			<Switch.Label class="text-sm font-medium">{m.partitions_archived()}</Switch.Label>
 			<Switch.Control>
 				<Switch.Thumb />
 			</Switch.Control>
 			<Switch.HiddenInput aria-describedby="active-hint" />
 		</Switch>
-		<p id="active-hint" class="text-xs text-surface-600-400">{m.partitions_activeHint()}</p>
+		<p id="active-hint" class="text-xs text-surface-600-400">{m.partitions_archivedHint()}</p>
 		<FieldSaveState {saver} field="active" />
 	</div>
 

@@ -215,32 +215,43 @@ export function expenseDirectorySource<T = ListItem>(
     };
 }
 
-/** Whether the piece list shows the inactive pieces too. A search looks
- *  through them as well, so that a tune nobody plays any more is never taken
- *  for deleted. */
-export function piecesWithInactive(search: {
+/** Which pieces a list holds: the active ones, the archived ones, or all. */
+export type PieceFilter = 'active' | 'archived' | 'all';
+
+/** Which pieces the piece list shows. The archives show only the archived
+ *  pieces. Otherwise the list shows the active ones, and a search looks
+ *  through the archived ones too, so that a tune nobody plays any more is
+ *  never taken for deleted. */
+export function pieceFilter(search: {
     query: string;
-    showInactive: boolean;
-}): boolean {
-    return search.showInactive || search.query !== '';
+    showArchived: boolean;
+}): PieceFilter {
+    if (search.showArchived) return 'archived';
+    return search.query ? 'all' : 'active';
 }
 
-/** The pieces of a band, or of every band: the active ones, or all of them,
- *  matching a search. */
+/** The `active` parameter of the piece list for a filter, if it takes one. */
+export function activeParam(filter: PieceFilter): string | null {
+    return filter === 'all' ? null : String(filter === 'active');
+}
+
+/** The pieces of a band, or of every band, that a filter keeps, matching a
+ *  search. */
 export function pieceListSource<T = ListItem>(
     scope: string,
     search: string,
-    withInactive: boolean,
+    filter: PieceFilter,
 ): ListSource<T> {
     return {
-        queryKey: qk.pieces(scope, search, withInactive),
+        queryKey: qk.pieces(scope, search, filter),
         queryFn(token) {
             const base =
                 scope === ALL_SCOPE
                     ? '/api/auth/pieces'
                     : `/api/fanfare/${scope}/pieces`;
             let url = `${base}?limit=20`;
-            if (!withInactive) url += '&active=true';
+            const active = activeParam(filter);
+            if (active) url += `&active=${active}`;
             if (search) url += `&search=${encodeURIComponent(search)}`;
             if (token) url += `&cursor=${encodeURIComponent(String(token))}`;
             return fetchPage<T>(url);

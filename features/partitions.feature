@@ -14,8 +14,8 @@ Feature: Sheet music
   belong to several instruments, including ones the band does not play, such
   as the conductor's score. A piece credits the people who arranged it,
   members of the band or not, and editing or deleting one is restricted to the
-  board. A piece the band no longer plays can be marked inactive: it leaves the
-  list but stays within reach.
+  board. A piece the band no longer plays can be archived: it leaves the list
+  but stays within reach.
 
   Background:
     Given there is sheet music in the library
@@ -374,58 +374,87 @@ Feature: Sheet music
 
   Rule: Pieces the band no longer plays step aside
 
-    The board marks a piece inactive once the band stops playing it. The list
-    then leaves it out, so what the band plays now is not lost among years of
-    old tunes. A toggle in the header, beside the search, brings the inactive
-    pieces back into the list, in their alphabetical place and lightly marked.
-    The search opens from the header too, in place of its title. A search looks
-    through them too, so a piece nobody plays any more is never taken for
-    deleted. The toggle is off on every visit. An inactive piece stays in its
-    setlists, and its parts stay readable.
+    The board archives a piece once the band stops playing it. The list then
+    leaves it out, so what the band plays now is not lost among years of old
+    tunes. A toggle in the header, beside the search, shows the archived pieces
+    instead, under a line that says so. The search opens from the header too,
+    in place of its title. Out of the archives, a search looks through the
+    archived pieces too, marked, so a piece nobody plays any more is never
+    taken for deleted. The toggle is off on every visit. An archived piece
+    stays in its setlists, and its parts stay readable.
 
     @board
-    Scenario: The board marks a piece inactive
+    Scenario: The board archives a piece
       Given there is a piece "Nostalgia"
       And I am logged in as a board member
       And I navigate to the sheet music page
       And I open the piece "Caravan"
       When I edit the piece
-      And I turn off "Active"
+      And I turn on "Archived"
       And I leave the editor
-      Then the piece is marked "Inactive"
+      Then the piece is marked "Archived"
       When I navigate to the sheet music page
       Then the piece "Caravan" is not in the list
 
     @member
-    Scenario: Show the inactive pieces
-      Given the piece "Caravan" is inactive
+    Scenario: The archives show only the archived pieces
+      Given there is a piece "Nostalgia"
+      And the piece "Caravan" is archived
       And I am logged in as a member
       And I navigate to the sheet music page
-      When I show the inactive pieces
-      Then the piece "Caravan" is listed as inactive
+      When I open the archived pieces
+      Then I see the heading "Archived pieces"
+      And the piece "Caravan" is not marked archived
+      And the piece "Nostalgia" is not in the list
+
+    @board
+    Scenario: A piece brought back from the archives stays in the list
+      Given there is a piece "Nostalgia"
+      And the piece "Caravan" is archived
+      And I am logged in as a board member
+      And I navigate to the sheet music page
+      And I open the archived pieces
+      And I open the piece "Caravan"
+      When I edit the piece
+      And I turn off "Archived"
+      And I leave the editor
+      Then the piece "Caravan" is not marked archived
+      And the piece "Nostalgia" is in the list
 
     @member
-    Scenario: A search finds inactive pieces too
-      Given the piece "Caravan" is inactive
+    Scenario: A search finds archived pieces too
+      Given the piece "Caravan" is archived
       And I am logged in as a member
       And I navigate to the sheet music page
       When I search for the piece "Carav"
-      Then the piece "Caravan" is listed as inactive
+      Then the piece "Caravan" is listed as archived
 
     @member
-    Scenario: An inactive piece says so
-      Given the piece "Caravan" is inactive
+    Scenario: An archived piece opened from a search stays in the list
+      Given there is a piece "Nostalgia"
+      And the piece "Caravan" is archived
       And I am logged in as a member
       And I navigate to the sheet music page
-      And I show the inactive pieces
+      When I search for the piece "Carav"
+      And I open the piece "Caravan"
+      And I close the search
+      Then I see the heading "Archived pieces"
+      And the piece "Caravan" is in the list
+
+    @member
+    Scenario: An archived piece says so
+      Given the piece "Caravan" is archived
+      And I am logged in as a member
+      And I navigate to the sheet music page
+      And I open the archived pieces
       When I open the piece "Caravan"
-      Then the piece is marked "Inactive"
+      Then the piece is marked "Archived"
       And I see a part for my favourite instrument
 
     @member
-    Scenario: An inactive piece stays in its setlists
+    Scenario: An archived piece stays in its setlists
       Given I am logged in as a member
       And I have a setlist "Spring Concert" with tunes "Caravan, Pata Pata"
-      And the piece "Caravan" is inactive
+      And the piece "Caravan" is archived
       When I play the setlist "Spring Concert" from the setlists view
       Then I am reading the tune "Caravan"

@@ -9090,7 +9090,7 @@
           "pieces"
         ],
         "summary": "List sheet music pieces",
-        "description": "List the fanfare's pieces alphabetically with cursor pagination.\n\n`active` keeps only the pieces the band plays, or only those it no longer\nplays. Left out, both come.",
+        "description": "List the fanfare's pieces alphabetically with cursor pagination.\n\n`active` keeps only the pieces the band plays, or only the archived ones.\nLeft out, both come.",
         "operationId": "list_pieces_api_fanfare__slug__pieces_get",
         "parameters": [
           {
@@ -17027,7 +17027,7 @@
           "is_active": {
             "type": "boolean",
             "title": "Is Active",
-            "description": "An app keeps the parts of inactive pieces only when asked to."
+            "description": "An app keeps the parts of archived pieces only when asked to."
           },
           "files": {
             "items": {

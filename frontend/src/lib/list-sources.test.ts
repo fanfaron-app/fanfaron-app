@@ -11,8 +11,8 @@ import {
     eventListSource,
     expenseListFilters,
     expenseListSource,
+    pieceFilter,
     pieceListSource,
-    piecesWithInactive,
 } from '#lib/list-sources.ts';
 import { qk } from '#lib/query.ts';
 import { setReachable } from '#lib/stores/network.ts';
@@ -230,8 +230,8 @@ describe('expenseListSource', () => {
 describe('pieceListSource', () => {
     it('asks for the active pieces of a band', async () => {
         vi.mocked(apiFetch).mockResolvedValueOnce(page([]));
-        const source = pieceListSource('brass', '', false);
-        expect(source.queryKey).toEqual(qk.pieces('brass', '', false));
+        const source = pieceListSource('brass', '', 'active');
+        expect(source.queryKey).toEqual(qk.pieces('brass', '', 'active'));
         await source.queryFn(null);
         expect(requested()).toBe(
             '/api/fanfare/brass/pieces?limit=20&active=true',
@@ -240,23 +240,28 @@ describe('pieceListSource', () => {
 
     it('searches every piece of every band', async () => {
         vi.mocked(apiFetch).mockResolvedValueOnce(page([]));
-        await pieceListSource('all', 'café', true).queryFn('c1');
+        await pieceListSource('all', 'café', 'all').queryFn('c1');
         expect(requested()).toBe(
             '/api/auth/pieces?limit=20&search=caf%C3%A9&cursor=c1',
         );
     });
+
+    it('asks for the archived pieces of a band', async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce(page([]));
+        await pieceListSource('brass', '', 'archived').queryFn(null);
+        expect(requested()).toBe(
+            '/api/fanfare/brass/pieces?limit=20&active=false',
+        );
+    });
 });
 
-describe('piecesWithInactive', () => {
-    it('shows the inactive pieces on request or during a search', () => {
-        expect(piecesWithInactive({ query: '', showInactive: false })).toBe(
-            false,
-        );
-        expect(piecesWithInactive({ query: '', showInactive: true })).toBe(
-            true,
-        );
-        expect(piecesWithInactive({ query: 'x', showInactive: false })).toBe(
-            true,
+describe('pieceFilter', () => {
+    it('shows the active pieces, every piece in a search, or the archives', () => {
+        expect(pieceFilter({ query: '', showArchived: false })).toBe('active');
+        expect(pieceFilter({ query: 'x', showArchived: false })).toBe('all');
+        expect(pieceFilter({ query: '', showArchived: true })).toBe('archived');
+        expect(pieceFilter({ query: 'x', showArchived: true })).toBe(
+            'archived',
         );
     });
 });

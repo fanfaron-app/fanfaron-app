@@ -337,21 +337,22 @@ function doDelete() {
 			<FieldSaveState {saver} field="name" id="name-note" />
 		{/if}
 		<div class="space-y-1 pt-3">
+			<!-- On when archived: the API keeps the opposite, `is_active`. -->
 			<Switch
-				checked={draftActive}
+				checked={!draftActive}
 				onCheckedChange={(e) => {
-					draftActive = e.checked;
+					draftActive = !e.checked;
 					saver.save();
 				}}
 				class="flex items-center justify-between gap-3"
 			>
-				<Switch.Label class="text-sm font-medium">{m.setlists_active()}</Switch.Label>
+				<Switch.Label class="text-sm font-medium">{m.setlists_archived()}</Switch.Label>
 				<Switch.Control>
 					<Switch.Thumb />
 				</Switch.Control>
 				<Switch.HiddenInput aria-describedby="active-hint" />
 			</Switch>
-			<p id="active-hint" class="text-xs text-surface-600-400">{m.setlists_activeHint()}</p>
+			<p id="active-hint" class="text-xs text-surface-600-400">{m.setlists_archivedHint()}</p>
 			<FieldSaveState {saver} field="active" />
 		</div>
 		</fieldset>

@@ -11,12 +11,12 @@ interface ListSearchLabels {
     search: () => string;
     /** Shown in the empty field. */
     placeholder: () => string;
-    /** The label of the toggle for the inactive items. */
-    showInactive: () => string;
+    /** The label of the toggle for the archives. */
+    archives: () => string;
 }
 
 /**
- * The search of a list, and its toggle for the inactive items. Both live in
+ * The search of a list, and its toggle for the archives. Both live in
  * the header, apart from the list, so they are kept here. The list starts
  * them afresh on each visit.
  */
@@ -26,7 +26,7 @@ export class ListSearch implements HeaderSearch {
     text = $state('');
     /** What the list searches for: the text once typing pauses. */
     query = $state('');
-    showInactive = $state(false);
+    showArchived = $state(false);
 
     #labels: ListSearchLabels;
     #search = debounce(() => {
@@ -76,23 +76,23 @@ export class ListSearch implements HeaderSearch {
         return back;
     }
 
-    /** Start afresh, with the inactive items hidden unless asked for. */
-    reset(showInactive = false): void {
+    /** Start afresh, out of the archives unless asked for. */
+    reset(showArchived = false): void {
         this.stop();
         this.#focusBack = false;
-        this.showInactive = showInactive;
+        this.showArchived = showArchived;
     }
 
-    /** The header toggle that brings the inactive items back into the list.
-     *  It only reads, so it stays usable offline. */
-    inactiveToggle(): HeaderAction {
+    /** The header toggle that shows the archived items instead of the
+     *  others. It only reads, so it stays usable offline. */
+    archivesToggle(): HeaderAction {
         return {
             icon: Archive,
-            label: this.#labels.showInactive(),
+            label: this.#labels.archives(),
             onclick: () => {
-                this.showInactive = !this.showInactive;
+                this.showArchived = !this.showArchived;
             },
-            pressed: this.showInactive,
+            pressed: this.showArchived,
             offlineSafe: true,
         };
     }

@@ -299,9 +299,9 @@ Then('the sheet offers {string}', async ({ page }, title: string) => {
 });
 
 Then(
-    'the sheet offers {string} as inactive',
+    'the sheet offers {string} as archived',
     async ({ page }, title: string) => {
-        await expect(sheetRow(page, title).first()).toContainText('Inactive');
+        await expect(sheetRow(page, title).first()).toContainText('Archived');
     },
 );
 
@@ -663,7 +663,7 @@ Then('I do not see the setlist {string}', async ({ page }, name: string) => {
             .first()
             .or(
                 page.getByText(
-                    /^(No setlists yet|Every setlist is inactive\.)$/,
+                    /^(No setlists yet|Every setlist is archived\.)$/,
                 ),
             ),
     ).toBeVisible();
@@ -803,7 +803,7 @@ Then(
     },
 );
 
-// --- Inactive setlists ---
+// --- Archived setlists ---
 
 /** The setlist rows of the list in the master pane. */
 function setlistListRows(page: Page) {
@@ -811,14 +811,14 @@ function setlistListRows(page: Page) {
 }
 
 Given(
-    'the setlist {string} is inactive',
+    'the setlist {string} is archived',
     async ({ workerServers }, name: string) => {
         setSetlistActive(workerServers.dbPath, fanfareSlug, name, false);
     },
 );
 
 When(
-    'I turn off the setlist {string}',
+    'I archive the setlist {string}',
     async ({ page, workerServers }, name: string) => {
         const setlistId = getSetlistId(workerServers.dbPath, fanfareSlug, name);
         await page.goto(
@@ -833,16 +833,16 @@ When(
             { timeout: 10_000 },
         );
         // The switch hides its checkbox, so the visible label is what flips it.
-        const field = page.locator('label', { hasText: 'Active' });
-        await field.getByText('Active', { exact: true }).click();
-        await expect(field.locator('input[type="checkbox"]')).not.toBeChecked();
+        const field = page.locator('label', { hasText: 'Archived' });
+        await field.getByText('Archived', { exact: true }).click();
+        await expect(field.locator('input[type="checkbox"]')).toBeChecked();
         expect((await saved).ok()).toBe(true);
     },
 );
 
-When('I show the inactive setlists', async ({ page }) => {
+When('I open the archived setlists', async ({ page }) => {
     const toggle = page
-        .getByRole('button', { name: 'Show inactive setlists' })
+        .getByRole('button', { name: 'Archived setlists', exact: true })
         .filter({ visible: true })
         .first();
     await toggle.click();
@@ -850,12 +850,12 @@ When('I show the inactive setlists', async ({ page }) => {
 });
 
 Then(
-    'the setlist {string} is listed as inactive',
+    'the setlist {string} is listed as archived',
     async ({ page }, name: string) => {
         // The mark is an icon, named for screen readers in the row's link.
         await expect(
             setlistListRows(page).filter({ hasText: name }).first(),
-        ).toContainText('Inactive');
+        ).toContainText('Archived');
     },
 );
 

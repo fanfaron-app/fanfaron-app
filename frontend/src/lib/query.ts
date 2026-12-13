@@ -54,6 +54,7 @@ import {
 } from '@tanstack/svelte-query';
 import { apiFetch } from '#lib/api.ts';
 import { apiErrorMessage, WriteError } from '#lib/errors.ts';
+import type { PieceFilter } from '#lib/list-sources.ts';
 import { offline } from '#lib/stores/network.ts';
 
 declare module '@tanstack/svelte-query' {
@@ -345,20 +346,15 @@ export const qk = {
     // detail depend on it, so distinct filters must be distinct cache entries.
     expense: (scope: string, id: string, variant = '') =>
         ['expense', scope, id, variant] as const,
-    pieces: (scope: string, search: string, withInactive: boolean) =>
-        ['pieces', scope, search, withInactive ? 'all' : 'active'] as const,
+    pieces: (scope: string, search: string, filter: PieceFilter) =>
+        ['pieces', scope, search, filter] as const,
     // Every piece of a band, in one list. It stays under 'pieces' so that what
     // drops the piece lists drops it too. The object in third place keeps it
     // apart from a search of the paged list, which has a string there. Its data
     // is an array, not the pages of the paged list: a `setQueriesData` on
     // ['pieces'] meets both.
-    pieceIndex: (slug: string, withInactive: boolean) =>
-        [
-            'pieces',
-            slug,
-            { every: true },
-            withInactive ? 'all' : 'active',
-        ] as const,
+    pieceIndex: (slug: string, filter: PieceFilter) =>
+        ['pieces', slug, { every: true }, filter] as const,
     // variant carries the setlist/position context that changes the neighbours.
     piece: (scope: string, id: string, variant = '') =>
         ['piece', scope, id, variant] as const,

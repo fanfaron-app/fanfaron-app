@@ -33,16 +33,19 @@ const allSetlists = $derived(query.data ?? []);
 // The list is held in full, so the search filters it here.
 const searched = $derived(foldText(setlistSearch.query));
 
-// The inactive setlists stay out unless asked for: the partitions layout
-// turns the toggle off on each visit. A search looks through them too, so a
-// setlist the band no longer plays is never taken for deleted. A row cached
-// before the field existed counts as active.
+// The archives show only the archived setlists, and the list the others:
+// the partitions layout turns the toggle off on each visit. Out of the
+// archives, a search looks through the archived ones too, so a setlist the
+// band no longer plays is never taken for deleted. A row cached before the
+// field existed counts as active.
+const archives = $derived(setlistSearch.showArchived);
 const setlists = $derived(
-    allSetlists.filter((s) =>
-        searched
-            ? foldText(s.name).includes(searched)
-            : s.is_active !== false || setlistSearch.showInactive,
-    ),
+    allSetlists.filter((s) => {
+        const archived = s.is_active === false;
+        if (archives && !archived) return false;
+        if (searched) return foldText(s.name).includes(searched);
+        return archives || !archived;
+    }),
 );
 
 let box = $state<HTMLDivElement>();
@@ -63,6 +66,13 @@ function rowHref(s: SetlistSummary, read = false): string {
 </script>
 
 <div bind:this={box} class="space-y-3">
+	{#if archives}
+		<!-- The header's toggle alone says little on a phone. -->
+		<h2 class="flex items-center gap-2 px-3 text-sm font-medium text-surface-700-300">
+			<Archive size={16} aria-hidden="true" />
+			{m.setlists_archives()}
+		</h2>
+	{/if}
 	{#if query.isPending}
 		<!-- Rows with the markup of the setlists, so they are as tall: the
 		     name, the count of tunes, and the play button. -->
@@ -82,10 +92,12 @@ function rowHref(s: SetlistSummary, read = false): string {
 	{:else if setlists.length === 0 && searched}
 		<!-- A search with no result says so, without the empty state. -->
 		<p class="text-surface-600-400 text-sm py-4 text-center">{m.common_noResults()}</p>
+	{:else if setlists.length === 0 && archives}
+		<EmptyState icon={Archive} message={m.setlists_noArchives()} />
 	{:else if setlists.length === 0}
-		<EmptyState icon={ListMusic} message={m.setlists_allInactive()}>
-			<button type="button" class="btn btn-sm preset-tonal" onclick={() => (setlistSearch.showInactive = true)}>
-				{m.setlists_showInactive()}
+		<EmptyState icon={ListMusic} message={m.setlists_allArchived()}>
+			<button type="button" class="btn btn-sm preset-tonal" onclick={() => (setlistSearch.showArchived = true)}>
+				{m.setlists_showArchives()}
 			</button>
 		</EmptyState>
 	{:else}
@@ -98,7 +110,7 @@ function rowHref(s: SetlistSummary, read = false): string {
 						use:morphToDetail
 						class="block rounded-lg px-3 py-2.5 border-2 relative row-press transition-colors {s.tune_count > 0 ? 'pr-14' : ''} {currentSetlistId === s.id ? 'bg-primary-500/10 border-primary-500/30' : 'border-transparent hover:bg-surface-100-900'}"
 					>
-						<span class="flex items-center gap-1.5 text-sm"><span class="min-w-0 line-clamp-1"><span class="font-medium {s.is_active === false ? 'text-surface-500' : ''}">{s.name}</span>{#if aggregated && s.fanfare_name}<span class="text-surface-400 font-normal">{` · ${s.fanfare_name}`}</span>{/if}</span>{#if s.is_active === false}<Archive size={13} class="shrink-0 text-surface-400" aria-hidden="true" /><span class="sr-only">{m.setlists_inactiveBadge()}</span>{/if}</span>
+						<span class="flex items-center gap-1.5 text-sm"><span class="min-w-0 line-clamp-1"><span class="font-medium {s.is_active === false && !archives ? 'text-surface-500' : ''}">{s.name}</span>{#if aggregated && s.fanfare_name}<span class="text-surface-400 font-normal">{` · ${s.fanfare_name}`}</span>{/if}</span>{#if s.is_active === false && !archives}<Archive size={13} class="shrink-0 text-surface-400" aria-hidden="true" /><span class="sr-only">{m.setlists_archivedBadge()}</span>{/if}</span>
 						<span class="block text-xs text-surface-400 line-clamp-1">{tunesLine(s.tune_count, setlistLength(s))}</span>
 					</a>
 					{#if s.tune_count > 0}

@@ -166,13 +166,13 @@ async function downloadNow() {
 					onCheckedChange={(e) => toggleKeepInactive(e.checked)}
 					class="flex items-center justify-between gap-3"
 				>
-					<Switch.Label class="text-sm">{m.offline_keepInactive()}</Switch.Label>
+					<Switch.Label class="text-sm">{m.offline_keepArchived()}</Switch.Label>
 					<Switch.Control>
 						<Switch.Thumb />
 					</Switch.Control>
 					<Switch.HiddenInput />
 				</Switch>
-				<p class="text-sm text-surface-600-400">{m.offline_keepInactiveHint()}</p>
+				<p class="text-sm text-surface-600-400">{m.offline_keepArchivedHint()}</p>
 			</div>
 		{/if}
 

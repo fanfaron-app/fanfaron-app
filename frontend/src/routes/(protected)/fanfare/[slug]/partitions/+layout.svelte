@@ -22,7 +22,7 @@ import {
     neighborItemHref,
     neighborOrFallback,
 } from '#lib/list-neighbors.svelte.ts';
-import { pieceListSource, piecesWithInactive } from '#lib/list-sources.ts';
+import { pieceFilter, pieceListSource } from '#lib/list-sources.ts';
 import { ALL_SCOPE, inAggregate, setlistHref } from '#lib/nav.ts';
 import { reconcile } from '#lib/offline/library.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -241,7 +241,7 @@ const canCreate = $derived(
 const masterActions: HeaderAction[] = $derived(
     masterMode === 'setlists'
         ? [
-              setlistSearch.inactiveToggle(),
+              setlistSearch.archivesToggle(),
               ...(data.musician?.is_board
                   ? [
                         {
@@ -255,7 +255,7 @@ const masterActions: HeaderAction[] = $derived(
         : masterMode === 'reading'
           ? []
           : [
-                pieceSearch.inactiveToggle(),
+                pieceSearch.archivesToggle(),
                 {
                     icon: Plus,
                     label: m.partitions_newPiece(),
@@ -308,7 +308,7 @@ const nextId = $derived(
 );
 
 // In the library, the neighbours of the list beside the piece, with its search
-// and its inactive pieces: in the aggregated view, a swipe goes on to the next
+// and its archives: in the aggregated view, a swipe goes on to the next
 // band's piece. In a setlist, the piece's own neighbours follow the setlist.
 const fromList = listNeighbors(() => ({
     source:
@@ -316,7 +316,7 @@ const fromList = listNeighbors(() => ({
             ? pieceListSource(
                   isAll ? ALL_SCOPE : (slug ?? ''),
                   pieceSearch.query,
-                  piecesWithInactive(pieceSearch),
+                  pieceFilter(pieceSearch),
               )
             : null,
     id: page.params.pieceId ?? null,
@@ -428,7 +428,7 @@ let committedSide = $state<'previous' | 'next' | null>(null);
 					title={m.fanfare_navPartitions()}
 					onCreate={canCreate ? openCreate : undefined}
 					{createLabel}
-					actions={masterMode === 'pieces' ? [pieceSearch.inactiveToggle()] : masterMode === 'setlists' ? [setlistSearch.inactiveToggle()] : []}
+					actions={masterMode === 'pieces' ? [pieceSearch.archivesToggle()] : masterMode === 'setlists' ? [setlistSearch.archivesToggle()] : []}
 					search={masterSearch}
 				/>
 			{/if}

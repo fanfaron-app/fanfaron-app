@@ -306,7 +306,7 @@ Then('I do not see the {string} action', async ({ page }, name: string) => {
 });
 
 Given(
-    'the piece {string} is inactive',
+    'the piece {string} is archived',
     async ({ workerServers }, title: string) => {
         setPieceActive(workerServers.dbPath, fanfareSlug, title, false);
     },
@@ -318,16 +318,39 @@ When('I edit the piece', async ({ page }) => {
 });
 
 // The switch hides its checkbox, so the visible label is what flips it.
+When('I turn on {string}', async ({ page }, label: string) => {
+    const field = page.locator('label', { hasText: label });
+    await field.getByText(label, { exact: true }).click();
+    await expect(field.locator('input[type="checkbox"]')).toBeChecked();
+});
+
 When('I turn off {string}', async ({ page }, label: string) => {
     const field = page.locator('label', { hasText: label });
     await field.getByText(label, { exact: true }).click();
     await expect(field.locator('input[type="checkbox"]')).not.toBeChecked();
 });
 
-When('I show the inactive pieces', async ({ page }) => {
-    const toggle = page.getByRole('button', { name: 'Show inactive pieces' });
+When('I close the search', async ({ page }) => {
+    await page
+        .getByRole('button', { name: 'Close the search', exact: true })
+        .filter({ visible: true })
+        .first()
+        .click();
+});
+
+When('I open the archived pieces', async ({ page }) => {
+    const toggle = page
+        .getByRole('button', { name: 'Archived pieces', exact: true })
+        .filter({ visible: true })
+        .first();
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+});
+
+When('I include the archived pieces', async ({ page }) => {
+    const chip = page.getByRole('button', { name: 'Include archived pieces' });
+    await chip.click();
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
 });
 
 When('I search for the piece {string}', async ({ page }, text: string) => {
@@ -346,16 +369,33 @@ Then(
     },
 );
 
+Then('the piece {string} is in the list', async ({ page }, title: string) => {
+    await expect(
+        page.locator('li[id^="piece-list-"] a').filter({ hasText: title }),
+    ).toBeVisible();
+});
+
 Then(
-    'the piece {string} is listed as inactive',
+    'the piece {string} is listed as archived',
     async ({ page }, title: string) => {
         // The mark is an icon, named for screen readers in the row's link.
         await expect(
             page
                 .locator('li[id^="piece-list-"] a')
                 .filter({ hasText: title })
-                .filter({ hasText: 'Inactive' }),
+                .filter({ hasText: 'Archived' }),
         ).toBeVisible();
+    },
+);
+
+Then(
+    'the piece {string} is not marked archived',
+    async ({ page }, title: string) => {
+        const row = page
+            .locator('li[id^="piece-list-"] a')
+            .filter({ hasText: title });
+        await expect(row).toBeVisible();
+        await expect(row).not.toContainText('Archived');
     },
 );
 

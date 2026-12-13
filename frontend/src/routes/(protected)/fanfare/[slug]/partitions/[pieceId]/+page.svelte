@@ -728,9 +728,9 @@ interface PieceOption {
 }
 
 // The pieces to change to: the setlist's tunes, or the library. The library
-// holds the same pieces as the swipe goes through: the active ones from an
-// active piece, every one from an inactive piece. The list is fetched when the
-// reader opens, so the sheet opens full. It is only refreshed while the sheet
+// holds the pieces in the same state as this one: the active ones from an
+// active piece, the archived ones from an archived piece. The list is fetched
+// when the reader opens, so the sheet opens full. It is only refreshed while the sheet
 // is open: the whole library is not fetched again each time the app comes back
 // to the front during a reading.
 let pieceMenuOpen = $state(false);
@@ -738,7 +738,7 @@ const setlistTunesOptions = $derived(
     setlistCtx ? setlistOptions(fanfareSlug, setlistCtx.id) : null,
 );
 const libraryOptions = $derived(
-    pieceIndexOptions(fanfareSlug, !piece.is_active),
+    pieceIndexOptions(fanfareSlug, piece.is_active ? 'active' : 'archived'),
 );
 const setlistTunes = createQuery(() => ({
     ...setlistOptions(fanfareSlug, setlistCtx?.id ?? ''),
@@ -1011,7 +1011,7 @@ const detailActions = $derived.by(() => {
 </svelte:head>
 
 {#if !preview || committed}
-	<PageHeader title={piece.title} titleSuffix={piece.composer} badge={piece.is_active ? null : m.partitions_inactiveBadge()} {subtitle} actions={detailActions} backHref={backHref} />
+	<PageHeader title={piece.title} titleSuffix={piece.composer} badge={piece.is_active ? null : m.partitions_archivedBadge()} {subtitle} actions={detailActions} backHref={backHref} />
 {/if}
 
 <section class="space-y-5">

@@ -295,15 +295,15 @@ When(
     },
 );
 
-When('I also keep inactive pieces offline', async ({ page }) => {
+When('I also keep archived pieces offline', async ({ page }) => {
     const field = page.locator('label', {
-        hasText: 'Also keep inactive pieces',
+        hasText: 'Also keep archived pieces',
     });
-    await field.getByText('Also keep inactive pieces', { exact: true }).click();
+    await field.getByText('Also keep archived pieces', { exact: true }).click();
     const input = field.locator('input[type="checkbox"]');
     await expect(input).toBeChecked();
     // Frozen for the whole sync, like a ticked instrument: enabled again once the
-    // inactive pieces' parts have come down.
+    // archived pieces' parts have come down.
     await expect(input).toBeEnabled({ timeout: 20000 });
 });
 

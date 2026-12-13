@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { get, writable } from 'svelte/store';
 import { apiFetch, apiUrl } from '#lib/api.ts';
 import { getConnectionType } from '#lib/capacitor-network.ts';
+import { activeParam } from '#lib/list-sources.ts';
 import { PDF_ASSET_URLS } from '#lib/pdf.ts';
 import { fetchPieceIndex } from '#lib/queries/pieces.ts';
 import { offline } from '#lib/stores/network.ts';
@@ -259,17 +260,24 @@ async function warmDetail(slug: string, id: string): Promise<void> {
  * issues so the cache keys line up.
  */
 async function warmList(slug: string): Promise<void> {
-    // The active pieces, and every piece: the inactive ones are a toggle away
-    // in the list.
-    for (const filter of ['&active=true', '']) {
+    // The reader's lists: the active pieces, the archived ones, and every
+    // piece for the sheet that adds tunes to a setlist.
+    for (const filter of ['active', 'archived', 'all'] as const) {
         try {
-            // The reader's list of every piece.
-            await fetchPieceIndex(slug, filter === '');
+            await fetchPieceIndex(slug, filter);
+        } catch {
+            // Best-effort. The pages below are warmed even when this fails.
+        }
+        // The list shows the active pieces or the archives. Every piece
+        // only shows in a search, which needs the network.
+        const active = activeParam(filter);
+        if (!active) continue;
+        try {
             let cursor: string | null = null;
             for (let guard = 0; guard < 100; guard++) {
                 const url = cursor
-                    ? `/api/fanfare/${slug}/pieces?limit=20${filter}&cursor=${encodeURIComponent(cursor)}`
-                    : `/api/fanfare/${slug}/pieces?limit=20${filter}`;
+                    ? `/api/fanfare/${slug}/pieces?limit=20&active=${active}&cursor=${encodeURIComponent(cursor)}`
+                    : `/api/fanfare/${slug}/pieces?limit=20&active=${active}`;
                 const res = await apiFetch(url);
                 if (!res.ok) break;
                 cursor = (await res.json()).next_cursor;
@@ -463,7 +471,13 @@ async function runPass(
         perInstrument,
     });
 
-    if (toWarm.length || removed || seen === null) await warmList(slug);
+    // A device synced before the archives had their own list lacks it.
+    const archivesCold = !cached.has(
+        `/api/fanfare/${slug}/pieces?limit=20&active=false`,
+    );
+    if (toWarm.length || removed || seen === null || archivesCold) {
+        await warmList(slug);
+    }
     for (const p of toWarm) await warmDetail(slug, p.id);
     await setInactiveSeen(slug, inactive);
     await warmRenderer();

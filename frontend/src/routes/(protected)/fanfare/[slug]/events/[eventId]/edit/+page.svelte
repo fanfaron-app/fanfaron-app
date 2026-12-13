@@ -1094,7 +1094,7 @@ function handleDelete() {
 			<span class="flex items-center gap-3">
 				<span class="size-8 shrink-0 rounded-md bg-primary-500/10 text-primary-800-200 flex items-center justify-center"><ListMusic size={16} /></span>
 				<span class="min-w-0">
-					<span class="flex items-center gap-1.5 text-sm font-medium"><span class="truncate {sl.is_active === false ? 'text-surface-500' : ''}">{sl.name}</span>{#if sl.is_active === false}<Archive size={13} class="shrink-0 text-surface-400" aria-hidden="true" /><span class="sr-only">{m.setlists_inactiveBadge()}</span>{/if}</span>
+					<span class="flex items-center gap-1.5 text-sm font-medium"><span class="truncate {sl.is_active === false ? 'text-surface-500' : ''}">{sl.name}</span>{#if sl.is_active === false}<Archive size={13} class="shrink-0 text-surface-400" aria-hidden="true" /><span class="sr-only">{m.setlists_archivedBadge()}</span>{/if}</span>
 					<span class="block truncate text-xs text-surface-500">{m.setlists_tuneCount({ count: sl.tune_count })} · {m.setlists_eventCount({ count: sl.event_count })}</span>
 				</span>
 			</span>

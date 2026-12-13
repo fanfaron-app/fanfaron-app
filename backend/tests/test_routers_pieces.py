@@ -755,7 +755,8 @@ async def test_get_piece_neighbors(test_client, async_session, fake_redis):
 async def test_get_piece_neighbors_follow_its_state(
     test_client, async_session, fake_redis
 ):
-    """From an active piece the next ones are active; from an inactive one, any."""
+    """The neighbours of an active piece are active, those of an archived one
+    archived."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     await _seed_piece(async_session, fanfare.id, "Alpha", [(None, [trumpet])])
@@ -765,27 +766,22 @@ async def test_get_piece_neighbors_follow_its_state(
     charlie = await _seed_piece(
         async_session, fanfare.id, "Charlie", [(None, [trumpet])]
     )
-    await _seed_piece(
+    delta = await _seed_piece(
         async_session, fanfare.id, "Delta", [(None, [trumpet])], is_active=False
     )
 
     active = (
         await test_client.get(f"/api/fanfare/{fanfare.slug}/pieces/{charlie.id}")
     ).json()
-    inactive = (
+    archived = (
         await test_client.get(f"/api/fanfare/{fanfare.slug}/pieces/{bravo.id}")
     ).json()
 
-    alpha = (
-        await test_client.get(
-            f"/api/fanfare/{fanfare.slug}/pieces/{inactive['previous_id']}"
-        )
-    ).json()
     assert active["is_active"] is True
     assert active["next_id"] is None
-    assert inactive["is_active"] is False
-    assert alpha["title"] == "Alpha"
-    assert inactive["next_id"] == str(charlie.id)
+    assert archived["is_active"] is False
+    assert archived["previous_id"] is None
+    assert archived["next_id"] == str(delta.id)
 
 
 @pytest.mark.asyncio

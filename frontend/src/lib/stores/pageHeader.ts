@@ -9,7 +9,7 @@ export interface PageHeaderState {
      *  the same thing, and it is the title that gives way when the line is too
      *  narrow for both. */
     titleSuffix: string | null;
-    /** A short state beside the title, such as "Inactive" on a piece. */
+    /** A short state beside the title, such as "Archived" on a piece. */
     badge: string | null;
     subtitle: string | null;
     actions: HeaderAction[];

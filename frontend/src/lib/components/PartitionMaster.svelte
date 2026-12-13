@@ -86,7 +86,7 @@ const shownValue = $derived(
 			compact={!aggregated}
 			fanfareSlug={aggregated ? '' : fanfareSlug}
 			currentPieceId={page.params.pieceId}
-			currentPieceInactive={(page.data as { piece?: { is_active?: boolean } }).piece?.is_active === false}
+			currentPieceArchived={(page.data as { piece?: { is_active?: boolean } }).piece?.is_active === false}
 			ownsSearch={live}
 		/>
 	{:else}

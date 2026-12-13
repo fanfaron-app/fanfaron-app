@@ -106,7 +106,7 @@ Feature: Offline access
     it. So they come down with the parts, once, and on Wi-Fi like everything
     else here.
 
-    The parts of inactive pieces stay off the device unless asked for: a band
+    The parts of archived pieces stay off the device unless asked for: a band
     keeps years of tunes it no longer plays, and they would fill a phone for
     nothing. Their metadata still comes down, so they show as not kept.
 
@@ -179,34 +179,34 @@ Feature: Offline access
       Then the part is available offline
 
     @member
-    Scenario: The parts of inactive pieces are not kept offline
+    Scenario: The parts of archived pieces are not kept offline
       Given I am logged in as a member
       And I have added the piece "Pata Pata"
-      And the piece "Pata Pata" is inactive
+      And the piece "Pata Pata" is archived
       And I navigate to the offline settings page
       And I keep the "Trombone" parts offline
       And I navigate to the sheet music page
       And I open the piece "Caravan"
       And I can read the piece's parts
       When I go offline
-      And I show the inactive pieces
+      And I open the archived pieces
       And I open the piece "Pata Pata"
       And I view the part full-screen
       Then the part is not available offline
 
     @member
-    Scenario: Keep the parts of inactive pieces too
+    Scenario: Keep the parts of archived pieces too
       Given I am logged in as a member
       And I have added the piece "Pata Pata"
-      And the piece "Pata Pata" is inactive
+      And the piece "Pata Pata" is archived
       And I navigate to the offline settings page
       And I keep the "Trombone" parts offline
-      When I also keep inactive pieces offline
+      When I also keep archived pieces offline
       And I navigate to the sheet music page
       And I open the piece "Caravan"
       And I can read the piece's parts
       And I go offline
-      And I show the inactive pieces
+      And I open the archived pieces
       And I open the piece "Pata Pata"
       Then I can read the piece's parts
 

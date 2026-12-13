@@ -339,7 +339,7 @@ class ManifestPieceResponse(DocModel):
 
     id: UUID
     is_active: bool
-    """An app keeps the parts of inactive pieces only when asked to."""
+    """An app keeps the parts of archived pieces only when asked to."""
 
     files: list["ManifestFileResponse"]
 
@@ -696,8 +696,8 @@ async def list_pieces(
 ) -> PieceListResponse:
     """List the fanfare's pieces alphabetically with cursor pagination.
 
-    `active` keeps only the pieces the band plays, or only those it no longer
-    plays. Left out, both come.
+    `active` keeps only the pieces the band plays, or only the archived ones.
+    Left out, both come.
     """
     stmt = (
         _piece_query()
@@ -958,12 +958,9 @@ async def get_piece(
                 setlist=neighbors.setlist,
             )
 
-    # From an active piece the neighbours are the active ones, as the list
-    # shows by default. An inactive piece is only reached with every piece
-    # listed, so from there the neighbours are all of them.
-    conditions = _search_conditions(
-        fanfare.id, search, True if piece.is_active else None
-    )
+    # The neighbours share the piece's state, as the list does: the active
+    # pieces by default, the archived ones in the archives.
+    conditions = _search_conditions(fanfare.id, search, piece.is_active)
     piece_tuple = tuple_(func.lower(col(Piece.title)), col(Piece.id))
     ref_tuple = (piece.title.lower(), piece.id)
 

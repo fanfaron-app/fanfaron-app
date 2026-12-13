@@ -192,7 +192,7 @@ export async function prefetchAnnouncements(scope: string): Promise<void> {
 }
 
 /** The pieces of a scope, or its setlists. The piece list starts with no
- *  search and without the inactive pieces each time it is shown. */
+ *  search and without the archives each time it is shown. */
 export async function prefetchPartitions(
     scope: string,
     pathname: string,
@@ -205,7 +205,7 @@ export async function prefetchPartitions(
         return;
     }
     if (!sectionOn(scope, 'partitions', user)) return;
-    await prefetchSource(pieceListSource(scope, '', false));
+    await prefetchSource(pieceListSource(scope, '', 'active'));
 }
 
 /** The claims of a scope: the directory the board reads, or a member's own

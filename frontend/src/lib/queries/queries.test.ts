@@ -86,7 +86,7 @@ describe('the piece index', () => {
         vi.mocked(apiFetch)
             .mockResolvedValueOnce(piecePage(['Caravan'], 'c1'))
             .mockResolvedValueOnce(piecePage(['Zombie'], null));
-        const pieces = await fetchPieceIndex('brass', false);
+        const pieces = await fetchPieceIndex('brass', 'active');
         expect(pieces.map((p) => p.title)).toEqual(['Caravan', 'Zombie']);
         expect(vi.mocked(apiFetch).mock.calls.map((c) => c[0])).toEqual([
             '/api/fanfare/brass/pieces?limit=100&active=true',
@@ -94,19 +94,23 @@ describe('the piece index', () => {
         ]);
     });
 
-    it('lists the inactive pieces too when asked', async () => {
-        vi.mocked(apiFetch).mockResolvedValueOnce(piecePage([], null));
-        await fetchPieceIndex('brass', true);
-        expect(vi.mocked(apiFetch).mock.lastCall?.[0]).toBe(
+    it('lists every piece, or only the archived ones', async () => {
+        vi.mocked(apiFetch)
+            .mockResolvedValueOnce(piecePage([], null))
+            .mockResolvedValueOnce(piecePage([], null));
+        await fetchPieceIndex('brass', 'all');
+        await fetchPieceIndex('brass', 'archived');
+        expect(vi.mocked(apiFetch).mock.calls.map((c) => c[0])).toEqual([
             '/api/fanfare/brass/pieces?limit=100',
-        );
+            '/api/fanfare/brass/pieces?limit=100&active=false',
+        ]);
     });
 
     it('stops on a cursor it has already followed', async () => {
         vi.mocked(apiFetch)
             .mockResolvedValueOnce(piecePage(['Caravan'], 'c1'))
             .mockResolvedValueOnce(piecePage(['Zombie'], 'c1'));
-        const pieces = await fetchPieceIndex('brass', false);
+        const pieces = await fetchPieceIndex('brass', 'active');
         expect(pieces.map((p) => p.title)).toEqual(['Caravan', 'Zombie']);
         expect(apiFetch).toHaveBeenCalledTimes(2);
     });

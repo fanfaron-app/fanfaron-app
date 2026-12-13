@@ -72,7 +72,7 @@ Feature: Setlists
     one. A tune already in the setlist shows its positions; picking it again
     adds it once more. The last tune added can be taken back from the sheet.
     The sheet searches titles and composers. As in the library, it leaves the
-    inactive pieces out until asked for them, but a search looks through them
+    archived pieces out until asked for them, but a search looks through them
     too.
 
     @board
@@ -115,25 +115,25 @@ Feature: Setlists
       Then the sheet offers "Caravan"
 
     @board
-    Scenario: Inactive pieces are offered only on demand
+    Scenario: Archived pieces are offered only on demand
       Given I am logged in as a board member
       And I have a setlist "Spring Concert"
       And I have added the piece "Car Wash"
-      And the piece "Car Wash" is inactive
+      And the piece "Car Wash" is archived
       When I open the sheet to add tunes
       Then the sheet does not offer "Car Wash"
-      When I show the inactive pieces
+      When I include the archived pieces
       Then the sheet offers "Car Wash"
 
     @board
-    Scenario: A search in the sheet finds inactive pieces too
+    Scenario: A search in the sheet finds archived pieces too
       Given I am logged in as a board member
       And I have a setlist "Spring Concert"
       And I have added the piece "Car Wash"
-      And the piece "Car Wash" is inactive
+      And the piece "Car Wash" is archived
       When I open the sheet to add tunes
       And I search the sheet for "wash"
-      Then the sheet offers "Car Wash" as inactive
+      Then the sheet offers "Car Wash" as archived
 
     @board
     Scenario: Remove a tune from a setlist without deleting the piece
@@ -179,35 +179,38 @@ Feature: Setlists
 
   Rule: Setlists the band no longer plays step aside
 
-    The board marks a setlist inactive once the band no longer plays it. The
-    setlists view then leaves it out, so this season's setlists are not lost
-    among the old ones. A toggle in the header brings the inactive setlists
-    back into the view, lightly marked. The toggle is off on every visit. The
-    events keep the setlists they had, inactive or not, and the sheet that picks
-    an event's setlists only offers the active ones. A copy of an inactive
-    setlist is active: a setlist is copied to be played again.
+    The board archives a setlist once the band no longer plays it. The setlists
+    view then leaves it out, so this season's setlists are not lost among the
+    old ones. A toggle in the header shows the archived setlists instead, under
+    a line that says so. The toggle is off on every visit. The events keep the
+    setlists they had, archived or not, and the sheet that picks an event's
+    setlists only offers the active ones. A copy of an archived setlist is
+    active: a setlist is copied to be played again.
 
     @board
-    Scenario: The board marks a setlist inactive
+    Scenario: The board archives a setlist
       Given I am logged in as a board member
       And I have a setlist "Old Tour"
-      When I turn off the setlist "Old Tour"
+      When I archive the setlist "Old Tour"
       Then I do not see the setlist "Old Tour"
 
     @member
-    Scenario: Show the inactive setlists
+    Scenario: The archives show only the archived setlists
       Given I am logged in as a member
+      And there is a setlist "Spring Concert"
       And there is a setlist "Old Tour"
-      And the setlist "Old Tour" is inactive
+      And the setlist "Old Tour" is archived
       When I navigate to the setlists view
-      And I show the inactive setlists
-      Then the setlist "Old Tour" is listed as inactive
+      And I open the archived setlists
+      Then I see the heading "Archived setlists"
+      And the setlist "Old Tour" is in the list
+      And the setlist "Spring Concert" is not in the list
 
     @member
-    Scenario: An event keeps its inactive setlist
+    Scenario: An event keeps its archived setlist
       Given I am logged in as a member
       And the setlist "Old Tour" with tunes "Caravan" is attached to the event "Town Festival"
-      And the setlist "Old Tour" is inactive
+      And the setlist "Old Tour" is archived
       When I navigate to the event "Town Festival"
       Then the event shows the setlist "Old Tour"
 
@@ -216,25 +219,25 @@ Feature: Setlists
       Given I am logged in as a board member
       And there is a setlist "Spring Concert"
       And there is a setlist "Old Tour"
-      And the setlist "Old Tour" is inactive
+      And the setlist "Old Tour" is archived
       When I edit the event "Town Festival"
       Then the setlists sheet offers "Spring Concert"
       But the setlists sheet does not offer "Old Tour"
 
     @board
-    Scenario: An inactive setlist on an event can still be detached
+    Scenario: An archived setlist on an event can still be detached
       Given I am logged in as a board member
       And the setlist "Old Tour" with tunes "Caravan" is attached to the event "Town Festival"
-      And the setlist "Old Tour" is inactive
+      And the setlist "Old Tour" is archived
       When I edit the event "Town Festival"
       And I untick the setlist "Old Tour" for the event
       Then the event "Town Festival" no longer shows the setlist "Old Tour"
 
     @board
-    Scenario: A copy of an inactive setlist is active
+    Scenario: A copy of an archived setlist is active
       Given I am logged in as a board member
       And I have a setlist "Old Tour" with tunes "Caravan"
-      And the setlist "Old Tour" is inactive
+      And the setlist "Old Tour" is archived
       When I duplicate the setlist "Old Tour"
       Then I see the setlist "Old Tour (copy)"
 
@@ -242,8 +245,8 @@ Feature: Setlists
 
     The search opens from the header, in place of its title, as in the pieces
     list. It looks at the names of the setlists, whatever the accents and the
-    case. It looks through the inactive setlists too, so a setlist the band no
-    longer plays is never taken for deleted. It works offline, as the setlists
+    case. Out of the archives, it looks through the archived setlists too, so a
+    setlist the band no longer plays is never taken for deleted. It works offline, as the setlists
     view does.
 
     @member
@@ -257,13 +260,13 @@ Feature: Setlists
       And the setlist "Spring Concert" is not in the list
 
     @member
-    Scenario: A search finds inactive setlists too
+    Scenario: A search finds archived setlists too
       Given I am logged in as a member
       And there is a setlist "Old Tour"
-      And the setlist "Old Tour" is inactive
+      And the setlist "Old Tour" is archived
       When I navigate to the setlists view
       And I search for the setlist "old"
-      Then the setlist "Old Tour" is listed as inactive
+      Then the setlist "Old Tour" is listed as archived
 
   Rule: An event shows its setlists compactly
 

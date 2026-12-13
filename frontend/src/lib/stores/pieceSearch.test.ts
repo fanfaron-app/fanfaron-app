@@ -30,14 +30,14 @@ describe('pieceSearch', () => {
         expect(pieceSearch.query).toBe('');
     });
 
-    it('starts each visit with the inactive pieces hidden, unless asked for', () => {
-        pieceSearch.inactiveToggle().onclick?.({} as MouseEvent);
-        expect(pieceSearch.showInactive).toBe(true);
-        expect(pieceSearch.inactiveToggle().pressed).toBe(true);
+    it('starts each visit out of the archives, unless asked for', () => {
+        pieceSearch.archivesToggle().onclick?.({} as MouseEvent);
+        expect(pieceSearch.showArchived).toBe(true);
+        expect(pieceSearch.archivesToggle().pressed).toBe(true);
         pieceSearch.reset();
-        expect(pieceSearch.showInactive).toBe(false);
+        expect(pieceSearch.showArchived).toBe(false);
         pieceSearch.reset(true);
-        expect(pieceSearch.showInactive).toBe(true);
+        expect(pieceSearch.showArchived).toBe(true);
     });
 
     it('hands the focus back to the magnifier once, after a close', () => {
