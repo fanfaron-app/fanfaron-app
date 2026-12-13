@@ -391,13 +391,13 @@ async def _band_dates(session: AsyncSession) -> list[datetime]:
 async def _memberships(session: AsyncSession) -> list[tuple[datetime, datetime | None]]:
     """When each musician of a real band joined, and left if they did.
 
-    An approximation: the app records when a musician was invited, not when
-    they accepted, and a former musician invited again gets their old row
-    back, so they count from their first arrival and without the gap.
+    An approximation. A membership dates from its acceptance, but those from
+    before December 2026 date from their invitation. A former musician who comes
+    back gets their old membership back, so they count from their first arrival
+    and without the gap.
     """
     result = await session.execute(
         sa_select(col(Musician.created_at), col(Musician.left_at)).where(
-            col(Musician.is_pending).is_(False),
             col(Musician.fanfare_id).in_(select(Fanfare.id).where(real_band())),
         )
     )
@@ -551,7 +551,6 @@ async def _band_sizes(session: AsyncSession, bands: list[Fanfare]) -> dict[UUID,
         sa_select(col(Musician.fanfare_id), func.count())
         .where(
             col(Musician.fanfare_id).in_([band.id for band in bands]),
-            col(Musician.is_pending).is_(False),
             col(Musician.left_at).is_(None),
         )
         .group_by(col(Musician.fanfare_id))

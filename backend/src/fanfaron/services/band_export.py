@@ -227,7 +227,6 @@ async def _members(session: AsyncSession, fanfare: Fanfare) -> list[dict[str, An
         .options(selectinload(Musician.user))
         .where(
             col(Musician.fanfare_id) == fanfare.id,
-            col(Musician.is_pending).is_(False),
         )
         .order_by(col(Musician.created_at)),
     )

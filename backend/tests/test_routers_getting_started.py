@@ -15,6 +15,7 @@ from tests.factories import (
     AnnouncementFactory,
     EventFactory,
     FanfareFactory,
+    InvitationFactory,
     MusicianFactory,
     PieceFactory,
     UserFactory,
@@ -59,9 +60,8 @@ async def _musician(
     user = UserFactory()
     session.add(user)
     await session.commit()
-    musician = MusicianFactory(
-        user_id=user.id, fanfare_id=fanfare.id, role=role, is_pending=pending
-    )
+    factory = InvitationFactory if pending else MusicianFactory
+    musician = factory(user_id=user.id, fanfare_id=fanfare.id, role=role)
     session.add(musician)
     await session.commit()
     return musician
@@ -267,7 +267,6 @@ async def test_the_account_tells_until_when_each_band_shows_the_card(
             user_id=founder.user_id,
             fanfare_id=older.id,
             role=MusicianRole.BOARD,
-            is_pending=False,
         )
     )
     await async_session.commit()

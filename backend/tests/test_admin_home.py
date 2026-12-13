@@ -30,6 +30,7 @@ from fanfaron.team_time import PARIS
 from tests.factories import (
     EventFactory,
     FanfareFactory,
+    InvitationFactory,
     MusicianFactory,
     OTPCodeFactory,
     UserFactory,
@@ -132,24 +133,22 @@ async def test_the_home_lists_what_waits_for_the_team(
         dominique,
         creator,
         demo,
-        MusicianFactory(
+        InvitationFactory(
             user_id=invited.id,
             fanfare_id=empty.id,
             role=MusicianRole.BOARD,
-            invited_identifier="ana@example.com",
-            invited_at=NOW - timedelta(days=12),
+            identifier="ana@example.com",
+            created_at=NOW - timedelta(days=12),
         ),
         MusicianFactory(
             user_id=founder.id,
             fanfare_id=running.id,
             role=MusicianRole.BOARD,
-            is_pending=False,
         ),
         MusicianFactory(
             user_id=mover.id,
             fanfare_id=moving.id,
             role=MusicianRole.BOARD,
-            is_pending=False,
         ),
         Activity(
             fanfare_id=running.id,

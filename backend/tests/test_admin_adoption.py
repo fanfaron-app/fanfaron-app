@@ -46,7 +46,6 @@ async def test_the_adoption_page_draws_the_weeks(client, db_session_maker):
             MusicianFactory(
                 user_id=ana.id,
                 fanfare_id=band.id,
-                is_pending=False,
                 created_at=now - timedelta(days=40),
             ),
             ClientVersion(

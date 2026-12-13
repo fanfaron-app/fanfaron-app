@@ -137,15 +137,13 @@ async def _build_arrangers(
 
     musician_ids = {meta.musician_id for meta in metas if meta.musician_id}
     if musician_ids:
-        # Not a pending invitation: a credit is read off a profile, and nobody
-        # who has yet to accept has agreed to have theirs read. Answering 404
-        # rather than naming the reason keeps it from saying whether the line
-        # exists.
+        # A member of this band, past or present: a credit is read off a
+        # profile. Answering 404 rather than naming the reason keeps it from
+        # saying whether the line exists.
         known = await session.execute(
             select(Musician.id).where(
                 col(Musician.id).in_(musician_ids),
                 Musician.fanfare_id == fanfare_id,
-                ~col(Musician.is_pending),
             )
         )
         if set(known.scalars().all()) != musician_ids:

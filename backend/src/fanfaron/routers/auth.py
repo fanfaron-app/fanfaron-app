@@ -26,7 +26,9 @@ from fanfaron.models import (
     Fanfare,
     GarmentCut,
     GarmentSize,
+    Invitation,
     Musician,
+    MusicianRole,
     OTPPurpose,
     Piece,
     Setlist,
@@ -337,9 +339,12 @@ class MeMembershipResponse(FeatureFlagsResponse):
     tagline: str | None
     logo: str | None
     musician_id: UUID
+    """The membership, or the invitation while `is_pending`."""
     role: str
+    """The role held, or offered while `is_pending`."""
     is_board: bool
     is_pending: bool
+    """Invited, not joined yet."""
     primary_instrument_id: UUID | None
     created_at: datetime
     """When the band was created."""
@@ -512,10 +517,22 @@ async def login_verify(
         await session.commit()
         await session.refresh(user)
     else:
-        musician_stmt = select(Musician).where(Musician.user_id == user.id)
-        musician_result = await session.execute(musician_stmt)
-        musicians = musician_result.scalars().all()
-        has_fanfares = len(musicians) > 0
+        # A band the account is in, was in, or is invited into.
+        musician = await session.execute(
+            select(Musician.id).where(Musician.user_id == user.id).limit(1)
+        )
+        invitation = await session.execute(
+            select(Invitation.id)
+            .where(
+                Invitation.user_id == user.id,
+                col(Invitation.resolved_at).is_(None),
+            )
+            .limit(1)
+        )
+        has_fanfares = (
+            musician.scalar_one_or_none() is not None
+            or invitation.scalar_one_or_none() is not None
+        )
 
     session_id = await create_session(redis, user.id)
     set_session_cookie(response, session_id)
@@ -553,32 +570,74 @@ async def get_me(
         )
     )
     memberships = membership_result.all()
+    # The invitations still waiting show as memberships not joined yet: the app
+    # draws the invitation from them.
+    invitation_result = await session.execute(
+        select(Invitation, Fanfare)
+        .join(Fanfare, col(Fanfare.id) == col(Invitation.fanfare_id))
+        .where(
+            col(Invitation.user_id) == user.id,
+            col(Invitation.resolved_at).is_(None),
+        )
+        .order_by(col(Invitation.created_at))
+    )
+    invitations = invitation_result.all()
 
     now = datetime.now(UTC)
-    covers = await covers_by_band(session, [fanfare.id for _m, fanfare in memberships])
-    fanfares: list[MeMembershipResponse] = []
-    for m, fanfare in memberships:
-        fanfares.append(
-            MeMembershipResponse(
-                id=fanfare.id,
-                name=fanfare.name,
-                slug=fanfare.slug,
-                tagline=fanfare.tagline,
-                logo=logo_url(fanfare.logo),
-                musician_id=m.id,
-                role=m.role.value,
-                is_board=m.is_board,
-                is_pending=m.is_pending,
-                primary_instrument_id=m.primary_instrument_id,
-                created_at=fanfare.created_at,
-                is_demo=fanfare.is_demo,
-                getting_started_until=getting_started_until(fanfare),
-                cover=CoverResponse.model_validate(
-                    cover_from(fanfare, covers[fanfare.id], now), from_attributes=True
-                ),
-                **feature_flags(fanfare),
-            )
+    covers = await covers_by_band(
+        session,
+        [fanfare.id for _m, fanfare in memberships]
+        + [fanfare.id for _i, fanfare in invitations],
+    )
+
+    def standing(
+        fanfare: Fanfare,
+        *,
+        musician_id: UUID,
+        role: MusicianRole,
+        is_pending: bool,
+        primary_instrument_id: UUID | None,
+    ) -> MeMembershipResponse:
+        """The account's standing in one band."""
+        return MeMembershipResponse(
+            id=fanfare.id,
+            name=fanfare.name,
+            slug=fanfare.slug,
+            tagline=fanfare.tagline,
+            logo=logo_url(fanfare.logo),
+            musician_id=musician_id,
+            role=role.value,
+            is_board=role == MusicianRole.BOARD,
+            is_pending=is_pending,
+            primary_instrument_id=primary_instrument_id,
+            created_at=fanfare.created_at,
+            is_demo=fanfare.is_demo,
+            getting_started_until=getting_started_until(fanfare),
+            cover=CoverResponse.model_validate(
+                cover_from(fanfare, covers[fanfare.id], now), from_attributes=True
+            ),
+            **feature_flags(fanfare),
         )
+
+    fanfares = [
+        standing(
+            fanfare,
+            musician_id=m.id,
+            role=m.role,
+            is_pending=False,
+            primary_instrument_id=m.primary_instrument_id,
+        )
+        for m, fanfare in memberships
+    ] + [
+        standing(
+            fanfare,
+            musician_id=invitation.id,
+            role=invitation.role,
+            is_pending=True,
+            primary_instrument_id=None,
+        )
+        for invitation, fanfare in invitations
+    ]
     blocking = await band_blocking_creation(session, user, now)
 
     return MeResponse(
@@ -1228,7 +1287,6 @@ async def list_my_expenses_by_musician(
         )
         .where(
             or_(in_board_band, col(Musician.id).in_(own_member_ids)),
-            ~col(Musician.is_pending),
         )
         .options(contains_eager(Musician.user))
         .group_by(col(Musician.id), col(User.id))

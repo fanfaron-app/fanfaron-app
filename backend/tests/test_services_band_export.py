@@ -53,6 +53,7 @@ from tests.factories import (
     ExpenseFactory,
     FanfareFactory,
     InstrumentFactory,
+    InvitationFactory,
     MusicianFactory,
     PartFactory,
     PieceArrangerFactory,
@@ -78,9 +79,7 @@ async def _member(
     )
     session.add(user)
     await session.flush()
-    musician = MusicianFactory(
-        user_id=user.id, fanfare_id=fanfare.id, is_pending=False, **fields
-    )
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, **fields)
     session.add(musician)
     await session.flush()
     return user, musician
@@ -113,7 +112,7 @@ async def _band(session: AsyncSession) -> dict:
     carol = UserFactory(name="Carol")
     session.add(carol)
     await session.flush()
-    session.add(MusicianFactory(user_id=carol.id, fanfare_id=fanfare.id))
+    session.add(InvitationFactory(user_id=carol.id, fanfare_id=fanfare.id))
 
     event = EventFactory(
         fanfare_id=fanfare.id,

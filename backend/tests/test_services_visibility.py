@@ -18,7 +18,6 @@ def _member(
     share_phone=True,
     with_user=True,
     left_at=None,
-    is_pending=False,
     avatar="avatar.png",
     diet=Diet.VEGAN,
 ):
@@ -30,7 +29,6 @@ def _member(
         share_email=share_email,
         share_phone=share_phone,
         left_at=left_at,
-        is_pending=is_pending,
     )
     member.user = (
         User(
@@ -115,21 +113,10 @@ def test_visible_identity_member_who_left_shows_nothing_to_the_board():
     )
 
 
-def test_visible_identity_pending_member_shows_nothing():
-    """Somebody who never accepted has consented to nothing."""
-    member = _member(is_pending=True)
-    assert visible_identity(member, viewer_is_board=True, viewer_user_id=uuid7()) == (
-        None,
-        None,
-        None,
-    )
-
-
 def test_visible_avatar_follows_membership():
     """The avatar is served while the membership lasts, and not after."""
     assert visible_avatar(_member()) is not None
     assert visible_avatar(_member(left_at=datetime.now(UTC))) is None
-    assert visible_avatar(_member(is_pending=True)) is None
     assert visible_avatar(_member(with_user=False)) is None
     assert visible_avatar(_member(avatar=None)) is None
     assert visible_avatar(None) is None
@@ -158,11 +145,10 @@ def test_visible_logistics_plain_member_reads_nothing():
 
 
 def test_visible_logistics_stops_with_the_membership():
-    """Somebody who left, or never accepted, is not being clothed or fed."""
-    for member in (_member(left_at=datetime.now(UTC)), _member(is_pending=True)):
-        assert visible_logistics(
-            member, viewer_is_board=True, viewer_user_id=uuid7()
-        ) == (None, None, None)
+    """Somebody who left is not being clothed or fed."""
+    assert visible_logistics(
+        _member(left_at=datetime.now(UTC)), viewer_is_board=True, viewer_user_id=uuid7()
+    ) == (None, None, None)
 
 
 def test_visible_logistics_missing_user():
@@ -185,7 +171,6 @@ def test_visible_diet_stops_with_the_membership():
         visible_diet(_member(left_at=datetime.now(UTC)), viewer_may_organize=True)
         is None
     )
-    assert visible_diet(_member(is_pending=True), viewer_may_organize=True) is None
 
 
 def test_visible_diet_of_nobody():
@@ -212,13 +197,8 @@ def test_visible_name_reads_an_active_member():
     assert visible_name(_member()) == "A"
 
 
-def test_visible_name_says_nothing_of_a_pending_invitee():
-    """The oracle: the name on the account behind an invited address."""
-    assert visible_name(_member(is_pending=True)) == ""
-
-
 def test_visible_name_keeps_the_name_of_a_member_who_left():
-    """Only `is_pending` filters. An event still has to say who organized it."""
+    """An event still has to say who organized it."""
     assert visible_name(_member(left_at=datetime.now(UTC))) == "A"
 
 

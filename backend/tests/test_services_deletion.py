@@ -28,6 +28,7 @@ from fanfaron.models import (
     ExpenseCategory,
     Fanfare,
     InvitationLink,
+    InvitationOutcome,
     Invoice,
     InvoiceKind,
     Mandate,
@@ -65,6 +66,7 @@ from tests.factories import (
     ExpenseFactory,
     FanfareFactory,
     InstrumentFactory,
+    InvitationFactory,
     MusicianFactory,
     NotificationPreferenceFactory,
     OTPCodeFactory,
@@ -121,7 +123,7 @@ async def _populate(session: AsyncSession, user: User, name: str) -> Band:
     session.add(fanfare)
     await session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     instrument = InstrumentFactory(fanfare_id=fanfare.id)
     group = EventGroup(fanfare_id=fanfare.id, name=f"{name} festival")
     session.add(group)
@@ -193,6 +195,12 @@ async def _populate(session: AsyncSession, user: User, name: str) -> Band:
             PartInstrumentLink(part_id=part.id, instrument_id=instrument.id),
             SetlistItem(setlist_id=setlist.id, piece_id=piece.id, position=0),
             EventSetlist(event_id=event.id, setlist_id=setlist.id, position=0),
+            InvitationFactory(
+                fanfare_id=fanfare.id,
+                user_id=user.id,
+                resolved_at=datetime.now(UTC),
+                outcome=InvitationOutcome.DECLINED,
+            ),
             InvitationLink(
                 fanfare_id=fanfare.id,
                 token=f"{name}-token",

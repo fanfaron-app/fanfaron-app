@@ -64,7 +64,6 @@ async def _member(
         user_id=user.id,
         fanfare_id=fanfare.id,
         role=role,
-        is_pending=False,
         **fields,
     )
     session.add(musician)

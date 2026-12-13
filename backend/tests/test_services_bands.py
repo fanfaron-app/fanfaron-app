@@ -6,7 +6,7 @@ import pytest
 from sqlmodel import select
 
 from fanfaron.backoffice_text import backoffice_text
-from fanfaron.models import Fanfare, Musician, MusicianRole
+from fanfaron.models import Fanfare, Invitation, Musician, MusicianRole
 from fanfaron.services.bands import (
     BoardContactsError,
     found_band_for_board,
@@ -77,18 +77,23 @@ async def test_found_band_for_board_leaves_the_operator_out(async_session):
 
     assert result.invited == ["a@example.com", "b@example.com"]
     assert result.failed == {}
-    musicians = (
+    invitations = (
         (
             await async_session.execute(
-                select(Musician).where(Musician.fanfare_id == result.fanfare.id)
+                select(Invitation).where(Invitation.fanfare_id == result.fanfare.id)
             )
         )
         .scalars()
         .all()
     )
-    assert len(musicians) == 2
-    assert all(m.role == MusicianRole.BOARD and m.is_pending for m in musicians)
-    assert all(m.invited_at and m.invited_at >= before for m in musicians)
+    assert len(invitations) == 2
+    assert all(i.role == MusicianRole.BOARD and i.is_pending for i in invitations)
+    assert all(i.created_at >= before for i in invitations)
+    assert all(i.invited_by_id is None for i in invitations)
+    members = await async_session.execute(
+        select(Musician).where(Musician.fanfare_id == result.fanfare.id)
+    )
+    assert members.scalars().all() == []
     assert (await async_session.execute(select(Fanfare))).scalar_one().name == (
         "Les Fromages de Rythme"
     )
@@ -101,9 +106,7 @@ async def test_invite_board_carries_on_past_a_failure(async_session):
     member = UserFactory(email="member@example.com")
     async_session.add_all([fanfare, member])
     await async_session.commit()
-    async_session.add(
-        MusicianFactory(user_id=member.id, fanfare_id=fanfare.id, is_pending=False)
-    )
+    async_session.add(MusicianFactory(user_id=member.id, fanfare_id=fanfare.id))
     await async_session.commit()
     redis = fakeredis.aioredis.FakeRedis()
 

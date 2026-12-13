@@ -48,6 +48,7 @@ from tests.factories import (
     AttendanceFactory,
     EventFactory,
     FanfareFactory,
+    InvitationFactory,
     MusicianFactory,
     NotificationPreferenceFactory,
     PushSubscriptionFactory,
@@ -437,7 +438,7 @@ async def test_notify_skips_musician_with_disabled_preference(
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -471,7 +472,7 @@ async def test_notify_skips_actor(async_session: AsyncSession):
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -504,7 +505,7 @@ async def test_notify_defaults_enabled_when_no_preference_row(
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -534,7 +535,7 @@ async def test_notify_expenses_muted_when_disabled(async_session: AsyncSession):
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -568,7 +569,7 @@ async def test_notify_personal_category_never_muted(async_session: AsyncSession)
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -625,7 +626,7 @@ async def test_notify_web_push_transport(async_session: AsyncSession):
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -659,7 +660,7 @@ async def test_stale_subscription_deleted_on_failed_send(async_session: AsyncSes
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -692,7 +693,7 @@ async def test_stale_subscription_already_deleted(async_session: AsyncSession):
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -758,8 +759,8 @@ async def test_notify_event_created_sends_to_active_musicians(
     async_session.add_all([user1, user2, fanfare])
     await async_session.commit()
 
-    m1 = MusicianFactory(user_id=user1.id, fanfare_id=fanfare.id, is_pending=False)
-    m2 = MusicianFactory(user_id=user2.id, fanfare_id=fanfare.id, is_pending=False)
+    m1 = MusicianFactory(user_id=user1.id, fanfare_id=fanfare.id)
+    m2 = MusicianFactory(user_id=user2.id, fanfare_id=fanfare.id)
     async_session.add_all([m1, m2])
     await async_session.commit()
 
@@ -792,18 +793,13 @@ async def test_notify_event_cancelled_sends_to_present_and_board(
     async_session.add_all([user_present, user_board, user_absent, fanfare])
     await async_session.commit()
 
-    m_present = MusicianFactory(
-        user_id=user_present.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    m_present = MusicianFactory(user_id=user_present.id, fanfare_id=fanfare.id)
     m_board = MusicianFactory(
         role=MusicianRole.BOARD,
         user_id=user_board.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    m_absent = MusicianFactory(
-        user_id=user_absent.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    m_absent = MusicianFactory(user_id=user_absent.id, fanfare_id=fanfare.id)
     async_session.add_all([m_present, m_board, m_absent])
     await async_session.commit()
 
@@ -850,12 +846,8 @@ async def test_notify_event_confirmed_sends_to_present_and_maybe(
     async_session.add_all([user_present, user_maybe, fanfare])
     await async_session.commit()
 
-    m_present = MusicianFactory(
-        user_id=user_present.id, fanfare_id=fanfare.id, is_pending=False
-    )
-    m_maybe = MusicianFactory(
-        user_id=user_maybe.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    m_present = MusicianFactory(user_id=user_present.id, fanfare_id=fanfare.id)
+    m_maybe = MusicianFactory(user_id=user_maybe.id, fanfare_id=fanfare.id)
     async_session.add_all([m_present, m_maybe])
     await async_session.commit()
 
@@ -902,7 +894,6 @@ async def test_notify_event_deleted(async_session: AsyncSession):
         role=MusicianRole.BOARD,
         user_id=user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(m)
     await async_session.commit()
@@ -929,7 +920,7 @@ async def test_notify_announcement_created(async_session: AsyncSession):
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    m = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    m = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(m)
     await async_session.commit()
 
@@ -955,7 +946,7 @@ async def test_notify_deletion_requested(async_session: AsyncSession):
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    m = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    m = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(m)
     await async_session.commit()
 
@@ -981,7 +972,7 @@ async def test_notify_musician_role_changed(async_session: AsyncSession):
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    m = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    m = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(m)
     await async_session.commit()
 
@@ -1012,11 +1003,8 @@ async def test_notify_musician_left_notifies_board(async_session: AsyncSession):
         role=MusicianRole.BOARD,
         user_id=user_board.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    m_leaving = MusicianFactory(
-        user_id=user_leaving.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    m_leaving = MusicianFactory(user_id=user_leaving.id, fanfare_id=fanfare.id)
     async_session.add_all([m_board, m_leaving])
     await async_session.commit()
 
@@ -1040,7 +1028,7 @@ async def test_notify_musician_left_notifies_board(async_session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_get_roster_musician_ids(async_session: AsyncSession):
-    """_get_roster_musician_ids returns only active, non-pending, non-left musicians."""
+    """_get_roster_musician_ids returns only the line-up: no invitation, no guest."""
     user1 = UserFactory(email="a1@example.com")
     user2 = UserFactory(email="a2@example.com")
     user3 = UserFactory(email="a3@example.com")
@@ -1048,17 +1036,12 @@ async def test_get_roster_musician_ids(async_session: AsyncSession):
     async_session.add_all([user1, user2, user3, fanfare])
     await async_session.commit()
 
-    m_active = MusicianFactory(
-        user_id=user1.id, fanfare_id=fanfare.id, is_pending=False
-    )
-    m_pending = MusicianFactory(
-        user_id=user2.id, fanfare_id=fanfare.id, is_pending=True
-    )
+    m_active = MusicianFactory(user_id=user1.id, fanfare_id=fanfare.id)
+    m_pending = InvitationFactory(user_id=user2.id, fanfare_id=fanfare.id)
     m_guest = MusicianFactory(
         role=MusicianRole.GUEST,
         user_id=user3.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add_all([m_active, m_pending, m_guest])
     await async_session.commit()
@@ -1075,7 +1058,7 @@ async def test_get_attending_musician_ids(async_session: AsyncSession):
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    m = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    m = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(m)
     await async_session.commit()
 
@@ -1106,34 +1089,27 @@ async def test_get_attending_musician_ids_drops_the_ones_who_left(
 ):
     """Answering an event does not keep somebody in the audience forever.
 
-    A member who left and a pending invitee are dropped, answer or not. Guests
+    A member who left is dropped, answer or not. Guests
     stay: unlike the two audiences around this one, a guest is brought in for a
     single event and their answer is what makes the event theirs.
     """
     fanfare = FanfareFactory()
-    users = [UserFactory(email=f"att{i}@example.com") for i in range(4)]
+    users = [UserFactory(email=f"att{i}@example.com") for i in range(3)]
     async_session.add_all([fanfare, *users])
     await async_session.commit()
 
-    member = MusicianFactory(
-        user_id=users[0].id, fanfare_id=fanfare.id, is_pending=False
-    )
+    member = MusicianFactory(user_id=users[0].id, fanfare_id=fanfare.id)
     guest = MusicianFactory(
         role=MusicianRole.GUEST,
         user_id=users[1].id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     departed = MusicianFactory(
         user_id=users[2].id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         left_at=datetime.now(UTC),
     )
-    pending = MusicianFactory(
-        user_id=users[3].id, fanfare_id=fanfare.id, is_pending=True
-    )
-    async_session.add_all([member, guest, departed, pending])
+    async_session.add_all([member, guest, departed])
     await async_session.commit()
 
     event = EventFactory(fanfare_id=fanfare.id)
@@ -1145,7 +1121,7 @@ async def test_get_attending_musician_ids_drops_the_ones_who_left(
             AttendanceFactory(
                 event_id=event.id, musician_id=m.id, status=AttendanceStatus.PRESENT
             )
-            for m in (member, guest, departed, pending)
+            for m in (member, guest, departed)
         ]
     )
     await async_session.commit()
@@ -1169,11 +1145,8 @@ async def test_get_board_musician_ids(async_session: AsyncSession):
         role=MusicianRole.BOARD,
         user_id=user1.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    m_normal = MusicianFactory(
-        user_id=user2.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    m_normal = MusicianFactory(user_id=user2.id, fanfare_id=fanfare.id)
     async_session.add_all([m_board, m_normal])
     await async_session.commit()
 
@@ -1252,11 +1225,8 @@ async def test_notify_board_own_role_changed_reaches_the_board(
         role=MusicianRole.BOARD,
         user_id=user_board.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    m_stepping = MusicianFactory(
-        user_id=user_stepping.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    m_stepping = MusicianFactory(user_id=user_stepping.id, fanfare_id=fanfare.id)
     async_session.add_all([m_board, m_stepping])
     await async_session.commit()
 
@@ -1292,7 +1262,6 @@ async def test_notify_board_own_role_changed_skips_the_actor(
         role=MusicianRole.BOARD,
         user_id=user_board.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(m_board)
     await async_session.commit()
@@ -1468,9 +1437,7 @@ async def test_notify_writes_in_the_language_of_each_user(
         (unknown, "unknown"),
         (dropped, "dropped"),
     ):
-        async_session.add(
-            MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
-        )
+        async_session.add(MusicianFactory(user_id=user.id, fanfare_id=fanfare.id))
         async_session.add(PushSubscriptionFactory(user_id=user.id, token=token))
     await async_session.commit()
 
@@ -1600,9 +1567,7 @@ async def test_notify_dates_an_event_in_the_time_zone_of_each_user(
         (unknown, "unknown"),
         (forgotten, "forgotten"),
     ):
-        async_session.add(
-            MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
-        )
+        async_session.add(MusicianFactory(user_id=user.id, fanfare_id=fanfare.id))
         async_session.add(PushSubscriptionFactory(user_id=user.id, token=token))
     await async_session.commit()
     # 02:00 UTC: 22:00 the evening before in New York, 04:00 in Paris.

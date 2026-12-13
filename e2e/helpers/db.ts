@@ -267,9 +267,9 @@ export function addBandMember(
     if (!existing) {
         const now = new Date().toISOString();
         db.prepare(
-            `INSERT INTO musician (id, user_id, fanfare_id, role, is_pending,
+            `INSERT INTO musician (id, user_id, fanfare_id, role,
 			 share_email, share_phone, calendar_token, created_at, updated_at)
-			 VALUES (?, ?, ?, 'MEMBER', 0, 1, 0, ?, ?, ?)`,
+			 VALUES (?, ?, ?, 'MEMBER', 1, 0, ?, ?, ?)`,
         ).run(
             generateHexId(),
             user.id,
@@ -659,9 +659,9 @@ export function seedDepartedClaimant(
         now,
     );
     db.prepare(
-        `INSERT INTO musician (id, user_id, fanfare_id, role, is_pending, left_at,
+        `INSERT INTO musician (id, user_id, fanfare_id, role, left_at,
 		 share_email, share_phone, calendar_token, created_at, updated_at)
-		 VALUES (?, ?, ?, 'MEMBER', 0, ?, 1, 0, ?, ?, ?)`,
+		 VALUES (?, ?, ?, 'MEMBER', ?, 1, 0, ?, ?, ?)`,
     ).run(
         musicianId,
         userId,
@@ -780,7 +780,7 @@ export function seedPendingInvitation(
         .prepare('SELECT id FROM fanfare WHERE slug = ?')
         .get(fanfareSlug) as { id: string };
     db.prepare(
-        'DELETE FROM musician WHERE fanfare_id = ? AND is_pending = 1',
+        'DELETE FROM invitation WHERE fanfare_id = ? AND resolved_at IS NULL',
     ).run(fanfare.id);
     const now = new Date().toISOString();
     let user = db.prepare('SELECT id FROM user WHERE email = ?').get(email) as
@@ -795,13 +795,12 @@ export function seedPendingInvitation(
         user = { id: userId };
     }
     db.prepare(
-        `INSERT INTO musician (id, user_id, fanfare_id, role, is_pending, share_email, share_phone, calendar_token, invited_identifier, created_at, updated_at)
-		 VALUES (?, ?, ?, 'MEMBER', 1, 1, 0, ?, ?, ?, ?)`,
+        `INSERT INTO invitation (id, fanfare_id, user_id, identifier, role, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, 'MEMBER', ?, ?)`,
     ).run(
         generateHexId(),
-        user.id,
         fanfare.id,
-        generateCalendarToken(),
+        user.id,
         // The only identity a pending invitation shows, so the seed has to carry
         // it or the row reads "New user" where the app would show the address.
         email,
@@ -1197,14 +1196,13 @@ export function ensureNonBoardUser(): void {
     );
 
     db.prepare(
-        'INSERT INTO musician (id, user_id, fanfare_id, primary_instrument_id, role, is_pending, calendar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO musician (id, user_id, fanfare_id, primary_instrument_id, role, calendar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     ).run(
         musicianId,
         userId,
         fanfare.id,
         instrument.id,
         'MEMBER',
-        0,
         generateCalendarToken(),
         now,
         now,
@@ -1351,9 +1349,9 @@ export function seedClosedAccountActivity(
 		 VALUES (?, 'Deleted user', NULL, NULL, ?, ?, ?)`,
     ).run(userId, generateCalendarToken(), now, now);
     db.prepare(
-        `INSERT INTO musician (id, user_id, fanfare_id, role, is_pending, left_at,
+        `INSERT INTO musician (id, user_id, fanfare_id, role, left_at,
 		 share_email, share_phone, calendar_token, created_at, updated_at)
-		 VALUES (?, ?, ?, 'MEMBER', 0, ?, 1, 0, ?, ?, ?)`,
+		 VALUES (?, ?, ?, 'MEMBER', ?, 1, 0, ?, ?, ?)`,
     ).run(
         generateHexId(),
         userId,

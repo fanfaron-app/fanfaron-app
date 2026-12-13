@@ -887,7 +887,7 @@ async def test_verify_identity_merge(
     async_session.add_all([alice, bob, fanfare])
     await async_session.commit()
 
-    m_bob = MusicianFactory(user_id=bob.id, fanfare_id=fanfare.id, is_pending=False)
+    m_bob = MusicianFactory(user_id=bob.id, fanfare_id=fanfare.id)
     async_session.add(m_bob)
     await async_session.commit()
 
@@ -1238,7 +1238,6 @@ async def _sole_board(async_session, name="Solo Band"):
             role=MusicianRole.BOARD,
             user_id=user.id,
             fanfare_id=fanfare.id,
-            is_pending=False,
         )
     )
     await async_session.commit()
@@ -1319,13 +1318,11 @@ async def test_deletion_blockers_with_co_board(test_client, async_session, fake_
                 role=MusicianRole.BOARD,
                 user_id=user.id,
                 fanfare_id=fanfare.id,
-                is_pending=False,
             ),
             MusicianFactory(
                 role=MusicianRole.BOARD,
                 user_id=other.id,
                 fanfare_id=fanfare.id,
-                is_pending=False,
             ),
         ]
     )
@@ -1345,9 +1342,7 @@ async def test_deletion_blockers_plain_member(test_client, async_session, fake_r
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
     await async_session.commit()
-    async_session.add(
-        MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
-    )
+    async_session.add(MusicianFactory(user_id=user.id, fanfare_id=fanfare.id))
     await async_session.commit()
     await _auth_client(test_client, fake_redis, user.id)
 
@@ -1401,18 +1396,15 @@ async def test_close_account_success(
         role=MusicianRole.BOARD,
         user_id=user.id,
         fanfare_id=fanfare_a.id,
-        is_pending=False,
     )
     co_board = MusicianFactory(
         role=MusicianRole.BOARD,
         user_id=other.id,
         fanfare_id=fanfare_a.id,
-        is_pending=False,
     )
     left_already = MusicianFactory(
         user_id=user.id,
         fanfare_id=fanfare_b.id,
-        is_pending=False,
         left_at=datetime.now(UTC) - timedelta(days=1),
     )
     push = PushSubscriptionFactory(user_id=user.id)

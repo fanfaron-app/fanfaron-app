@@ -5,6 +5,12 @@ Feature: Musicians
 
   Rule: Board members manage the musician roster
 
+    An invitation waits until the person answers. A former member invited
+    again stays a former member until they accept: their past in the band
+    stays theirs. The board can withdraw an invitation. The band keeps a trace
+    of every invitation and its answer, but not the address it went to once
+    it is declined or withdrawn.
+
     @board
     Scenario: Navigate to members page
       Given I am logged in as a board member

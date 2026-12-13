@@ -29,6 +29,7 @@ from tests.factories import (
     ExpenseFactory,
     FanfareFactory,
     InstrumentFactory,
+    InvitationFactory,
     MusicianFactory,
     PieceFactory,
     UserFactory,
@@ -73,7 +74,6 @@ async def _setup_member(session, fake_redis, client, *, is_board=False):
         user_id=user.id,
         fanfare_id=fanfare.id,
         role=MusicianRole.BOARD if is_board else MusicianRole.MEMBER,
-        is_pending=False,
     )
     session.add(musician)
     await session.commit()
@@ -127,9 +127,8 @@ async def test_multi_activity_filters_by_audience(
                 role=MusicianRole.BOARD,
                 user_id=user.id,
                 fanfare_id=f1.id,
-                is_pending=False,
             ),
-            MusicianFactory(user_id=user.id, fanfare_id=f2.id, is_pending=False),
+            MusicianFactory(user_id=user.id, fanfare_id=f2.id),
         ]
     )
     await async_session.commit()
@@ -186,13 +185,10 @@ async def test_multi_activity_skips_guest_bands(test_client, async_session, fake
     await async_session.commit()
     async_session.add_all(
         [
-            MusicianFactory(
-                user_id=user.id, fanfare_id=roster_band.id, is_pending=False
-            ),
+            MusicianFactory(user_id=user.id, fanfare_id=roster_band.id),
             MusicianFactory(
                 user_id=user.id,
                 fanfare_id=guest_band.id,
-                is_pending=False,
                 role=MusicianRole.GUEST,
             ),
         ]
@@ -487,9 +483,7 @@ async def test_accept_invitation_records_activity(
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
     await async_session.commit()
-    async_session.add(
-        MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=True)
-    )
+    async_session.add(InvitationFactory(user_id=user.id, fanfare_id=fanfare.id))
     await async_session.commit()
 
     await _auth(test_client, fake_redis, user.id)
@@ -507,8 +501,8 @@ async def test_leave_band_records_activity(test_client, async_session, fake_redi
     await async_session.commit()
     async_session.add_all(
         [
-            MusicianFactory(user_id=leaver.id, fanfare_id=fanfare.id, is_pending=False),
-            MusicianFactory(user_id=stayer.id, fanfare_id=fanfare.id, is_pending=False),
+            MusicianFactory(user_id=leaver.id, fanfare_id=fanfare.id),
+            MusicianFactory(user_id=stayer.id, fanfare_id=fanfare.id),
         ]
     )
     await async_session.commit()
@@ -533,12 +527,9 @@ async def test_promote_board_records_activity(
             role=MusicianRole.BOARD,
             user_id=board_user.id,
             fanfare_id=fanfare.id,
-            is_pending=False,
         )
     )
-    target = MusicianFactory(
-        user_id=target_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    target = MusicianFactory(user_id=target_user.id, fanfare_id=fanfare.id)
     async_session.add(target)
     await async_session.commit()
 
@@ -566,14 +557,12 @@ async def test_demote_board_records_activity(
             role=MusicianRole.BOARD,
             user_id=board_user.id,
             fanfare_id=fanfare.id,
-            is_pending=False,
         )
     )
     target = MusicianFactory(
         role=MusicianRole.BOARD,
         user_id=other_board.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(target)
     await async_session.commit()
@@ -602,14 +591,12 @@ async def test_update_musician_without_board_change_records_nothing(
             role=MusicianRole.BOARD,
             user_id=board_user.id,
             fanfare_id=fanfare.id,
-            is_pending=False,
         )
     )
     target = MusicianFactory(
         role=MusicianRole.BOARD,
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(target)
     await async_session.commit()
@@ -930,9 +917,7 @@ async def test_closing_an_account_anonymizes_it_in_the_feed(
     author = UserFactory(name="Nina Author")
     async_session.add(author)
     await async_session.commit()
-    async_session.add(
-        MusicianFactory(user_id=author.id, fanfare_id=fanfare.id, is_pending=False)
-    )
+    async_session.add(MusicianFactory(user_id=author.id, fanfare_id=fanfare.id))
     await async_session.commit()
     entry = _stage(async_session, fanfare_id=fanfare.id)
     entry.actor_id = author.id
@@ -999,9 +984,7 @@ async def test_member_entry_names_the_musician_it_points_at(
     joiner = UserFactory(name="Ines Joiner")
     async_session.add(joiner)
     await async_session.commit()
-    musician = MusicianFactory(
-        user_id=joiner.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    musician = MusicianFactory(user_id=joiner.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
     entry = _stage(

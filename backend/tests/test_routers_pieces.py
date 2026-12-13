@@ -21,6 +21,7 @@ from tests import files
 from tests.factories import (
     FanfareFactory,
     InstrumentFactory,
+    InvitationFactory,
     MusicianFactory,
     PartFactory,
     PieceArrangerFactory,
@@ -68,7 +69,6 @@ async def _setup_member(
         user_id=user.id,
         fanfare_id=fanfare.id,
         role=MusicianRole.BOARD if is_board else MusicianRole.MEMBER,
-        is_pending=False,
     )
     session.add(musician)
     await session.commit()
@@ -1549,7 +1549,6 @@ async def _add_musician(session, fanfare_id, *, is_board=False):
         user_id=user.id,
         fanfare_id=fanfare_id,
         role=MusicianRole.BOARD if is_board else MusicianRole.MEMBER,
-        is_pending=False,
     )
     session.add(musician)
     await session.commit()
@@ -2056,9 +2055,9 @@ async def test_an_invited_account_is_never_named_as_an_arranger(
 ):
     """Crediting somebody who never accepted must not read back their name.
 
-    Nothing validates that a credited musician is on the line-up, so an address
-    the board merely invited is a valid target — and the name on the account
-    behind it would tell the board the address belongs to somebody.
+    A credit goes to a member of the band, past or present. An invitation is
+    none, and the name on the account behind it would tell the board the
+    address belongs to somebody.
     """
     fanfare, _, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
@@ -2069,11 +2068,10 @@ async def test_an_invited_account_is_never_named_as_an_arranger(
     invitee = UserFactory(name="Camille Dupont", email="camille@example.com")
     async_session.add(invitee)
     await async_session.commit()
-    pending = MusicianFactory(
+    pending = InvitationFactory(
         user_id=invitee.id,
         fanfare_id=fanfare.id,
-        is_pending=True,
-        invited_identifier="camille@example.com",
+        identifier="camille@example.com",
     )
     async_session.add(pending)
     await async_session.commit()
@@ -2084,21 +2082,6 @@ async def test_an_invited_account_is_never_named_as_an_arranger(
         data={"title": "Caravan", "arrangers": _arrangers(pending.id)},
     )
     assert response.status_code == 404
-
-    # And a credit written by any other means still reads back as nothing.
-    credited = await _seed_piece(
-        async_session,
-        fanfare.id,
-        "Take Five",
-        [(None, [trumpet])],
-        arrangers=[PieceArrangerFactory(musician_id=pending.id)],
-    )
-
-    response = await test_client.get(
-        f"/api/fanfare/{fanfare.slug}/pieces/{credited.id}"
-    )
-    assert response.status_code == 200
-    assert [c["name"] for c in response.json()["arrangers"]] == [""]
 
 
 @pytest.mark.asyncio
@@ -2120,9 +2103,7 @@ async def test_a_nameless_profile_does_not_break_reading_the_piece(
     nameless = UserFactory(name="", email="nameless@example.com")
     async_session.add(nameless)
     await async_session.commit()
-    credited = MusicianFactory(
-        user_id=nameless.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    credited = MusicianFactory(user_id=nameless.id, fanfare_id=fanfare.id)
     async_session.add(credited)
     await async_session.commit()
 

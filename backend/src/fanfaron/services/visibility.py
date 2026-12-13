@@ -33,8 +33,8 @@ def visible_identity(
     """Return the (email, phone, avatar) a viewer may see for a member, honoring
     the member's per-fanfare sharing flags. Board members and the member
     themselves always see the full details; other members only see the fields
-    the member chose to share. Nothing is shown of a member who has left or
-    never accepted: sharing was consent to being reachable while in the band."""
+    the member chose to share. Nothing is shown of a member who has left:
+    sharing was consent to being reachable while in the band."""
     user = member.user
     if user is None or has_left(member):
         return None, None, None
@@ -54,7 +54,7 @@ def visible_logistics(
     everybody else reads nothing, the member themselves excepted. Unlike the
     contact fields there is no per-member flag: leaving the value empty is how
     somebody declines to say, so a value that exists is a value the band may
-    use. Nothing is shown of a member who left or never accepted."""
+    use. Nothing is shown of a member who left."""
     user = member.user
     if (
         user is None
@@ -85,18 +85,15 @@ def display_name(user: User | None) -> str:
 
 
 def visible_name(member: Musician | None) -> str:
-    """The name to show for a member of a band.
+    """The name to show for a member of a band. A member who left keeps their
+    name: an event still has to say who organized it.
 
-    Nothing is said of somebody who was invited and never accepted: answering
-    with the name on the account behind that address tells the inviter whether
-    the address belongs to anyone, which is an enumeration oracle on every
-    endpoint that credits, bills or rosters a person. Only `is_pending` is
-    tested, never `has_left`: a member who left keeps their name, an event
-    having to say who organized it.
-
-    Pending invitations are read back by their identifier in one place only, the
-    musician list, where it is the value the board typed in itself.
+    Somebody invited who never accepted has no membership, so no name: answering
+    with the name on the account behind the address would tell the inviter
+    whether it belongs to anyone, an enumeration oracle. Pending invitations are
+    read back by their identifier only, in the musician list, where it is the
+    value the board typed in itself.
     """
-    if member is None or member.is_pending:
+    if member is None:
         return ""
     return display_name(member.user)

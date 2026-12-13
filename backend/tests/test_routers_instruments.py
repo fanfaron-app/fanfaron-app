@@ -71,7 +71,6 @@ async def _setup_member(
         user_id=user.id,
         fanfare_id=fanfare.id,
         role=MusicianRole.BOARD if is_board else MusicianRole.MEMBER,
-        is_pending=False,
     )
     session.add(musician)
     await session.commit()
@@ -112,7 +111,6 @@ async def test_list_instruments(
         user_id=other_user.id,
         fanfare_id=fanfare.id,
         primary_instrument_id=trumpet.id,
-        is_pending=False,
     )
     async_session.add(other_musician)
     await async_session.commit()
@@ -492,7 +490,6 @@ async def test_delete_instrument_nullifies_musicians(
         user_id=other_user.id,
         fanfare_id=fanfare.id,
         primary_instrument_id=instrument.id,
-        is_pending=False,
     )
     async_session.add(other_musician)
     await async_session.commit()
@@ -722,7 +719,6 @@ async def test_instruments_exclude_left_musician_from_count(
         user_id=active_user.id,
         fanfare_id=fanfare.id,
         primary_instrument_id=trumpet.id,
-        is_pending=False,
     )
     async_session.add(active_musician)
     await async_session.commit()
@@ -735,7 +731,6 @@ async def test_instruments_exclude_left_musician_from_count(
         user_id=left_user.id,
         fanfare_id=fanfare.id,
         primary_instrument_id=trumpet.id,
-        is_pending=False,
         left_at=datetime.now(UTC),
     )
     async_session.add(left_musician)

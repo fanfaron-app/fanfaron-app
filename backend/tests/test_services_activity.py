@@ -42,9 +42,7 @@ async def _account(session) -> uuid.UUID:
 
 async def _member(session, fanfare_id) -> Musician:
     """Persist a musician of the band, for the entries that are about one."""
-    musician = MusicianFactory(
-        user_id=await _account(session), fanfare_id=fanfare_id, is_pending=False
-    )
+    musician = MusicianFactory(user_id=await _account(session), fanfare_id=fanfare_id)
     session.add(musician)
     await session.commit()
     return musician

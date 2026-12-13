@@ -332,7 +332,6 @@ def join(
         fanfare_id=fanfare.id,
         primary_instrument_id=instrument.id,
         role=role,
-        is_pending=False,
     )
     session.add(musician)
     return musician

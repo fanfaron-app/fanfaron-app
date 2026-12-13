@@ -19,6 +19,7 @@ from fanfaron.models.base import (
     GarmentCut,
     GarmentSize,
     InstrumentKind,
+    InvitationOutcome,
     MusicianRole,
     OTPPurpose,
     generate_slug,
@@ -70,6 +71,7 @@ from fanfaron.models.fanfare import (
     feature_flags,
 )
 from fanfaron.models.instrument import Instrument
+from fanfaron.models.invitation import Invitation
 from fanfaron.models.invitation_link import InvitationLink
 from fanfaron.models.musician import Musician
 from fanfaron.models.notification_preference import (
@@ -133,7 +135,9 @@ __all__ = [
     "GarmentSize",
     "Instrument",
     "InstrumentKind",
+    "Invitation",
     "InvitationLink",
+    "InvitationOutcome",
     "Invoice",
     "InvoiceKind",
     "NoticeKind",

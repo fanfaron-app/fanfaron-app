@@ -320,7 +320,6 @@ async def _check_claimant(
         select(Musician.user_id).where(
             Musician.id == musician_id,
             Musician.fanfare_id == fanfare_id,
-            ~col(Musician.is_pending),
             col(Musician.left_at).is_(None),
         )
     )
@@ -597,7 +596,6 @@ async def expenses_by_musician(
         )
         .where(
             Musician.fanfare_id == fanfare.id,
-            ~col(Musician.is_pending),
         )
         .options(contains_eager(Musician.user))
         .group_by(col(Musician.id), col(User.id))

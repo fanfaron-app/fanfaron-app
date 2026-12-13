@@ -1,6 +1,6 @@
 """The names the backoffice gives the columns of its lists, details and forms.
 
-Without them, sqladmin shows the attribute names, such as `invited_identifier`.
+Without them, sqladmin shows the attribute names, such as `primary_instrument_id`.
 They are keyed by attribute name, shared by every model. A view can still give
 one of its columns another name.
 """
@@ -92,11 +92,10 @@ COLUMN_LABELS = {
     "instrument": "Instrument",
     "instrument_id": "Instrument ID",
     "instruments": "Instruments",
-    "invited_at": "Invited",
-    "invited_identifier": "Invited as",
+    "invited_by": "Invited by",
+    "invited_by_id": "Invited by ID",
     "ip": "IP address",
     "is_active": "Active",
-    "is_pending": "Pending",
     "is_public": "Public",
     "issued_at": "Issued",
     "items": "Pieces",
@@ -128,10 +127,11 @@ COLUMN_LABELS = {
     "notification_preference": "Notification settings",
     "notified_complete": "Complete at last check",
     "number": "Number",
+    "on_line_up": "On the line-up",
     "organization_number": "SIREN or RNA",
     "organizers": "Organizers",
-    "on_line_up": "On the line-up",
     "original_name": "File name",
+    "outcome": "Answer",
     "paid_at": "Paid",
     "partitions_enabled": "Sheet music on",
     "parts": "Parts",
@@ -140,7 +140,6 @@ COLUMN_LABELS = {
     "payer_user_id": "Payer ID",
     "payment_id": "Payment ID",
     "pdf_key": "PDF",
-    "public_calendar_token": "Public calendar token",
     "period_end": "Period end",
     "period_start": "Period start",
     "phone": "Phone",
@@ -153,6 +152,7 @@ COLUMN_LABELS = {
     "primary_instrument": "Instrument",
     "primary_instrument_id": "Instrument ID",
     "private_notes": "Private notes",
+    "public_calendar_token": "Public calendar token",
     "pupitres": "Pupitres",
     "purpose": "Purpose",
     "push_subscriptions": "Push subscriptions",
@@ -160,6 +160,7 @@ COLUMN_LABELS = {
     "reference": "Reference",
     "refunded_at": "Refunded",
     "reimbursed_amount": "Reimbursed",
+    "resolved_at": "Answered",
     "revoked_at": "Revoked",
     "rhythm": "Rhythm",
     "role": "Role",

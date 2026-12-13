@@ -1170,7 +1170,6 @@ async def seed_fanfare(
             fanfare_id=fanfare.id,
             primary_instrument_id=instrument.id if instrument else None,
             role=MusicianRole.BOARD if member_count < 3 else MusicianRole.MEMBER,
-            is_pending=False,
         )
         session.add(musician)
         await session.commit()

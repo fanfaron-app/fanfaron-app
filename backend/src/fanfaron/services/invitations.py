@@ -6,17 +6,29 @@ backoffice, which invites a new band's board.
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
+from uuid import UUID
 
 from fastapi import status
 from redis.asyncio import Redis
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import select
+from sqlalchemy.orm.attributes import set_committed_value
+from sqlmodel import col, select
 
 from fanfaron.config import settings
+from fanfaron.database import affected_rows
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.i18n import DEFAULT_LOCALE, Msg
-from fanfaron.models import Fanfare, Musician, MusicianRole, User
+from fanfaron.models import (
+    Fanfare,
+    Invitation,
+    InvitationOutcome,
+    Musician,
+    MusicianRole,
+    User,
+)
 from fanfaron.services.email import Mail, localize_texts, render_html, send_email
 from fanfaron.services.rate_limit import (
     check_invite_quota,
@@ -47,9 +59,13 @@ _SMS = Msg("You've been invited to join {band} on Fanfaron. {url}")
 
 @dataclass(frozen=True)
 class SentInvitation:
-    """A new membership, and how its invitee was told about it."""
+    """What an invite made, and how its invitee was told about it."""
 
-    musician: Musician
+    invitation: Invitation | None
+    """The invitation waiting for an answer. None when the account this call
+    created joined the band at once."""
+    member: Musician | None
+    """The membership of an account that joined at once, else None."""
     sent_by: Channel | None
     """None when the invitation was made without notifying anyone."""
 
@@ -117,6 +133,7 @@ async def invite(
     identifier: str,
     role: MusicianRole = MusicianRole.MEMBER,
     *,
+    invited_by: User | None = None,
     locale: str = DEFAULT_LOCALE,
     notify: bool = True,
     name: str = "",
@@ -133,6 +150,9 @@ async def invite(
     to accept: otherwise a board could put anyone into its band, and read their
     shared contact details, without their consent. With `notify` on, `name` is
     ignored: the invitee names themselves.
+
+    A former member gets an invitation that points at their old membership: it
+    keeps their past, and their departure, until they accept.
 
     The band quota applies even when nobody is told. The answer differs for a
     new account and an existing one, so without a limit a board could test any
@@ -164,7 +184,7 @@ async def invite(
         await session.execute(select(User).where(field == identifier))
     ).scalar_one_or_none()
 
-    existing = None
+    former = None
     if target_user:
         existing = (
             await session.execute(
@@ -174,12 +194,16 @@ async def invite(
                 )
             )
         ).scalar_one_or_none()
-        if existing and existing.left_at is None:
+        # Someone already invited gets the same answer as a member: the
+        # invitation is there, and sending it again is what the quotas are for.
+        waiting = await pending_invitation(session, fanfare.id, target_user.id)
+        if (existing and existing.left_at is None) or waiting:
             raise ApiError(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 code=ErrorCode.ALREADY_MEMBER,
                 detail="Already a musician of this fanfare",
             )
+        former = existing
 
     # Sign-in sends a code by SMS, so an account with only a phone that cannot
     # get one could never be entered. An account with an address can still
@@ -204,7 +228,6 @@ async def invite(
     if quota_band or quota_invitee:
         await record_invite(redis, quota_band, quota_invitee)
 
-    created = target_user is None
     if target_user is None:
         target_user = User(
             name="" if notify else name,
@@ -214,17 +237,132 @@ async def invite(
         session.add(target_user)
         await session.commit()
         await session.refresh(target_user)
+        if not notify:
+            member = Musician(user_id=target_user.id, fanfare_id=fanfare.id, role=role)
+            session.add(member)
+            await session.commit()
+            return SentInvitation(invitation=None, member=member, sent_by=None)
 
-    if existing:
-        existing.left_at = None
-        musician = existing
-    else:
-        musician = Musician(user_id=target_user.id, fanfare_id=fanfare.id)
+    invitation = Invitation(
+        fanfare_id=fanfare.id,
+        user_id=target_user.id,
+        musician_id=former.id if former else None,
+        identifier=identifier,
+        role=role,
+        invited_by_id=invited_by.id if invited_by else None,
+    )
+    session.add(invitation)
+    try:
+        await session.commit()
+    except IntegrityError:
+        # Another request invited them in between: the band takes one waiting
+        # invitation per account.
+        await session.rollback()
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.ALREADY_MEMBER,
+            detail="Already a musician of this fanfare",
+        ) from None
+    return SentInvitation(invitation=invitation, member=None, sent_by=sent_by)
 
-    musician.role = role
-    musician.is_pending = notify or not created
-    musician.invited_identifier = identifier
-    musician.invited_at = datetime.now(UTC)
+
+async def pending_invitation(
+    session: AsyncSession, fanfare_id: UUID, user_id: UUID
+) -> Invitation | None:
+    """The invitation into this band still waiting for this account's answer."""
+    result = await session.execute(
+        select(Invitation).where(
+            Invitation.fanfare_id == fanfare_id,
+            Invitation.user_id == user_id,
+            col(Invitation.resolved_at).is_(None),
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def join_band(
+    session: AsyncSession,
+    invitation: Invitation,
+    instrument_id: UUID | None = None,
+) -> Musician:
+    """Turn an invitation into a membership with the role it offers. Flushed,
+    not committed: the caller records the arrival in the same commit.
+
+    A former member gets their old membership back, with their past. The
+    instrument, when given, replaces the one they had. A 404 when another
+    request answered the invitation first.
+    """
+    await _answer(session, invitation, InvitationOutcome.ACCEPTED)
+    musician = None
+    if invitation.musician_id is not None:
+        musician = await session.get(Musician, invitation.musician_id)
+    if musician is None:
+        # One membership per account and band: an old one the invitation does
+        # not point at, such as one two merged accounts left, comes back too.
+        musician = (
+            await session.execute(
+                select(Musician).where(
+                    Musician.user_id == invitation.user_id,
+                    Musician.fanfare_id == invitation.fanfare_id,
+                )
+            )
+        ).scalar_one_or_none()
+    if musician is None:
+        musician = Musician(
+            user_id=invitation.user_id, fanfare_id=invitation.fanfare_id
+        )
+    musician.left_at = None
+    musician.role = invitation.role
+    if instrument_id is not None:
+        musician.primary_instrument_id = instrument_id
     session.add(musician)
-    await session.commit()
-    return SentInvitation(musician, sent_by)
+    await session.flush()
+    return musician
+
+
+async def answer_invitation(
+    session: AsyncSession, invitation: Invitation, outcome: InvitationOutcome
+) -> None:
+    """Decline or withdraw an invitation. Not committed. A 404 when another
+    request answered it first."""
+    await _answer(session, invitation, outcome)
+
+
+def close_invitation(invitation: Invitation, outcome: InvitationOutcome) -> None:
+    """Close an invitation that was declined or withdrawn, within a larger
+    change of the account. The identifier goes: nothing joined, so nothing
+    needs to know who it reached."""
+    invitation.resolved_at = datetime.now(UTC)
+    invitation.outcome = outcome
+    invitation.identifier = None
+
+
+async def _answer(
+    session: AsyncSession, invitation: Invitation, outcome: InvitationOutcome
+) -> None:
+    """Record the answer to an invitation, unless another request did first.
+
+    The update only applies to an invitation still waiting, so of two requests
+    at once, one wins and the other gets a 404. A declined or withdrawn
+    invitation loses its identifier.
+    """
+    now = datetime.now(UTC)
+    values: dict[str, Any] = {"resolved_at": now, "outcome": outcome, "updated_at": now}
+    if outcome != InvitationOutcome.ACCEPTED:
+        values["identifier"] = None
+    result = await session.execute(
+        update(Invitation)
+        .where(
+            col(Invitation.id) == invitation.id,
+            col(Invitation.resolved_at).is_(None),
+        )
+        .values(**values)
+    )
+    if affected_rows(result) == 0:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="No pending invitation found",
+        )
+    for field, value in values.items():
+        set_committed_value(invitation, field, value)

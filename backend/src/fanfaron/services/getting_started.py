@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, exists, func, select
 
 from fanfaron.config import settings
-from fanfaron.models import Announcement, Event, Fanfare, Musician, Piece
+from fanfaron.models import Announcement, Event, Fanfare, Invitation, Musician, Piece
 from fanfaron.models.base import MusicianRole
 from fanfaron.models.fanfare import feature_available
 
@@ -45,9 +45,9 @@ class GettingStarted:
 async def getting_started(session: AsyncSession, fanfare: Fanfare) -> GettingStarted:
     """Where a band stands on its first steps.
 
-    The invitations count the musicians who are not on the board and still
-    have an account: the board founded the band, the musicians are the ones
-    it invites.
+    The invitations count the members who still have an account, and the
+    invitations to join as a member still waiting: the board founded the band,
+    the musicians are the ones it invites.
     """
     result = await session.execute(
         select(
@@ -56,6 +56,13 @@ async def getting_started(session: AsyncSession, fanfare: Fanfare) -> GettingSta
                 col(Musician.fanfare_id) == fanfare.id,
                 col(Musician.role) == MusicianRole.MEMBER,
                 col(Musician.left_at).is_(None),
+            )
+            .scalar_subquery()
+            + select(func.count())
+            .where(
+                col(Invitation.fanfare_id) == fanfare.id,
+                col(Invitation.role) == MusicianRole.MEMBER,
+                col(Invitation.resolved_at).is_(None),
             )
             .scalar_subquery(),
             exists().where(col(Event.fanfare_id) == fanfare.id),

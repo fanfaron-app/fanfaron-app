@@ -2,12 +2,14 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid7
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fanfaron.models import (
     AttendanceStatus,
     EventType,
     InvitationLink,
+    InvitationOutcome,
     Musician,
     MusicianRole,
     User,
@@ -18,6 +20,7 @@ from tests.factories import (
     EventFactory,
     FanfareFactory,
     InstrumentFactory,
+    InvitationFactory,
     MusicianFactory,
     OTPCodeFactory,
     PartFactory,
@@ -171,7 +174,6 @@ async def test_create_musician(async_session: AsyncSession):
     assert musician.user_id == user.id
     assert musician.fanfare_id == fanfare.id
     assert musician.role == MusicianRole.MEMBER
-    assert musician.is_pending is True
     assert musician.is_board is False
 
 
@@ -209,14 +211,69 @@ async def test_musician_board_member(async_session: AsyncSession):
         user_id=user.id,
         fanfare_id=fanfare.id,
         role=MusicianRole.BOARD,
-        is_pending=False,
     )
     async_session.add(musician)
     await async_session.commit()
     await async_session.refresh(musician)
 
     assert musician.is_board is True
-    assert musician.is_pending is False
+
+
+@pytest.mark.asyncio
+async def test_one_membership_per_account_and_band(async_session: AsyncSession):
+    """A former member who comes back gets their old membership back, never a
+    second one."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+    async_session.add(
+        MusicianFactory(
+            user_id=user.id, fanfare_id=fanfare.id, left_at=datetime.now(UTC)
+        )
+    )
+    await async_session.commit()
+
+    async_session.add(MusicianFactory(user_id=user.id, fanfare_id=fanfare.id))
+    with pytest.raises(IntegrityError):
+        await async_session.commit()
+
+
+def test_invitation_str():
+    """The role offered and the id, when the person and the band are not loaded."""
+    invitation = InvitationFactory(role=MusicianRole.BOARD)
+    assert str(invitation) == f"{MusicianRole.BOARD} {invitation.id}"
+
+
+def test_invitation_is_pending_until_answered():
+    invitation = InvitationFactory()
+    assert invitation.is_pending
+    invitation.resolved_at = datetime.now(UTC)
+    invitation.outcome = InvitationOutcome.DECLINED
+    assert not invitation.is_pending
+
+
+@pytest.mark.asyncio
+async def test_one_invitation_waits_per_person_and_band(async_session: AsyncSession):
+    """Answered invitations pile up; only one may wait at a time."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+    async_session.add(
+        InvitationFactory(
+            user_id=user.id,
+            fanfare_id=fanfare.id,
+            resolved_at=datetime.now(UTC),
+            outcome=InvitationOutcome.DECLINED,
+        )
+    )
+    async_session.add(InvitationFactory(user_id=user.id, fanfare_id=fanfare.id))
+    await async_session.commit()
+
+    async_session.add(InvitationFactory(user_id=user.id, fanfare_id=fanfare.id))
+    with pytest.raises(IntegrityError):
+        await async_session.commit()
 
 
 def test_musician_str():

@@ -29,6 +29,7 @@ MUTATED = {
     "expense_category",
     "fanfare",
     "instrument",
+    "invitation",
     "mandate",
     "musician",
     "notificationpreference",

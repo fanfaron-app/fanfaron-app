@@ -137,14 +137,13 @@ function ensurePlayabilityMusicians(dbPath: string): void {
             now,
         );
         db.prepare(
-            'INSERT INTO musician (id, user_id, fanfare_id, primary_instrument_id, role, is_pending, calendar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO musician (id, user_id, fanfare_id, primary_instrument_id, role, calendar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         ).run(
             musicianId,
             userId,
             fanfare.id,
             tm.instrument,
             'MEMBER',
-            0,
             generateCalendarToken(),
             now,
             now,

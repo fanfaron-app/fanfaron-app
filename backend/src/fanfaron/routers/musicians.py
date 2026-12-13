@@ -5,7 +5,7 @@ from uuid import UUID, uuid7
 
 from fastapi import APIRouter, Depends, Request, status
 from pydantic import Field, model_validator
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, delete, select
 
@@ -18,7 +18,9 @@ from fanfaron.models import (
     GarmentCut,
     GarmentSize,
     Instrument,
+    Invitation,
     InvitationLink,
+    InvitationOutcome,
     Musician,
     MusicianRole,
     User,
@@ -46,7 +48,13 @@ from fanfaron.services.activity import (
 from fanfaron.services.billing import pays_for
 from fanfaron.services.departure import drop_upcoming_answers, recheck_line_ups
 from fanfaron.services.identifier import NormalizedIdentifier
-from fanfaron.services.invitations import Channel, invite
+from fanfaron.services.invitations import (
+    Channel,
+    answer_invitation,
+    invite,
+    join_band,
+    pending_invitation,
+)
 from fanfaron.services.notifications import (
     notify_musician_left,
 )
@@ -219,18 +227,9 @@ def _serialize_musician(
             primary_instrument=None,
             role=musician.role.value,
             is_board=musician.is_board,
-            is_pending=musician.is_pending,
+            is_pending=False,
             has_left=has_left,
             created_at=musician.created_at,
-        )
-
-    # Nobody has agreed to anything yet, so the invitee's account stays out of
-    # this: all the board gets back is the identifier it typed in. Handled before
-    # `user` is read at all, which is what keeps the answer independent of
-    # whether an account was found — the difference was the enumeration oracle.
-    if musician.is_pending:
-        return _without_account(
-            user_name=musician.invited_identifier or "", has_left=False
         )
 
     user_name = visible_name(musician)
@@ -263,10 +262,80 @@ def _serialize_musician(
         primary_instrument=instrument,
         role=musician.role.value,
         is_board=musician.is_board,
-        is_pending=musician.is_pending,
+        is_pending=False,
         has_left=False,
         created_at=musician.created_at,
     )
+
+
+def _serialize_invitation(invitation: Invitation) -> MusicianResponse:
+    """Serialize a pending invitation the way the board's list has always shown
+    one: as a musician who has not joined yet, under the invitation's id.
+
+    Nobody has agreed to anything yet, so the invitee's account stays out of
+    this: all the board gets back is the identifier it typed in. `user` is never
+    read, which keeps the answer independent of whether an account was found:
+    the difference was an enumeration oracle.
+    """
+    return MusicianResponse(
+        id=invitation.id,
+        user_name=invitation.identifier or "",
+        email=None,
+        phone=None,
+        avatar=None,
+        garment_cut=None,
+        garment_size=None,
+        diet=None,
+        primary_instrument=None,
+        role=invitation.role.value,
+        is_board=invitation.role == MusicianRole.BOARD,
+        is_pending=True,
+        has_left=False,
+        created_at=invitation.created_at,
+    )
+
+
+async def _pending_invitations(
+    session: DbSession, fanfare_id: UUID
+) -> list[Invitation]:
+    """The band's invitations waiting for an answer, the oldest first."""
+    result = await session.execute(
+        select(Invitation)
+        .where(
+            Invitation.fanfare_id == fanfare_id,
+            col(Invitation.resolved_at).is_(None),
+        )
+        .order_by(col(Invitation.created_at))
+    )
+    return list(result.scalars().all())
+
+
+async def _band_by_slug(session: DbSession, slug: str) -> Fanfare:
+    """The band at this slug, or a 404."""
+    fanfare = (
+        await session.execute(select(Fanfare).where(Fanfare.slug == slug))
+    ).scalar_one_or_none()
+    if not fanfare:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="Fanfare not found",
+        )
+    return fanfare
+
+
+async def _own_invitation(
+    session: DbSession, fanfare: Fanfare, user: User
+) -> Invitation:
+    """The reader's invitation into this band still waiting, or a 404."""
+    invitation = await pending_invitation(session, fanfare.id, user.id)
+    if not invitation:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="No pending invitation found",
+        )
+    return invitation
 
 
 def _note_role_change(musician: Musician, old_role: MusicianRole) -> None:
@@ -421,8 +490,9 @@ async def list_musicians(
     user: CurrentUser,
     session: DbSession,
 ) -> list[MusicianResponse]:
-    """List musicians. Board sees all; members see the line-up plus the guests,
-    who have to be reachable — calling one in is done outside the app."""
+    """List musicians. Board sees all, the pending invitations last; members see
+    the line-up plus the guests, who have to be reachable — calling one in is
+    done outside the app."""
     stmt = (
         select(Musician)
         .join(User, col(Musician.user_id) == col(User.id))
@@ -437,10 +507,11 @@ async def list_musicians(
     musicians = result.scalars().all()
 
     if musician.is_board:
+        invitations = await _pending_invitations(session, fanfare.id)
         return [
             _serialize_musician(m, viewer_is_board=True, viewer_user_id=user.id)
             for m in musicians
-        ]
+        ] + [_serialize_invitation(i) for i in invitations]
 
     return [
         _serialize_musician(m, viewer_is_board=False, viewer_user_id=user.id)
@@ -477,22 +548,26 @@ async def invite_musician(
         redis,
         fanfare,
         body.identifier,
+        invited_by=user,
         locale=negotiate_locale(request.headers.get("accept-language")),
         notify=body.notify,
         name=body.name.strip(),
         unlimited=user.can_bulk_invite,
     )
 
-    # A pending musician is serialized from its own columns, so nothing touches
-    # the invitee's account. A member who joined at once is shown in full, and
-    # that account is one this call created.
-    if not sent.musician.is_pending:
+    # An invitation is serialized from its own columns, so nothing touches the
+    # invitee's account. A member who joined at once is shown in full, and that
+    # account is one this call created.
+    if sent.invitation is not None:
+        serialized = _serialize_invitation(sent.invitation)
+    else:
+        assert sent.member is not None  # invite() returns one or the other
         await session.refresh(
-            sent.musician, attribute_names=["user", "primary_instrument"]
+            sent.member, attribute_names=["user", "primary_instrument"]
         )
-    serialized = _serialize_musician(
-        sent.musician, viewer_is_board=True, viewer_user_id=user.id
-    )
+        serialized = _serialize_musician(
+            sent.member, viewer_is_board=True, viewer_user_id=user.id
+        )
     # dict() keeps the nested models as they are, where model_dump would turn
     # them into dicts only for them to be validated again.
     return InvitedMusicianResponse(**dict(serialized), sent_by=sent.sent_by)
@@ -592,30 +667,8 @@ async def get_invitation(
     session: DbSession,
 ) -> InvitationPreviewResponse:
     """Band preview and instruments for the current user's pending invitation."""
-    fanfare_result = await session.execute(select(Fanfare).where(Fanfare.slug == slug))
-    fanfare = fanfare_result.scalar_one_or_none()
-    if not fanfare:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Fanfare not found",
-        )
-
-    musician = (
-        await session.execute(
-            select(Musician).where(
-                Musician.user_id == user.id,
-                Musician.fanfare_id == fanfare.id,
-                Musician.is_pending,
-            )
-        )
-    ).scalar_one_or_none()
-    if not musician:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="No pending invitation found",
-        )
+    fanfare = await _band_by_slug(session, slug)
+    await _own_invitation(session, fanfare, user)
 
     instruments = (
         (
@@ -659,35 +712,8 @@ async def accept_invitation(
     body: AcceptInvitationRequest | None = None,
 ) -> MusicianResponse:
     """Accept a pending invitation, optionally recording the instrument played."""
-    fanfare_result = await session.execute(select(Fanfare).where(Fanfare.slug == slug))
-    fanfare = fanfare_result.scalar_one_or_none()
-    if not fanfare:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Fanfare not found",
-        )
-
-    musician_result = await session.execute(
-        select(Musician)
-        .where(
-            Musician.user_id == user.id,
-            Musician.fanfare_id == fanfare.id,
-            Musician.is_pending,
-        )
-        .options(
-            selectinload(Musician.user),
-            selectinload(Musician.primary_instrument),
-        )
-    )
-    musician = musician_result.scalar_one_or_none()
-
-    if not musician:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="No pending invitation found",
-        )
+    fanfare = await _band_by_slug(session, slug)
+    invitation = await _own_invitation(session, fanfare, user)
     await refuse_new_members_if_read_only(session, fanfare)
 
     instrument_id = body.primary_instrument_id if body else None
@@ -707,10 +733,8 @@ async def accept_invitation(
                 code=ErrorCode.INVALID_INSTRUMENT,
                 detail="Invalid instrument",
             )
-        musician.primary_instrument_id = instrument_id
 
-    musician.is_pending = False
-    session.add(musician)
+    musician = await join_band(session, invitation, instrument_id)
     record_member_joined(
         session,
         fanfare_id=fanfare.id,
@@ -738,33 +762,10 @@ async def decline_invitation(
     user: CurrentUser,
     session: DbSession,
 ) -> SuccessResponse:
-    """Decline a pending invitation. Removes the musician from the fanfare."""
-    fanfare_result = await session.execute(select(Fanfare).where(Fanfare.slug == slug))
-    fanfare = fanfare_result.scalar_one_or_none()
-    if not fanfare:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Fanfare not found",
-        )
-
-    musician_result = await session.execute(
-        select(Musician).where(
-            Musician.user_id == user.id,
-            Musician.fanfare_id == fanfare.id,
-            Musician.is_pending,
-        )
-    )
-    musician = musician_result.scalar_one_or_none()
-
-    if not musician:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="No pending invitation found",
-        )
-
-    await session.delete(musician)
+    """Decline a pending invitation. A former member stays one."""
+    fanfare = await _band_by_slug(session, slug)
+    invitation = await _own_invitation(session, fanfare, user)
+    await answer_invitation(session, invitation, InvitationOutcome.DECLINED)
     await session.commit()
 
     return SuccessResponse(success=True)
@@ -787,29 +788,49 @@ async def cancel_invitation(
     fanfare: BandFanfare,
     session: DbSession,
 ) -> SuccessResponse:
-    """Cancel a pending invitation. Board only."""
-    result = await session.execute(
-        select(Musician).where(
-            Musician.id == musician_id,
-            Musician.fanfare_id == fanfare.id,
-        )
-    )
-    target = result.scalar_one_or_none()
-    if not target:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Musician not found",
-        )
+    """Withdraw a pending invitation. Board only. A former member stays one.
 
-    if not target.is_pending:
+    The id is the invitation's. An app that loaded the list before invitations
+    had a table of their own may send a former member's id instead: it stands
+    for the invitation that brings them back.
+    """
+    invitation = (
+        await session.execute(
+            select(Invitation).where(
+                or_(
+                    Invitation.id == musician_id,
+                    and_(
+                        Invitation.musician_id == musician_id,
+                        col(Invitation.resolved_at).is_(None),
+                    ),
+                ),
+                Invitation.fanfare_id == fanfare.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not invitation:
+        # A member's id: the route has always told a member from an invitation.
+        member = (
+            await session.execute(
+                select(Musician.id).where(
+                    Musician.id == musician_id, Musician.fanfare_id == fanfare.id
+                )
+            )
+        ).scalar_one_or_none()
+        if member is None:
+            raise ApiError(
+                status_code=status.HTTP_404_NOT_FOUND,
+                code=ErrorCode.NOT_FOUND,
+                detail="Musician not found",
+            )
+    if not invitation or not invitation.is_pending:
         raise ApiError(
             status_code=status.HTTP_400_BAD_REQUEST,
             code=ErrorCode.NOT_PENDING_INVITATION,
             detail="Musician is not a pending invitation",
         )
 
-    await session.delete(target)
+    await answer_invitation(session, invitation, InvitationOutcome.WITHDRAWN)
     await session.commit()
 
     return SuccessResponse(success=True)
@@ -924,12 +945,6 @@ async def remove_musician(
             detail="Musician not found",
         )
 
-    if target.is_pending:
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.CANCEL_INVITATION_INSTEAD,
-            detail="Cancel the invitation instead",
-        )
     if target.left_at is not None:
         raise ApiError(
             status_code=status.HTTP_400_BAD_REQUEST,

@@ -17,6 +17,8 @@ from fanfaron.models import (
     Diet,
     GarmentCut,
     GarmentSize,
+    Invitation,
+    InvitationOutcome,
     Musician,
     MusicianRole,
     Rhythm,
@@ -32,6 +34,7 @@ from tests.factories import (
     EventFactory,
     FanfareFactory,
     InstrumentFactory,
+    InvitationFactory,
     MusicianFactory,
     UserFactory,
 )
@@ -85,16 +88,13 @@ async def test_list_musicians_as_member(
     async_session.add_all([user, board_user, pending_user, fanfare])
     await async_session.commit()
 
-    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     board = MusicianFactory(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    pending = MusicianFactory(
-        user_id=pending_user.id, fanfare_id=fanfare.id, is_pending=True
-    )
+    pending = InvitationFactory(user_id=pending_user.id, fanfare_id=fanfare.id)
     async_session.add_all([member, board, pending])
     await async_session.commit()
 
@@ -123,11 +123,8 @@ async def test_list_musicians_as_board(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    pending = MusicianFactory(
-        user_id=pending_user.id, fanfare_id=fanfare.id, is_pending=True
-    )
+    pending = InvitationFactory(user_id=pending_user.id, fanfare_id=fanfare.id)
     async_session.add_all([board, pending])
     await async_session.commit()
 
@@ -156,7 +153,6 @@ async def test_list_musicians_includes_instrument(
         role=MusicianRole.BOARD,
         user_id=user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         primary_instrument_id=instrument.id,
     )
     async_session.add(musician)
@@ -187,7 +183,6 @@ async def test_invite_new_user_by_email(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(board)
     await async_session.commit()
@@ -227,7 +222,6 @@ async def test_invite_new_user_by_phone(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(board)
     await async_session.commit()
@@ -338,7 +332,6 @@ async def test_invite_existing_user(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(board)
     await async_session.commit()
@@ -356,6 +349,22 @@ async def test_invite_existing_user(
     # Not "Already Here": an account exists, and the answer must not say so.
     assert data["user_name"] == "already@example.com"
     assert data["is_pending"] is True
+    invitation = (
+        await async_session.execute(
+            select(Invitation).where(Invitation.user_id == existing_user.id)
+        )
+    ).scalar_one()
+    assert data["id"] == str(invitation.id)
+    assert invitation.invited_by_id == board_user.id
+    assert invitation.identifier == "already@example.com"
+
+    # Inviting them again is refused while the invitation waits.
+    again = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/musicians/invite",
+        json={"identifier": "already@example.com"},
+    )
+    assert again.status_code == 400
+    assert again.json()["code"] == "already_member"
 
 
 async def _board_client(test_client, async_session, fake_redis):
@@ -369,7 +378,6 @@ async def _board_client(test_client, async_session, fake_redis):
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(board)
     await async_session.commit()
@@ -683,7 +691,6 @@ async def test_a_bulk_inviter_skips_the_band_quota(
             role=MusicianRole.BOARD,
             user_id=operator.id,
             fanfare_id=fanfare.id,
-            is_pending=False,
         )
     )
     await async_session.commit()
@@ -787,11 +794,8 @@ async def test_invite_already_member(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    existing_musician = MusicianFactory(
-        user_id=existing_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    existing_musician = MusicianFactory(user_id=existing_user.id, fanfare_id=fanfare.id)
     async_session.add_all([board, existing_musician])
     await async_session.commit()
 
@@ -815,7 +819,7 @@ async def test_invite_not_board(
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(member)
     await async_session.commit()
 
@@ -841,9 +845,7 @@ async def test_accept_invitation(
     async_session.add_all([invited_user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(
-        user_id=invited_user.id, fanfare_id=fanfare.id, is_pending=True
-    )
+    musician = InvitationFactory(user_id=invited_user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -867,9 +869,7 @@ async def test_accept_invitation_refused_without_a_name(
     async_session.add_all([invited_user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(
-        user_id=invited_user.id, fanfare_id=fanfare.id, is_pending=True
-    )
+    musician = InvitationFactory(user_id=invited_user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -926,9 +926,7 @@ async def test_decline_invitation(
     async_session.add_all([invited_user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(
-        user_id=invited_user.id, fanfare_id=fanfare.id, is_pending=True
-    )
+    musician = InvitationFactory(user_id=invited_user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -991,7 +989,8 @@ async def test_decline_fanfare_not_found(
 async def test_cancel_invitation(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
-    """Board cancels a pending invitation, musician record is deleted."""
+    """Board withdraws a pending invitation: it stays, answered, without the
+    address it went to."""
     board_user = UserFactory()
     invited_user = UserFactory(email="cancel-me@example.com")
     fanfare = FanfareFactory()
@@ -1002,10 +1001,11 @@ async def test_cancel_invitation(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    pending = MusicianFactory(
-        user_id=invited_user.id, fanfare_id=fanfare.id, is_pending=True
+    pending = InvitationFactory(
+        user_id=invited_user.id,
+        fanfare_id=fanfare.id,
+        identifier="cancel-me@example.com",
     )
     async_session.add_all([board, pending])
     await async_session.commit()
@@ -1018,14 +1018,53 @@ async def test_cancel_invitation(
     assert response.status_code == 200
     assert response.json()["success"] is True
 
-    from sqlmodel import select
+    await async_session.refresh(pending)
+    assert pending.outcome == InvitationOutcome.WITHDRAWN
+    assert pending.identifier is None
 
-    from fanfaron.models import Musician
-
-    result = await async_session.execute(
-        select(Musician).where(Musician.id == pending.id)
+    again = await test_client.delete(
+        f"/api/fanfare/{fanfare.slug}/invitations/{pending.id}"
     )
-    assert result.scalar_one_or_none() is None
+    assert again.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_cancel_invitation_by_the_former_member_id(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """An app that loaded the list before invitations had a table sends the
+    former member's id: it withdraws the invitation that brings them back."""
+    board_user = UserFactory()
+    former_user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([board_user, former_user, fanfare])
+    await async_session.commit()
+    former = MusicianFactory(
+        user_id=former_user.id, fanfare_id=fanfare.id, left_at=datetime.now(UTC)
+    )
+    async_session.add_all(
+        [
+            MusicianFactory(
+                role=MusicianRole.BOARD, user_id=board_user.id, fanfare_id=fanfare.id
+            ),
+            former,
+        ]
+    )
+    await async_session.commit()
+    invitation = InvitationFactory(
+        user_id=former_user.id, fanfare_id=fanfare.id, musician_id=former.id
+    )
+    async_session.add(invitation)
+    await async_session.commit()
+
+    await _auth_client(test_client, fake_redis, board_user.id)
+    response = await test_client.delete(
+        f"/api/fanfare/{fanfare.slug}/invitations/{former.id}"
+    )
+
+    assert response.status_code == 200
+    await async_session.refresh(invitation)
+    assert invitation.outcome == InvitationOutcome.WITHDRAWN
 
 
 @pytest.mark.asyncio
@@ -1043,11 +1082,8 @@ async def test_cancel_invitation_not_pending(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    active = MusicianFactory(
-        user_id=active_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    active = MusicianFactory(user_id=active_user.id, fanfare_id=fanfare.id)
     async_session.add_all([board, active])
     await async_session.commit()
 
@@ -1076,7 +1112,6 @@ async def test_cancel_invitation_not_found(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(board)
     await async_session.commit()
@@ -1101,10 +1136,8 @@ async def test_cancel_invitation_not_board(
     async_session.add_all([user, invited_user, fanfare])
     await async_session.commit()
 
-    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
-    pending = MusicianFactory(
-        user_id=invited_user.id, fanfare_id=fanfare.id, is_pending=True
-    )
+    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
+    pending = InvitationFactory(user_id=invited_user.id, fanfare_id=fanfare.id)
     async_session.add_all([member, pending])
     await async_session.commit()
 
@@ -1133,11 +1166,8 @@ async def test_promote_to_board(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    target = MusicianFactory(
-        user_id=target_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    target = MusicianFactory(user_id=target_user.id, fanfare_id=fanfare.id)
     async_session.add_all([board, target])
     await async_session.commit()
 
@@ -1165,13 +1195,11 @@ async def test_demote_from_board(
         role=MusicianRole.BOARD,
         user_id=board_user1.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     board2 = MusicianFactory(
         role=MusicianRole.BOARD,
         user_id=board_user2.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add_all([board1, board2])
     await async_session.commit()
@@ -1199,7 +1227,6 @@ async def test_demote_last_board_member(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(board)
     await async_session.commit()
@@ -1228,11 +1255,8 @@ async def test_update_status(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    target = MusicianFactory(
-        user_id=target_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    target = MusicianFactory(user_id=target_user.id, fanfare_id=fanfare.id)
     async_session.add_all([board, target])
     await async_session.commit()
 
@@ -1264,11 +1288,8 @@ async def test_update_instrument(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    target = MusicianFactory(
-        user_id=target_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    target = MusicianFactory(user_id=target_user.id, fanfare_id=fanfare.id)
     async_session.add_all([board, target])
     await async_session.commit()
 
@@ -1298,11 +1319,8 @@ async def test_update_invalid_instrument(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    target = MusicianFactory(
-        user_id=target_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    target = MusicianFactory(user_id=target_user.id, fanfare_id=fanfare.id)
     async_session.add_all([board, target])
     await async_session.commit()
 
@@ -1326,10 +1344,8 @@ async def test_update_not_board(
     async_session.add_all([user, target_user, fanfare])
     await async_session.commit()
 
-    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
-    target = MusicianFactory(
-        user_id=target_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
+    target = MusicianFactory(user_id=target_user.id, fanfare_id=fanfare.id)
     async_session.add_all([member, target])
     await async_session.commit()
 
@@ -1357,7 +1373,6 @@ async def test_update_musician_not_found(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(board)
     await async_session.commit()
@@ -1393,12 +1408,10 @@ async def test_clear_instrument(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     target = MusicianFactory(
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         primary_instrument_id=instrument.id,
     )
     async_session.add_all([board, target])
@@ -1431,7 +1444,7 @@ async def test_update_own_instrument(
     async_session.add(instrument)
     await async_session.commit()
 
-    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(member)
     await async_session.commit()
 
@@ -1457,7 +1470,7 @@ async def test_update_own_instrument_invalid(
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(member)
     await async_session.commit()
 
@@ -1488,7 +1501,6 @@ async def test_update_own_instrument_clear(
     member = MusicianFactory(
         user_id=user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         primary_instrument_id=instrument.id,
     )
     async_session.add(member)
@@ -1514,7 +1526,7 @@ async def test_update_own_instrument_empty_body(
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(member)
     await async_session.commit()
 
@@ -1566,12 +1578,9 @@ async def _band_with_a_sized_member(session, *, viewer_role=MusicianRole.MEMBER)
     viewer = MusicianFactory(
         user_id=viewer_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         role=viewer_role,
     )
-    other = MusicianFactory(
-        user_id=other_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    other = MusicianFactory(user_id=other_user.id, fanfare_id=fanfare.id)
     session.add_all([viewer, other])
     await session.commit()
     return fanfare, viewer_user, other
@@ -1622,9 +1631,7 @@ async def test_list_shows_a_member_their_own_answers(
     fanfare = FanfareFactory()
     async_session.add_all([viewer_user, fanfare])
     await async_session.commit()
-    async_session.add(
-        MusicianFactory(user_id=viewer_user.id, fanfare_id=fanfare.id, is_pending=False)
-    )
+    async_session.add(MusicianFactory(user_id=viewer_user.id, fanfare_id=fanfare.id))
     await async_session.commit()
 
     await _auth_client(test_client, fake_redis, viewer_user.id)
@@ -1671,13 +1678,10 @@ async def test_list_hides_contact_from_non_board(
     async_session.add_all([viewer_user, other_user, fanfare])
     await async_session.commit()
 
-    viewer = MusicianFactory(
-        user_id=viewer_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    viewer = MusicianFactory(user_id=viewer_user.id, fanfare_id=fanfare.id)
     other = MusicianFactory(
         user_id=other_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         share_email=False,
         share_phone=False,
     )
@@ -1707,13 +1711,10 @@ async def test_list_shows_shared_contact_to_non_board(
     async_session.add_all([viewer_user, other_user, fanfare])
     await async_session.commit()
 
-    viewer = MusicianFactory(
-        user_id=viewer_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    viewer = MusicianFactory(user_id=viewer_user.id, fanfare_id=fanfare.id)
     other = MusicianFactory(
         user_id=other_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         share_email=False,
         share_phone=True,
     )
@@ -1743,12 +1744,10 @@ async def test_list_board_sees_hidden_contact(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     other = MusicianFactory(
         user_id=other_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         share_email=False,
         share_phone=False,
     )
@@ -1774,7 +1773,7 @@ async def test_fanfare_info_exposes_sharing_flags(
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(member)
     await async_session.commit()
 
@@ -1867,7 +1866,6 @@ async def test_musician_includes_avatar(
         role=MusicianRole.BOARD,
         user_id=user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(musician)
     await async_session.commit()
@@ -1894,7 +1892,6 @@ async def test_musician_avatar_null_when_missing(
         role=MusicianRole.BOARD,
         user_id=user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(musician)
     await async_session.commit()
@@ -1921,12 +1918,11 @@ async def test_leave_band(
     async_session.add_all([user, other_user, fanfare])
     await async_session.commit()
 
-    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     other = MusicianFactory(
         role=MusicianRole.BOARD,
         user_id=other_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add_all([member, other])
     await async_session.commit()
@@ -1964,13 +1960,11 @@ async def test_leave_band_as_board_member(
         role=MusicianRole.BOARD,
         user_id=user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     board2 = MusicianFactory(
         role=MusicianRole.BOARD,
         user_id=other_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add_all([board1, board2])
     await async_session.commit()
@@ -2007,11 +2001,8 @@ async def test_leave_band_last_board_member(
         role=MusicianRole.BOARD,
         user_id=user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    member = MusicianFactory(
-        user_id=other_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    member = MusicianFactory(user_id=other_user.id, fanfare_id=fanfare.id)
     async_session.add_all([board, member])
     await async_session.commit()
 
@@ -2032,7 +2023,7 @@ async def test_leave_band_last_member(
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(member)
     await async_session.commit()
 
@@ -2087,12 +2078,10 @@ async def test_left_musician_info_hidden(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     left = MusicianFactory(
         user_id=left_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         left_at=datetime.now(UTC),
     )
     async_session.add_all([board, left])
@@ -2124,11 +2113,10 @@ async def test_left_musician_not_visible_to_member(
     async_session.add_all([user, left_user, fanfare])
     await async_session.commit()
 
-    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     left = MusicianFactory(
         user_id=left_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         left_at=datetime.now(UTC),
     )
     async_session.add_all([member, left])
@@ -2147,7 +2135,8 @@ async def test_left_musician_not_visible_to_member(
 async def test_reinvite_left_musician(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
-    """Board can reinvite a musician who left."""
+    """Board can reinvite a musician who left. They stay a former member, with
+    their past, until they accept."""
     from datetime import UTC, datetime
 
     board_user = UserFactory()
@@ -2160,12 +2149,10 @@ async def test_reinvite_left_musician(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     left = MusicianFactory(
         user_id=left_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         left_at=datetime.now(UTC),
     )
     async_session.add_all([board, left])
@@ -2190,8 +2177,86 @@ async def test_reinvite_left_musician(
 
     result = await async_session.execute(select(Musician).where(Musician.id == left.id))
     updated = result.scalar_one()
-    assert updated.left_at is None
-    assert updated.is_pending is True
+    assert updated.left_at is not None
+    invitation = (
+        await async_session.execute(
+            select(Invitation).where(Invitation.user_id == left_user.id)
+        )
+    ).scalar_one()
+    assert invitation.musician_id == left.id
+    assert data["id"] == str(invitation.id)
+
+
+@pytest.mark.asyncio
+async def test_former_member_gets_their_membership_back(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Accepting brings the old membership back, with its past."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+    former = MusicianFactory(
+        user_id=user.id, fanfare_id=fanfare.id, left_at=datetime.now(UTC)
+    )
+    async_session.add(former)
+    await async_session.commit()
+    invitation = InvitationFactory(
+        user_id=user.id,
+        fanfare_id=fanfare.id,
+        musician_id=former.id,
+        role=MusicianRole.GUEST,
+    )
+    async_session.add(invitation)
+    await async_session.commit()
+
+    await _auth_client(test_client, fake_redis, user.id)
+    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/invitations/accept")
+
+    assert response.status_code == 200
+    assert response.json()["id"] == str(former.id)
+    await async_session.refresh(former)
+    assert former.left_at is None
+    assert former.role == MusicianRole.GUEST
+    memberships = await async_session.execute(
+        select(Musician).where(Musician.user_id == user.id)
+    )
+    assert len(memberships.scalars().all()) == 1
+
+
+@pytest.mark.asyncio
+async def test_former_member_who_declines_keeps_their_past(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Declining used to delete the row, and with it everything it held."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+    left_at = datetime.now(UTC)
+    former = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, left_at=left_at)
+    async_session.add(former)
+    await async_session.commit()
+    invitation = InvitationFactory(
+        user_id=user.id,
+        fanfare_id=fanfare.id,
+        musician_id=former.id,
+        identifier=user.email,
+    )
+    async_session.add(invitation)
+    await async_session.commit()
+
+    await _auth_client(test_client, fake_redis, user.id)
+    response = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/invitations/decline"
+    )
+
+    assert response.status_code == 200
+    await async_session.refresh(former)
+    assert former.left_at is not None
+    await async_session.refresh(invitation)
+    assert invitation.outcome == InvitationOutcome.DECLINED
+    assert invitation.identifier is None
 
 
 @pytest.mark.asyncio
@@ -2210,14 +2275,12 @@ async def test_left_musician_cannot_access_fanfare(
     left = MusicianFactory(
         user_id=user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         left_at=datetime.now(UTC),
     )
     other = MusicianFactory(
         role=MusicianRole.BOARD,
         user_id=other_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add_all([left, other])
     await async_session.commit()
@@ -2253,7 +2316,6 @@ async def test_create_invitation_link_as_board(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(board)
     await async_session.commit()
@@ -2280,7 +2342,6 @@ async def test_create_invitation_link_reuses_valid_link(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(board)
     await async_session.commit()
@@ -2301,9 +2362,7 @@ async def test_create_invitation_link_forbidden_for_member(
     fanfare = FanfareFactory()
     async_session.add_all([member_user, fanfare])
     await async_session.commit()
-    member = MusicianFactory(
-        user_id=member_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    member = MusicianFactory(user_id=member_user.id, fanfare_id=fanfare.id)
     async_session.add(member)
     await async_session.commit()
 
@@ -2326,7 +2385,6 @@ async def test_revoking_the_invitation_link_stops_it_working(
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(board)
     await async_session.commit()
@@ -2365,7 +2423,6 @@ async def test_revoking_a_link_leaves_another_band_alone(
                 role=MusicianRole.BOARD,
                 user_id=board_user.id,
                 fanfare_id=f.id,
-                is_pending=False,
             )
             for f in (mine, theirs)
         ]
@@ -2392,9 +2449,7 @@ async def test_revoke_invitation_link_forbidden_for_member(
     fanfare = FanfareFactory()
     async_session.add_all([member_user, fanfare])
     await async_session.commit()
-    member = MusicianFactory(
-        user_id=member_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    member = MusicianFactory(user_id=member_user.id, fanfare_id=fanfare.id)
     async_session.add(member)
     await async_session.commit()
 
@@ -2417,7 +2472,7 @@ async def test_get_invitation_returns_band_and_instruments(
     async_session.add_all([user, fanfare])
     await async_session.commit()
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET", position=0)
-    pending = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=True)
+    pending = InvitationFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add_all([trumpet, pending])
     await async_session.commit()
 
@@ -2439,7 +2494,7 @@ async def test_get_invitation_without_pending_is_404(
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
     await async_session.commit()
-    active = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    active = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(active)
     await async_session.commit()
 
@@ -2477,7 +2532,7 @@ async def test_accept_invitation_with_instrument(
     async_session.add_all([user, fanfare])
     await async_session.commit()
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
-    pending = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=True)
+    pending = InvitationFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add_all([trumpet, pending])
     await async_session.commit()
 
@@ -2490,7 +2545,11 @@ async def test_accept_invitation_with_instrument(
     assert response.status_code == 200
     await async_session.refresh(pending)
     assert pending.is_pending is False
-    assert pending.primary_instrument_id == trumpet.id
+    assert pending.outcome == InvitationOutcome.ACCEPTED
+    musician = (
+        await async_session.execute(select(Musician).where(Musician.user_id == user.id))
+    ).scalar_one()
+    assert musician.primary_instrument_id == trumpet.id
 
 
 @pytest.mark.asyncio
@@ -2504,7 +2563,7 @@ async def test_accept_invitation_with_invalid_instrument(
     async_session.add_all([user, fanfare, other])
     await async_session.commit()
     foreign = InstrumentFactory(fanfare_id=other.id, kind="TRUMPET")
-    pending = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=True)
+    pending = InvitationFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add_all([foreign, pending])
     await async_session.commit()
 
@@ -2535,16 +2594,12 @@ async def _band_with_guest(session, fake_redis, client):
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    member = MusicianFactory(
-        user_id=member_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    member = MusicianFactory(user_id=member_user.id, fanfare_id=fanfare.id)
     guest = MusicianFactory(
         role=MusicianRole.GUEST,
         user_id=guest_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     session.add_all([board, member, guest])
     await session.commit()
@@ -2673,7 +2728,7 @@ async def test_last_musician_cannot_self_declare_guest(
     user = UserFactory()
     async_session.add_all([fanfare, user])
     await async_session.commit()
-    only = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    only = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(only)
     await async_session.commit()
 
@@ -2855,7 +2910,6 @@ async def _band_with(session, fake_redis, client, *, members=2, boards=1):
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     session.add(board)
     others = []
@@ -2867,7 +2921,6 @@ async def _band_with(session, fake_redis, client, *, members=2, boards=1):
             role=MusicianRole.BOARD if n < boards - 1 else MusicianRole.MEMBER,
             user_id=u.id,
             fanfare_id=fanfare.id,
-            is_pending=False,
         )
         session.add(mu)
         others.append(mu)
@@ -3088,7 +3141,6 @@ async def test_a_guest_can_be_removed_from_a_one_member_band(
         role=MusicianRole.GUEST,
         user_id=visitor.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(guest)
     await async_session.commit()
@@ -3123,18 +3175,15 @@ async def test_removal_refuses_the_caller_themselves(
 async def test_removal_refuses_a_pending_invitation(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
-    """A pending line is cancelled, not taken off a roster it never joined."""
+    """An invitation is no musician: it is cancelled through its own route."""
     fanfare, _board, _others = await _band_with(
         async_session, fake_redis, test_client, members=2
     )
     invitee = UserFactory()
     async_session.add(invitee)
     await async_session.commit()
-    pending = MusicianFactory(
-        user_id=invitee.id,
-        fanfare_id=fanfare.id,
-        is_pending=True,
-        invited_identifier=invitee.email,
+    pending = InvitationFactory(
+        user_id=invitee.id, fanfare_id=fanfare.id, identifier=invitee.email
     )
     async_session.add(pending)
     await async_session.commit()
@@ -3143,7 +3192,7 @@ async def test_removal_refuses_a_pending_invitation(
         f"/api/fanfare/{fanfare.slug}/musicians/{pending.id}"
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 404
 
 
 @pytest.mark.asyncio
@@ -3269,7 +3318,6 @@ async def band_with_payer(session: AsyncSession, **subscription):
             role=MusicianRole.BOARD,
             user_id=user.id,
             fanfare_id=fanfare.id,
-            is_pending=False,
         )
         for user in (payer, other)
     ]

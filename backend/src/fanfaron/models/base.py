@@ -18,6 +18,17 @@ class MusicianRole(StrEnum):
     GUEST = "GUEST"
 
 
+class InvitationOutcome(StrEnum):
+    """How an invitation was answered."""
+
+    ACCEPTED = "ACCEPTED"
+    DECLINED = "DECLINED"
+    """By the person invited, or by closing their account."""
+    WITHDRAWN = "WITHDRAWN"
+    """By the band's board, or by the app once it no longer applies: when two
+    accounts merge, for a band the person is already in."""
+
+
 class AttendanceStatus(StrEnum):
     PRESENT = "PRESENT"
     ABSENT = "ABSENT"

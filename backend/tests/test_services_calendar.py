@@ -52,7 +52,7 @@ async def test_build_user_calendar_includes_present_events(
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -87,7 +87,7 @@ async def test_build_user_calendar_excludes_absent_events(
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -119,7 +119,7 @@ async def test_build_user_calendar_empty_when_no_present(
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -145,8 +145,8 @@ async def test_build_user_calendar_multi_fanfare(async_session: AsyncSession):
     async_session.add_all([user, fanfare1, fanfare2])
     await async_session.commit()
 
-    m1 = MusicianFactory(user_id=user.id, fanfare_id=fanfare1.id, is_pending=False)
-    m2 = MusicianFactory(user_id=user.id, fanfare_id=fanfare2.id, is_pending=False)
+    m1 = MusicianFactory(user_id=user.id, fanfare_id=fanfare1.id)
+    m2 = MusicianFactory(user_id=user.id, fanfare_id=fanfare2.id)
     async_session.add_all([m1, m2])
     await async_session.commit()
 
@@ -185,7 +185,7 @@ async def test_build_user_calendar_musicians_but_no_events(
     async_session.add_all([user, fanfare])
     await async_session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -444,7 +444,7 @@ async def test_build_user_calendar_speaks_the_user_language(
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
     await async_session.commit()
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     event = EventFactory(
         fanfare_id=fanfare.id,
         name=None,

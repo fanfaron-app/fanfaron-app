@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
-import { generateCalendarToken, hexId, insertBand } from '../helpers/db';
+import { hexId, insertBand } from '../helpers/db';
 
 const { Given, When, Then } = createBdd(test);
 
@@ -23,17 +23,8 @@ Given(
                 .get(BOARD_EMAIL) as { id: string };
             const now = new Date().toISOString();
             db.prepare(
-                'INSERT INTO musician (id, user_id, fanfare_id, role, is_pending, calendar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-            ).run(
-                hexId(),
-                userId,
-                fanfareId,
-                'MEMBER',
-                1,
-                generateCalendarToken(),
-                now,
-                now,
-            );
+                'INSERT INTO invitation (id, fanfare_id, user_id, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+            ).run(hexId(), fanfareId, userId, 'MEMBER', now, now);
         } finally {
             db.close();
         }

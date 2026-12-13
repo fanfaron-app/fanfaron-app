@@ -247,7 +247,6 @@ async def _board_member(session, fanfare, role=MusicianRole.BOARD):
             user_id=user.id,
             fanfare_id=fanfare.id,
             role=role,
-            is_pending=False,
         )
     )
     await session.commit()

@@ -82,7 +82,6 @@ async def _setup_member(
         user_id=user.id,
         fanfare_id=fanfare.id,
         role=MusicianRole.BOARD if is_board else MusicianRole.MEMBER,
-        is_pending=False,
     )
     session.add(musician)
     await session.commit()
@@ -428,9 +427,7 @@ async def test_an_event_over_in_a_group_going_on_clashes_with_nothing(
     other = FanfareFactory()
     async_session.add(other)
     await async_session.commit()
-    async_session.add(
-        MusicianFactory(user_id=user.id, fanfare_id=other.id, is_pending=False)
-    )
+    async_session.add(MusicianFactory(user_id=user.id, fanfare_id=other.id))
     await async_session.commit()
     group = await _group(async_session, fanfare.id, "Tour")
     rennes = await _event(async_session, fanfare.id, "Rennes", -1, group)
@@ -781,7 +778,7 @@ async def test_my_feed_names_the_group(async_session):
     user = UserFactory()
     async_session.add_all([fanfare, user])
     await async_session.commit()
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     group = await _group(async_session, fanfare.id, "Dunkirk carnival")
     parade = await _event(async_session, fanfare.id, "Parade", 3, group)
@@ -839,7 +836,7 @@ async def test_a_musician_reads_the_notes_but_not_the_private_ones(
     someone = UserFactory()
     async_session.add(someone)
     await async_session.commit()
-    other = MusicianFactory(user_id=someone.id, fanfare_id=fanfare.id, is_pending=False)
+    other = MusicianFactory(user_id=someone.id, fanfare_id=fanfare.id)
     async_session.add(other)
     await async_session.commit()
     await _organize_group(async_session, group, other)
@@ -1292,7 +1289,7 @@ async def test_the_export_holds_the_notes_organizers_and_files(async_session):
     user = UserFactory()
     async_session.add_all([fanfare, user])
     await async_session.commit()
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=False)
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     group = await _group(async_session, fanfare.id, "Dunkirk carnival")
     group.notes = "Bus at 7 am"
@@ -1403,9 +1400,7 @@ async def test_a_clash_names_the_other_event_after_its_group(
     other = FanfareFactory()
     async_session.add(other)
     await async_session.commit()
-    async_session.add(
-        MusicianFactory(user_id=user.id, fanfare_id=other.id, is_pending=False)
-    )
+    async_session.add(MusicianFactory(user_id=user.id, fanfare_id=other.id))
     await async_session.commit()
     tour = await _group(async_session, other.id, "Brittany tour")
     await _event(async_session, other.id, "Rennes", 3, tour)

@@ -90,7 +90,6 @@ async def seed_e2e() -> None:
             fanfare_id=fanfare.id,
             primary_instrument_id=instruments[InstrumentKind.TRUMPET.value].id,
             role=MusicianRole.BOARD,
-            is_pending=False,
         )
         session.add(musician)
         await session.commit()
@@ -124,7 +123,6 @@ async def seed_e2e() -> None:
             fanfare_id=fanfare_b.id,
             primary_instrument_id=instruments_b[InstrumentKind.TRUMPET.value].id,
             role=MusicianRole.MEMBER,
-            is_pending=False,
         )
         session.add(musician_b)
         await session.commit()

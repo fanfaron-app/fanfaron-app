@@ -122,7 +122,6 @@ async def test_create_fanfare(
         )
     ).scalar_one()
     assert musician.is_board is True
-    assert musician.is_pending is False
 
 
 @pytest.mark.asyncio

@@ -58,9 +58,7 @@ async def _member(session: AsyncSession, fanfare, **kwargs):
     session.add(user)
     await session.commit()
 
-    musician = MusicianFactory(
-        user_id=user.id, fanfare_id=fanfare.id, is_pending=False, **kwargs
-    )
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, **kwargs)
     session.add(musician)
     await session.commit()
     return user, musician
@@ -168,9 +166,7 @@ async def test_user_feed_drops_a_band_on_its_way_out(
     await async_session.commit()
 
     for fanfare, event in ((doomed, doomed_event), (alive, alive_event)):
-        musician = MusicianFactory(
-            user_id=user.id, fanfare_id=fanfare.id, is_pending=False
-        )
+        musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
         async_session.add(musician)
         await async_session.commit()
         async_session.add(
@@ -330,27 +326,6 @@ async def test_fanfare_confirmed_feed_stops_serving_a_member_who_left(
 
     response = await test_client.get(
         f"/api/calendar/fanfare/{musician.calendar_token}/confirmed.ics"
-    )
-
-    assert response.status_code == 404
-
-
-@pytest.mark.asyncio
-async def test_fanfare_feed_refuses_a_pending_member(
-    test_client: AsyncClient, async_session: AsyncSession
-):
-    """An invitation not yet accepted grants no feed."""
-    fanfare, _event = await _band_with_event(async_session)
-    user = UserFactory()
-    async_session.add(user)
-    await async_session.commit()
-
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=True)
-    async_session.add(musician)
-    await async_session.commit()
-
-    response = await test_client.get(
-        f"/api/calendar/fanfare/{musician.calendar_token}.ics"
     )
 
     assert response.status_code == 404

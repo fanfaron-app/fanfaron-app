@@ -5,13 +5,12 @@ from fanfaron.models import Musician, MusicianRole
 from fanfaron.services.roster import has_band_access
 
 
-def _member(*, role=MusicianRole.MEMBER, is_pending=False, left=False):
+def _member(*, role=MusicianRole.MEMBER, left=False):
     """Build a transient musician for predicate tests."""
     return Musician(
         user_id=uuid7(),
         fanfare_id=uuid7(),
         role=role,
-        is_pending=is_pending,
         left_at=datetime.now(UTC) if left else None,
     )
 
@@ -29,11 +28,6 @@ def test_has_band_access_board():
 def test_has_band_access_guest():
     """A guest is off the line-up but keeps full read access."""
     assert has_band_access(_member(role=MusicianRole.GUEST))
-
-
-def test_has_band_access_pending_invitation():
-    """An unaccepted invitation grants nothing."""
-    assert not has_band_access(_member(is_pending=True))
 
 
 def test_has_band_access_left_member():

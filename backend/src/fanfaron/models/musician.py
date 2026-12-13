@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, ClassVar, Optional
 from uuid import UUID, uuid7
 
-from sqlalchemy import false, true
+from sqlalchemy import UniqueConstraint, false, true
 from sqlmodel import Field, Relationship
 
 from fanfaron.models.base import MusicianRole, new_calendar_token
@@ -23,8 +23,13 @@ if TYPE_CHECKING:
 
 
 class Musician(TimestampMixin, table=True):
+    # One membership per account and band, past or present: a former member who
+    # comes back gets theirs back.
+    __table_args__ = (
+        UniqueConstraint("user_id", "fanfare_id", name="uq_musician_user_fanfare"),
+    )
+
     role: MusicianRole = Field(default=MusicianRole.MEMBER)
-    is_pending: bool = Field(default=True)
     # The role before the first change of a burst of edits, or None when no
     # change is waiting: see `Event.status_before_change`.
     role_before_change: MusicianRole | None = Field(default=None)
@@ -36,15 +41,6 @@ class Musician(TimestampMixin, table=True):
         default=None, foreign_key="instrument.id", ondelete="SET NULL"
     )
     left_at: datetime | None = Field(default=None, sa_type=TZDateTime)
-    # The address or number the board typed in. It is the only identity a pending
-    # invitation exposes: resolving one to an existing account and serving that
-    # account's fields back turned the invite form into a lookup service, where
-    # an e-mail returned the person's real name and mobile number.
-    invited_identifier: str | None = Field(default=None)
-    # When the invitation last went out. The row's own dates cannot tell:
-    # `updated_at` moves with any change, and an invitation to a former musician
-    # reuses their old row.
-    invited_at: datetime | None = Field(default=None, sa_type=TZDateTime)
     last_activity_seen_at: datetime | None = Field(default=None, sa_type=TZDateTime)
     # When this board member closed the band's getting started card.
     getting_started_closed_at: datetime | None = Field(default=None, sa_type=TZDateTime)

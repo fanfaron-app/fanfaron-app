@@ -41,6 +41,7 @@ from tests.factories import (
     ExpenseFactory,
     FanfareFactory,
     InstrumentFactory,
+    InvitationFactory,
     MusicianFactory,
     PupitreFactory,
     UserFactory,
@@ -86,7 +87,6 @@ async def _setup_member(
         user_id=user.id,
         fanfare_id=fanfare.id,
         role=MusicianRole.BOARD if is_board else MusicianRole.MEMBER,
-        is_pending=False,
     )
     session.add(musician)
     await session.commit()
@@ -171,7 +171,7 @@ async def test_get_fanfare_info_pending_member(
     async_session.add_all([fanfare, user])
     await async_session.commit()
 
-    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, is_pending=True)
+    musician = InvitationFactory(user_id=user.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 
@@ -1179,9 +1179,7 @@ async def _event_with_a_vegan_bandmate(session, fanfare):
     eater = UserFactory(name="Vegan Bandmate", diet=Diet.VEGAN)
     session.add_all([event, eater])
     await session.commit()
-    session.add(
-        MusicianFactory(user_id=eater.id, fanfare_id=fanfare.id, is_pending=False)
-    )
+    session.add(MusicianFactory(user_id=eater.id, fanfare_id=fanfare.id))
     await session.commit()
     return event
 
@@ -1862,7 +1860,6 @@ async def test_board_set_attendance_create(
     target_musician = MusicianFactory(
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(target_musician)
     await async_session.commit()
@@ -1902,7 +1899,6 @@ async def test_board_answers_for_a_member_who_left_only_in_the_past(
     gone = MusicianFactory(
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         left_at=datetime.now(UTC) - timedelta(days=30),
     )
     event = EventFactory(
@@ -1935,7 +1931,6 @@ async def test_board_set_attendance_update(
     target_musician = MusicianFactory(
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(target_musician)
     await async_session.commit()
@@ -1987,7 +1982,6 @@ async def test_board_set_attendance_with_alternate_instrument(
     target_musician = MusicianFactory(
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(target_musician)
     await async_session.commit()
@@ -2025,7 +2019,6 @@ async def test_board_set_attendance_invalid_instrument(
     target_musician = MusicianFactory(
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(target_musician)
     await async_session.commit()
@@ -2065,7 +2058,6 @@ async def test_board_set_attendance_not_board(
     target_musician = MusicianFactory(
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(target_musician)
     await async_session.commit()
@@ -2102,7 +2094,6 @@ async def test_board_set_attendance_event_not_found(
     target_musician = MusicianFactory(
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(target_musician)
     await async_session.commit()
@@ -2163,7 +2154,6 @@ async def test_board_set_attendance_musician_other_fanfare(
     other_musician = MusicianFactory(
         user_id=other_user.id,
         fanfare_id=other_fanfare.id,
-        is_pending=False,
     )
     async_session.add(other_musician)
     await async_session.commit()
@@ -2201,7 +2191,6 @@ async def test_board_set_attendance_not_answered_deletes(
     target_musician = MusicianFactory(
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(target_musician)
     await async_session.commit()
@@ -2253,7 +2242,6 @@ async def test_board_set_attendance_not_answered_no_record(
     target_musician = MusicianFactory(
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(target_musician)
     await async_session.commit()
@@ -2294,7 +2282,6 @@ async def test_event_detail_includes_non_respondents(
     other_musician = MusicianFactory(
         user_id=other_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(other_musician)
     await async_session.commit()
@@ -2340,10 +2327,9 @@ async def test_event_detail_excludes_pending_musicians(
     async_session.add(pending_user)
     await async_session.commit()
 
-    MusicianFactory(
+    InvitationFactory(
         user_id=pending_user.id,
         fanfare_id=fanfare.id,
-        is_pending=True,
     )
     async_session.add(pending_user)
     await async_session.commit()
@@ -2382,7 +2368,6 @@ async def test_event_detail_includes_avatar(
         role=MusicianRole.BOARD,
         user_id=user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(musician)
     await async_session.commit()
@@ -2467,7 +2452,6 @@ async def _add_musician_with_instrument(
         user_id=user.id,
         fanfare_id=fanfare.id,
         primary_instrument_id=instrument.id,
-        is_pending=False,
     )
     session.add(musician)
     await session.commit()
@@ -2736,7 +2720,6 @@ async def test_playability_musician_without_instrument(
     no_instrument_musician = MusicianFactory(
         user_id=no_instrument_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         primary_instrument_id=None,
     )
     async_session.add(no_instrument_musician)
@@ -3121,7 +3104,6 @@ async def test_event_detail_left_musician_with_attendance(
     left_musician = MusicianFactory(
         user_id=left_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         left_at=datetime.now(UTC),
     )
     async_session.add(left_musician)
@@ -3174,7 +3156,6 @@ async def test_event_detail_hides_the_contact_of_a_departed_attendee(
     left_musician = MusicianFactory(
         user_id=left_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         share_email=True,
         share_phone=True,
         left_at=datetime.now(UTC),
@@ -3231,7 +3212,6 @@ async def test_event_detail_hides_the_contact_of_a_departed_organizer(
     left_musician = MusicianFactory(
         user_id=left_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         left_at=datetime.now(UTC),
     )
     async_session.add(left_musician)
@@ -3276,7 +3256,6 @@ async def test_event_detail_left_musician_without_attendance(
     left_musician = MusicianFactory(
         user_id=left_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         left_at=datetime.now(UTC),
     )
     async_session.add(left_musician)
@@ -3910,7 +3889,6 @@ async def test_board_set_attendance_preserves_fields_when_only_status_sent(
     target_musician = MusicianFactory(
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(target_musician)
     await async_session.commit()
@@ -4016,7 +3994,6 @@ async def test_board_set_attendance_update_with_explicit_fields(
     target_musician = MusicianFactory(
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(target_musician)
     await async_session.commit()
@@ -4156,7 +4133,6 @@ async def test_board_set_attendance_with_comment(
     target_musician = MusicianFactory(
         user_id=target_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(target_musician)
     await async_session.commit()
@@ -4373,7 +4349,6 @@ async def test_create_event_with_organizer_ids(
         role=MusicianRole.BOARD,
         user_id=user2.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(musician2)
     await async_session.commit()
@@ -4434,9 +4409,7 @@ async def test_create_event_non_board_organizer(
     async_session.add(user2)
     await async_session.commit()
 
-    non_board = MusicianFactory(
-        user_id=user2.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    non_board = MusicianFactory(user_id=user2.id, fanfare_id=fanfare.id)
     async_session.add(non_board)
     await async_session.commit()
 
@@ -4536,7 +4509,6 @@ async def test_update_event_replace_organizers(
         role=MusicianRole.BOARD,
         user_id=user2.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(musician2)
     await async_session.commit()
@@ -4708,12 +4680,10 @@ async def _setup_two_fanfares(session, fake_redis, client, *, is_board=False):
         user_id=user.id,
         fanfare_id=fanfare1.id,
         role=MusicianRole.BOARD if is_board else MusicianRole.MEMBER,
-        is_pending=False,
     )
     musician2 = MusicianFactory(
         user_id=user.id,
         fanfare_id=fanfare2.id,
-        is_pending=False,
     )
     session.add_all([musician1, musician2])
     await session.commit()
@@ -4982,13 +4952,11 @@ async def test_list_events_conflicts_exclude_inactive(
     musician1 = MusicianFactory(
         user_id=user.id,
         fanfare_id=fanfare1.id,
-        is_pending=False,
     )
     # Pending membership in second fanfare
-    musician2 = MusicianFactory(
+    musician2 = InvitationFactory(
         user_id=user.id,
         fanfare_id=fanfare2.id,
-        is_pending=True,
     )
     async_session.add_all([musician1, musician2])
     await async_session.commit()
@@ -5459,19 +5427,16 @@ async def test_attendance_matrix_only_active_musicians(
     left_musician = MusicianFactory(
         user_id=left_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         left_at=datetime.now(UTC),
     )
-    pending_musician = MusicianFactory(
+    pending_musician = InvitationFactory(
         user_id=pending_user.id,
         fanfare_id=fanfare.id,
-        is_pending=True,
     )
     guest_musician = MusicianFactory(
         role=MusicianRole.GUEST,
         user_id=guest_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add_all([left_musician, pending_musician, guest_musician])
     await async_session.commit()
@@ -5514,13 +5479,11 @@ async def test_attendance_matrix_musicians_ordered_by_instrument(
     alice = MusicianFactory(
         user_id=alice_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         primary_instrument_id=inst_trumpet.id,
     )
     bob = MusicianFactory(
         user_id=bob_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         primary_instrument_id=inst_trumpet.id,
     )
     async_session.add_all([alice, bob])
@@ -5662,7 +5625,6 @@ async def test_attendance_matrix_current_musician_id_and_is_board(
     other_musician = MusicianFactory(
         user_id=other_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add(other_musician)
     await async_session.commit()
@@ -6305,7 +6267,6 @@ async def _fanfare_with_guest(session, fake_redis, client):
         role=MusicianRole.GUEST,
         user_id=guest_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     session.add(guest)
     await session.commit()
@@ -6564,12 +6525,9 @@ async def test_reenabling_playability_resyncs_baselines(
 async def test_an_invited_account_is_never_named_on_an_attendance_list(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
-    """Marking somebody who never accepted must not read back their name.
-
-    The target lookup only checks that the line belongs to the band, so an
-    invited address is a valid one; the answer then lands in the off-line-up
-    section of the list, which every member of the band reads.
-    """
+    """Somebody who never accepted cannot be marked: an invitation is no line
+    of the band. Reading back their answer would name the account behind the
+    invited address."""
     fanfare, user, board_musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -6577,11 +6535,10 @@ async def test_an_invited_account_is_never_named_on_an_attendance_list(
     invitee = UserFactory(name="Camille Dupont", email="camille@example.com")
     async_session.add(invitee)
     await async_session.commit()
-    pending = MusicianFactory(
+    pending = InvitationFactory(
         user_id=invitee.id,
         fanfare_id=fanfare.id,
-        is_pending=True,
-        invited_identifier="camille@example.com",
+        identifier="camille@example.com",
     )
     async_session.add(pending)
     await async_session.commit()
@@ -6600,17 +6557,6 @@ async def test_an_invited_account_is_never_named_on_an_attendance_list(
         json={"status": "PRESENT"},
     )
     assert response.status_code == 404
-
-    # And an answer written by any other means still reads back as nothing: the
-    # two halves are independent on purpose.
-    async_session.add(AttendanceFactory(event_id=event.id, musician_id=pending.id))
-    await async_session.commit()
-
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
-    assert response.status_code == 200
-    names = [a["musician_name"] for a in response.json()["attendances"]]
-    assert "Camille Dupont" not in names
-    assert "" in names
 
 
 # --- No notification for an event that is over ---
@@ -6710,9 +6656,7 @@ async def test_board_answer_notifies_only_until_the_event_is_over(
     target_user = UserFactory()
     async_session.add(target_user)
     await async_session.commit()
-    target = MusicianFactory(
-        user_id=target_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    target = MusicianFactory(user_id=target_user.id, fanfare_id=fanfare.id)
     event = EventFactory(fanfare_id=fanfare.id, name="Gig", **dates)
     async_session.add_all([target, event])
     await async_session.commit()
@@ -6809,9 +6753,7 @@ async def _board_and_target(session, fake_redis, client):
     target_user = UserFactory()
     session.add(target_user)
     await session.commit()
-    target = MusicianFactory(
-        user_id=target_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    target = MusicianFactory(user_id=target_user.id, fanfare_id=fanfare.id)
     event = EventFactory(fanfare_id=fanfare.id, name="Gig", **UPCOMING)
     session.add_all([target, event])
     await session.commit()

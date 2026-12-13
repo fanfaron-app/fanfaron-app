@@ -14,6 +14,7 @@ from fanfaron.models import (
     GarmentCut,
     GarmentSize,
     InvitationLink,
+    InvitationOutcome,
     MusicianRole,
 )
 from fanfaron.services.export import EXPORT_VERSION, build_export
@@ -27,6 +28,7 @@ from tests.factories import (
     ExpenseFactory,
     FanfareFactory,
     InstrumentFactory,
+    InvitationFactory,
     MusicianFactory,
     NotificationPreferenceFactory,
     PieceArrangerFactory,
@@ -45,7 +47,6 @@ async def _band_with_member(session: AsyncSession, user, **musician_kwargs):
     musician = MusicianFactory(
         user_id=user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         **musician_kwargs,
     )
     session.add(musician)
@@ -135,7 +136,47 @@ async def test_export_lists_the_membership_of_each_band(async_session: AsyncSess
     assert band["membership"]["primary_instrument"] == "TRUMPET"
     assert band["membership"]["shares_phone"] is True
     assert band["membership"]["left_at"] is None
-    assert band["membership"]["invited_at"] is None
+    assert result["invitations_received"] == []
+
+
+async def test_export_lists_the_invitations_received(async_session: AsyncSession):
+    """Waiting or answered, each invitation says where it went and how it ended."""
+    user = UserFactory(email="ana@example.com")
+    fanfare = FanfareFactory(name="Brass")
+    other = FanfareFactory(name="Wind")
+    async_session.add_all([user, fanfare, other])
+    await async_session.flush()
+    answered_at = datetime.now(UTC)
+    async_session.add_all(
+        [
+            InvitationFactory(
+                user_id=user.id,
+                fanfare_id=fanfare.id,
+                role=MusicianRole.BOARD,
+                identifier="ana@example.com",
+            ),
+            InvitationFactory(
+                user_id=user.id,
+                fanfare_id=other.id,
+                resolved_at=answered_at,
+                outcome=InvitationOutcome.DECLINED,
+                created_at=answered_at - timedelta(days=1),
+            ),
+        ]
+    )
+    await async_session.commit()
+
+    result = await build_export(async_session, user)
+
+    declined, waiting = result["invitations_received"]
+    assert waiting["band"] == {"name": "Brass", "slug": fanfare.slug}
+    assert waiting["role"] == "BOARD"
+    assert waiting["sent_to"] == "ana@example.com"
+    assert (waiting["answered_at"], waiting["outcome"]) == (None, None)
+    assert declined["band"]["name"] == "Wind"
+    assert declined["outcome"] == "DECLINED"
+    assert declined["answered_at"] == answered_at.isoformat()
+    assert result["bands"] == []
 
 
 async def test_export_keeps_the_bands_the_user_has_left(async_session: AsyncSession):
@@ -432,9 +473,7 @@ async def test_export_holds_nothing_about_other_members(async_session: AsyncSess
     await async_session.flush()
 
     fanfare, musician = await _band_with_member(async_session, user)
-    other_musician = MusicianFactory(
-        user_id=other.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    other_musician = MusicianFactory(user_id=other.id, fanfare_id=fanfare.id)
     async_session.add(other_musician)
     await async_session.flush()
 

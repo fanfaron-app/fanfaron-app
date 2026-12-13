@@ -6,13 +6,19 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from fanfaron.models import Attendance, AttendanceNotice, AttendanceStatus
+from fanfaron.models import (
+    Attendance,
+    AttendanceNotice,
+    AttendanceStatus,
+    InvitationOutcome,
+)
 from fanfaron.services.account import close_account
 from fanfaron.services.departure import drop_upcoming_answers
 from tests.factories import (
     AttendanceFactory,
     EventFactory,
     FanfareFactory,
+    InvitationFactory,
     MusicianFactory,
     UserFactory,
 )
@@ -31,12 +37,8 @@ async def _band(session: AsyncSession):
     leaving_user, staying_user = UserFactory(), UserFactory()
     session.add_all([fanfare, leaving_user, staying_user])
     await session.commit()
-    leaving = MusicianFactory(
-        user_id=leaving_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
-    staying = MusicianFactory(
-        user_id=staying_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    leaving = MusicianFactory(user_id=leaving_user.id, fanfare_id=fanfare.id)
+    staying = MusicianFactory(user_id=staying_user.id, fanfare_id=fanfare.id)
     session.add_all([leaving, staying])
     await session.commit()
     return fanfare, leaving_user, leaving, staying
@@ -144,3 +146,36 @@ async def test_closing_an_account_drops_its_answers_to_come(
     assert debounced.queued == [
         ("evaluate_event_notification_impl", (str(upcoming.id),))
     ]
+
+
+@pytest.mark.asyncio
+async def test_closing_an_account_declines_its_invitations(
+    async_session: AsyncSession, fake_redis, debounced
+):
+    """The invitations still waiting are declined, and no invitation keeps the
+    address it was sent to."""
+    user = UserFactory(email="ana@example.com")
+    waiting_band, joined_band = FanfareFactory(), FanfareFactory()
+    async_session.add_all([user, waiting_band, joined_band])
+    await async_session.commit()
+    waiting = InvitationFactory(
+        user_id=user.id, fanfare_id=waiting_band.id, identifier="ana@example.com"
+    )
+    accepted = InvitationFactory(
+        user_id=user.id,
+        fanfare_id=joined_band.id,
+        identifier="ana@example.com",
+        resolved_at=datetime.now(UTC),
+        outcome=InvitationOutcome.ACCEPTED,
+    )
+    async_session.add_all([waiting, accepted])
+    await async_session.commit()
+
+    await close_account(async_session, fake_redis, user)
+
+    await async_session.refresh(waiting)
+    await async_session.refresh(accepted)
+    assert waiting.outcome == InvitationOutcome.DECLINED
+    assert accepted.outcome == InvitationOutcome.ACCEPTED
+    assert waiting.identifier is None
+    assert accepted.identifier is None

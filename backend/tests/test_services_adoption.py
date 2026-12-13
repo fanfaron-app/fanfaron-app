@@ -26,6 +26,7 @@ from tests.factories import (
     AttendanceFactory,
     EventFactory,
     FanfareFactory,
+    InvitationFactory,
     MusicianFactory,
     PushSubscriptionFactory,
     UserFactory,
@@ -207,20 +208,17 @@ async def test_the_adoption_page_counts_the_real_bands_and_accounts(async_sessio
     ana_in_band = MusicianFactory(
         user_id=ana.id,
         fanfare_id=band.id,
-        is_pending=False,
         created_at=_at("2026-10-10"),
     )
     bob_in_band = MusicianFactory(
         user_id=bob.id,
         fanfare_id=band.id,
-        is_pending=False,
         created_at=_at("2026-11-20"),
         left_at=_at("2026-11-25"),
     )
     cleo_in_old = MusicianFactory(
         user_id=cleo.id,
         fanfare_id=old.id,
-        is_pending=False,
         created_at=_at("2026-06-01"),
     )
     held = EventFactory(fanfare_id=band.id, start_date=_at("2026-11-26"))
@@ -238,8 +236,10 @@ async def test_the_adoption_page_counts_the_real_bands_and_accounts(async_sessio
         ana_in_band,
         bob_in_band,
         cleo_in_old,
-        MusicianFactory(user_id=ghost.id, fanfare_id=band.id, role=MusicianRole.BOARD),
-        MusicianFactory(user_id=made_up.id, fanfare_id=demo.id, is_pending=False),
+        InvitationFactory(
+            user_id=ghost.id, fanfare_id=band.id, role=MusicianRole.BOARD
+        ),
+        MusicianFactory(user_id=made_up.id, fanfare_id=demo.id),
         held,
         cancelled,
         news,

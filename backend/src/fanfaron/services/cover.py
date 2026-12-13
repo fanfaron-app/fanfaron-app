@@ -358,7 +358,6 @@ async def band_blocking_creation(
         .where(
             Musician.user_id == user.id,
             Musician.role == MusicianRole.BOARD,
-            col(Musician.is_pending).is_(False),
             col(Musician.left_at).is_(None),
             col(Fanfare.deletion_requested_at).is_(None),
             col(Fanfare.demo_owner_id).is_(None),

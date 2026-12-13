@@ -505,8 +505,14 @@ msgstr "Instrument"
 msgid "Instruments"
 msgstr "Instruments"
 
+msgid "Invitation"
+msgstr "Invitation"
+
 msgid "Invitation to a band"
 msgstr "Invitation dans une fanfare"
+
+msgid "Invitations"
+msgstr "Invitations"
 
 msgid "Invite to a band's board"
 msgstr "Inviter au bureau d’une fanfare"

@@ -28,6 +28,7 @@ from fanfaron.models import (
     EventGroupOrganizer,
     EventOrganizer,
     Expense,
+    Invitation,
     InvitationLink,
     Musician,
     Piece,
@@ -37,7 +38,8 @@ from fanfaron.models import (
 )
 from fanfaron.services.storage import avatar_url
 
-EXPORT_VERSION = 1
+# 2: the invitations received moved out of the memberships, into their own list.
+EXPORT_VERSION = 2
 
 # Stated in the file itself: since the export ships as bare JSON, this is the
 # only place the reader learns what was left out and why.
@@ -116,13 +118,23 @@ def _membership(musician: Musician) -> dict[str, Any]:
     instrument = musician.primary_instrument
     return {
         "role": musician.role.value,
-        "pending_invitation": musician.is_pending,
         "primary_instrument": instrument.kind if instrument else None,
         "joined_at": _iso(musician.created_at),
-        "invited_at": _iso(musician.invited_at),
         "left_at": _iso(musician.left_at),
         "shares_email": musician.share_email,
         "shares_phone": musician.share_phone,
+    }
+
+
+def _invitation(invitation: Invitation) -> dict[str, Any]:
+    """One invitation the user received, and its answer."""
+    return {
+        "band": {"name": invitation.fanfare.name, "slug": invitation.fanfare.slug},
+        "role": invitation.role.value,
+        "sent_to": invitation.identifier,
+        "invited_at": _iso(invitation.created_at),
+        "answered_at": _iso(invitation.resolved_at),
+        "outcome": invitation.outcome.value if invitation.outcome else None,
     }
 
 
@@ -259,6 +271,19 @@ async def build_export(session: AsyncSession, user: User) -> dict[str, Any]:
     for invitation in invitation_rows:
         invitations[invitation.fanfare_id].append(invitation)
 
+    received = (
+        (
+            await session.execute(
+                select(Invitation)
+                .where(col(Invitation.user_id) == user.id)
+                .options(selectinload(Invitation.fanfare))
+                .order_by(col(Invitation.created_at))
+            )
+        )
+        .scalars()
+        .all()
+    )
+
     devices = (
         (
             await session.execute(
@@ -364,4 +389,5 @@ async def build_export(session: AsyncSession, user: User) -> dict[str, Any]:
             }
             for musician in memberships
         ],
+        "invitations_received": [_invitation(item) for item in received],
     }

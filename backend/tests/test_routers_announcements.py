@@ -67,7 +67,6 @@ async def _setup_member(
         user_id=user.id,
         fanfare_id=fanfare.id,
         role=MusicianRole.BOARD if is_board else MusicianRole.MEMBER,
-        is_pending=False,
     )
     session.add(musician)
     await session.commit()
@@ -101,7 +100,6 @@ async def test_announcement_hides_the_contact_of_a_departed_author(
     author = MusicianFactory(
         user_id=author_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         left_at=datetime.now(UTC),
     )
     async_session.add(author)

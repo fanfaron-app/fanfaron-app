@@ -104,11 +104,7 @@ async def sign_in(
     fanfare = FanfareFactory(created_at=add_months(now, -months_old))
     session.add_all([user, fanfare])
     await session.commit()
-    session.add(
-        MusicianFactory(
-            user_id=user.id, fanfare_id=fanfare.id, role=role, is_pending=False
-        )
-    )
+    session.add(MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, role=role))
     await session.commit()
     client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
     return SimpleNamespace(

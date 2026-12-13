@@ -60,7 +60,6 @@ async def _make_event(
     musician = MusicianFactory(
         user_id=user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         primary_instrument_id=instrument.id,
     )
     session.add_all([pupitre, musician])
@@ -184,11 +183,8 @@ async def test_fanout_board_plus_non_board_organizer(async_session):
         role=MusicianRole.BOARD,
         user_id=board_user.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
-    nb_org = MusicianFactory(
-        user_id=nb_user.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    nb_org = MusicianFactory(user_id=nb_user.id, fanfare_id=fanfare.id)
     async_session.add_all([board_org, nb_org])
     await async_session.flush()
     async_session.add_all(

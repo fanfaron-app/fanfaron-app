@@ -7,7 +7,7 @@ from httpx2 import ASGITransport, AsyncClient
 from sqlmodel import select
 
 from fanfaron.main import app
-from fanfaron.models import Fanfare, Musician, MusicianRole
+from fanfaron.models import Fanfare, Invitation, MusicianRole
 from tests.factories import FanfareFactory
 
 URL = "/admin/found-band"
@@ -42,14 +42,14 @@ async def client(session_maker):
             yield ac
 
 
-async def _board(session_maker, fanfare_name: str) -> list[Musician]:
-    """The musicians of the named band."""
+async def _board(session_maker, fanfare_name: str) -> list[Invitation]:
+    """The invitations into the named band."""
     async with session_maker() as session:
         fanfare = (
             await session.execute(select(Fanfare).where(Fanfare.name == fanfare_name))
         ).scalar_one()
         result = await session.execute(
-            select(Musician).where(Musician.fanfare_id == fanfare.id)
+            select(Invitation).where(Invitation.fanfare_id == fanfare.id)
         )
         return list(result.scalars())
 

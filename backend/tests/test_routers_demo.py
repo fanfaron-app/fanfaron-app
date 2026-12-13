@@ -89,7 +89,6 @@ async def _real_band(session: AsyncSession, user: User) -> Fanfare:
             user_id=user.id,
             fanfare_id=fanfare.id,
             role=MusicianRole.BOARD,
-            is_pending=False,
         )
     )
     await session.commit()

@@ -22,6 +22,7 @@ from fanfaron.routers.dependencies import (
 )
 from fanfaron.schemas import DocModel
 from fanfaron.services.activity import record_member_joined
+from fanfaron.services.invitations import join_band, pending_invitation
 from fanfaron.services.roster import has_band_access
 from fanfaron.services.storage import logo_url
 
@@ -202,31 +203,31 @@ async def redeem_link(
         return RedeemResponse(slug=fanfare.slug, already_member=True)
     await refuse_new_members_if_read_only(session, fanfare)
 
-    # A link brings new people in; it does not undo a departure. Coming back has
-    # to be the band's decision, or a board that took somebody off the roster
-    # would find them back on it with a URL that is still doing the rounds.
-    if musician is not None and musician.left_at is not None:
-        raise ApiError(
-            status_code=status.HTTP_409_CONFLICT,
-            code=ErrorCode.REJOIN_REFUSED,
-            detail="Ask the band to invite you back",
-        )
-
-    if musician:
-        musician.is_pending = False
-        musician.role = MusicianRole.MEMBER
-        if instrument_id:
-            musician.primary_instrument_id = instrument_id
+    # Someone the band invited in person joins the way the invitation says,
+    # with the role it offers: the band already decided, a former member
+    # included.
+    invitation = await pending_invitation(session, fanfare.id, user.id)
+    if invitation is not None:
+        musician = await join_band(session, invitation, instrument_id)
     else:
+        # A link brings new people in; it does not undo a departure. Coming
+        # back has to be the band's decision, or a board that took somebody
+        # off the roster would find them back on it with a URL that is still
+        # doing the rounds.
+        if musician is not None:
+            raise ApiError(
+                status_code=status.HTTP_409_CONFLICT,
+                code=ErrorCode.REJOIN_REFUSED,
+                detail="Ask the band to invite you back",
+            )
         musician = Musician(
             user_id=user.id,
             fanfare_id=fanfare.id,
             role=MusicianRole.MEMBER,
-            is_pending=False,
             primary_instrument_id=instrument_id,
         )
-    session.add(musician)
-    await session.flush()
+        session.add(musician)
+        await session.flush()
 
     record_member_joined(
         session,

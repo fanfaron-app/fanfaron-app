@@ -699,7 +699,7 @@
     "musicians_failedToRemove": "Échec du retrait de ce musicien",
     "musicians_members": "Musiciens ({count})",
     "musicians_noActiveMembers": "Aucun musicien actif pour le moment.",
-    "musicians_boardHint": "Les membres du bureau gèrent les réglages, les membres et les événements du groupe.",
+    "musicians_boardHint": "Les membres du bureau gèrent les réglages, les membres et les événements de la fanfare.",
     "musicians_boardLastHint": "Un groupe doit compter au moins un membre du bureau.",
     "musicians_instrument": "Instrument",
     "musicians_garment": "Vêtement",

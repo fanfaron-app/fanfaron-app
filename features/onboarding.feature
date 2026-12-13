@@ -190,6 +190,9 @@ Feature: Onboarding
 
   Rule: A user joining a band picks the instrument they play
 
+    Somebody the band invited by name may also join through the band's link.
+    They then join with the role the invitation offers.
+
     Scenario: Accept an email invitation and choose an instrument
       Given I have a pending invitation to a band
       And I am logged in as the invited user
@@ -224,6 +227,9 @@ Feature: Onboarding
       Then I see the text "This invitation link has expired"
 
   Rule: Declining an invitation is final, so it asks first
+
+    To join later, the person needs a new invitation from the band. A former
+    member who declines stays a former member, with their past in the band.
 
     Scenario: Decline an invitation after confirming
       Given I have a pending invitation to a band

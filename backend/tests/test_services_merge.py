@@ -21,6 +21,7 @@ from fanfaron.models import (
     GarmentCut,
     GarmentSize,
     InvitationLink,
+    InvitationOutcome,
     Mandate,
     MandateMethod,
     Musician,
@@ -45,6 +46,7 @@ from tests.factories import (
     ExpenseFactory,
     FanfareFactory,
     InstrumentFactory,
+    InvitationFactory,
     MusicianFactory,
     PieceArrangerFactory,
     PieceFactory,
@@ -68,12 +70,8 @@ async def test_merge_basic_different_fanfares(async_session, fake_redis):
     async_session.add_all([initiator, absorbed, fanfare_a, fanfare_b])
     await async_session.commit()
 
-    m_init = MusicianFactory(
-        user_id=initiator.id, fanfare_id=fanfare_a.id, is_pending=False
-    )
-    m_abs = MusicianFactory(
-        user_id=absorbed.id, fanfare_id=fanfare_b.id, is_pending=False
-    )
+    m_init = MusicianFactory(user_id=initiator.id, fanfare_id=fanfare_a.id)
+    m_abs = MusicianFactory(user_id=absorbed.id, fanfare_id=fanfare_b.id)
     async_session.add_all([m_init, m_abs])
     await async_session.commit()
 
@@ -215,7 +213,7 @@ async def test_merge_keeps_operator_rights_from_either_account(
 
 @pytest.mark.asyncio
 async def test_merge_same_fanfare_consolidation(async_session, fake_redis):
-    """Same fanfare: musicians are consolidated with best status, is_board, is_pending."""
+    """Same fanfare: musicians are consolidated with the best role."""
     initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
     absorbed = UserFactory(name="Bob", email=None, phone="+33600000001")
     fanfare = FanfareFactory()
@@ -226,13 +224,11 @@ async def test_merge_same_fanfare_consolidation(async_session, fake_redis):
         role=MusicianRole.GUEST,
         user_id=initiator.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     m_abs = MusicianFactory(
         role=MusicianRole.BOARD,
         user_id=absorbed.id,
         fanfare_id=fanfare.id,
-        is_pending=True,
     )
     async_session.add_all([m_init, m_abs])
     await async_session.commit()
@@ -249,7 +245,97 @@ async def test_merge_same_fanfare_consolidation(async_session, fake_redis):
     m = musicians[0]
     assert m.role == MusicianRole.BOARD
     assert m.is_board is True
-    assert m.is_pending is False
+
+
+@pytest.mark.asyncio
+async def test_merge_hands_over_the_invitations(async_session, fake_redis):
+    """The absorbed account's invitations follow the person. One waits per band,
+    the kept account's; one into a band the person is in no longer applies."""
+    initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
+    absorbed = UserFactory(name="Bob", email=None, phone="+33600000001")
+    inviter = UserFactory()
+    both, joined, only_absorbed = FanfareFactory(), FanfareFactory(), FanfareFactory()
+    async_session.add_all([initiator, absorbed, inviter, both, joined, only_absorbed])
+    await async_session.commit()
+    kept = InvitationFactory(user_id=initiator.id, fanfare_id=both.id)
+    duplicate = InvitationFactory(user_id=absorbed.id, fanfare_id=both.id)
+    moot = InvitationFactory(user_id=absorbed.id, fanfare_id=joined.id)
+    moved = InvitationFactory(
+        user_id=absorbed.id, fanfare_id=only_absorbed.id, invited_by_id=inviter.id
+    )
+    async_session.add_all(
+        [
+            kept,
+            duplicate,
+            moot,
+            moved,
+            MusicianFactory(user_id=initiator.id, fanfare_id=joined.id),
+        ]
+    )
+    await async_session.commit()
+
+    await merge_users(async_session, fake_redis, initiator, absorbed)
+    await async_session.commit()
+
+    for invitation in (kept, duplicate, moot, moved):
+        await async_session.refresh(invitation)
+        assert invitation.user_id == initiator.id
+    assert kept.is_pending
+    assert duplicate.outcome == InvitationOutcome.WITHDRAWN
+    assert moot.outcome == InvitationOutcome.WITHDRAWN
+    assert moved.is_pending
+    assert moved.invited_by_id == inviter.id
+
+
+@pytest.mark.asyncio
+async def test_merge_hands_over_the_invitations_an_account_sent(
+    async_session, fake_redis
+):
+    initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
+    absorbed = UserFactory(name="Bob", email=None, phone="+33600000001")
+    invitee = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([initiator, absorbed, invitee, fanfare])
+    await async_session.commit()
+    sent = InvitationFactory(
+        user_id=invitee.id, fanfare_id=fanfare.id, invited_by_id=absorbed.id
+    )
+    async_session.add(sent)
+    await async_session.commit()
+
+    await merge_users(async_session, fake_redis, initiator, absorbed)
+    await async_session.commit()
+
+    await async_session.refresh(sent)
+    assert sent.invited_by_id == initiator.id
+
+
+@pytest.mark.asyncio
+async def test_merge_keeps_the_invitation_of_a_former_member(async_session, fake_redis):
+    """The invitation points at the membership kept, not at the one merged away."""
+    initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
+    absorbed = UserFactory(name="Bob", email=None, phone="+33600000001")
+    fanfare = FanfareFactory()
+    async_session.add_all([initiator, absorbed, fanfare])
+    await async_session.commit()
+    now = datetime.now(UTC)
+    m_init = MusicianFactory(user_id=initiator.id, fanfare_id=fanfare.id, left_at=now)
+    m_abs = MusicianFactory(user_id=absorbed.id, fanfare_id=fanfare.id, left_at=now)
+    async_session.add_all([m_init, m_abs])
+    await async_session.commit()
+    invitation = InvitationFactory(
+        user_id=absorbed.id, fanfare_id=fanfare.id, musician_id=m_abs.id
+    )
+    async_session.add(invitation)
+    await async_session.commit()
+
+    await merge_users(async_session, fake_redis, initiator, absorbed)
+    await async_session.commit()
+
+    await async_session.refresh(invitation)
+    assert invitation.musician_id == m_init.id
+    assert invitation.user_id == initiator.id
+    assert invitation.is_pending
 
 
 @pytest.mark.asyncio
@@ -270,13 +356,11 @@ async def test_merge_same_fanfare_keeps_initiator_instrument(async_session, fake
         user_id=initiator.id,
         fanfare_id=fanfare.id,
         primary_instrument_id=trumpet.id,
-        is_pending=False,
     )
     m_abs = MusicianFactory(
         user_id=absorbed.id,
         fanfare_id=fanfare.id,
         primary_instrument_id=trombone.id,
-        is_pending=False,
     )
     async_session.add_all([m_init, m_abs])
     await async_session.commit()
@@ -300,12 +384,8 @@ async def test_merge_attendances_migration_and_dedup(async_session, fake_redis):
     async_session.add_all([initiator, absorbed, fanfare])
     await async_session.commit()
 
-    m_init = MusicianFactory(
-        user_id=initiator.id, fanfare_id=fanfare.id, is_pending=False
-    )
-    m_abs = MusicianFactory(
-        user_id=absorbed.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    m_init = MusicianFactory(user_id=initiator.id, fanfare_id=fanfare.id)
+    m_abs = MusicianFactory(user_id=absorbed.id, fanfare_id=fanfare.id)
     async_session.add_all([m_init, m_abs])
     await async_session.commit()
 
@@ -348,13 +428,11 @@ async def test_merge_announcements_migrated(async_session, fake_redis):
         role=MusicianRole.BOARD,
         user_id=initiator.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     m_abs = MusicianFactory(
         role=MusicianRole.BOARD,
         user_id=absorbed.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
     )
     async_session.add_all([m_init, m_abs])
     await async_session.commit()
@@ -384,12 +462,8 @@ async def test_merge_event_organizers_migration_and_dedup(async_session, fake_re
     async_session.add_all([initiator, absorbed, fanfare])
     await async_session.commit()
 
-    m_init = MusicianFactory(
-        user_id=initiator.id, fanfare_id=fanfare.id, is_pending=False
-    )
-    m_abs = MusicianFactory(
-        user_id=absorbed.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    m_init = MusicianFactory(user_id=initiator.id, fanfare_id=fanfare.id)
+    m_abs = MusicianFactory(user_id=absorbed.id, fanfare_id=fanfare.id)
     async_session.add_all([m_init, m_abs])
     await async_session.commit()
 
@@ -429,12 +503,8 @@ async def test_merge_keeps_the_groups_the_absorbed_musician_organizes(
     fanfare = FanfareFactory()
     async_session.add_all([initiator, absorbed, fanfare])
     await async_session.commit()
-    m_init = MusicianFactory(
-        user_id=initiator.id, fanfare_id=fanfare.id, is_pending=False
-    )
-    m_abs = MusicianFactory(
-        user_id=absorbed.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    m_init = MusicianFactory(user_id=initiator.id, fanfare_id=fanfare.id)
+    m_abs = MusicianFactory(user_id=absorbed.id, fanfare_id=fanfare.id)
     shared = EventGroup(fanfare_id=fanfare.id, name="Carnival")
     bob_only = EventGroup(fanfare_id=fanfare.id, name="Tour")
     async_session.add_all([m_init, m_abs, shared, bob_only])
@@ -496,12 +566,8 @@ async def _same_band(async_session):
     fanfare = FanfareFactory()
     async_session.add_all([initiator, absorbed, fanfare])
     await async_session.commit()
-    m_init = MusicianFactory(
-        user_id=initiator.id, fanfare_id=fanfare.id, is_pending=False
-    )
-    m_abs = MusicianFactory(
-        user_id=absorbed.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    m_init = MusicianFactory(user_id=initiator.id, fanfare_id=fanfare.id)
+    m_abs = MusicianFactory(user_id=absorbed.id, fanfare_id=fanfare.id)
     async_session.add_all([m_init, m_abs])
     await async_session.commit()
     return initiator, absorbed, fanfare, m_init, m_abs
@@ -648,9 +714,7 @@ async def test_merge_keeps_what_the_absorbed_user_did_and_was_shown(
     fanfare = FanfareFactory()
     async_session.add_all([initiator, absorbed, fanfare])
     await async_session.commit()
-    async_session.add(
-        MusicianFactory(user_id=absorbed.id, fanfare_id=fanfare.id, is_pending=False)
-    )
+    async_session.add(MusicianFactory(user_id=absorbed.id, fanfare_id=fanfare.id))
     published = Activity(
         fanfare_id=fanfare.id,
         type=ActivityType.ANNOUNCEMENT_PUBLISHED,

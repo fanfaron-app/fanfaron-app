@@ -78,9 +78,7 @@ async def _signed_in(
     user = UserFactory()
     session.add_all([fanfare, user])
     await session.flush()
-    musician = MusicianFactory(
-        user_id=user.id, fanfare_id=fanfare.id, role=role, is_pending=False
-    )
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, role=role)
     session.add(musician)
     await session.commit()
     client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))

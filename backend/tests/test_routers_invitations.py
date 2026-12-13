@@ -8,12 +8,13 @@ from sqlmodel import select
 
 from fanfaron.database import get_session
 from fanfaron.main import app
-from fanfaron.models import InvitationLink, Musician, MusicianRole
+from fanfaron.models import InvitationLink, InvitationOutcome, Musician, MusicianRole
 from fanfaron.routers.dependencies import get_redis
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests.factories import (
     FanfareFactory,
     InstrumentFactory,
+    InvitationFactory,
     MusicianFactory,
     UserFactory,
 )
@@ -160,7 +161,7 @@ async def test_redeem_link_creates_active_member(
             )
         )
     ).scalar_one()
-    assert musician.is_pending is False
+    assert musician.left_at is None
     assert musician.is_board is False
     assert musician.role == MusicianRole.MEMBER
 
@@ -253,9 +254,7 @@ async def test_redeem_link_already_member_is_idempotent(
     fanfare = FanfareFactory()
     async_session.add_all([creator, joiner, fanfare])
     await async_session.commit()
-    existing = MusicianFactory(
-        user_id=joiner.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    existing = MusicianFactory(user_id=joiner.id, fanfare_id=fanfare.id)
     async_session.add_all([existing, _link(fanfare.id, creator.id)])
     await async_session.commit()
 
@@ -267,16 +266,19 @@ async def test_redeem_link_already_member_is_idempotent(
 
 
 @pytest.mark.asyncio
-async def test_redeem_link_activates_pending_member(
+async def test_redeem_link_accepts_the_personal_invitation(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
-    """Redeeming with an existing pending membership activates it, no instrument."""
+    """Redeeming with a personal invitation waiting accepts it, with the role it
+    offers: a link used to make an invitee to the board a mere member."""
     creator = UserFactory()
     joiner = UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([creator, joiner, fanfare])
     await async_session.commit()
-    pending = MusicianFactory(user_id=joiner.id, fanfare_id=fanfare.id, is_pending=True)
+    pending = InvitationFactory(
+        user_id=joiner.id, fanfare_id=fanfare.id, role=MusicianRole.BOARD
+    )
     async_session.add_all([pending, _link(fanfare.id, creator.id)])
     await async_session.commit()
 
@@ -285,8 +287,14 @@ async def test_redeem_link_activates_pending_member(
 
     assert response.status_code == 200
     await async_session.refresh(pending)
-    assert pending.is_pending is False
-    assert pending.primary_instrument_id is None
+    assert pending.outcome == InvitationOutcome.ACCEPTED
+    musician = (
+        await async_session.execute(
+            select(Musician).where(Musician.user_id == joiner.id)
+        )
+    ).scalar_one()
+    assert musician.role == MusicianRole.BOARD
+    assert musician.primary_instrument_id is None
 
 
 @pytest.mark.asyncio
@@ -308,7 +316,6 @@ async def test_redeem_link_does_not_revive_a_member_who_left(
     left = MusicianFactory(
         user_id=joiner.id,
         fanfare_id=fanfare.id,
-        is_pending=False,
         left_at=datetime.now(UTC),
     )
     async_session.add_all([trumpet, left, _link(fanfare.id, creator.id)])
@@ -330,20 +337,26 @@ async def test_redeem_link_does_not_revive_a_member_who_left(
 async def test_redeem_link_still_accepts_a_pending_invitee(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
-    """Somebody invited by name may join through the link instead of the button."""
+    """Somebody invited by name may join through the link instead of the button,
+    a former member included: the band asked them back."""
     creator = UserFactory()
     joiner = UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([creator, joiner, fanfare])
     await async_session.commit()
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
-    pending = MusicianFactory(
+    former = MusicianFactory(
+        user_id=joiner.id, fanfare_id=fanfare.id, left_at=datetime.now(UTC)
+    )
+    async_session.add_all([trumpet, former, _link(fanfare.id, creator.id)])
+    await async_session.commit()
+    pending = InvitationFactory(
         user_id=joiner.id,
         fanfare_id=fanfare.id,
-        is_pending=True,
-        invited_identifier=joiner.email,
+        musician_id=former.id,
+        identifier=joiner.email,
     )
-    async_session.add_all([trumpet, pending, _link(fanfare.id, creator.id)])
+    async_session.add(pending)
     await async_session.commit()
 
     await _auth_client(test_client, fake_redis, joiner.id)
@@ -355,8 +368,9 @@ async def test_redeem_link_still_accepts_a_pending_invitee(
     assert response.status_code == 200
     await async_session.refresh(pending)
     assert pending.is_pending is False
-    assert pending.left_at is None
-    assert pending.primary_instrument_id == trumpet.id
+    await async_session.refresh(former)
+    assert former.left_at is None
+    assert former.primary_instrument_id == trumpet.id
 
 
 @pytest.mark.asyncio

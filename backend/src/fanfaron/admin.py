@@ -58,6 +58,7 @@ from fanfaron.models import (
     ExpenseAttachment,
     Fanfare,
     Instrument,
+    Invitation,
     Invoice,
     Mandate,
     Musician,
@@ -149,10 +150,8 @@ APP_ONLY_COLUMNS = (
     "status_before_change",
     "status_change_id",
     "notified_complete",
-    "invited_at",
     "last_activity_seen_at",
     "getting_started_closed_at",
-    "invited_identifier",
     "decided_at",
     "avatar",
     "logo",
@@ -404,7 +403,6 @@ class MusicianAdmin(BackofficeView, model=Musician):
         Musician.user,
         Musician.fanfare,
         Musician.role,
-        Musician.is_pending,
         Musician.primary_instrument,
         Musician.created_at,
     ]
@@ -412,7 +410,6 @@ class MusicianAdmin(BackofficeView, model=Musician):
     column_sortable_list = [
         Musician.id,
         Musician.role,
-        Musician.is_pending,
         Musician.created_at,
     ]
     column_default_sort = [(Musician.created_at, True)]
@@ -434,6 +431,36 @@ class MusicianAdmin(BackofficeView, model=Musician):
     name = lazy_gettext("Musician")
     name_plural = lazy_gettext("Musicians")
     icon = "fa-solid fa-user"
+    category = lazy_gettext("Bands")
+
+
+class InvitationAdmin(BackofficeView, model=Invitation):
+    """Read only: an invitation is answered in the app, by the person invited."""
+
+    column_list = [
+        Invitation.fanfare,
+        Invitation.identifier,
+        Invitation.role,
+        Invitation.invited_by,
+        Invitation.created_at,
+        Invitation.resolved_at,
+        Invitation.outcome,
+    ]
+    column_labels = {Invitation.created_at: "Invited"}
+    column_sortable_list = [
+        Invitation.role,
+        Invitation.created_at,
+        Invitation.resolved_at,
+        Invitation.outcome,
+    ]
+    column_default_sort = [(Invitation.created_at, True)]
+    can_create = False
+    can_edit = False
+    can_delete = False
+    can_view_details = True
+    name = lazy_gettext("Invitation")
+    name_plural = lazy_gettext("Invitations")
+    icon = "fa-solid fa-envelope-open-text"
     category = lazy_gettext("Bands")
 
 
@@ -1604,6 +1631,7 @@ def setup_admin(app: FastAPI, engine: AsyncEngine) -> Admin:
     # The menu shows the groups in the order of their first view.
     admin.add_view(FanfareAdmin)
     admin.add_view(MusicianAdmin)
+    admin.add_view(InvitationAdmin)
     admin.add_view(PupitreAdmin)
     admin.add_view(InstrumentAdmin)
     admin.add_base_view(FoundBandView)

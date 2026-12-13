@@ -8,6 +8,7 @@ from fanfaron.models import (
     BandCover,
     ClientVersion,
     CoverSource,
+    InvitationOutcome,
     MusicianRole,
 )
 from fanfaron.services.backoffice import (
@@ -22,7 +23,13 @@ from fanfaron.services.backoffice import (
     waiting_board_invitations,
 )
 from fanfaron.services.cover import FREE_MONTHS, add_months
-from tests.factories import EventFactory, FanfareFactory, MusicianFactory, UserFactory
+from tests.factories import (
+    EventFactory,
+    FanfareFactory,
+    InvitationFactory,
+    MusicianFactory,
+    UserFactory,
+)
 
 NOW = datetime(2026, 12, 3, 12, tzinfo=UTC)
 
@@ -59,20 +66,20 @@ def _activity(fanfare, *, days, kind=ActivityType.EVENT_CREATED):
 
 
 def _board_invitation(fanfare, *, days, contact="ana@example.com", **fields):
-    """A board invitation last sent some days ago, and the account it made."""
+    """A board invitation sent some days ago, and the account it made."""
     user = UserFactory(name="", email=contact)
-    musician = MusicianFactory(
+    invitation = InvitationFactory(
         **{
             "user_id": user.id,
             "fanfare_id": fanfare.id,
             "role": MusicianRole.BOARD,
-            "invited_identifier": contact,
-            "invited_at": NOW - timedelta(days=days),
+            "identifier": contact,
+            "created_at": NOW - timedelta(days=days),
             "updated_at": NOW,
         }
         | fields
     )
-    return user, musician
+    return user, invitation
 
 
 async def test_a_board_invitation_waiting_over_a_week_is_listed(async_session):
@@ -100,7 +107,6 @@ async def test_a_board_invitation_to_a_band_with_a_board_says_so(async_session):
             user_id=founder.id,
             fanfare_id=fanfare.id,
             role=MusicianRole.BOARD,
-            is_pending=False,
         ),
         *_board_invitation(fanfare, days=8),
     )
@@ -114,11 +120,11 @@ async def test_a_board_invitation_to_a_band_with_a_board_says_so(async_session):
     ("days", "fields"),
     [
         (3, {}),
-        (12, {"is_pending": False}),
+        (12, {"resolved_at": NOW, "outcome": InvitationOutcome.ACCEPTED}),
         (12, {"role": MusicianRole.MEMBER}),
-        (12, {"left_at": NOW}),
+        (12, {"resolved_at": NOW, "outcome": InvitationOutcome.WITHDRAWN}),
     ],
-    ids=["recent", "accepted", "member", "left"],
+    ids=["recent", "accepted", "member", "withdrawn"],
 )
 async def test_other_invitations_are_not_listed(async_session, days, fields):
     """A recent invitation, an accepted one, a member's or a cancelled one
@@ -282,7 +288,6 @@ async def test_an_account_that_used_the_app_without_a_band_is_listed(async_sessi
             user_id=newer.id,
             fanfare_id=demo.id,
             role=MusicianRole.BOARD,
-            is_pending=False,
         ),
         _seen(older, days=6),
         _seen(newer, days=1),
@@ -309,7 +314,7 @@ async def test_accounts_in_a_band_or_that_never_came_are_not_listed(async_sessio
         invited,
         never_came,
         made_up,
-        MusicianFactory(user_id=invited.id, fanfare_id=fanfare.id),
+        InvitationFactory(user_id=invited.id, fanfare_id=fanfare.id),
         _seen(invited, days=1),
         _seen(made_up, days=1),
     )
@@ -446,9 +451,9 @@ async def test_adoption_counts_the_real_accounts_and_bands(async_session):
         stale_demo,
         made_up,
         never_used,
-        MusicianFactory(user_id=regular.id, fanfare_id=band.id, is_pending=False),
-        MusicianFactory(user_id=newcomer.id, fanfare_id=band.id, is_pending=False),
-        MusicianFactory(user_id=lonely.id, fanfare_id=demo.id, is_pending=False),
+        MusicianFactory(user_id=regular.id, fanfare_id=band.id),
+        MusicianFactory(user_id=newcomer.id, fanfare_id=band.id),
+        MusicianFactory(user_id=lonely.id, fanfare_id=demo.id),
         _seen(regular, days=2),
         _seen(regular, days=20, platform="android"),
         _seen(newcomer, days=12),

@@ -6488,7 +6488,7 @@
           "musicians"
         ],
         "summary": "List musicians",
-        "description": "List musicians. Board sees all; members see the line-up plus the guests,\nwho have to be reachable — calling one in is done outside the app.",
+        "description": "List musicians. Board sees all, the pending invitations last; members see\nthe line-up plus the guests, who have to be reachable — calling one in is\ndone outside the app.",
         "operationId": "list_musicians_api_fanfare__slug__musicians_get",
         "parameters": [
           {
@@ -6919,7 +6919,7 @@
           "musicians"
         ],
         "summary": "Decline invitation",
-        "description": "Decline a pending invitation. Removes the musician from the fanfare.",
+        "description": "Decline a pending invitation. A former member stays one.",
         "operationId": "decline_invitation_api_fanfare__slug__invitations_decline_post",
         "parameters": [
           {
@@ -6984,7 +6984,7 @@
           "musicians"
         ],
         "summary": "Cancel a pending invitation",
-        "description": "Cancel a pending invitation. Board only.",
+        "description": "Withdraw a pending invitation. Board only. A former member stays one.\n\nThe id is the invitation's. An app that loaded the list before invitations\nhad a table of their own may send a former member's id instead: it stands\nfor the invitation that brings them back.",
         "operationId": "cancel_invitation_api_fanfare__slug__invitations__musician_id__delete",
         "parameters": [
           {
@@ -16997,11 +16997,13 @@
           "musician_id": {
             "type": "string",
             "format": "uuid",
-            "title": "Musician Id"
+            "title": "Musician Id",
+            "description": "The membership, or the invitation while `is_pending`."
           },
           "role": {
             "type": "string",
-            "title": "Role"
+            "title": "Role",
+            "description": "The role held, or offered while `is_pending`."
           },
           "is_board": {
             "type": "boolean",
@@ -17009,7 +17011,8 @@
           },
           "is_pending": {
             "type": "boolean",
-            "title": "Is Pending"
+            "title": "Is Pending",
+            "description": "Invited, not joined yet."
           },
           "primary_instrument_id": {
             "anyOf": [
@@ -17299,7 +17302,8 @@
           },
           "is_pending": {
             "type": "boolean",
-            "title": "Is Pending"
+            "title": "Is Pending",
+            "description": "Always false: someone invited reads nothing of the band until they\naccept. Kept for the apps already installed."
           },
           "role": {
             "type": "string",

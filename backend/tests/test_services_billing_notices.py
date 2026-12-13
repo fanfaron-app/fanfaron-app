@@ -63,7 +63,6 @@ async def board_member(session, band, **user) -> None:
             user_id=member.id,
             fanfare_id=band.fanfare.id,
             role=MusicianRole.BOARD,
-            is_pending=False,
         )
     )
     await session.commit()
@@ -113,7 +112,6 @@ async def test_the_board_and_the_payer_each_get_it_once(
             user_id=free_band.user.id,
             fanfare_id=free_band.fanfare.id,
             role=MusicianRole.BOARD,
-            is_pending=False,
         )
     )
     await async_session.commit()

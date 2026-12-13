@@ -64,7 +64,6 @@ async def _member(
         user_id=user.id,
         fanfare_id=fanfare.id,
         role=MusicianRole.BOARD if board else MusicianRole.MEMBER,
-        is_pending=False,
     )
     session.add(musician)
     await session.commit()

@@ -6,6 +6,7 @@ one's real band, and fifteen of them per demo would bury the real accounts.
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, Label, or_
@@ -23,6 +24,7 @@ from fanfaron.models import (
     Activity,
     ClientVersion,
     Fanfare,
+    Invitation,
     Musician,
     Payment,
     PaymentStatus,
@@ -184,12 +186,20 @@ def live_bands() -> SelectOfScalar[UUID]:
     )
 
 
-def in_a_band() -> ColumnElement[bool]:
+def in_a_band(user_id: Any = User.id) -> ColumnElement[bool]:
     """Whether the account is in a real band, or invited to one."""
-    return exists().where(
-        col(Musician.user_id) == User.id,
-        col(Musician.left_at).is_(None),
-        col(Musician.fanfare_id).in_(select(Fanfare.id).where(real_band())),
+    real_bands = select(Fanfare.id).where(real_band())
+    return or_(
+        exists().where(
+            col(Musician.user_id) == user_id,
+            col(Musician.left_at).is_(None),
+            col(Musician.fanfare_id).in_(real_bands),
+        ),
+        exists().where(
+            col(Invitation.user_id) == user_id,
+            col(Invitation.resolved_at).is_(None),
+            col(Invitation.fanfare_id).in_(real_bands),
+        ),
     )
 
 
@@ -201,7 +211,6 @@ def _board_joined() -> Label[bool]:
         .where(
             col(board.fanfare_id) == Fanfare.id,
             col(board.role) == MusicianRole.BOARD,
-            col(board.is_pending).is_(False),
             col(board.left_at).is_(None),
         )
         .label("board_joined")
@@ -214,27 +223,25 @@ async def waiting_board_invitations(
     """The board invitations sent over a week ago and still not answered,
     oldest first. The bands about to be deleted are left out."""
     result = await session.execute(
-        select(Musician, Fanfare, _board_joined())
-        .join(Fanfare, col(Fanfare.id) == Musician.fanfare_id)
+        select(Invitation, Fanfare, _board_joined())
+        .join(Fanfare, col(Fanfare.id) == Invitation.fanfare_id)
         .where(
-            col(Musician.role) == MusicianRole.BOARD,
-            col(Musician.is_pending).is_(True),
-            col(Musician.left_at).is_(None),
-            col(Musician.invited_at) <= now - STALE_INVITATION,
+            col(Invitation.role) == MusicianRole.BOARD,
+            col(Invitation.resolved_at).is_(None),
+            col(Invitation.created_at) <= now - STALE_INVITATION,
             col(Fanfare.deletion_requested_at).is_(None),
             real_band(),
         )
-        .order_by(col(Musician.invited_at))
+        .order_by(col(Invitation.created_at))
         .limit(LIST_LIMIT)
     )
     invitations = []
-    for musician, fanfare, board_joined in result.all():
-        assert musician.invited_at is not None  # selected on it
+    for invitation, fanfare, board_joined in result.all():
         invitations.append(
             WaitingInvitation(
                 fanfare=fanfare,
-                contact=musician.invited_identifier or "",
-                invited_at=musician.invited_at,
+                contact=invitation.identifier or "",
+                invited_at=invitation.created_at,
                 board_joined=board_joined,
             )
         )
@@ -432,11 +439,7 @@ async def adoption(session: AsyncSession, now: datetime) -> Adoption:
         .join(demo_owner, col(demo_owner.id) == Fanfare.demo_owner_id)
         .where(col(Fanfare.demo_opened_at) >= month_ago)
     )
-    owner_in_a_band = exists().where(
-        col(Musician.user_id) == demo_owner.id,
-        col(Musician.left_at).is_(None),
-        col(Musician.fanfare_id).in_(select(Fanfare.id).where(real_band())),
-    )
+    owner_in_a_band = in_a_band(demo_owner.id)
     return Adoption(
         accounts=await _count(
             session,

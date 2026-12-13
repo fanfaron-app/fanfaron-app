@@ -162,17 +162,8 @@ function inviteNewAccount(
         now,
     );
     db.prepare(
-        'INSERT INTO musician (id, user_id, fanfare_id, role, is_pending, calendar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    ).run(
-        hexId(),
-        userId,
-        fanfareId,
-        role,
-        1,
-        generateCalendarToken(),
-        now,
-        now,
-    );
+        'INSERT INTO invitation (id, fanfare_id, user_id, identifier, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(hexId(), fanfareId, userId, invitedEmail, role, now, now);
 }
 
 Given('I have a pending invitation to a band', async ({ workerServers }) => {
@@ -217,18 +208,25 @@ Given('I am logged in as the invited user', async ({ page, workerServers }) => {
 
 // --- Instrument choice when joining ---
 
-/** The invited account's membership and instrument, read from the database:
- *  the Join button changes its label the moment it is clicked, so its
- *  disappearing proves nothing about the answer. */
+/** The invited account's invitations still waiting and the instrument of its
+ *  membership, read from the database: the Join button changes its label the
+ *  moment it is clicked, so its disappearing proves nothing about the answer.
+ *  Nothing when the account neither joined nor waits on an invitation. */
 function invitedMembership(dbPath: string) {
     const db = new Database(dbPath, { readonly: true });
     try {
         return db
             .prepare(
-                `SELECT m.is_pending AS pending, i.kind AS kind
-                 FROM musician m JOIN user u ON u.id = m.user_id
+                `SELECT (SELECT count(*) FROM invitation v
+                         WHERE v.user_id = u.id AND v.resolved_at IS NULL) AS pending,
+                        i.kind AS kind
+                 FROM user u
+                 LEFT JOIN musician m ON m.user_id = u.id
                  LEFT JOIN instrument i ON i.id = m.primary_instrument_id
-                 WHERE u.email = ?`,
+                 WHERE u.email = ?
+                   AND (m.id IS NOT NULL OR EXISTS (
+                        SELECT 1 FROM invitation v
+                        WHERE v.user_id = u.id AND v.resolved_at IS NULL))`,
             )
             .get(invitedEmail);
     } finally {

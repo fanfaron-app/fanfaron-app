@@ -11,7 +11,12 @@ from fanfaron.models import InvitationLink, MusicianRole
 from fanfaron.routers.dependencies import get_redis
 from fanfaron.services.cover import offer_without_end
 from fanfaron.services.session import SESSION_COOKIE, create_session
-from tests.factories import FanfareFactory, MusicianFactory, UserFactory
+from tests.factories import (
+    FanfareFactory,
+    InvitationFactory,
+    MusicianFactory,
+    UserFactory,
+)
 
 # Bands created long before a launch in the past are read-only today.
 PAST_LAUNCH = date(2020, 1, 1)
@@ -57,16 +62,14 @@ def launched_today(monkeypatch):
 
 
 async def _member(session, redis, client, role=MusicianRole.BOARD, pending=False):
-    """Log in a user who belongs to an old band, and return both."""
+    """Log in a user who belongs to an old band, or is invited into it, and
+    return both."""
     user = UserFactory()
     fanfare = FanfareFactory(created_at=OLD)
     session.add_all([user, fanfare])
     await session.commit()
-    session.add(
-        MusicianFactory(
-            user_id=user.id, fanfare_id=fanfare.id, role=role, is_pending=pending
-        )
-    )
+    factory = InvitationFactory if pending else MusicianFactory
+    session.add(factory(user_id=user.id, fanfare_id=fanfare.id, role=role))
     await session.commit()
     client.cookies.set(SESSION_COOKIE, await create_session(redis, user.id))
     return user, fanfare
@@ -255,9 +258,7 @@ async def test_read_only_band_lets_the_board_change_roles(
     other = UserFactory()
     async_session.add(other)
     await async_session.commit()
-    musician = MusicianFactory(
-        user_id=other.id, fanfare_id=fanfare.id, is_pending=False
-    )
+    musician = MusicianFactory(user_id=other.id, fanfare_id=fanfare.id)
     async_session.add(musician)
     await async_session.commit()
 

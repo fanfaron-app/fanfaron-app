@@ -12,7 +12,9 @@ from sqlmodel import col, select
 from fanfaron.models import (
     ClientVersion,
     Fanfare,
+    Invitation,
     InvitationLink,
+    InvitationOutcome,
     Musician,
     MusicianRole,
     OTPCode,
@@ -24,6 +26,7 @@ from fanfaron.services.billing import end_for_payer_deletion
 from fanfaron.services.deletion import BandFiles, delete_band_rows
 from fanfaron.services.demo import demo_of
 from fanfaron.services.departure import drop_upcoming_answers, recheck_line_ups
+from fanfaron.services.invitations import close_invitation
 from fanfaron.services.roster import board_clauses
 from fanfaron.services.session import delete_user_sessions
 from fanfaron.services.storage import public_files
@@ -84,12 +87,28 @@ async def close_account(session: AsyncSession, redis: Redis, user: User) -> None
     )
     for musician in musicians:
         musician.role = MusicianRole.MEMBER
-        musician.is_pending = False
         if musician.left_at is None:
             musician.left_at = now
         musician.updated_at = now
         session.add(musician)
     dropped = await drop_upcoming_answers(session, (m.id for m in musicians), now)
+
+    # The invitations still waiting are declined. None of them keeps the
+    # address or number it was sent to.
+    invitations = (
+        (
+            await session.execute(
+                select(Invitation).where(col(Invitation.user_id) == user.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for invitation in invitations:
+        if invitation.is_pending:
+            close_invitation(invitation, InvitationOutcome.DECLINED)
+        invitation.identifier = None
+        session.add(invitation)
 
     # Drop the user's devices, the versions of the app they ran and any
     # invitation links they issued.

@@ -16,7 +16,9 @@ from fanfaron.models import (
     EventGroupOrganizer,
     EventOrganizer,
     Expense,
+    Invitation,
     InvitationLink,
+    InvitationOutcome,
     Mandate,
     Musician,
     MusicianRole,
@@ -29,6 +31,7 @@ from fanfaron.models import (
 )
 from fanfaron.services.deletion import BandFiles, delete_band_rows
 from fanfaron.services.demo import demo_of
+from fanfaron.services.invitations import close_invitation
 from fanfaron.services.session import delete_user_sessions
 from fanfaron.services.storage import public_files
 
@@ -67,6 +70,50 @@ async def _hand_over(
     await session.execute(
         update(column.class_).where(column == old_id).values({column.key: new_id})
     )
+
+
+async def _merge_invitations(
+    session: AsyncSession, initiator_id: UUID, absorbed_id: UUID
+) -> None:
+    """Give the absorbed account's invitations to the account kept.
+
+    One invitation waits per band, the kept account's first. One into a band
+    the person is already a member of no longer applies, and is withdrawn.
+    """
+    member_of = set(
+        (
+            await session.execute(
+                select(Musician.fanfare_id).where(
+                    Musician.user_id == initiator_id,
+                    col(Musician.left_at).is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    pending = (
+        (
+            await session.execute(
+                select(Invitation).where(
+                    col(Invitation.user_id).in_([initiator_id, absorbed_id]),
+                    col(Invitation.resolved_at).is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    waiting: set[UUID] = set()
+    for invitation in sorted(pending, key=lambda i: i.user_id != initiator_id):
+        if invitation.fanfare_id in member_of or invitation.fanfare_id in waiting:
+            close_invitation(invitation, InvitationOutcome.WITHDRAWN)
+            session.add(invitation)
+        else:
+            waiting.add(invitation.fanfare_id)
+    # Closed first: the band takes one waiting invitation per account.
+    await session.flush()
+    await _hand_over(session, col(Invitation.user_id), absorbed_id, initiator_id)
 
 
 async def merge_users(
@@ -138,7 +185,6 @@ async def merge_users(
         else:
             # Same fanfare: consolidate into initiator's musician
             init_m.role = _best_role(init_m.role, abs_m.role)
-            init_m.is_pending = init_m.is_pending and abs_m.is_pending
 
             # Everything the absorbed musician holds goes to the one kept. Where
             # both hold one for the same thing, the kept musician's wins. A
@@ -160,6 +206,7 @@ async def merge_users(
                 (col(Announcement.author_id), None),
                 (col(Expense.musician_id), None),
                 (col(Activity.musician_id), col(Activity.type)),
+                (col(Invitation.musician_id), None),
             ):
                 await _hand_over(session, owner, abs_m.id, init_m.id, once_per=once_per)
 
@@ -170,6 +217,8 @@ async def merge_users(
             await session.refresh(abs_m)
             await session.delete(abs_m)
 
+    await _merge_invitations(session, initiator.id, absorbed.id)
+
     # 3. What the absorbed user did, could alone read, or shared goes to the
     # account kept. Deleting them would anonymize the feed, hide a settled
     # claim from its owner and break invitation links already sent out. The
@@ -179,6 +228,7 @@ async def merge_users(
         col(Activity.actor_id),
         col(Activity.visible_to_user_id),
         col(InvitationLink.created_by),
+        col(Invitation.invited_by_id),
         col(Subscription.payer_user_id),
         col(Mandate.signed_by_user_id),
         col(TermsAcceptance.user_id),

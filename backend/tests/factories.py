@@ -16,6 +16,7 @@ from fanfaron.models import (
     Fanfare,
     Instrument,
     InstrumentKind,
+    Invitation,
     Musician,
     MusicianRole,
     NotificationPreference,
@@ -78,9 +79,25 @@ class MusicianFactory(factory.Factory):
     user_id = None
     fanfare_id = None
     role = MusicianRole.MEMBER
-    is_pending = True
     primary_instrument_id = None
     left_at = None
+    created_at = factory.LazyFunction(lambda: datetime.now(UTC))
+    updated_at = factory.LazyFunction(lambda: datetime.now(UTC))
+
+
+class InvitationFactory(factory.Factory):
+    class Meta:
+        model = Invitation
+
+    id = factory.LazyFunction(uuid7)
+    fanfare_id = None
+    user_id = None
+    musician_id = None
+    identifier = None
+    role = MusicianRole.MEMBER
+    invited_by_id = None
+    resolved_at = None
+    outcome = None
     created_at = factory.LazyFunction(lambda: datetime.now(UTC))
     updated_at = factory.LazyFunction(lambda: datetime.now(UTC))
 

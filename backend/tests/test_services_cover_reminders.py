@@ -74,9 +74,8 @@ async def _band(session, *, email="board@example.com", phone=None):
                 user_id=board.id,
                 fanfare_id=fanfare.id,
                 role=MusicianRole.BOARD,
-                is_pending=False,
             ),
-            MusicianFactory(user_id=member.id, fanfare_id=fanfare.id, is_pending=False),
+            MusicianFactory(user_id=member.id, fanfare_id=fanfare.id),
         ]
     )
     await session.commit()

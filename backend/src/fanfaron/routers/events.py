@@ -192,6 +192,8 @@ class MusicianMembershipResponse(DocModel):
     id: UUID
     is_board: bool
     is_pending: bool
+    """Always false: someone invited reads nothing of the band until they
+    accept. Kept for the apps already installed."""
     role: str
     primary_instrument_id: UUID | None
     share_email: bool
@@ -1302,7 +1304,7 @@ async def get_fanfare_info(
         musician=MusicianMembershipResponse(
             id=musician.id,
             is_board=musician.is_board,
-            is_pending=musician.is_pending,
+            is_pending=False,
             role=musician.role.value,
             primary_instrument_id=musician.primary_instrument_id,
             share_email=musician.share_email,
@@ -2574,13 +2576,11 @@ async def set_board_attendance(
         )
 
     # Guests off the line-up are deliberately markable — they get brought in for
-    # one event — but somebody who never accepted the invitation is not in the
-    # band at all, and marking them puts their line in the list for everyone.
+    # one event. Somebody invited who never accepted has no membership to mark.
     musician_result = await session.execute(
         select(Musician).where(
             Musician.id == musician_id,
             Musician.fanfare_id == fanfare.id,
-            ~col(Musician.is_pending),
         )
     )
     target_musician = musician_result.scalar_one_or_none()
