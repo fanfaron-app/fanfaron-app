@@ -651,6 +651,7 @@ async def test_deleting_an_instrument_with_parts_keeps_the_validator(
     fanfare, trumpet, _ = await _band_with_one_part(
         test_client, async_session, fake_redis
     )
+    await _add_instrument(async_session, fanfare.id, "Tuba")
     before = await _manifest_tag(test_client, fanfare.slug)
 
     response = await test_client.delete(

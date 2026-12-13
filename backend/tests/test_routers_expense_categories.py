@@ -273,7 +273,9 @@ async def test_a_new_band_starts_with_its_default_categories_in_its_creators_lan
     await async_session.commit()
     test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
-    response = await test_client.post("/api/fanfares", data={"name": "Brass Test"})
+    response = await test_client.post(
+        "/api/fanfares", data={"name": "Brass Test", "instruments": ["TRUMPET"]}
+    )
 
     categories = (
         (
@@ -307,7 +309,9 @@ async def test_a_creator_without_a_language_gets_the_default_one(
     test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
     with patch.object(settings, "default_user_locale", default):
-        response = await test_client.post("/api/fanfares", data={"name": "Brass"})
+        response = await test_client.post(
+            "/api/fanfares", data={"name": "Brass", "instruments": ["TRUMPET"]}
+        )
 
     categories = (
         await async_session.execute(

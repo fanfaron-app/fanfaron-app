@@ -290,6 +290,7 @@ Feature: Offline access
       # Sent during the outage, it would end it before the probe has to.
       And the app is kept on this device
       And I fill in "Band name" with "Les Fromages de Rythme"
+      And I choose "Trumpet" as my instrument
       And the server stops answering
       When I click the "Create band" button
       Then the "Create band" button is disabled
@@ -362,6 +363,7 @@ Feature: Offline access
       # Sent during the outage, it would end it before the probe has to.
       And the app is kept on this device
       And I fill in "Band name" with "Les Fromages de Rythme"
+      And I choose "Trumpet" as my instrument
       And the server is down behind the proxy
       When I click the "Create band" button
       Then the "Create band" button is disabled

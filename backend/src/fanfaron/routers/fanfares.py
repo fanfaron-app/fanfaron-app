@@ -6,10 +6,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Form, UploadFile, status
 from pydantic import Field
+from sqlmodel import select
 
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Fanfare,
+    Instrument,
     InstrumentKind,
     Musician,
     MusicianRole,
@@ -64,9 +66,13 @@ class CreateFanfareForm(RequestModel):
     """Whether playability is computed for events."""
 
     instruments: list[InstrumentKind] = Field(default_factory=list)
-    """Instrument sections to activate, in order. Multipart cannot tell an empty
-    list from a missing field, so none sent means none created: the default set
-    is what the client preselects."""
+    """Instrument sections to activate, in order. A band needs at least one
+    that somebody plays. Multipart cannot tell an empty list from a missing
+    field: the default set is what the client preselects."""
+
+    primary_instrument: InstrumentKind | None = None
+    """The instrument the creator plays, one of `instruments`. Optional for
+    older clients, which leave the creator without an instrument."""
 
     logo: UploadFile | None = None
     """Optional logo, checked and stored like a later upload from the settings."""
@@ -89,7 +95,9 @@ class FanfareCreatedResponse(DocModel):
     summary="Create a new fanfare",
     status_code=status.HTTP_201_CREATED,
     responses={
-        400: {"description": "Invalid logo"},
+        400: {
+            "description": "Invalid logo, no instrument to play, or a creator instrument the band does not have"
+        },
         401: {"description": "Not authenticated"},
         403: {
             "description": "Band creation is closed to this account, or it is already on the board of a band without cover"
@@ -126,6 +134,21 @@ async def create_fanfare(
             detail="Name cannot be empty",
         )
 
+    # Nobody plays the conductor: it never makes a line-up.
+    kinds = [k for k in dict.fromkeys(body.instruments) if k not in SCORE_ONLY_KINDS]
+    if not kinds:
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.INSTRUMENT_REQUIRED,
+            detail="A band needs at least one instrument",
+        )
+    if body.primary_instrument is not None and body.primary_instrument not in kinds:
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.INVALID_INSTRUMENT,
+            detail="The creator's instrument is not one of the band's",
+        )
+
     # Checked before anything is written, so a refused logo leaves no band.
     logo = await check_logo(body.logo) if body.logo is not None else None
 
@@ -144,15 +167,25 @@ async def create_fanfare(
             playability_enabled=body.playability_enabled,
             shows_getting_started=True,
         ),
-        # Nobody plays the conductor: it never makes a line-up.
-        [k for k in dict.fromkeys(body.instruments) if k not in SCORE_ONLY_KINDS],
+        kinds,
         recipient_locale(user),
     )
 
+    primary_instrument_id = None
+    if body.primary_instrument is not None:
+        primary_instrument_id = (
+            await session.execute(
+                select(Instrument.id).where(
+                    Instrument.fanfare_id == fanfare.id,
+                    Instrument.kind == body.primary_instrument.value,
+                )
+            )
+        ).scalar_one()
     musician = Musician(
         user_id=user.id,
         fanfare_id=fanfare.id,
         role=MusicianRole.BOARD,
+        primary_instrument_id=primary_instrument_id,
     )
     session.add(musician)
 

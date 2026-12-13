@@ -110,6 +110,7 @@ Feature: Demo band
       And I opened a demo band
       When I open the band creation page
       And I fill in "Band name" with "Founders Brass Band"
+      And I choose "Trumpet" as my instrument
       And I click the "Create band" button
       Then I am on the "member invitation" page
 

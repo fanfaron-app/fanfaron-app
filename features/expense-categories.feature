@@ -22,6 +22,7 @@ Feature: Expense categories
       And I am logged in as a board member
       When I open the band creation page
       And I fill in "Band name" with "Fresh Brass Band"
+      And I choose "Trumpet" as my instrument
       And I click the "Create band" button
       Then I am on the "member invitation" page
       When I open the expense-categories page for the current band

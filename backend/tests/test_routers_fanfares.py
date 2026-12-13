@@ -131,7 +131,9 @@ async def test_create_fanfare_records_activity(
     """Creating a band records a FANFARE_CREATED activity visible to everyone."""
     user = await _auth_user(async_session, fake_redis, test_client)
 
-    response = await test_client.post("/api/fanfares", data={"name": "Founding Band"})
+    response = await test_client.post(
+        "/api/fanfares", data={"name": "Founding Band", "instruments": ["TRUMPET"]}
+    )
 
     fanfare_id = UUID(response.json()["id"])
     activity = (
@@ -153,7 +155,9 @@ async def test_create_fanfare_strips_name(
     """Leading/trailing whitespace is stripped from the name."""
     await _auth_user(async_session, fake_redis, test_client)
 
-    response = await test_client.post("/api/fanfares", data={"name": "  My Band  "})
+    response = await test_client.post(
+        "/api/fanfares", data={"name": "  My Band  ", "instruments": ["TRUMPET"]}
+    )
 
     assert response.status_code == 201
     assert response.json()["name"] == "My Band"
@@ -168,7 +172,11 @@ async def test_create_fanfare_with_tagline(
 
     response = await test_client.post(
         "/api/fanfares",
-        data={"name": "Brass Rebels", "tagline": "  Loud and proud  "},
+        data={
+            "name": "Brass Rebels",
+            "tagline": "  Loud and proud  ",
+            "instruments": ["TRUMPET"],
+        },
     )
 
     assert response.status_code == 201
@@ -191,7 +199,8 @@ async def test_create_fanfare_blank_tagline_is_null(
     await _auth_user(async_session, fake_redis, test_client)
 
     response = await test_client.post(
-        "/api/fanfares", data={"name": "No Tagline Band", "tagline": "   "}
+        "/api/fanfares",
+        data={"name": "No Tagline Band", "tagline": "   ", "instruments": ["TRUMPET"]},
     )
 
     assert response.status_code == 201
@@ -211,6 +220,7 @@ async def test_create_fanfare_with_disabled_sections(
             "name": "Lean Brass",
             "expenses_enabled": False,
             "setlists_enabled": False,
+            "instruments": ["TRUMPET"],
         },
     )
 
@@ -234,7 +244,9 @@ async def test_create_fanfare_empty_name(
     """Empty or whitespace-only name is rejected."""
     await _auth_user(async_session, fake_redis, test_client)
 
-    response = await test_client.post("/api/fanfares", data={"name": "   "})
+    response = await test_client.post(
+        "/api/fanfares", data={"name": "   ", "instruments": ["TRUMPET"]}
+    )
 
     assert response.status_code == 422
     assert "empty" in response.json()["detail"].lower()
@@ -251,14 +263,18 @@ async def test_create_fanfare_refused_without_a_name(
     async_session.add(user)
     await async_session.commit()
 
-    response = await test_client.post("/api/fanfares", data={"name": "Nameless"})
+    response = await test_client.post(
+        "/api/fanfares", data={"name": "Nameless", "instruments": ["TRUMPET"]}
+    )
     assert response.status_code == 403
 
 
 @pytest.mark.asyncio
 async def test_create_fanfare_unauthenticated(test_client: AsyncClient):
     """Unauthenticated request is rejected."""
-    response = await test_client.post("/api/fanfares", data={"name": "Some Band"})
+    response = await test_client.post(
+        "/api/fanfares", data={"name": "Some Band", "instruments": ["TRUMPET"]}
+    )
 
     assert response.status_code == 401
 
@@ -270,8 +286,12 @@ async def test_create_multiple_fanfares(
     """Same user can create multiple fanfares."""
     user = await _auth_user(async_session, fake_redis, test_client)
 
-    response1 = await test_client.post("/api/fanfares", data={"name": "Band One"})
-    response2 = await test_client.post("/api/fanfares", data={"name": "Band Two"})
+    response1 = await test_client.post(
+        "/api/fanfares", data={"name": "Band One", "instruments": ["TRUMPET"]}
+    )
+    response2 = await test_client.post(
+        "/api/fanfares", data={"name": "Band Two", "instruments": ["TRUMPET"]}
+    )
 
     assert response1.status_code == 201
     assert response2.status_code == 201
@@ -336,27 +356,89 @@ async def test_create_fanfare_with_custom_instruments(
 
 
 @pytest.mark.asyncio
-async def test_create_fanfare_with_no_instruments(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+@pytest.mark.parametrize("instruments", [[], ["CONDUCTOR"]])
+async def test_create_fanfare_needs_an_instrument_to_play(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis, instruments
 ):
-    """No instrument sent creates a band with no sections."""
+    """A band without an instrument somebody plays is refused, and nothing is
+    created."""
     await _auth_user(async_session, fake_redis, test_client)
 
-    response = await test_client.post("/api/fanfares", data={"name": "Empty Band"})
+    response = await test_client.post(
+        "/api/fanfares", data={"name": "Empty Band", "instruments": instruments}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "instrument_required"
+    fanfares = (await async_session.execute(select(Fanfare))).scalars().all()
+    assert fanfares == []
+
+
+@pytest.mark.asyncio
+async def test_create_fanfare_with_the_creators_instrument(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """The creator joins playing the instrument they picked."""
+    user = await _auth_user(async_session, fake_redis, test_client)
+
+    response = await test_client.post(
+        "/api/fanfares",
+        data={
+            "name": "Tuba Band",
+            "instruments": ["TRUMPET", "TUBA"],
+            "primary_instrument": "TUBA",
+        },
+    )
 
     assert response.status_code == 201
-    fanfare_id = UUID(response.json()["id"])
+    musician = (
+        await async_session.execute(select(Musician).where(Musician.user_id == user.id))
+    ).scalar_one()
+    instrument = await async_session.get(Instrument, musician.primary_instrument_id)
+    assert instrument is not None
+    assert instrument.kind == "TUBA"
 
-    instruments = (
-        (
-            await async_session.execute(
-                select(Instrument).where(Instrument.fanfare_id == fanfare_id)
-            )
-        )
-        .scalars()
-        .all()
+
+@pytest.mark.asyncio
+async def test_create_fanfare_without_the_creators_instrument(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """An older client sends no instrument for the creator, who joins without
+    one."""
+    user = await _auth_user(async_session, fake_redis, test_client)
+
+    response = await test_client.post(
+        "/api/fanfares", data={"name": "Quiet Band", "instruments": ["TRUMPET"]}
     )
-    assert len(instruments) == 0
+
+    assert response.status_code == 201
+    musician = (
+        await async_session.execute(select(Musician).where(Musician.user_id == user.id))
+    ).scalar_one()
+    assert musician.primary_instrument_id is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("primary", ["TUBA", "CONDUCTOR"])
+async def test_create_fanfare_refuses_an_instrument_the_band_lacks(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis, primary
+):
+    """The creator's instrument must be one the band plays."""
+    await _auth_user(async_session, fake_redis, test_client)
+
+    response = await test_client.post(
+        "/api/fanfares",
+        data={
+            "name": "Mismatch Band",
+            "instruments": ["TRUMPET", "CONDUCTOR"],
+            "primary_instrument": primary,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "invalid_instrument"
+    fanfares = (await async_session.execute(select(Fanfare))).scalars().all()
+    assert fanfares == []
 
 
 @pytest.mark.asyncio
@@ -369,14 +451,15 @@ async def test_create_fanfare_skips_unknown_pupitre_instrument(
     """Pupitres referencing a non-activated instrument are silently skipped."""
     await _auth_user(async_session, fake_redis, test_client)
 
-    # No instrument is sent, so none backs the BANJO pupitre.
+    # Only a trumpet is sent, so nothing backs the BANJO pupitre.
     monkeypatch.setattr(
         "fanfaron.services.bands.DEFAULT_PUPITRES",
         [(InstrumentKind.BANJO, 1)],
     )
 
     response = await test_client.post(
-        "/api/fanfares", data={"name": "Band With Missing Pupitre"}
+        "/api/fanfares",
+        data={"name": "Band With Missing Pupitre", "instruments": ["TRUMPET"]},
     )
 
     assert response.status_code == 201
@@ -402,7 +485,7 @@ async def test_create_fanfare_with_logo(
 
     response = await test_client.post(
         "/api/fanfares",
-        data={"name": "Logo Band"},
+        data={"name": "Logo Band", "instruments": ["TRUMPET"]},
         files={"logo": ("logo.png", PNG, "image/png")},
     )
 
@@ -425,7 +508,7 @@ async def test_create_fanfare_refused_logo_creates_nothing(
 
     response = await test_client.post(
         "/api/fanfares",
-        data={"name": "Gif Band"},
+        data={"name": "Gif Band", "instruments": ["TRUMPET"]},
         files={"logo": ("logo.gif", GIF, "image/gif")},
     )
 
@@ -459,7 +542,11 @@ async def test_create_fanfare_failed_commit_leaves_no_file(
     files = {"logo": ("logo.png", PNG, "image/png")} if with_logo else None
 
     with pytest.raises(RuntimeError):
-        await test_client.post("/api/fanfares", data={"name": "Doomed"}, files=files)
+        await test_client.post(
+            "/api/fanfares",
+            data={"name": "Doomed", "instruments": ["TRUMPET"]},
+            files=files,
+        )
 
     assert list(storage_dir.iterdir()) == []
 
@@ -475,7 +562,9 @@ async def test_create_fanfare_refused_while_creation_is_closed(
     monkeypatch.setattr("fanfaron.config.settings.band_creation_open", False)
     await _auth_user(async_session, fake_redis, test_client)
 
-    response = await test_client.post("/api/fanfares", data={"name": "Closed Band"})
+    response = await test_client.post(
+        "/api/fanfares", data={"name": "Closed Band", "instruments": ["TRUMPET"]}
+    )
 
     assert response.status_code == 403
     assert response.json()["code"] == "band_creation_closed"
@@ -495,6 +584,8 @@ async def test_create_fanfare_allowed_for_a_flagged_account(
     user.can_create_bands = True
     await async_session.commit()
 
-    response = await test_client.post("/api/fanfares", data={"name": "Allowed Band"})
+    response = await test_client.post(
+        "/api/fanfares", data={"name": "Allowed Band", "instruments": ["TRUMPET"]}
+    )
 
     assert response.status_code == 201

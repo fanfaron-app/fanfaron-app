@@ -32,7 +32,7 @@ Then('the export holds my account details', async () => {
     const account = exportPayload.account as Record<string, unknown>;
     expect(account.name).toBe('Regular Member');
     expect(account.email).toBeTruthy();
-    expect(exportPayload.export_version).toBe(1);
+    expect(exportPayload.export_version).toBe(2);
 });
 
 Then('the export lists my bands', async () => {

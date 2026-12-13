@@ -956,7 +956,9 @@ async def test_no_activity_row_stores_a_name(test_client, async_session, fake_re
             f"/api/fanfare/{fanfare.slug}/announcements",
             data={"title": "Notice", "content": "Body"},
         ),
-        await test_client.post("/api/fanfares", data={"name": "Another Band"}),
+        await test_client.post(
+            "/api/fanfares", data={"name": "Another Band", "instruments": ["TRUMPET"]}
+        ),
     ]
     # A write that quietly 4xx'd would leave no row to find a name in, which
     # reads exactly like a payload that holds none.

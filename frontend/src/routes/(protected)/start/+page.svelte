@@ -2,16 +2,30 @@
 import { ChevronRight, FlaskConical, Plus, Users } from '@lucide/svelte';
 import { onMount } from 'svelte';
 import { accountIdentifier } from '#lib/account.ts';
+import InvitationCard from '#lib/components/InvitationCard.svelte';
 import { CONTACT_EMAIL, contactMailto } from '#lib/contact.ts';
 import { demoBand, demoHref, tryOpenDemo } from '#lib/demo.ts';
+import { homeHref } from '#lib/nav.ts';
 import { blockedOffline } from '#lib/offline/guard.ts';
+import { hasNoBand } from '#lib/onboarding.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { auth, currentUser, userFanfares } from '#lib/stores/auth.ts';
+import { goto } from '$app/navigation';
 
 let opening = $state(false);
 let error = $state('');
 
 const demo = $derived(demoBand($userFanfares));
+// The invitations replace the card that tells how to get invited.
+const pending = $derived($userFanfares.filter((f) => f.is_pending));
+// Once an invitation is accepted here, go to the band's feed.
+$effect(() => {
+    if (!hasNoBand($userFanfares)) {
+        goto(homeHref($userFanfares.filter((f) => !f.is_pending)), {
+            replace: true,
+        });
+    }
+});
 const canCreate = $derived(!!$currentUser?.can_create_bands);
 const identifier = $derived(
     $currentUser ? accountIdentifier($currentUser) : '',
@@ -50,6 +64,12 @@ const pressClass =
 const iconClass =
     'size-10 large:size-12 rounded-full flex items-center justify-center shrink-0';
 const textClass = 'flex-1 min-w-0 space-y-0.5 large:space-y-1';
+// Three cards of one size side by side from 1200, invitations included.
+const gridClass = 'grid gap-3 large:gap-6 large:grid-cols-3';
+// Under several invitations, the two other cards start a row of their own.
+const createClass = $derived(
+    pending.length > 1 ? `${cardClass} large:col-start-1` : cardClass,
+);
 </script>
 
 <svelte:head>
@@ -74,7 +94,10 @@ const textClass = 'flex-1 min-w-0 space-y-0.5 large:space-y-1';
 <!-- The home of an account with no band yet, on the first sign-in and after.
      Three ways to start, of equal weight: no icon is filled. The cards that
      lead somewhere are named by their title only, so the description is read
-     after it. Side by side from 1200: narrower, the demo's text would not fit. -->
+     after it. Side by side from 1200: narrower, the demo's text would not fit.
+     An invitation replaces the first card and is answered here. Several
+     invitations get their own rows under a heading, above the two other
+     cards. -->
 <main class="onboarding-screen large:max-w-5xl justify-start p-4 medium:p-8 space-y-6">
 	<header class="space-y-1 text-center">
 		<h1 class="text-2xl font-bold">{m.start_heading({ name: $currentUser?.name ?? '' })}</h1>
@@ -85,28 +108,41 @@ const textClass = 'flex-1 min-w-0 space-y-0.5 large:space-y-1';
 		<div class="card preset-filled-error-500 p-3 text-sm" role="alert">{error}</div>
 	{/if}
 
-	<div class="grid gap-3 large:grid-cols-3 large:gap-6">
-		<!-- First: most accounts without a band wait for an invitation, and the
-		     account they signed in with is what the board needs. -->
-		<section aria-labelledby="start-join" class={cardClass}>
-			<span class="{iconClass} bg-surface-100-900 text-surface-600-400">
-				<Users size={22} aria-hidden="true" />
-			</span>
-			<div class={textClass}>
-				<h2 id="start-join" class="text-base font-semibold">{m.start_joinTitle()}</h2>
-				<p class="text-sm text-surface-600-400">{m.start_joinText()}</p>
-				{#if identifier}
-					<strong class="mt-2 block rounded-md bg-surface-100-900 px-3 py-2 text-sm wrap-anywhere text-surface-950-50">{identifier}</strong>
-				{/if}
-			</div>
-		</section>
+	<!-- One grid in every case: a card answered or declined stays where it is
+	     and keeps the instrument picked on the others. -->
+	<div class={gridClass}>
+		{#if pending.length > 1}
+			<h2 class="col-span-full text-sm font-semibold text-warning-600-400">
+				{m.dashboard_pendingInvitations({ count: pending.length })}
+			</h2>
+		{/if}
+		{#each pending as fanfare (fanfare.id)}
+			<InvitationCard {fanfare} headingLevel={pending.length > 1 ? 3 : 2} />
+		{/each}
+
+		{#if pending.length === 0}
+			<!-- First: most accounts without a band wait for an invitation, and the
+			     account they signed in with is what the board needs. -->
+			<section aria-labelledby="start-join" class={cardClass}>
+				<span class="{iconClass} bg-surface-100-900 text-surface-600-400">
+					<Users size={22} aria-hidden="true" />
+				</span>
+				<div class={textClass}>
+					<h2 id="start-join" class="text-base font-semibold">{m.start_joinTitle()}</h2>
+					<p class="text-sm text-surface-600-400">{m.start_joinText()}</p>
+					{#if identifier}
+						<strong class="mt-2 block rounded-md bg-surface-100-900 px-3 py-2 text-sm wrap-anywhere text-surface-950-50">{identifier}</strong>
+					{/if}
+				</div>
+			</section>
+		{/if}
 
 		{#if canCreate}
 			<a
 				href="/fanfares/new"
 				aria-labelledby="start-create"
 				aria-describedby="start-create-text"
-				class="{cardClass} {pressClass}"
+				class="{createClass} {pressClass}"
 			>
 				<span class="{iconClass} bg-primary-100-900 text-primary-800-200">
 					<Plus size={22} aria-hidden="true" />
@@ -119,7 +155,7 @@ const textClass = 'flex-1 min-w-0 space-y-0.5 large:space-y-1';
 			</a>
 		{:else}
 			<!-- Creation is closed: the same card, which says whom to ask. -->
-			<div class={cardClass}>
+			<div class={createClass}>
 				<span class="{iconClass} bg-surface-100-900 text-surface-600-400">
 					<Plus size={22} aria-hidden="true" />
 				</span>

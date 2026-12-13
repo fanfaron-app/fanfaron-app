@@ -68,6 +68,16 @@ Feature: Instruments
       And I open the piece "Caravan"
       Then the "Tuba" part is listed under "Parts"
 
+    @board
+    Scenario: The last instrument stays
+      Everyone plays: a band keeps at least one instrument.
+
+      Given I am logged in as a board member
+      And the band plays only the trumpet
+      And I navigate to the instruments page
+      Then I see the text "Trumpet"
+      And I do not see the "Delete" button
+
   Rule: Regular members can view but not manage instruments
 
     @member

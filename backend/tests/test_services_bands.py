@@ -6,7 +6,8 @@ import pytest
 from sqlmodel import select
 
 from fanfaron.backoffice_text import backoffice_text
-from fanfaron.models import Fanfare, Invitation, Musician, MusicianRole
+from fanfaron.models import Fanfare, Instrument, Invitation, Musician, MusicianRole
+from fanfaron.models.instrument import DEFAULT_INSTRUMENT_KINDS
 from fanfaron.services.bands import (
     BoardContactsError,
     found_band_for_board,
@@ -60,7 +61,7 @@ def test_parse_board_contacts_needs_one_contact():
 @pytest.mark.asyncio
 async def test_found_band_for_board_leaves_the_operator_out(async_session):
     """The band holds only its invited board, pending until they accept, with
-    the time each was invited."""
+    the time each was invited. It starts with the default instruments."""
     redis = fakeredis.aioredis.FakeRedis()
     before = datetime.now(UTC)
     with patch(
@@ -97,6 +98,12 @@ async def test_found_band_for_board_leaves_the_operator_out(async_session):
     assert (await async_session.execute(select(Fanfare))).scalar_one().name == (
         "Les Fromages de Rythme"
     )
+    instruments = await async_session.execute(
+        select(Instrument.kind)
+        .where(Instrument.fanfare_id == result.fanfare.id)
+        .order_by(Instrument.position)
+    )
+    assert instruments.scalars().all() == [k.value for k in DEFAULT_INSTRUMENT_KINDS]
 
 
 @pytest.mark.asyncio

@@ -361,6 +361,7 @@ async def update_instrument(
         401: {"description": "Not authenticated"},
         403: {"description": "Not a board member"},
         404: {"description": "Instrument not found"},
+        400: {"description": "The last instrument of the line-up"},
     },
     dependencies=[Depends(require_board)],
 )
@@ -372,7 +373,9 @@ async def delete_instrument(
     """Take an instrument off the line-up, nullifying musicians/attendances.
 
     An instrument that still has parts stays, off the line-up, so its sheet
-    music remains readable. Without parts, it is deleted."""
+    music remains readable. Without parts, it is deleted.
+
+    A band keeps at least one instrument on its line-up: everyone plays."""
     result = await session.execute(
         select(Instrument).where(
             Instrument.id == instrument_id,
@@ -386,6 +389,19 @@ async def delete_instrument(
             code=ErrorCode.NOT_FOUND,
             detail="Instrument not found",
         )
+    if instrument.on_line_up:
+        line_up = await session.execute(
+            select(func.count()).where(
+                Instrument.fanfare_id == fanfare.id,
+                col(Instrument.on_line_up).is_(True),
+            )
+        )
+        if line_up.scalar_one() <= 1:
+            raise ApiError(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code=ErrorCode.LAST_INSTRUMENT,
+                detail="A band keeps at least one instrument",
+            )
 
     # Nullify musicians' primary_instrument_id
     musician_result = await session.execute(

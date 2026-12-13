@@ -198,7 +198,9 @@ async def test_create_band_refused_while_on_a_board_without_cover(
     """One band without cover at a time: the error names it."""
     _user, fanfare = await _member(async_session, fake_redis, test_client)
 
-    response = await test_client.post("/api/fanfares", data={"name": "Second Band"})
+    response = await test_client.post(
+        "/api/fanfares", data={"name": "Second Band", "instruments": ["TRUMPET"]}
+    )
 
     assert response.status_code == 403
     assert response.json()["code"] == "band_creation_limit"

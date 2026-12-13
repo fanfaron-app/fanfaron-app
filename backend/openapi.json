@@ -2155,7 +2155,7 @@
             }
           },
           "400": {
-            "description": "Invalid logo"
+            "description": "Invalid logo, no instrument to play, or a creator instrument the band does not have"
           },
           "401": {
             "description": "Not authenticated"
@@ -6128,7 +6128,7 @@
           "instruments"
         ],
         "summary": "Delete instrument",
-        "description": "Take an instrument off the line-up, nullifying musicians/attendances.\n\nAn instrument that still has parts stays, off the line-up, so its sheet\nmusic remains readable. Without parts, it is deleted.",
+        "description": "Take an instrument off the line-up, nullifying musicians/attendances.\n\nAn instrument that still has parts stays, off the line-up, so its sheet\nmusic remains readable. Without parts, it is deleted.\n\nA band keeps at least one instrument on its line-up: everyone plays.",
         "operationId": "delete_instrument_api_fanfare__slug__instruments__instrument_id__delete",
         "parameters": [
           {
@@ -6179,6 +6179,9 @@
           },
           "404": {
             "description": "Instrument not found"
+          },
+          "400": {
+            "description": "The last instrument of the line-up"
           },
           "422": {
             "description": "Validation Error",
@@ -12709,7 +12712,18 @@
             },
             "type": "array",
             "title": "Instruments",
-            "description": "Instrument sections to activate, in order. Multipart cannot tell an empty\nlist from a missing field, so none sent means none created: the default set\nis what the client preselects."
+            "description": "Instrument sections to activate, in order. A band needs at least one\nthat somebody plays. Multipart cannot tell an empty list from a missing\nfield: the default set is what the client preselects."
+          },
+          "primary_instrument": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InstrumentKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The instrument the creator plays, one of `instruments`. Optional for\nolder clients, which leave the creator without an instrument."
           },
           "logo": {
             "anyOf": [

@@ -13,6 +13,7 @@ import {
 import AvatarDropzone from '#lib/components/AvatarDropzone.svelte';
 import InstrumentCheckList from '#lib/components/InstrumentCheckList.svelte';
 import InstrumentCheckRow from '#lib/components/InstrumentCheckRow.svelte';
+import InstrumentPickerField from '#lib/components/InstrumentPickerField.svelte';
 import { readApiError } from '#lib/errors.ts';
 import {
     defaultFeatureFlags,
@@ -92,6 +93,23 @@ const selectedInstrumentCount = $derived(
     INSTRUMENT_KINDS.filter((k) => selectedInstruments[k]).length,
 );
 
+// The instrument the creator plays, among those checked. The band has no
+// instrument ids yet, so the kind is the id.
+let myInstrument = $state('');
+const myInstrumentChoices = $derived(
+    INSTRUMENT_KINDS.filter((k) => selectedInstruments[k]).map((kind) => ({
+        id: kind,
+        kind,
+    })),
+);
+
+/** Check or uncheck an instrument. Unchecking the creator's instrument
+ *  clears the choice. */
+function selectInstrument(kind: string, checked: boolean) {
+    selectedInstruments[kind] = checked;
+    if (!checked && myInstrument === kind) myInstrument = '';
+}
+
 function selectLogo(file: File) {
     if (logoPreview) URL.revokeObjectURL(logoPreview);
     logoFile = file;
@@ -117,6 +135,7 @@ function creationForm(trimmedName: string): FormData {
     for (const kind of INSTRUMENT_KINDS) {
         if (selectedInstruments[kind]) form.append('instruments', kind);
     }
+    form.append('primary_instrument', myInstrument);
     if (logoFile) form.append('logo', logoFile);
     return form;
 }
@@ -124,7 +143,7 @@ function creationForm(trimmedName: string): FormData {
 async function handleCreate() {
     if (blockedOffline()) return;
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!trimmed || !myInstrument) return;
     error = '';
     creating = true;
     if (logoFile) logoUpload.start();
@@ -286,12 +305,29 @@ const blockingBand = $derived($currentUser?.band_creation_blocked_by ?? null);
 								{kind}
 								checked={selectedInstruments[kind]}
 								disabled={creating}
-								onchange={(checked) => { selectedInstruments[kind] = checked; }}
+								onchange={(checked) => selectInstrument(kind, checked)}
 							/>
 						{/each}
 					</InstrumentCheckList>
 				</div>
 			{/if}
+			<!-- After the instruments, since it lists the checked ones. It stays
+			     visible when they are collapsed. With none checked, the field
+			     is off and the hint says why. -->
+			<div class="space-y-1.5 pt-4">
+				<InstrumentPickerField
+					label={m.dashboard_instrumentLegend()}
+					instruments={myInstrumentChoices}
+					value={myInstrument}
+					required
+					disabled={creating || myInstrumentChoices.length === 0}
+					describedby={myInstrumentChoices.length === 0 ? 'band-instrument-hint' : undefined}
+					onpick={(kind) => { myInstrument = kind; }}
+				/>
+				{#if myInstrumentChoices.length === 0}
+					<p id="band-instrument-hint" class="text-xs text-error-600-400">{m.apiError_instrumentRequired()}</p>
+				{/if}
+			</div>
 		</div>
 
 		<!-- Actions, with what the band will cost -->
@@ -307,7 +343,7 @@ const blockingBand = $derived($currentUser?.band_creation_blocked_by ?? null);
 					use:offlineGuard
 					type="submit"
 					class="btn preset-filled-primary-500 flex-1"
-					disabled={creating || !name.trim()}
+					disabled={creating || !name.trim() || !myInstrument}
 				>
 					{creating ? m.createBand_creating() : m.createBand_submit()}
 				</button>

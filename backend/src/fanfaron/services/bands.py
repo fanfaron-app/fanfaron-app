@@ -18,7 +18,7 @@ from fanfaron.models import (
     User,
     generate_slug,
 )
-from fanfaron.models.instrument import Instrument
+from fanfaron.models.instrument import DEFAULT_INSTRUMENT_KINDS, Instrument
 from fanfaron.models.pupitre import DEFAULT_PUPITRES, Pupitre
 from fanfaron.services.cover import launched
 from fanfaron.services.expense_categories import add_default_categories
@@ -153,11 +153,13 @@ async def found_band_for_board(
     """Create a band with nobody in it but its invited board.
 
     Used from the backoffice, so the operator founds the band without joining
-    it. The band starts without instruments: its board picks them.
+    it. The band starts with the default instruments, which its board can
+    change.
     """
     fanfare = await add_band(
         session,
         Fanfare(name=name, slug=generate_slug(name), shows_getting_started=True),
+        list(DEFAULT_INSTRUMENT_KINDS),
         locale=locale,
     )
     await session.commit()

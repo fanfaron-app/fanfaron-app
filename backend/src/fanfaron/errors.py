@@ -58,6 +58,8 @@ class ErrorCode(StrEnum):
     PART_REQUIRED = "part_required"
     INVALID_INSTRUMENT = "invalid_instrument"
     INSTRUMENT_ALREADY_LISTED = "instrument_already_listed"
+    INSTRUMENT_REQUIRED = "instrument_required"
+    LAST_INSTRUMENT = "last_instrument"
     INVALID_ORGANIZERS = "invalid_organizers"
     INVALID_ALL_DAY_DATES = "invalid_all_day_dates"
     END_BEFORE_START = "end_before_start"

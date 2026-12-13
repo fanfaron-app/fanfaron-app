@@ -18,15 +18,14 @@ export interface LinkOffer {
 </script>
 
 <script lang="ts">
-import { Check, Crown } from '@lucide/svelte';
+import { Crown } from '@lucide/svelte';
 import { createMutation, createQuery } from '@tanstack/svelte-query';
 import BandAvatar from '#lib/components/BandAvatar.svelte';
 import BoardDuties from '#lib/components/BoardDuties.svelte';
 import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-import InstrumentIcon from '#lib/components/InstrumentIcon.svelte';
+import InstrumentPickerField from '#lib/components/InstrumentPickerField.svelte';
 import { refusedWith, writeErrorMessage } from '#lib/errors.ts';
 import { formatDayMonth } from '#lib/format.ts';
-import { instrumentKindLabel } from '#lib/instruments.ts';
 import { blockedOffline, offlineGuard } from '#lib/offline/guard.ts';
 import { writeJson } from '#lib/mutations/write.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -130,13 +129,14 @@ const compact = $derived(
     !loading && instruments.length === 0 && !isBoard && actionCount <= 2,
 );
 
+// Joining needs an instrument when the band has some. A band with no
+// instrument yet is joined without one.
+const needsInstrument = $derived(
+    instruments.length > 0 && !picked[band.slug],
+);
+
 let error = $state('');
 let declineOpen = $state(false);
-
-/** Pick an instrument, or drop it when it was already picked. */
-function togglePick(id: string) {
-    picked[band.slug] = picked[band.slug] === id ? '' : id;
-}
 
 /** How to join: with the picked instrument, and as a member in place of the
  *  board seat offered, or with the role offered. */
@@ -229,7 +229,7 @@ function decline() {
 		use:offlineGuard
 		type="button"
 		class="btn preset-filled-primary-500 {$coarsePointer ? 'h-12' : ''}"
-		disabled={busy || loading}
+		disabled={busy || loading || needsInstrument}
 		onclick={() => join()}
 	>
 		{#if joinMutation.isPending && !joinMutation.variables?.asMember}
@@ -243,7 +243,7 @@ function decline() {
 			use:offlineGuard
 			type="button"
 			class="btn preset-tonal {$coarsePointer ? 'h-12' : ''}"
-			disabled={busy || loading}
+			disabled={busy || loading || needsInstrument}
 			onclick={() => join(true)}
 		>
 			{joinMutation.isPending && joinMutation.variables?.asMember
@@ -315,29 +315,20 @@ function decline() {
 		{/if}
 
 		{#if instruments.length > 0}
-			<fieldset class="space-y-2.5">
-				<legend class="text-sm font-semibold">
-					{m.dashboard_instrumentLegend()}
-					<span class="font-normal text-surface-600-400">{m.dashboard_instrumentOptional()}</span>
-				</legend>
-				<div class="flex flex-wrap gap-2">
-					{#each instruments as inst (inst.id)}
-						{@const chosen = picked[band.slug] === inst.id}
-						<button
-							type="button"
-							class="chip gap-1.5 {$coarsePointer ? 'h-10 px-4' : 'h-8'} {chosen ? 'preset-filled-primary-100-900' : 'preset-outlined-surface-300-700'}"
-							aria-pressed={chosen}
-							disabled={busy}
-							onclick={() => togglePick(inst.id)}
-						>
-							<!-- The leading icon turns into a check once picked, as a
-							     Material filter chip does. -->
-							{#if chosen}<Check size={16} aria-hidden="true" />{:else}<InstrumentIcon kind={inst.kind} size={16} />{/if}
-							{instrumentKindLabel(inst.kind)}
-						</button>
-					{/each}
-				</div>
-			</fieldset>
+			<!-- One field for any number of instruments. It opens a sheet, or a
+			     dialog on a wide window. -->
+			<div class="space-y-1.5">
+				<InstrumentPickerField
+					label={m.dashboard_instrumentLegend()}
+					{instruments}
+					value={picked[band.slug] ?? ''}
+					required
+					disabled={busy}
+					describedby="{uid}-instrument-hint"
+					onpick={(id) => { picked[band.slug] = id; }}
+				/>
+				<p id="{uid}-instrument-hint" class="text-xs text-surface-600-400">{m.dashboard_instrumentHint()}</p>
+			</div>
 		{:else if isBoard && !loading}
 			<p class="text-sm text-surface-700-300">{m.dashboard_boardSetupHint()}</p>
 		{/if}

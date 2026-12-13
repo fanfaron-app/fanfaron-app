@@ -123,8 +123,8 @@ export function defaultScope(fanfares: ScopeBand[]): Scope {
 
 /** Landing page after auth or band creation, honoring the mono/all rule:
  *  exactly one active band → that band (so Settings stays reachable), otherwise
- *  the aggregated feed, which shows the invitations of an account with no
- *  band. An account with neither is sent on to /start. */
+ *  the aggregated feed. An account with no band is sent on from there to
+ *  /start, which shows its invitations. */
 export function homeHref(fanfares: ScopeBand[]): string {
     return sectionHref(defaultScope(fanfares), 'activity');
 }

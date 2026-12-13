@@ -224,19 +224,23 @@ function handleDndFinalize(e: CustomEvent<{ items: InstrumentItem[] }>) {
 										{/snippet}
 									</Tooltip>
 								{/if}
-								<Tooltip label={m.common_delete()}>
-									{#snippet trigger(attrs)}
-										<button
-											{...attrs}
-											type="button"
-											class="flex items-center justify-center size-11 rounded-lg text-error-600-400 hover:bg-error-500/10 transition-colors"
-											aria-label={m.common_delete()}
-											onclick={() => { deleteTarget = { id: instrument.id, name: instrumentKindLabel(instrument.kind) }; deleteConfirmOpen = true; }}
-										>
-											<Trash2 size={18} />
-										</button>
-									{/snippet}
-								</Tooltip>
+								<!-- Everyone plays: the last instrument stays, and the server
+								     refuses to remove it. -->
+								{#if instruments.length > 1}
+									<Tooltip label={m.common_delete()}>
+										{#snippet trigger(attrs)}
+											<button
+												{...attrs}
+												type="button"
+												class="flex items-center justify-center size-11 rounded-lg text-error-600-400 hover:bg-error-500/10 transition-colors"
+												aria-label={m.common_delete()}
+												onclick={() => { deleteTarget = { id: instrument.id, name: instrumentKindLabel(instrument.kind) }; deleteConfirmOpen = true; }}
+											>
+												<Trash2 size={18} />
+											</button>
+										{/snippet}
+									</Tooltip>
+								{/if}
 							</div>
 						{/if}
 					</div>

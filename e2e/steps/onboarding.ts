@@ -12,6 +12,7 @@ import {
     latestOtpCode,
 } from '../helpers/db';
 import { PNG } from '../helpers/files';
+import { pickInField } from '../helpers/picker';
 import { PAGE_ROUTE_REMAP } from '../helpers/routes';
 import { signUp } from '../helpers/signup';
 
@@ -195,8 +196,8 @@ Given('I have a pending invitation to a band', async ({ workerServers }) => {
 Given(
     'I have a pending board invitation to a band without instruments',
     async ({ workerServers }) => {
-        // What the backoffice founds: a band with nobody in it but its invited
-        // board, and no instruments until that board picks them.
+        // A band the backoffice founded before every band had an instrument:
+        // nobody in it but its invited board, and no instruments yet.
         const db = new Database(workerServers.dbPath);
         const fanfareId = insertBand(
             db,
@@ -272,6 +273,34 @@ Then(
     },
 );
 
+Then(
+    'I play {string} in the current band',
+    async ({ page, workerServers }, kind: string) => {
+        const slug = page.url().match(/\/fanfare\/([^/]+)/)?.[1];
+        await expect
+            .poll(() => {
+                const db = new Database(workerServers.dbPath, {
+                    readonly: true,
+                });
+                try {
+                    // The only musician of a band just created: its founder.
+                    return db
+                        .prepare(
+                            `SELECT i.kind FROM musician m
+                             JOIN fanfare f ON f.id = m.fanfare_id
+                             LEFT JOIN instrument i ON i.id = m.primary_instrument_id
+                             WHERE f.slug = ?`,
+                        )
+                        .pluck()
+                        .get(slug);
+                } finally {
+                    db.close();
+                }
+            })
+            .toBe(kind);
+    },
+);
+
 Then('I joined the band without an instrument', async ({ workerServers }) => {
     await expect
         .poll(() => invitedMembership(workerServers.dbPath))
@@ -310,7 +339,7 @@ Then('I am no longer invited to the band', async ({ workerServers }) => {
 });
 
 When('I choose {string} as my instrument', async ({ page }, name: string) => {
-    // The invitation card offers the instruments as chips, whether it opened
-    // from the app or from the band's link. They may load after the card.
-    await page.getByRole('button', { name, exact: true }).click();
+    // The invitation card, from the app or from the band's link, and the band
+    // creation form ask the same way: a field that opens the instruments.
+    await pickInField(page, 'Your instrument', name);
 });

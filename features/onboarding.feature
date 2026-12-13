@@ -2,8 +2,8 @@ Feature: Onboarding
 
   A new user first tells us who they are, then either creates a band or joins
   one they were invited to. When creating, they can adjust the band's instruments;
-  right after, they are prompted to bring their bandmates in. When joining, they
-  pick the instrument they play.
+  right after, they are prompted to bring their bandmates in. Whether creating or
+  joining, they pick the instrument they play: everyone plays.
 
   Rule: A new user sets their identity before anything else
 
@@ -115,6 +115,7 @@ Feature: Onboarding
       Given I am logged in as a board member
       When I open the band creation page
       And I fill in "Band name" with "Quiet Brass Band"
+      And I choose "Trumpet" as my instrument
       And I expand the "Features" section
       And I toggle the "Expenses" section
       And I click the "Create band" button
@@ -137,10 +138,29 @@ Feature: Onboarding
       And I fill in "Band name" with "Lean Brass Crew"
       And I expand the "Instruments" section
       And I unselect the "Sousaphone" instrument
+      And I choose "Trumpet" as my instrument
       And I click the "Create band" button
       Then I am on the "member invitation" page
       When I open the instruments page for the current band
       Then I do not see the text "Sousaphone"
+
+    Scenario: Creating a band waits for the founder's instrument
+      The founder plays one of the instruments checked. Unchecking it asks
+      again.
+
+      Given I am logged in as a board member
+      When I open the band creation page
+      And I fill in "Band name" with "Low Brass Band"
+      Then the "Create band" button is disabled
+      When I choose "Tuba" as my instrument
+      Then the "Create band" button is enabled
+      When I expand the "Instruments" section
+      And I unselect the "Tuba" instrument
+      Then the "Create band" button is disabled
+      When I choose "Trombone" as my instrument
+      And I click the "Create band" button
+      Then I am on the "member invitation" page
+      And I play "TROMBONE" in the current band
 
   Rule: After creating a band, the founder is prompted to invite members
 
@@ -148,6 +168,7 @@ Feature: Onboarding
       Given I am logged in as a board member
       When I open the band creation page
       And I fill in "Band name" with "Invite Landing Band"
+      And I choose "Trumpet" as my instrument
       And I click the "Create band" button
       Then I am on the "member invitation" page
       And I see the heading "Invite your band"
@@ -157,6 +178,7 @@ Feature: Onboarding
       Given I am logged in as a board member
       When I open the band creation page
       And I fill in "Band name" with "Invite Channel Band"
+      And I choose "Trumpet" as my instrument
       And I click the "Create band" button
       Then I am on the "member invitation" page
       When I fill in "Email or phone number" with "channel@example.com"
@@ -212,17 +234,24 @@ Feature: Onboarding
 
   Rule: A user joining a band picks the instrument they play
 
-    The band's link and a personal invitation show the same card. Somebody
-    the band invited by name who opens the link sees their invitation, with
-    its choices. "Not now" leaves the link, and the invitation, valid for
-    later.
+    The band's link and a personal invitation show the same card. Joining
+    waits for an instrument, unless the band has none yet. Somebody the band
+    invited by name who opens the link sees their invitation, with its
+    choices. "Not now" leaves the link, and the invitation, valid for later.
 
     Scenario: Accept an email invitation and choose an instrument
+      An account with no band answers its invitation where it starts, beside
+      the band creation and the demo.
+
       Given I have a pending invitation to a band
       And I am logged in as the invited user
+      Then I am on the "start" page
+      And I see the "Create my band" link
+      And the "Join band" button is disabled
       When I choose "Trumpet" as my instrument
       And I click the "Join band" button
       Then I joined the band playing "TRUMPET"
+      And I am on the "activity" page
 
     Scenario: A board invitation to a band without instruments joins at once
       Given I have a pending board invitation to a band without instruments
@@ -242,6 +271,7 @@ Feature: Onboarding
       And I fill in "Your name" with "Alex Reed"
       And I click the "Continue" button
       Then I am on the "invitation link" page
+      And the "Join band" button is disabled
       When I choose "Trumpet" as my instrument
       And I click the "Join band" button
       Then I am on the "activity" page
@@ -252,7 +282,8 @@ Feature: Onboarding
       And I am logged in as the invited user
       When I open the invitation link
       Then I see the text "On the board, you:"
-      When I click the "Join as a member" button
+      When I choose "Trumpet" as my instrument
+      And I click the "Join as a member" button
       Then I am on the "activity" page
       And I joined the band with the role "MEMBER"
 
@@ -265,7 +296,7 @@ Feature: Onboarding
       And I am logged in as the invited user
       When I open the invitation link
       And I click the "Not now" button
-      Then I am on the "activity" page
+      Then I am on the "start" page
       And I see the "Join the board" button
 
     Scenario: Leave an invitation link for later
@@ -289,7 +320,8 @@ Feature: Onboarding
       Given I have a pending board invitation to a band with a board
       And I am logged in as the invited user
       Then I see the text "On the board, you:"
-      When I click the "Join as a member" button
+      When I choose "Trumpet" as my instrument
+      And I click the "Join as a member" button
       Then I joined the band with the role "MEMBER"
 
   Rule: Declining an invitation is final, so it asks first
@@ -303,3 +335,4 @@ Feature: Onboarding
       When I click the "Decline" button
       And I confirm the dialog
       Then I am no longer invited to the band
+      And I see the text "Ask a board member to invite you with this account"

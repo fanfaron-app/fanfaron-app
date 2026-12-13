@@ -66,6 +66,18 @@ MUSICXML_SOUNDS: dict[InstrumentKind, tuple[str, ...]] = {
 # line-up.
 SCORE_ONLY_KINDS: frozenset[InstrumentKind] = frozenset({InstrumentKind.CONDUCTOR})
 
+# The line-up of a band founded from the backoffice, in order. The app
+# preselects the same kinds when a musician creates a band.
+DEFAULT_INSTRUMENT_KINDS: tuple[InstrumentKind, ...] = (
+    InstrumentKind.CLARINET,
+    InstrumentKind.SAX_ALTO,
+    InstrumentKind.TRUMPET,
+    InstrumentKind.TROMBONE,
+    InstrumentKind.TUBA,
+    InstrumentKind.SOUSAPHONE,
+    InstrumentKind.DRUMS,
+)
+
 
 def kind_for_musicxml_sound(sound: str) -> InstrumentKind | None:
     """The kind a MusicXML sound id stands for, by its longest known prefix."""

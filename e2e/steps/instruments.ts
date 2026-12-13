@@ -1,8 +1,26 @@
+import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
 import { test } from '../fixtures';
 import { pickInField } from '../helpers/picker';
 
-const { When } = createBdd(test);
+const { Given, When } = createBdd(test);
+
+Given(
+    'the band plays only the {word}',
+    async ({ workerServers }, name: string) => {
+        // The other instruments stay for their sheet music, off the line-up.
+        const db = new Database(workerServers.dbPath);
+        try {
+            db.prepare(
+                `UPDATE instrument SET on_line_up = 0
+                 WHERE kind != ? AND fanfare_id =
+                     (SELECT id FROM fanfare WHERE name = 'Test Fanfare')`,
+            ).run(name.toUpperCase());
+        } finally {
+            db.close();
+        }
+    },
+);
 
 When(
     'I click {string} for instrument {string}',

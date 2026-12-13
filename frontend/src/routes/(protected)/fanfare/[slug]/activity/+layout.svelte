@@ -8,7 +8,6 @@ import BandHeader from '#lib/components/BandHeader.svelte';
 import DetailPane from '#lib/components/DetailPane.svelte';
 import EmptyState from '#lib/components/EmptyState.svelte';
 import GettingStartedCard from '#lib/components/GettingStartedCard.svelte';
-import HomeDashboard from '#lib/components/HomeDashboard.svelte';
 import ImminentEvents from '#lib/components/ImminentEvents.svelte';
 import MasterDetailHeader from '#lib/components/MasterDetailHeader.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
@@ -16,7 +15,7 @@ import PendingInvitations from '#lib/components/PendingInvitations.svelte';
 import ScopeHeader from '#lib/components/ScopeHeader.svelte';
 import { featureAvailable } from '#lib/features.ts';
 import type { ImminentEvent } from '#lib/imminent.ts';
-import { ALL_SCOPE, inAggregate } from '#lib/nav.ts';
+import { ALL_SCOPE } from '#lib/nav.ts';
 import { hasNoBand } from '#lib/onboarding.ts';
 import * as m from '#lib/paraglide/messages.js';
 import {
@@ -40,13 +39,12 @@ const invitingBand = $derived(
         ? $userFanfares.find((f) => f.slug === page.params.targetId)
         : undefined,
 );
-const hasBands = $derived($userFanfares.filter(inAggregate).length > 0);
-// Declining the last invitation, or leaving the last band, leaves nothing to
-// show here. The load sends such an account to /start; this does it on the
-// page already open.
+const noBand = $derived(hasNoBand($userFanfares));
+// Leaving the last band leaves nothing to show here. The load sends such an
+// account to /start, invitations or not; this does it on the page already
+// open.
 $effect(() => {
-    if (isAll && hasNoBand($userFanfares))
-        goto('/start', { replaceState: true });
+    if (isAll && noBand) goto('/start', { replace: true });
 });
 
 // The imminent events, shown at the top of the feed in either scope.
@@ -88,14 +86,8 @@ const twoPanes = new MediaQuery(TWO_PANES);
 </script>
 
 {#if isAll}
-	{#if !hasBands}
-		<!-- Invitations only: the feed is empty, so skip master-detail and show
-		     them as a single centered column. With no invitation either, the
-		     load sends the account to /start. -->
-		<div class="container mx-auto max-w-3xl p-4">
-			<HomeDashboard />
-		</div>
-	{:else}
+	<!-- Nothing while an account with no band is sent on to /start. -->
+	{#if !noBand}
 		<div class="list-detail-shell">
 			<!-- Master: chronological activity across all bands -->
 			<div class="{showDetail ? 'hidden expanded:flex' : 'flex'} flex-col expanded:border-r border-surface-200-800">

@@ -398,6 +398,12 @@ async def test_update_instrument_no_fields(
     assert body["minimum_required"] is None
 
 
+async def _keep_another_instrument(session: AsyncSession, fanfare_id) -> None:
+    """Give the band a second instrument: the last one cannot be removed."""
+    session.add(InstrumentFactory(fanfare_id=fanfare_id, kind="BANJO", position=99))
+    await session.commit()
+
+
 # --- Delete instrument ---
 
 
@@ -414,6 +420,7 @@ async def test_delete_instrument(
     async_session.add(instrument)
     await async_session.commit()
 
+    await _keep_another_instrument(async_session, fanfare.id)
     response = await test_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}"
     )
@@ -457,6 +464,7 @@ async def test_delete_instrument_with_pupitre(
     async_session.add(pupitre)
     await async_session.commit()
 
+    await _keep_another_instrument(async_session, fanfare.id)
     response = await test_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}"
     )
@@ -494,6 +502,7 @@ async def test_delete_instrument_nullifies_musicians(
     async_session.add(other_musician)
     await async_session.commit()
 
+    await _keep_another_instrument(async_session, fanfare.id)
     response = await test_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}"
     )
@@ -532,6 +541,7 @@ async def test_delete_instrument_nullifies_attendances(
     async_session.add(attendance)
     await async_session.commit()
 
+    await _keep_another_instrument(async_session, fanfare.id)
     response = await test_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}"
     )
@@ -542,6 +552,52 @@ async def test_delete_instrument_nullifies_attendances(
     )
     updated = result.scalar_one()
     assert updated.alternate_instrument_id is None
+
+
+@pytest.mark.asyncio
+async def test_the_last_instrument_stays(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Everyone plays: the last instrument of the line-up cannot be removed."""
+    fanfare, _, _ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
+    async_session.add(trumpet)
+    async_session.add(
+        InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA", on_line_up=False)
+    )
+    await async_session.commit()
+
+    response = await test_client.delete(
+        f"/api/fanfare/{fanfare.slug}/instruments/{trumpet.id}"
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "last_instrument"
+    await async_session.refresh(trumpet)
+    assert trumpet.on_line_up is True
+
+
+@pytest.mark.asyncio
+async def test_an_instrument_off_the_line_up_can_go_after_the_last(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Removing an instrument kept for its sheet music leaves the line-up as it
+    is, so the rule does not apply."""
+    fanfare, _, _ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
+    tuba = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA", on_line_up=False)
+    async_session.add_all([trumpet, tuba])
+    await async_session.commit()
+
+    response = await test_client.delete(
+        f"/api/fanfare/{fanfare.slug}/instruments/{tuba.id}"
+    )
+
+    assert response.status_code == 204
 
 
 # --- Reorder instruments ---
@@ -916,6 +972,7 @@ async def test_deleting_an_instrument_with_parts_keeps_it_off_the_line_up(
     await async_session.commit()
     await _part_for(async_session, fanfare.id, tuba)
 
+    await _keep_another_instrument(async_session, fanfare.id)
     response = await test_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{tuba.id}"
     )
@@ -924,7 +981,7 @@ async def test_deleting_an_instrument_with_parts_keeps_it_off_the_line_up(
     await async_session.refresh(tuba)
     assert tuba.on_line_up is False
     listed = await test_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
-    assert listed.json() == []
+    assert [i["kind"] for i in listed.json()] == ["BANJO"]
 
 
 @pytest.mark.asyncio
