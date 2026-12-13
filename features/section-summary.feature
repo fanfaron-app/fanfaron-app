@@ -39,6 +39,17 @@ Feature: Attendance
       Then I see the heading "Musicians"
       And "Regular Member"'s section of the musician list is in view
 
+    # A chip shows the instrument and the count, not the section's name: with
+    # a mouse, the name shows in a tooltip. A touch screen has no hover.
+    @board
+    Scenario: With a mouse, a section shows its name
+      Given I am logged in as a board member
+      And there is an unanswered event "Attendance Test Event"
+      And I navigate to the events page
+      And I open the event "Attendance Test Event"
+      When I point at "Regular Member"'s section in the summary
+      Then a tooltip names "Regular Member"'s section
+
     @member
     Scenario: A member does not see the summary
       Given I am logged in as a member

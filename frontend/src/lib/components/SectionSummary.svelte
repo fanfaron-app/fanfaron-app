@@ -1,5 +1,6 @@
 <script lang="ts">
 import SectionDisc from '#lib/components/SectionDisc.svelte';
+import Tooltip from '#lib/components/Tooltip.svelte';
 import type { SectionCount } from '#lib/event-musicians.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { PLAYABILITY_LABELS } from '#lib/playability.ts';
@@ -40,22 +41,27 @@ const CHIP =
 {/snippet}
 
 <!-- The count of each section: in "Who is coming" for the board, each chip
-     leads to the list; at the top of the list, to the section below. -->
+     leads to the list; at the top of the list, to the section below. With a
+     mouse, the section's name shows in a tooltip. -->
 <section aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : m.eventDetail_viewSections()} class="space-y-2">
 	{#if heading}
 		<h3 id={headingId} class="text-xs font-semibold text-surface-600-400">{m.eventDetail_viewSections()}</h3>
 	{/if}
 	<div class="flex flex-wrap gap-1.5">
 		{#each sections as section (section.anchor)}
-			{#if href}
-				<a href={href(section.anchor)} data-section-chip={section.anchor} class={CHIP}>
-					{@render content(section)}
-				</a>
-			{:else}
-				<button type="button" data-section-chip={section.anchor} class={CHIP} onclick={() => onpick?.(section.anchor)}>
-					{@render content(section)}
-				</button>
-			{/if}
+			<Tooltip label={section.name}>
+				{#snippet trigger(attrs)}
+					{#if href}
+						<a {...attrs} href={href(section.anchor)} data-section-chip={section.anchor} class={CHIP}>
+							{@render content(section)}
+						</a>
+					{:else}
+						<button {...attrs} type="button" data-section-chip={section.anchor} class={CHIP} onclick={() => onpick?.(section.anchor)}>
+							{@render content(section)}
+						</button>
+					{/if}
+				{/snippet}
+			</Tooltip>
 		{/each}
 	</div>
 </section>

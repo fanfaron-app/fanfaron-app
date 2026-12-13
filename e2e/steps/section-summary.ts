@@ -73,6 +73,24 @@ When(
     },
 );
 
+When(
+    "I point at {string}'s section in the summary",
+    async ({ page, workerServers }, musician: string) => {
+        const section = sectionOf(workerServers.dbPath, musician);
+        await chip(page, section).hover();
+    },
+);
+
+Then(
+    "a tooltip names {string}'s section",
+    async ({ page, workerServers }, musician: string) => {
+        const section = sectionOf(workerServers.dbPath, musician);
+        await expect(
+            page.getByRole('tooltip').filter({ hasText: section }),
+        ).toBeVisible();
+    },
+);
+
 Then(
     "{string}'s section of the musician list is in view",
     async ({ page }, musician: string) => {
