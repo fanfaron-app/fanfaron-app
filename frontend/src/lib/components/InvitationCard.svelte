@@ -326,10 +326,13 @@ function decline() {
 			<p class="col-span-full text-sm text-error-600-400" role="alert">{error}</p>
 		{/if}
 
-		<!-- Stacked on a phone with Join on top; one row on a wider screen with
-		     Join on the right, where MD3 puts the main action. In a compact card,
-		     that row sits beside the name. -->
-		<div class="flex flex-col medium:flex-row-reverse medium:justify-start gap-2 {compact ? '@min-[32rem]:col-start-2 @min-[32rem]:row-start-1 @min-[32rem]:self-center @min-[32rem]:flex-row-reverse' : ''}">
+		<!-- Stacked in a narrow card with Join on top; one row in a wider one
+		     with Join on the right, where MD3 puts the main action. The card's
+		     width decides, not the window's: on the link page and in the detail
+		     pane, the card stays narrow on a wide screen. Three buttons, for a
+		     board seat, need more room than two. In a compact card, the row sits
+		     beside the name. -->
+		<div class="flex flex-col gap-2 {mayJoinAsMember ? '@min-[40rem]:flex-row-reverse @min-[40rem]:justify-start' : '@min-[28rem]:flex-row-reverse @min-[28rem]:justify-start'} {compact ? '@min-[32rem]:col-start-2 @min-[32rem]:row-start-1 @min-[32rem]:self-center' : ''}">
 			{@render actions()}
 		</div>
 	</div>

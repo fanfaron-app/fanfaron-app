@@ -345,7 +345,7 @@
     "invite_tooMany": "Trop d’invitations envoyées. Réessayez plus tard.",
     "join_title": "Rejoindre une fanfare - Fanfaron.app",
     "join_invitedTo": "Invitation à rejoindre",
-    "join_signInHint": "Connectez-vous pour accepter. Pas encore de compte ? Il sera créé avec votre e-mail ou votre numéro.",
+    "join_signInHint": "Connectez-vous pour accepter.",
     "join_forBand": "Pour rejoindre {band}",
     "join_submit": "Rejoindre",
     "join_joining": "En cours…",

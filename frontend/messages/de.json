@@ -321,7 +321,7 @@
     "invite_tooMany": "Zu viele Einladungen gesendet. Versuche es später erneut.",
     "join_title": "Band beitreten - Fanfaron.app",
     "join_invitedTo": "Einladung zum Beitritt",
-    "join_signInHint": "Melde dich an, um anzunehmen. Noch kein Konto? Es wird mit deiner E-Mail-Adresse oder Telefonnummer angelegt.",
+    "join_signInHint": "Melde dich an, um anzunehmen.",
     "join_forBand": "Um {band} beizutreten",
     "join_submit": "Band beitreten",
     "join_joining": "Beitritt läuft…",

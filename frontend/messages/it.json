@@ -345,7 +345,7 @@
     "invite_tooMany": "Troppi inviti inviati. Riprova più tardi.",
     "join_title": "Entra in una banda - Fanfaron.app",
     "join_invitedTo": "Invito a entrare in",
-    "join_signInHint": "Accedi per accettare. Non hai ancora un account? Verrà creato con la tua e-mail o il tuo numero di telefono.",
+    "join_signInHint": "Accedi per accettare.",
     "join_forBand": "Per entrare in {band}",
     "join_submit": "Entra nella banda",
     "join_joining": "Ingresso in corso…",

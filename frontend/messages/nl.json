@@ -321,7 +321,7 @@
     "invite_tooMany": "Te veel uitnodigingen verstuurd. Probeer het later opnieuw.",
     "join_title": "Lid worden van een orkest - Fanfaron.app",
     "join_invitedTo": "Uitnodiging voor",
-    "join_signInHint": "Log in om te accepteren. Nog geen account? Dan wordt er een aangemaakt met je e-mailadres of telefoonnummer.",
+    "join_signInHint": "Log in om te accepteren.",
     "join_forBand": "Om lid te worden van {band}",
     "join_submit": "Lid worden",
     "join_joining": "Bezig…",
