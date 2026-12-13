@@ -157,11 +157,18 @@ let body: HTMLElement | undefined = $state();
 // list, the table opens with the Today mark just above the rows on screen.
 const agenda = new AgendaScroll(() => box ?? null, stuckHead);
 
-/** How far the stuck head reaches down the box, up to the top of its bottom
- *  border. Its name row sticks 1 px into the instrument row, so it ends 1 px
- *  above the head's height, and its height has fractions that offsetHeight
- *  rounds away. Off by either, the rows open a pixel or two below the head. */
+/** How far what is stuck reaches down the box: the head, and the month under
+ *  it, as in the list. */
 function stuckHead(): number {
+    const month = body?.querySelector<HTMLElement>('.matrix-month-cell');
+    return headBottom() + (month?.getBoundingClientRect().height ?? 0);
+}
+
+/** Where the head ends, up to the top of its bottom border. Its name row
+ *  sticks 1 px into the instrument row, so it ends 1 px above the head's
+ *  height, and its height has fractions that offsetHeight rounds away. Off by
+ *  either, the rows open a pixel or two below the head. */
+function headBottom(): number {
     const names = head?.querySelectorAll('tr')[1];
     if (!names) return head?.offsetHeight ?? 0;
     // The first row opens under the head's border, not below it. Otherwise
@@ -176,6 +183,14 @@ function stuckHead(): number {
         instrumentRowHeight - 1 + names.getBoundingClientRect().height - border
     );
 }
+
+// Where the month sticks: the same measure as the agenda's, fractions
+// included. Measured again when a row of the head changes height.
+const monthTop = $derived.by(() => {
+    void instrumentRowHeight;
+    void namesRowHeight;
+    return headBottom();
+});
 
 let topNear = $state(false);
 let bottomNear = $state(false);
@@ -344,6 +359,8 @@ let instrumentGroups: InstrumentGroup[] = $derived.by(() => {
 
 // Indices of musicians that start a new instrument group (for separators)
 let instrumentRowHeight = $state(0);
+// The height of the names row below it. The month sticks where the head ends.
+let namesRowHeight = $state(0);
 
 // Column highlight on hover (web only)
 let hoveredCol: number | null = $state(null);
@@ -531,7 +548,7 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
      column leaves it. The page shows the empty state when both sides are
      empty. -->
 <div bind:this={box} {@attach agenda.followScroll} class="@container min-h-0 flex-1 overflow-auto [overflow-anchor:none] -mx-4 medium:mx-0 scrollbar-none" style="-webkit-overflow-scrolling: touch;">
-    <table role="grid" class="matrix-table text-sm" class:matrix-with-groups={hasGroups} style="--musicians: {musicians.length}">
+    <table role="grid" class="matrix-table text-sm" class:matrix-with-groups={hasGroups} style="--musicians: {musicians.length}; --month-top: {monthTop}px">
         {#if hasGroups}
             <!-- A fixed layout takes the widths from the first row, where the
                  corner spans the groups' and the events' columns: these say
@@ -577,7 +594,7 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
                 {/each}
             </tr>
             <!-- Musician names row -->
-            <tr use:fitNameLength={musicians.map((mus) => mus.name)}>
+            <tr use:fitNameLength={musicians.map((mus) => mus.name)} bind:clientHeight={namesRowHeight}>
                 {#each musicians as mus, mi (mus.id)}
                     {@const isCurrentMusician = mus.id === currentMusicianId}
                     <th
@@ -731,7 +748,7 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
         position: sticky;
         left: 0;
         top: 0;
-        z-index: 5;
+        z-index: 6;
     }
 
     @media (min-width: 640px) {
@@ -754,7 +771,7 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
         padding: 6px 4px;
         position: sticky;
         top: 0;
-        z-index: 4;
+        z-index: 5;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -770,6 +787,16 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
            That height is rounded to a whole pixel, and the row may be a
            fraction taller: without the overlap, rows scrolling under the
            head showed through the gap. */
+        z-index: 4;
+    }
+
+    /* The month sticks under the head, as in the list: the next one covers
+       it on its way up. Above the events' column, below the head. The rows'
+       heights are rounded to whole pixels: it slides 1px under the head, which
+       hides the overlap. */
+    .matrix-month-cell {
+        position: sticky;
+        top: var(--month-top, 0);
         z-index: 3;
     }
 
