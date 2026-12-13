@@ -278,6 +278,24 @@ When('I unfold the group {string}', async ({ page }, group: string) => {
         .click();
 });
 
+When('I fold the group {string}', async ({ page }, group: string) => {
+    await page
+        .getByRole('button', { name: `Hide the events of ${group}` })
+        .click();
+});
+
+When(
+    "I open the event {string} from the group's page",
+    async ({ page }, name: string) => {
+        await page
+            .locator('[data-detail-pane]')
+            .getByRole('link', { name })
+            .first()
+            .click();
+        await expect(page).toHaveURL(/\/events\/[0-9a-f-]+(\?|$)/);
+    },
+);
+
 When(
     'I open the group {string} from the agenda',
     async ({ page }, group: string) => {

@@ -1,6 +1,7 @@
 <script lang="ts">
 import { ChevronDown, ChevronUp, type LucideIcon } from '@lucide/svelte';
-import { type Snippet, untrack } from 'svelte';
+import { type Snippet, tick, untrack } from 'svelte';
+import { animateHeight } from '#lib/fold-motion.ts';
 import { rememberFold, wasUnfolded } from '#lib/note-folds.ts';
 import * as m from '#lib/paraglide/messages.js';
 
@@ -47,10 +48,16 @@ let folded = $state(
     untrack(() => !(remember && wasUnfolded(remember.note, remember.text))),
 );
 
-/** Fold or unfold the note, and keep it so on this device. */
-function toggle() {
+let body: HTMLDivElement | undefined = $state();
+
+/** Fold or unfold the note, and keep it so on this device. Its height moves
+ *  between the cut and the whole note. */
+async function toggle() {
+    const from = body?.offsetHeight ?? 0;
     folded = !folded;
     if (remember) rememberFold(remember.note, remember.text, !folded);
+    await tick();
+    if (body) animateHeight(body, from);
 }
 const long = $derived(contentHeight > FOLD_HEIGHT + FOLD_MARGIN);
 const cut = $derived(long && folded);
@@ -91,6 +98,7 @@ const cut = $derived(long && folded);
 	     the focus never lands out of sight; a tap on a link does not. Only a
 	     cut note hides its overflow: a wide table can still scroll. -->
 	<div
+		bind:this={body}
 		id="{uid}-body"
 		class:note-cut={cut}
 		onfocusin={(event) => {

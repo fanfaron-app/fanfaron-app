@@ -12,7 +12,9 @@ const folds = new SvelteMap<string, boolean>();
 import { CalendarDays, Check, Clock } from '@lucide/svelte';
 import { createInfiniteQuery } from '@tanstack/svelte-query';
 import { tick, untrack } from 'svelte';
+import { quintOut } from 'svelte/easing';
 import { MediaQuery } from 'svelte/reactivity';
+import { slide } from 'svelte/transition';
 import {
     AGENDA_TODAY,
     AgendaScroll,
@@ -31,6 +33,7 @@ import OngoingChip from '#lib/components/OngoingChip.svelte';
 import TodayChip from '#lib/components/TodayChip.svelte';
 import TodayMark from '#lib/components/TodayMark.svelte';
 import { clashBands, clashState, groupClashes } from '#lib/conflict-groups.ts';
+import { foldDuration } from '#lib/fold-motion.ts';
 import {
     answerCounts,
     awaitingMyAnswer,
@@ -265,6 +268,42 @@ revealWhenLoaded(
 // page does.
 const onePane = new MediaQuery(ONE_PANE);
 const scroller = $derived(onePane.current ? null : (pane ?? null));
+
+// Beside the detail, the event it shows has its row in sight: a group folded
+// by hand unfolds when one of its events opens. It unfolds once per event,
+// so it can be folded again while that event stays open.
+let unfoldedFor: string | null = null;
+$effect(() => {
+    if (onePane.current || !currentEventId || currentEventId === unfoldedFor) {
+        return;
+    }
+    const event = [...sides.above, ...sides.below].find(
+        (item) => item.id === currentEventId,
+    );
+    if (!event) return;
+    unfoldedFor = currentEventId;
+    if (event.group && folds.get(event.group.id) === false) {
+        // No slide: the list scrolls to the row, and must measure it in place.
+        slidingGroup = null;
+        folds.set(event.group.id, true);
+    }
+});
+
+// The group folded or unfolded by a tap on its ring: only that one slides.
+// The others open or close at once, as the list comes back or follows the
+// detail.
+let slidingGroup: string | null = null;
+
+/** Fold or unfold a group from its ring. */
+function toggleGroup(id: string, open: boolean) {
+    slidingGroup = id;
+    folds.set(id, !open);
+}
+
+/** How long the events of a group take to slide in or out. */
+function slideMs(id: string): number {
+    return id === slidingGroup ? foldDuration() : 0;
+}
 
 /** What stays stuck at the top of the rows: the month heading, and above it
  *  the app bar when the page scrolls. Read off the heading itself. In the
@@ -770,15 +809,16 @@ function answer(status: string | null): string | null {
 						<li
 							data-group={entry.group.id}
 							{@attach (el) => (openingId && ids.has(openingId) ? agenda.opening(el) : undefined)}
-							class="rounded-xl {open ? 'bg-surface-100-900' : ''}"
+							class="rounded-xl transition-colors duration-200 motion-reduce:transition-none {open ? 'bg-surface-100-900/50' : ''}"
 						>
-							<!-- Unfolded, a grey card holds the heading and its events.
-							     Folded, the group is one row, plain like an event's.
+							<!-- Unfolded, a light grey card holds the heading and its events:
+							     light enough that a selected, hovered or clashing row keeps its
+							     colour on it. Folded, the group is one row, plain like an event's.
 							     The heading leads to the group's page; the ring, my answers to
 							     its events, folds and unfolds them, as the disc of an event
 							     answers it. The transparent border lines the ring up with the
 							     discs of the rows below. -->
-							<div class="relative flex items-center gap-1 rounded-xl border-2 transition-colors {currentGroupId === entry.group.id ? 'bg-primary-500/10 border-primary-500/30' : open ? 'border-transparent hover:not-has-[.button-press:hover]:bg-surface-200-800' : 'border-transparent hover:not-has-[.button-press:hover]:bg-surface-100-900'}">
+							<div class="relative flex items-center gap-1 rounded-xl border-2 transition-colors {currentGroupId === entry.group.id ? 'bg-primary-500/10 border-primary-500/30' : 'border-transparent hover:not-has-[.button-press:hover]:bg-surface-100-900'}">
 								<a
 									href={groupHref(entry)}
 									aria-current={currentGroupId === entry.group.id ? 'page' : undefined}
@@ -799,7 +839,7 @@ function answer(status: string | null): string | null {
 										aria-expanded={open}
 										aria-controls={entry.key}
 										aria-label={open ? m.eventGroups_fold({ name: entry.group.name }) : m.eventGroups_unfold({ name: entry.group.name })}
-										onclick={() => folds.set(entry.group.id, !open)}
+										onclick={() => toggleGroup(entry.group.id, open)}
 										class="relative grid size-12 shrink-0 place-items-center rounded-full button-press"
 									>
 										<AnswerRing arcs={ringArcs(entry.all)} {open} />
@@ -807,7 +847,13 @@ function answer(status: string | null): string | null {
 								</div>
 							</div>
 							{#if open}
-								<ul id={entry.key} class="pb-1" role="list" aria-label={entry.group.name}>
+								<ul
+									id={entry.key}
+									class="pb-1"
+									role="list"
+									aria-label={entry.group.name}
+									transition:slide={{ duration: slideMs(entry.group.id), easing: quintOut }}
+								>
 									{#each entry.events as member (member.id)}
 										{@render eventRow(member, null, true)}
 									{/each}

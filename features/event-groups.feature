@@ -122,7 +122,8 @@ Feature: Event groups
     events come below. An event of another band or outside the group that falls
     between them shows after the block. The block opens unfolded while one of
     its events waits for my answer, and folded otherwise; what I fold or unfold
-    stays so until the page reloads. The ring folds and unfolds it, and the
+    stays so until the page reloads. On a wide screen, a group I folded
+    unfolds when one of its events opens beside the list. The ring folds and unfolds it, and the
     heading leads to the group's page. Its events show a size below its name.
     A group that holds a single event shows as a plain event.
 
@@ -166,6 +167,17 @@ Feature: Event groups
       When I unfold the group "Dunkirk carnival"
       And I go to "Activity" in the navigation
       And I go to "Events" in the navigation
+      Then I see the event "Evening concert" in the group "Dunkirk carnival"
+
+    @member
+    Scenario: On a wide screen, a folded group unfolds when one of its events opens
+      Given the window is expanded
+      And I am logged in as a member
+      And there is a group "Dunkirk carnival" with the events "Morning parade" and "Evening concert"
+      And I navigate to the events page
+      When I fold the group "Dunkirk carnival"
+      And I open the group "Dunkirk carnival" from the agenda
+      And I open the event "Evening concert" from the group's page
       Then I see the event "Evening concert" in the group "Dunkirk carnival"
 
     @board
