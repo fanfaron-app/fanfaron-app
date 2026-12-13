@@ -1,5 +1,6 @@
 import { queryOptions } from '@tanstack/svelte-query';
 import { apiQuery, qk } from '#lib/query.ts';
+import type { BoardInvitation } from '#lib/stores/auth.ts';
 
 export interface InstrumentInfo {
     id: string;
@@ -31,6 +32,9 @@ export interface MusicianItem {
     /** For an invitation, who sent it; null when the team did or the account
      *  is gone. Absent from an older server. */
     invited_by_name?: string | null;
+    /** For a member, the board's invitation not answered yet. Served to the
+     *  board only. Absent from an older server. */
+    board_invitation?: BoardInvitation | null;
 }
 
 /** The roster of a band. */

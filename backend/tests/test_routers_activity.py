@@ -514,7 +514,7 @@ async def test_leave_band_records_activity(test_client, async_session, fake_redi
     assert len(activities) == 1
 
 
-async def test_promote_board_records_activity(
+async def test_joining_the_board_records_activity(
     test_client, async_session, fake_redis, debounced
 ):
     fanfare = FanfareFactory()
@@ -533,11 +533,18 @@ async def test_promote_board_records_activity(
     async_session.add(target)
     await async_session.commit()
 
+    # The board invites; the seat is taken when the member accepts.
     await _auth(test_client, fake_redis, board_user.id)
     response = await test_client.patch(
         f"/api/fanfare/{fanfare.slug}/musicians/{target.id}",
         json={"role": "BOARD"},
     )
+    assert response.status_code == 200
+    await debounced.settle(async_session)
+    assert await _activities(async_session, ActivityType.BOARD_GRANTED) == []
+
+    await _auth(test_client, fake_redis, target_user.id)
+    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/invitations/accept")
     assert response.status_code == 200
     await debounced.settle(async_session)
     activities = await _activities(async_session, ActivityType.BOARD_GRANTED)

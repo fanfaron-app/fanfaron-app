@@ -1744,5 +1744,19 @@
     "musicians_sentOn": "Sent on {date}",
     "musicians_sentOnBy": "Sent on {date} by {name}",
     "musicians_offeredRole": "Role offered",
-    "musicians_offeredRoleHint": "Switching to Member keeps the deadline. Switching to Board brings it down to 14 days at most."
+    "musicians_offeredRoleHint": "Switching to Member keeps the deadline. Switching to Board brings it down to 14 days at most.",
+    "activity_boardDeclined": "{member} declined to join the board",
+    "activity_boardInvitedBy": "{band} invites you onto the board",
+    "boardInvitation_joined": "You joined the board",
+    "boardInvitation_declined": "Invitation declined",
+    "musicians_boardInvitationSent": "Invitation sent to {name}",
+    "musicians_withdrawBoardInvitation": "Withdraw",
+    "musicians_inviteToBoardTitle": "Invite {name} to join the board?",
+    "musicians_inviteToBoardText": "{name} joins the board after accepting the invitation. Until then, nothing changes.",
+    "musicians_inviteToBoard": "Invite",
+    "membership_lastBoard": "Nobody else is on the board.",
+    "membership_lastBoardInviteFirst": "First invite another musician to join it: you can leave once they accept.",
+    "membership_lastBoardWaitingOne": "{name} has not accepted to join it yet: you can leave it once that is done.",
+    "membership_lastBoardWaitingMany": "{count} musicians have not accepted to join it yet: you can leave it once one of them does.",
+    "membership_pickMusician": "Choose a musician"
 }

@@ -17,6 +17,7 @@ from fanfaron.models import (
     EventOrganizer,
     Expense,
     Invitation,
+    InvitationKind,
     InvitationLink,
     InvitationOutcome,
     Mandate,
@@ -78,23 +79,19 @@ async def _merge_invitations(
     """Give the absorbed account's invitations to the account kept.
 
     One invitation waits per band, the kept account's first. One into a band
-    the person is already a member of no longer applies, and is withdrawn. One
+    the person is already a member of no longer applies, and is withdrawn, as
+    is one onto a board the person sits on, or of a band they are not in. One
     that lapsed is closed first, so it cannot win over one still running.
     """
     for user_id in (initiator_id, absorbed_id):
         await expire_invitations(session, user_id=user_id)
-    member_of = set(
-        (
-            await session.execute(
-                select(Musician.fanfare_id).where(
-                    Musician.user_id == initiator_id,
-                    col(Musician.left_at).is_(None),
-                )
-            )
+    held = await session.execute(
+        select(Musician).where(
+            Musician.user_id == initiator_id,
+            col(Musician.left_at).is_(None),
         )
-        .scalars()
-        .all()
     )
+    roles = {m.fanfare_id: m.role for m in held.scalars()}
     pending = (
         (
             await session.execute(
@@ -109,7 +106,13 @@ async def _merge_invitations(
     )
     waiting: set[UUID] = set()
     for invitation in sorted(pending, key=lambda i: i.user_id != initiator_id):
-        if invitation.fanfare_id in member_of or invitation.fanfare_id in waiting:
+        role = roles.get(invitation.fanfare_id)
+        stale = (
+            role is not None
+            if invitation.kind == InvitationKind.BAND
+            else role in (None, MusicianRole.BOARD)
+        )
+        if stale or invitation.fanfare_id in waiting:
             close_invitation(invitation, InvitationOutcome.WITHDRAWN)
             session.add(invitation)
         else:

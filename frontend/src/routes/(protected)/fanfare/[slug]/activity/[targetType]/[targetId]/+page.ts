@@ -108,13 +108,15 @@ export async function load({
     }
 
     if (targetType === 'invitation') {
-        // The invitation is one of the account's bands, by its slug. This
+        // The invitation is one of the account's bands, by its slug: one it
+        // is invited into, or one whose board invites it. This
         // runs alongside the layout's sign-in check: on a reload, the bands
         // are not loaded yet, so it waits for them (at once when they are).
         // Answered or withdrawn, the invitation leads back to the feed.
         await auth.check();
         const fanfare = get(userFanfares).find(
-            (f) => f.slug === targetId && f.is_pending,
+            (f) =>
+                f.slug === targetId && (f.is_pending || !!f.board_invitation),
         );
         if (!fanfare) throw redirect(302, back);
         return { kind: 'invitation' as const, slug: targetId, back };

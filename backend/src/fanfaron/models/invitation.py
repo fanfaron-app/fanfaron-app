@@ -5,7 +5,7 @@ from uuid import UUID, uuid7
 from sqlalchemy import Index, text
 from sqlmodel import Field, Relationship
 
-from fanfaron.models.base import InvitationOutcome, MusicianRole
+from fanfaron.models.base import InvitationKind, InvitationOutcome, MusicianRole
 from fanfaron.models.labels import join, loaded, name_of
 from fanfaron.models.timestamps import TimestampMixin
 from fanfaron.models.types import TZDateTime
@@ -23,7 +23,8 @@ class Invitation(TimestampMixin, table=True):
 
     A new person joins the band by accepting one. A former member comes back
     the same way: the invitation points at their old membership, which keeps
-    their past until they accept. The row stays once answered, with its outcome.
+    their past until they accept. Someone already in the band joins the board
+    the same way too. The row stays once answered, with its outcome.
     """
 
     __tablename__ = "invitation"
@@ -44,8 +45,11 @@ class Invitation(TimestampMixin, table=True):
     musician_id: UUID | None = Field(
         default=None, foreign_key="musician.id", index=True, ondelete="CASCADE"
     )
-    """The membership the invitation brings back: a former member's. None for
-    someone who never was in the band."""
+    """The membership the invitation is about: a former member's, which it
+    brings back, or a member's, whom it brings onto the board. None for someone
+    who never was in the band."""
+    kind: InvitationKind = Field(default=InvitationKind.BAND)
+    """Whether accepting joins the band or, for a member, the board."""
     identifier: str | None = Field(default=None)
     """The address or number the board typed in. It is the only identity a
     pending invitation exposes: serving the account's own fields back would turn

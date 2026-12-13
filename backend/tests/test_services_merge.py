@@ -20,6 +20,7 @@ from fanfaron.models import (
     ExpenseStatus,
     GarmentCut,
     GarmentSize,
+    InvitationKind,
     InvitationLink,
     InvitationOutcome,
     Mandate,
@@ -285,6 +286,50 @@ async def test_merge_hands_over_the_invitations(async_session, fake_redis):
     assert moot.outcome == InvitationOutcome.WITHDRAWN
     assert moved.is_pending
     assert moved.invited_by_id == inviter.id
+
+
+@pytest.mark.asyncio
+async def test_merge_keeps_the_invitation_onto_the_board(async_session, fake_redis):
+    """An invitation onto the board stays while the person is a plain member.
+    It goes when they already sit on that board."""
+    initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
+    absorbed = UserFactory(name="Bob", email=None, phone="+33600000002")
+    plain, seated = FanfareFactory(), FanfareFactory()
+    async_session.add_all([initiator, absorbed, plain, seated])
+    await async_session.commit()
+    in_plain = MusicianFactory(user_id=absorbed.id, fanfare_id=plain.id)
+    in_seated = MusicianFactory(user_id=absorbed.id, fanfare_id=seated.id)
+    async_session.add_all(
+        [
+            in_plain,
+            in_seated,
+            MusicianFactory(
+                user_id=initiator.id, fanfare_id=seated.id, role=MusicianRole.BOARD
+            ),
+        ]
+    )
+    await async_session.commit()
+    kept, moot = (
+        InvitationFactory(
+            kind=InvitationKind.BOARD,
+            user_id=absorbed.id,
+            fanfare_id=band.id,
+            musician_id=musician.id,
+            role=MusicianRole.BOARD,
+        )
+        for band, musician in ((plain, in_plain), (seated, in_seated))
+    )
+    async_session.add_all([kept, moot])
+    await async_session.commit()
+
+    await merge_users(async_session, fake_redis, initiator, absorbed)
+    await async_session.commit()
+
+    await async_session.refresh(kept)
+    await async_session.refresh(moot)
+    assert kept.is_pending
+    assert kept.user_id == initiator.id
+    assert moot.outcome == InvitationOutcome.WITHDRAWN
 
 
 @pytest.mark.asyncio

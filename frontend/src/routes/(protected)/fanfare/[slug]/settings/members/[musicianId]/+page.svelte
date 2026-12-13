@@ -26,7 +26,9 @@ import { formatPhone } from '#lib/phone.ts';
 import type { InstrumentInfo, MusicianItem } from '#lib/queries/musicians.ts';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
 import { apiQuery, followUp, qk, queryClient } from '#lib/query.ts';
+import { userFanfares } from '#lib/stores/auth.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
+import { toaster } from '#lib/toast.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 import type { PageData } from './$types';
@@ -55,6 +57,8 @@ const slug = $derived(data.fanfare.slug);
 const id = $derived(musicianId ?? (page.params.musicianId as string));
 const listHref = $derived(`/fanfare/${slug}/settings/members`);
 const isBoard = $derived(data.musician.is_board);
+// The musicians of a demo band are made up: the seat is given at once there.
+const isDemo = $derived(!!$userFanfares.find((f) => f.slug === slug)?.is_demo);
 
 // Same query key as the master list, so the two share one cache entry and an
 // optimistic setQueryData below updates both without a refetch.
@@ -238,15 +242,60 @@ const removeMutation = createMutation(() => ({
     },
 }));
 
+// Board, for a musician off it, invites them: their role stays as it is until
+// they accept, so nothing moves before the answer comes back.
+const boardInviteMutation = createMutation(() => ({
+    ...updateMusicianOptions(slug, id),
+    scope: { id: `musician-${id}` },
+    onSuccess: (updated: MusicianItem) => {
+        upsert(updated);
+        toaster.success({
+            description: m.musicians_boardInvitationSent({
+                name: memberName(updated),
+            }),
+        });
+    },
+    onError: (err: Error) => {
+        error = writeErrorMessage(err, m.musicians_failedToUpdate);
+    },
+}));
+
+// The musician and their invitation are passed to mutate, as for the
+// cancellation above.
+const withdrawMutation = createMutation(() => ({
+    scope: { id: `musician-${id}` },
+    mutationFn: ({
+        invitationId,
+    }: {
+        musicianId: string;
+        invitationId: string;
+    }) => writeDelete(`/api/fanfare/${slug}/invitations/${invitationId}`),
+    onSuccess: (_result, { musicianId: mid }) => {
+        const current = list.find((mu) => mu.id === mid);
+        if (current) upsert({ ...current, board_invitation: null });
+    },
+    onError: (err: Error) => {
+        error = writeErrorMessage(err, m.musicians_failedToCancelInvitation);
+        // Answered or lapsed meanwhile: show the list as it stands.
+        queryClient.invalidateQueries({
+            queryKey: musiciansOptions(slug).queryKey,
+        });
+    },
+}));
+
 const busy = $derived(
     roleMutation.isPending ||
         instrumentMutation.isPending ||
         offerMutation.isPending ||
         cancelMutation.isPending ||
-        removeMutation.isPending,
+        removeMutation.isPending ||
+        boardInviteMutation.isPending ||
+        withdrawMutation.isPending,
 );
 
 let showRemoveDialog = $state(false);
+// Asked before inviting someone onto the board.
+let showBoardInviteDialog = $state(false);
 // The role a board member picked for themselves off the board, held until
 // they confirm: only another board member can give the seat back.
 let leavingBoardFor = $state<string | null>(null);
@@ -257,6 +306,7 @@ $effect.pre(() => {
     void id;
     error = '';
     showRemoveDialog = false;
+    showBoardInviteDialog = false;
     leavingBoardFor = null;
 });
 
@@ -267,8 +317,31 @@ function updateRole(newRole: string) {
         leavingBoardFor = newRole;
         return;
     }
+    if (newRole === 'BOARD' && !isDemo) {
+        // Already invited: touching Board again changes nothing.
+        if (!musician.board_invitation) showBoardInviteDialog = true;
+        return;
+    }
     error = '';
     roleMutation.mutate({ role: newRole });
+}
+
+/** Invite the musician shown onto the board, as confirmed. */
+function confirmBoardInvite() {
+    showBoardInviteDialog = false;
+    if (!musician || blockedOffline()) return;
+    error = '';
+    boardInviteMutation.mutate({ role: 'BOARD' });
+}
+
+/** Withdraw the board's invitation to the musician shown. */
+function withdrawBoardInvitation() {
+    if (!musician?.board_invitation || blockedOffline()) return;
+    error = '';
+    withdrawMutation.mutate({
+        musicianId: musician.id,
+        invitationId: musician.board_invitation.id,
+    });
 }
 
 /** Step down from the board, as confirmed. */
@@ -504,6 +577,26 @@ function removeMusician() {
 							{/if}
 						</p>
 					</fieldset>
+					<!-- The control stays on the role held: the seat is taken
+					     when the musician accepts. -->
+					{#if musician.board_invitation}
+						{@const invitation = musician.board_invitation}
+						<div class="flex items-center gap-3 rounded-lg bg-warning-500/15 p-3 text-sm">
+							<Crown size={20} class="shrink-0 text-warning-800-200" aria-hidden="true" />
+							<div class="min-w-0 flex-1">
+								<p class="font-semibold">{m.dashboard_boardInvite()}</p>
+								<p class="text-xs text-surface-600-400">
+									{invitation.invited_by_name
+										? m.musicians_sentOnBy({ date: formatDayMonth(invitation.invited_at), name: invitation.invited_by_name })
+										: m.musicians_sentOn({ date: formatDayMonth(invitation.invited_at) })}
+								</p>
+								<p class="text-xs text-surface-600-400">{m.musicians_awaitingUntil({ date: formatDayMonth(invitation.expires_at) })}</p>
+							</div>
+							<button type="button" class="btn preset-tonal shrink-0" disabled={busy} onclick={withdrawBoardInvitation}>
+								{m.musicians_withdrawBoardInvitation()}
+							</button>
+						</div>
+					{/if}
 
 					<!-- Last, and outlined: taking somebody off the band is rare
 					     next to setting an instrument or a role. -->
@@ -548,6 +641,13 @@ function removeMusician() {
 		: undefined}
 	confirmLabel={m.musicians_remove()}
 	onConfirm={removeMusician}
+/>
+<ConfirmDialog
+	bind:open={showBoardInviteDialog}
+	title={m.musicians_inviteToBoardTitle({ name: displayName })}
+	description={m.musicians_inviteToBoardText({ name: displayName })}
+	confirmLabel={m.musicians_inviteToBoard()}
+	onConfirm={confirmBoardInvite}
 />
 <ConfirmDialog
 	open={leavingBoardFor !== null}

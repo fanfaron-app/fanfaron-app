@@ -8,7 +8,13 @@ from sqlmodel import select
 
 from fanfaron.database import get_session
 from fanfaron.main import app
-from fanfaron.models import InvitationLink, InvitationOutcome, Musician, MusicianRole
+from fanfaron.models import (
+    InvitationKind,
+    InvitationLink,
+    InvitationOutcome,
+    Musician,
+    MusicianRole,
+)
 from fanfaron.routers.dependencies import get_redis
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests.factories import (
@@ -271,7 +277,8 @@ async def test_redeem_link_accepts_the_personal_invitation(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Redeeming with a personal invitation waiting accepts it, with the role it
-    offers: a link used to make an invitee to the board a mere member."""
+    offers. In a band with nobody on its board, that includes the seat: the
+    band would have nobody to run it."""
     creator = UserFactory()
     joiner = UserFactory()
     fanfare = FanfareFactory()
@@ -296,6 +303,54 @@ async def test_redeem_link_accepts_the_personal_invitation(
     ).scalar_one()
     assert musician.role == MusicianRole.BOARD
     assert musician.primary_instrument_id is None
+
+
+@pytest.mark.asyncio
+async def test_redeem_link_leaves_the_board_seat_to_answer(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """The link asks nothing about the board: someone invited onto it joins as
+    a member, and the invitation waits for their answer, with its date."""
+    creator = UserFactory()
+    joiner = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([creator, joiner, fanfare])
+    await async_session.commit()
+    pending = InvitationFactory(
+        user_id=joiner.id,
+        fanfare_id=fanfare.id,
+        role=MusicianRole.BOARD,
+        identifier="joiner@example.com",
+    )
+    expires_at = pending.expires_at
+    board = MusicianFactory(
+        user_id=creator.id, fanfare_id=fanfare.id, role=MusicianRole.BOARD
+    )
+    async_session.add_all([pending, board, _link(fanfare.id, creator.id)])
+    await async_session.commit()
+
+    await _auth_client(test_client, fake_redis, joiner.id)
+    response = await test_client.post("/api/invitations/link/tok-valid/redeem")
+
+    assert response.status_code == 200
+    musician = (
+        await async_session.execute(
+            select(Musician).where(Musician.user_id == joiner.id)
+        )
+    ).scalar_one()
+    assert musician.role == MusicianRole.MEMBER
+    await async_session.refresh(pending)
+    assert pending.outcome is None
+    assert pending.kind == InvitationKind.BOARD
+    assert pending.musician_id == musician.id
+    assert pending.expires_at == expires_at
+
+    # Leaving withdraws it, and the address it was sent to goes.
+    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/leave")
+    assert response.status_code == 200
+    await async_session.refresh(pending)
+    assert pending.outcome == InvitationOutcome.WITHDRAWN
+    assert pending.identifier is None
 
 
 @pytest.mark.asyncio

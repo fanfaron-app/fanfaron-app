@@ -1780,5 +1780,19 @@
     "musicians_sentOn": "Enviado a {date}",
     "musicians_sentOnBy": "Enviado a {date} por {name}",
     "musicians_offeredRole": "Função proposta",
-    "musicians_offeredRoleHint": "Passar a Membro mantém o prazo. Passar a Direção reduz o prazo para 14 dias, no máximo."
+    "musicians_offeredRoleHint": "Passar a Membro mantém o prazo. Passar a Direção reduz o prazo para 14 dias, no máximo.",
+    "activity_boardDeclined": "{member} recusou juntar-se à direção",
+    "activity_boardInvitedBy": "{band} convida-o para a direção",
+    "boardInvitation_joined": "Juntou-se à direção",
+    "boardInvitation_declined": "Convite recusado",
+    "musicians_boardInvitationSent": "Convite enviado a {name}",
+    "musicians_withdrawBoardInvitation": "Retirar",
+    "musicians_inviteToBoardTitle": "Convidar {name} para a direção?",
+    "musicians_inviteToBoardText": "{name} junta-se à direção depois de aceitar o convite. Até lá, nada muda.",
+    "musicians_inviteToBoard": "Convidar",
+    "membership_lastBoard": "Mais ninguém está na direção.",
+    "membership_lastBoardInviteFirst": "Convide primeiro outro músico a juntar-se: poderá sair assim que aceitar.",
+    "membership_lastBoardWaitingOne": "{name} ainda não aceitou juntar-se: poderá sair assim que o fizer.",
+    "membership_lastBoardWaitingMany": "{count} músicos ainda não aceitaram juntar-se: poderá sair assim que um deles aceitar.",
+    "membership_pickMusician": "Escolher um músico"
 }

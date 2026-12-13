@@ -1744,5 +1744,19 @@
     "musicians_sentOn": "Gesendet am {date}",
     "musicians_sentOnBy": "Gesendet am {date} von {name}",
     "musicians_offeredRole": "Angebotene Rolle",
-    "musicians_offeredRoleHint": "Mit „Mitglied“ bleibt die Frist. Mit „Vorstand“ sinkt sie auf höchstens 14 Tage."
+    "musicians_offeredRoleHint": "Mit „Mitglied“ bleibt die Frist. Mit „Vorstand“ sinkt sie auf höchstens 14 Tage.",
+    "activity_boardDeclined": "{member} hat die Einladung in den Vorstand abgelehnt",
+    "activity_boardInvitedBy": "{band} lädt dich in den Vorstand ein",
+    "boardInvitation_joined": "Du bist jetzt im Vorstand",
+    "boardInvitation_declined": "Einladung abgelehnt",
+    "musicians_boardInvitationSent": "Einladung an {name} gesendet",
+    "musicians_withdrawBoardInvitation": "Zurückziehen",
+    "musicians_inviteToBoardTitle": "{name} in den Vorstand einladen?",
+    "musicians_inviteToBoardText": "{name} kommt in den Vorstand, sobald die Einladung angenommen ist. Bis dahin ändert sich nichts.",
+    "musicians_inviteToBoard": "Einladen",
+    "membership_lastBoard": "Niemand sonst ist im Vorstand.",
+    "membership_lastBoardInviteFirst": "Lade zuerst jemand anderen in den Vorstand ein: Du kannst gehen, sobald die Einladung angenommen ist.",
+    "membership_lastBoardWaitingOne": "{name} hat die Einladung noch nicht angenommen: Du kannst den Vorstand verlassen, sobald das geschehen ist.",
+    "membership_lastBoardWaitingMany": "{count} Personen haben die Einladung noch nicht angenommen: Du kannst den Vorstand verlassen, sobald jemand annimmt.",
+    "membership_pickMusician": "Musiker wählen"
 }

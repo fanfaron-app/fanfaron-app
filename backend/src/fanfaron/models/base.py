@@ -18,6 +18,15 @@ class MusicianRole(StrEnum):
     GUEST = "GUEST"
 
 
+class InvitationKind(StrEnum):
+    """What accepting an invitation does."""
+
+    BAND = "BAND"
+    """Join the band, with the role offered."""
+    BOARD = "BOARD"
+    """Join the board, for someone already in the band."""
+
+
 class InvitationOutcome(StrEnum):
     """How an invitation was answered."""
 
@@ -133,6 +142,9 @@ class ActivityType(StrEnum):
     MEMBER_LEFT = "MEMBER_LEFT"
     BOARD_GRANTED = "BOARD_GRANTED"
     BOARD_REVOKED = "BOARD_REVOKED"
+    # A musician turned down an invitation to join the board. Seen by the board
+    # only.
+    BOARD_DECLINED = "BOARD_DECLINED"
     # A confirmed event is over. Recorded by a periodic task, not by a person.
     EVENT_HELD = "EVENT_HELD"
 

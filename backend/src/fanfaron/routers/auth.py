@@ -27,6 +27,7 @@ from fanfaron.models import (
     GarmentCut,
     GarmentSize,
     Invitation,
+    InvitationKind,
     Musician,
     MusicianRole,
     OTPPurpose,
@@ -125,6 +126,10 @@ from fanfaron.services.expense_sums import (
 )
 from fanfaron.services.getting_started import getting_started_until
 from fanfaron.services.identifier import NormalizedIdentifier
+from fanfaron.services.invitations import (
+    BoardInvitationResponse,
+    board_invitation_response,
+)
 from fanfaron.services.otp import (
     create_otp,
     has_pending_otp,
@@ -364,6 +369,9 @@ class MeMembershipResponse(FeatureFlagsResponse):
     board_seat_needed: bool = False
     """While `is_pending` for a board seat: the band has nobody on its board
     yet, so the seat cannot be turned down for a member's place."""
+    board_invitation: BoardInvitationResponse | None = None
+    """For a member, the invitation onto the board they have not answered
+    yet."""
 
 
 class MeResponse(DocModel):
@@ -594,7 +602,10 @@ async def get_me(
         .options(selectinload(Invitation.invited_by))
         .order_by(col(Invitation.created_at))
     )
-    invitations = invitation_result.all()
+    # A member invited onto the board answers from their membership.
+    rows = invitation_result.all()
+    to_board = {i.fanfare_id: i for i, _f in rows if i.kind == InvitationKind.BOARD}
+    invitations = [(i, f) for i, f in rows if i.kind == InvitationKind.BAND]
     # The bands offering a board seat that have nobody on their board yet.
     seat_bands = [f.id for i, f in invitations if i.role == MusicianRole.BOARD]
     boardless: set[UUID] = set()
@@ -624,7 +635,8 @@ async def get_me(
         invitation: Invitation | None = None,
     ) -> MeMembershipResponse:
         """The account's standing in one band. An invitation adds who sent it,
-        until when it holds, and whether its board seat is needed."""
+        until when it holds, and whether its board seat is needed. A membership
+        adds the invitation onto the board it may have."""
         inviter = invitation.invited_by if invitation else None
         return MeMembershipResponse(
             id=fanfare.id,
@@ -646,6 +658,11 @@ async def get_me(
             invited_by_name=inviter_name(inviter),
             invitation_expires_at=invitation.expires_at if invitation else None,
             board_seat_needed=invitation is not None and fanfare.id in boardless,
+            board_invitation=(
+                None
+                if invitation is not None
+                else board_invitation_response(to_board.get(fanfare.id))
+            ),
             **feature_flags(fanfare),
         )
 

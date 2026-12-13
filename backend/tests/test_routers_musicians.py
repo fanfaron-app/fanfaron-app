@@ -13,11 +13,14 @@ from fanfaron.database import get_session
 from fanfaron.main import app
 from fanfaron.models import (
     Activity,
+    ActivityType,
+    ActivityVisibility,
     Attendance,
     Diet,
     GarmentCut,
     GarmentSize,
     Invitation,
+    InvitationKind,
     InvitationOutcome,
     Musician,
     MusicianRole,
@@ -1153,7 +1156,7 @@ async def test_cancel_invitation_not_board(
 
 
 @pytest.mark.asyncio
-async def test_promote_to_board(
+async def test_board_role_invites_the_member(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     board_user = UserFactory()
@@ -1172,13 +1175,34 @@ async def test_promote_to_board(
     await async_session.commit()
 
     await _auth_client(test_client, fake_redis, board_user.id)
-    response = await test_client.patch(
-        f"/api/fanfare/{fanfare.slug}/musicians/{target.id}",
-        json={"role": "BOARD"},
-    )
+    with patch(
+        "fanfaron.routers.musicians.notify_board_invitation", new_callable=AsyncMock
+    ) as notify:
+        response = await test_client.patch(
+            f"/api/fanfare/{fanfare.slug}/musicians/{target.id}",
+            json={"role": "BOARD"},
+        )
+        again = await test_client.patch(
+            f"/api/fanfare/{fanfare.slug}/musicians/{target.id}",
+            json={"role": "BOARD"},
+        )
 
+    # The member stays one until they accept, and is told once.
     assert response.status_code == 200
-    assert response.json()["is_board"] is True
+    body = response.json()
+    assert body["is_board"] is False
+    assert body["role"] == "MEMBER"
+    assert body["board_invitation"]["invited_by_name"] == board_user.name
+    assert again.json()["board_invitation"]["id"] == body["board_invitation"]["id"]
+    notify.assert_awaited_once()
+    assert notify.await_args.args[1:] == (target.id, board_user.name)
+    invitation = (await async_session.execute(select(Invitation))).scalar_one()
+    assert invitation.kind == InvitationKind.BOARD
+    assert invitation.role == MusicianRole.BOARD
+    assert invitation.musician_id == target.id
+    assert invitation.identifier is None
+    # A board seat waits two weeks at most.
+    assert invitation.expires_at <= datetime.now(UTC) + timedelta(days=15)
 
 
 @pytest.mark.asyncio
@@ -2809,7 +2833,7 @@ async def test_a_role_put_right_at_once_reaches_nobody(
         "fanfaron.services.member_notifications.notify_musician_role_changed",
         new_callable=AsyncMock,
     ) as notify:
-        for role in ("BOARD", "MEMBER"):
+        for role in ("GUEST", "MEMBER"):
             response = await test_client.patch(
                 f"/api/fanfare/{fanfare.slug}/musicians/{member.id}",
                 json={"role": role},
@@ -2832,13 +2856,16 @@ async def test_a_role_changed_twice_announces_the_last_one(
     fanfare, board, member, _guest = await _band_with_guest(
         async_session, fake_redis, test_client
     )
+    member.role = MusicianRole.BOARD
+    async_session.add(member)
+    await async_session.commit()
 
     await _auth_client(test_client, fake_redis, board.user_id)
     with patch(
         "fanfaron.services.member_notifications.notify_musician_role_changed",
         new_callable=AsyncMock,
     ) as notify:
-        for role in ("BOARD", "GUEST"):
+        for role in ("MEMBER", "GUEST"):
             await test_client.patch(
                 f"/api/fanfare/{fanfare.slug}/musicians/{member.id}",
                 json={"role": role},
@@ -3786,3 +3813,309 @@ async def test_changing_the_role_of_an_unknown_invitation(
     )
 
     assert response.status_code == 404
+
+
+# --- Invitation onto the board ---
+
+
+async def _invited_onto_board(session, fake_redis, client):
+    """A band whose board invited its plain member onto the board. The client
+    is left signed in as that member."""
+    fanfare, board, member, guest = await _band_with_guest(session, fake_redis, client)
+    await _auth_client(client, fake_redis, board.user_id)
+    with patch(
+        "fanfaron.routers.musicians.notify_board_invitation", new_callable=AsyncMock
+    ):
+        response = await client.patch(
+            f"/api/fanfare/{fanfare.slug}/musicians/{member.id}",
+            json={"role": "BOARD"},
+        )
+    assert response.status_code == 200
+    invitation = (await session.execute(select(Invitation))).scalar_one()
+    await _auth_client(client, fake_redis, member.user_id)
+    return fanfare, board, member, guest, invitation
+
+
+async def _outcome(session, invitation) -> InvitationOutcome | None:
+    """The answer the invitation got, read again from the database."""
+    await session.refresh(invitation)
+    return invitation.outcome
+
+
+@pytest.mark.asyncio
+async def test_board_role_in_a_demo_band_is_given_at_once(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """The musicians of a demo band are made up: nobody could accept."""
+    fanfare, board, member, _guest = await _band_with_guest(
+        async_session, fake_redis, test_client
+    )
+    fanfare.demo_owner_id = board.user_id
+    async_session.add(fanfare)
+    await async_session.commit()
+
+    await _auth_client(test_client, fake_redis, board.user_id)
+    response = await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/musicians/{member.id}",
+        json={"role": "BOARD"},
+    )
+
+    assert response.json()["is_board"] is True
+    assert (await async_session.execute(select(Invitation))).first() is None
+
+
+@pytest.mark.asyncio
+async def test_board_role_is_refused_for_a_member_who_left(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Someone off the band is invited back into it, not onto its board."""
+    fanfare, board, member, _guest = await _band_with_guest(
+        async_session, fake_redis, test_client
+    )
+    member.left_at = datetime.now(UTC)
+    async_session.add(member)
+    await async_session.commit()
+
+    await _auth_client(test_client, fake_redis, board.user_id)
+    response = await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/musicians/{member.id}",
+        json={"role": "BOARD"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "musician_already_left"
+
+
+@pytest.mark.asyncio
+async def test_the_board_sees_the_invitation_on_the_member(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """The member keeps one row, which carries the invitation for the board
+    only. The list of invitations into the band does not repeat them."""
+    fanfare, board, member, _guest, invitation = await _invited_onto_board(
+        async_session, fake_redis, test_client
+    )
+
+    members_view = await test_client.get(f"/api/fanfare/{fanfare.slug}/musicians")
+    await _auth_client(test_client, fake_redis, board.user_id)
+    board_view = await test_client.get(f"/api/fanfare/{fanfare.slug}/musicians")
+
+    rows = {r["id"]: r for r in board_view.json()}
+    assert len(rows) == 3
+    assert rows[str(member.id)]["board_invitation"]["id"] == str(invitation.id)
+    assert all(r["board_invitation"] is None for r in members_view.json())
+
+
+@pytest.mark.asyncio
+async def test_accepting_the_board_invitation_seats_the_member(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
+):
+    """The member joins the board, keeps their instrument, and the board hears
+    of it like of any role change the member makes."""
+    fanfare, _board, member, _guest, invitation = await _invited_onto_board(
+        async_session, fake_redis, test_client
+    )
+    instrument = member.primary_instrument_id
+
+    with patch(
+        "fanfaron.services.member_notifications.notify_board_own_role_changed",
+        new_callable=AsyncMock,
+    ) as notify:
+        response = await test_client.post(
+            f"/api/fanfare/{fanfare.slug}/invitations/accept",
+            json={"role": "BOARD", "primary_instrument_id": None},
+        )
+        await debounced.settle(async_session)
+
+    assert response.status_code == 200
+    assert response.json()["is_board"] is True
+    assert await _outcome(async_session, invitation) == InvitationOutcome.ACCEPTED
+    await async_session.refresh(member)
+    assert member.role == MusicianRole.BOARD
+    assert member.primary_instrument_id == instrument
+    assert notify.await_args.args[3] == MusicianRole.BOARD
+    granted = (
+        (
+            await async_session.execute(
+                select(Activity).where(Activity.type == ActivityType.BOARD_GRANTED)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert [a.musician_id for a in granted] == [member.id]
+
+
+@pytest.mark.asyncio
+async def test_the_board_invitation_offers_no_other_role(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Staying a member is what declining does."""
+    fanfare, _board, member, _guest, invitation = await _invited_onto_board(
+        async_session, fake_redis, test_client
+    )
+
+    response = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/invitations/accept", json={"role": "MEMBER"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "role_not_offered"
+    assert await _outcome(async_session, invitation) is None
+
+
+@pytest.mark.asyncio
+async def test_declining_the_board_invitation_tells_the_board(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """The member stays a member, and only the board's feed says they
+    declined."""
+    fanfare, _board, member, _guest, invitation = await _invited_onto_board(
+        async_session, fake_redis, test_client
+    )
+
+    response = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/invitations/decline"
+    )
+
+    assert response.status_code == 200
+    assert await _outcome(async_session, invitation) == InvitationOutcome.DECLINED
+    await async_session.refresh(member)
+    assert member.role == MusicianRole.MEMBER
+    assert member.left_at is None
+    declined = (
+        await async_session.execute(
+            select(Activity).where(Activity.type == ActivityType.BOARD_DECLINED)
+        )
+    ).scalar_one()
+    assert declined.musician_id == member.id
+    assert declined.visibility == ActivityVisibility.BOARD
+
+
+@pytest.mark.asyncio
+async def test_the_board_invitation_offers_no_role_to_change(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Changing the role offered is for an invitation into the band."""
+    fanfare, board, _member, _guest, invitation = await _invited_onto_board(
+        async_session, fake_redis, test_client
+    )
+
+    await _auth_client(test_client, fake_redis, board.user_id)
+    response = await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/invitations/{invitation.id}",
+        json={"role": "MEMBER"},
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_the_board_withdraws_its_invitation_by_its_id(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """The member's own id does not stand for the invitation: it would read as
+    a member's place being withdrawn."""
+    fanfare, board, member, _guest, invitation = await _invited_onto_board(
+        async_session, fake_redis, test_client
+    )
+
+    await _auth_client(test_client, fake_redis, board.user_id)
+    by_member = await test_client.delete(
+        f"/api/fanfare/{fanfare.slug}/invitations/{member.id}"
+    )
+    by_invitation = await test_client.delete(
+        f"/api/fanfare/{fanfare.slug}/invitations/{invitation.id}"
+    )
+
+    assert by_member.status_code == 400
+    assert by_invitation.status_code == 200
+    assert await _outcome(async_session, invitation) == InvitationOutcome.WITHDRAWN
+
+
+@pytest.mark.asyncio
+async def test_a_guest_loses_the_board_invitation(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Stepping off the line-up, by oneself or by the board, withdraws it."""
+    fanfare, board, member, _guest, invitation = await _invited_onto_board(
+        async_session, fake_redis, test_client
+    )
+
+    response = await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/musicians/me", json={"role": "GUEST"}
+    )
+
+    assert response.status_code == 200
+    assert await _outcome(async_session, invitation) == InvitationOutcome.WITHDRAWN
+
+    # Invited again, then made a guest by the board.
+    await _auth_client(test_client, fake_redis, board.user_id)
+    await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/musicians/{member.id}", json={"role": "MEMBER"}
+    )
+    with patch(
+        "fanfaron.routers.musicians.notify_board_invitation", new_callable=AsyncMock
+    ):
+        await test_client.patch(
+            f"/api/fanfare/{fanfare.slug}/musicians/{member.id}", json={"role": "BOARD"}
+        )
+    await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/musicians/{member.id}", json={"role": "GUEST"}
+    )
+    outcomes = (await async_session.execute(select(Invitation.outcome))).scalars().all()
+    assert outcomes == [InvitationOutcome.WITHDRAWN, InvitationOutcome.WITHDRAWN]
+
+
+@pytest.mark.asyncio
+async def test_leaving_withdraws_the_board_invitation(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A member who leaves takes no invitation onto the board along."""
+    fanfare, _board, _member, _guest, invitation = await _invited_onto_board(
+        async_session, fake_redis, test_client
+    )
+
+    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/leave")
+
+    assert response.status_code == 200
+    assert await _outcome(async_session, invitation) == InvitationOutcome.WITHDRAWN
+
+
+@pytest.mark.asyncio
+async def test_removal_withdraws_the_board_invitation(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A member the board takes off the band loses the invitation too."""
+    fanfare, board, member, _guest, invitation = await _invited_onto_board(
+        async_session, fake_redis, test_client
+    )
+
+    await _auth_client(test_client, fake_redis, board.user_id)
+    response = await test_client.delete(
+        f"/api/fanfare/{fanfare.slug}/musicians/{member.id}"
+    )
+
+    assert response.status_code == 200
+    assert await _outcome(async_session, invitation) == InvitationOutcome.WITHDRAWN
+
+
+@pytest.mark.asyncio
+async def test_a_board_invitation_left_behind_brings_nobody_back(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A member marked as left elsewhere, such as in the backoffice, cannot
+    come back onto the board through the invitation they still had."""
+    fanfare, _board, member, _guest, invitation = await _invited_onto_board(
+        async_session, fake_redis, test_client
+    )
+    member.left_at = datetime.now(UTC)
+    async_session.add(member)
+    await async_session.commit()
+
+    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/invitations/accept")
+
+    assert response.status_code == 404
+    await async_session.refresh(member)
+    assert member.left_at is not None
+    assert member.role == MusicianRole.MEMBER

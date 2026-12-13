@@ -130,6 +130,7 @@ def _invitation(invitation: Invitation) -> dict[str, Any]:
     """One invitation the user received, and its answer."""
     return {
         "band": {"name": invitation.fanfare.name, "slug": invitation.fanfare.slug},
+        "kind": invitation.kind.value,
         "role": invitation.role.value,
         "sent_to": invitation.identifier,
         "invited_at": _iso(invitation.created_at),

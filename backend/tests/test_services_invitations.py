@@ -11,6 +11,7 @@ from fanfaron.errors import ApiError
 from fanfaron.models import (
     Fanfare,
     Invitation,
+    InvitationKind,
     InvitationOutcome,
     Musician,
     MusicianRole,
@@ -19,12 +20,15 @@ from fanfaron.models import (
 from fanfaron.services.invitations import (
     answer_invitation,
     invite,
+    invite_to_board,
+    join_as_member,
     join_band,
     lapse_moment,
     send_invitation,
 )
 from tests.factories import (
     FanfareFactory,
+    InstrumentFactory,
     InvitationFactory,
     MusicianFactory,
     UserFactory,
@@ -263,3 +267,71 @@ def test_an_invitation_holds_all_its_last_day():
     lapses = lapse_moment(sent, MusicianRole.BOARD, ZoneInfo("Europe/Paris"))
 
     assert lapses == datetime(2026, 12, 27, 22, 59, 59, 999999, tzinfo=UTC)
+
+
+async def _member(session):
+    """A plain member of a band, and the board member who runs it."""
+    fanfare = FanfareFactory()
+    board_user, member_user = UserFactory(), UserFactory()
+    session.add_all([fanfare, board_user, member_user])
+    await session.commit()
+    member = MusicianFactory(user_id=member_user.id, fanfare_id=fanfare.id)
+    session.add(member)
+    await session.commit()
+    return member, board_user
+
+
+@pytest.mark.asyncio
+async def test_inviting_onto_the_board_twice_at_once_makes_one_invitation(
+    async_session,
+):
+    """Of two requests at once, the second finds the first one's invitation
+    when it tries to write its own."""
+    member, board_user = await _member(async_session)
+    first, created = await invite_to_board(async_session, member, board_user)
+    await async_session.commit()
+    assert created
+
+    # The second request looked before the first one wrote.
+    with patch(
+        "fanfaron.services.invitations.pending_invitation",
+        new_callable=AsyncMock,
+        side_effect=[None, first],
+    ):
+        second, created = await invite_to_board(async_session, member, board_user)
+
+    assert second.id == first.id
+    assert not created
+    rows = (await async_session.execute(select(Invitation))).scalars().all()
+    assert [i.id for i in rows] == [first.id]
+
+
+@pytest.mark.asyncio
+async def test_joining_as_member_through_a_lapsed_invitation_fails(async_session):
+    """An invitation answered or lapsed meanwhile cannot be kept waiting."""
+    invitation = await _invitation(async_session, role=MusicianRole.BOARD)
+    await _answered_elsewhere(async_session, invitation, InvitationOutcome.WITHDRAWN)
+
+    with pytest.raises(ApiError) as raised:
+        await join_as_member(async_session, invitation, None)
+
+    assert raised.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_joining_as_member_keeps_the_board_invitation(async_session):
+    """The instrument is taken, and the invitation turns into one onto the
+    board, for the membership just made."""
+    invitation = await _invitation(async_session, role=MusicianRole.BOARD)
+    instrument = InstrumentFactory(fanfare_id=invitation.fanfare_id)
+    async_session.add(instrument)
+    await async_session.commit()
+
+    musician = await join_as_member(async_session, invitation, instrument.id)
+    await async_session.commit()
+
+    assert musician.role == MusicianRole.MEMBER
+    assert musician.primary_instrument_id == instrument.id
+    assert invitation.kind == InvitationKind.BOARD
+    assert invitation.musician_id == musician.id
+    assert invitation.resolved_at is None

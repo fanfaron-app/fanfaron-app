@@ -25,6 +25,7 @@ from fanfaron.models import (
     ClientVersion,
     Fanfare,
     Invitation,
+    InvitationKind,
     Musician,
     Payment,
     PaymentStatus,
@@ -238,6 +239,7 @@ async def waiting_board_invitations(
         select(Invitation, Fanfare, joined)
         .join(Fanfare, col(Fanfare.id) == Invitation.fanfare_id)
         .where(
+            col(Invitation.kind) == InvitationKind.BAND,
             col(Invitation.role) == MusicianRole.BOARD,
             col(Invitation.invited_by_id).is_(None),
             or_(

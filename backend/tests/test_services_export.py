@@ -170,6 +170,7 @@ async def test_export_lists_the_invitations_received(async_session: AsyncSession
 
     declined, waiting = result["invitations_received"]
     assert waiting["band"] == {"name": "Brass", "slug": fanfare.slug}
+    assert waiting["kind"] == "BAND"
     assert waiting["role"] == "BOARD"
     assert waiting["sent_to"] == "ana@example.com"
     assert (waiting["answered_at"], waiting["outcome"]) == (None, None)

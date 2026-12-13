@@ -19,6 +19,7 @@ from fanfaron.models import (
     GarmentSize,
     Instrument,
     Invitation,
+    InvitationKind,
     InvitationLink,
     InvitationOutcome,
     Musician,
@@ -42,6 +43,7 @@ from fanfaron.routers.dependencies import (
 )
 from fanfaron.schemas import DocModel
 from fanfaron.services.activity import (
+    record_board_declined,
     record_member_joined,
     record_member_left,
 )
@@ -50,16 +52,21 @@ from fanfaron.services.departure import drop_upcoming_answers, recheck_line_ups
 from fanfaron.services.identifier import NormalizedIdentifier
 from fanfaron.services.invitations import (
     EXPIRED_SHOWN,
+    BoardInvitationResponse,
     Channel,
     answer_invitation,
     band_has_board,
+    board_invitation_response,
     change_offered_role,
     expire_invitations,
     invite,
+    invite_to_board,
     join_band,
     pending_invitation,
+    withdraw_board_invitation,
 )
 from fanfaron.services.notifications import (
+    notify_board_invitation,
     notify_musician_left,
 )
 from fanfaron.services.roster import (
@@ -85,7 +92,9 @@ router = APIRouter(prefix="/api/fanfare/{slug}", tags=["musicians"])
 
 class MusicianUpdateRequest(RequestModel):
     role: MusicianRole | None = None
-    """Member, board or guest — the three are exclusive."""
+    """Member, board or guest — the three are exclusive. Board, for someone
+    not on it, invites them: they join once they accept. A guest loses the
+    invitation they had."""
 
     primary_instrument_id: UUID | None = None
     """Primary instrument ID."""
@@ -200,6 +209,10 @@ class MusicianResponse(DocModel):
     """For an invitation, who sent it. Null for a member, or when the team
     sent it, or the account is gone."""
 
+    board_invitation: BoardInvitationResponse | None = None
+    """The board's invitation this member has not answered yet. Shown to the
+    board only, and to the member in `/me`."""
+
 
 class InvitedMusicianResponse(MusicianResponse):
     """The member just invited, and how they were told."""
@@ -236,10 +249,15 @@ class InvitationLinkResponse(DocModel):
 
 
 def _serialize_musician(
-    musician: Musician, *, viewer_is_board: bool, viewer_user_id: UUID
+    musician: Musician,
+    *,
+    viewer_is_board: bool,
+    viewer_user_id: UUID,
+    board_invitation: Invitation | None = None,
 ) -> MusicianResponse:
     """Serialize a musician with user and instrument info. Contact fields are
-    filtered for non-board viewers per the member's sharing flags."""
+    filtered for non-board viewers per the member's sharing flags. The board
+    also gets the invitation onto the board the member has not answered."""
 
     def _without_account(*, user_name: str, has_left: bool) -> MusicianResponse:
         """The row with everything about the account left out."""
@@ -299,6 +317,9 @@ def _serialize_musician(
         invitation_expires_at=None,
         is_expired=False,
         invited_by_name=None,
+        board_invitation=(
+            board_invitation_response(board_invitation) if viewer_is_board else None
+        ),
     )
 
 
@@ -338,11 +359,13 @@ def _serialize_invitation(
 async def _pending_invitations(
     session: DbSession, fanfare_id: UUID
 ) -> list[Invitation]:
-    """The band's invitations waiting for an answer, the oldest first."""
+    """The band's invitations into it waiting for an answer, the oldest first.
+    The members invited onto the board are already on the roster."""
     result = await session.execute(
         select(Invitation)
         .where(
             Invitation.fanfare_id == fanfare_id,
+            Invitation.kind == InvitationKind.BAND,
             col(Invitation.resolved_at).is_(None),
             col(Invitation.expires_at) > datetime.now(UTC),
         )
@@ -350,6 +373,29 @@ async def _pending_invitations(
         .order_by(col(Invitation.created_at))
     )
     return list(result.scalars().all())
+
+
+async def _board_invitations(
+    session: DbSession, fanfare_id: UUID, musician_id: UUID | None = None
+) -> dict[UUID, Invitation]:
+    """The invitations onto the board waiting for an answer, by member. Only
+    the given member's, when one is given."""
+    stmt = (
+        select(Invitation)
+        .where(
+            Invitation.fanfare_id == fanfare_id,
+            Invitation.kind == InvitationKind.BOARD,
+            col(Invitation.resolved_at).is_(None),
+            col(Invitation.expires_at) > datetime.now(UTC),
+        )
+        .options(selectinload(Invitation.invited_by))
+    )
+    if musician_id is not None:
+        stmt = stmt.where(Invitation.musician_id == musician_id)
+    result = await session.execute(stmt)
+    return {
+        i.musician_id: i for i in result.scalars().all() if i.musician_id is not None
+    }
 
 
 async def _expired_invitations(
@@ -364,6 +410,7 @@ async def _expired_invitations(
         select(Invitation)
         .where(
             Invitation.fanfare_id == fanfare_id,
+            Invitation.kind == InvitationKind.BAND,
             or_(
                 col(Invitation.outcome) == InvitationOutcome.EXPIRED,
                 col(Invitation.resolved_at).is_(None),
@@ -492,6 +539,47 @@ async def _guard_payer(
         )
 
 
+async def _join_board(
+    session: DbSession,
+    invitation: Invitation,
+    user: User,
+    body: AcceptInvitationRequest | None,
+) -> MusicianResponse:
+    """Seat a member who accepts the board's invitation. The instrument they
+    play stays as it is. The board hears of it once the change settles, as of
+    any role change the member makes."""
+    if body and body.role and body.role != MusicianRole.BOARD:
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.ROLE_NOT_OFFERED,
+            detail="That role was not offered",
+        )
+    assert invitation.musician_id is not None  # an invitation onto the board
+    member = await session.get(Musician, invitation.musician_id)
+    assert member is not None  # the membership goes with its invitations
+    # Leaving withdraws it. One left behind must not bring the person back into
+    # the band: that is the board's call, through an invitation into it.
+    if member.left_at is not None:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="No pending invitation found",
+        )
+    old_role = member.role
+    musician = await join_band(session, invitation)
+    _note_role_change(musician, old_role)
+    await session.commit()
+    await session.refresh(musician, attribute_names=["user", "primary_instrument"])
+    schedule_debounced(
+        evaluate_role,
+        str(musician.id),
+        str(musician.role_change_id),
+        str(user.id),
+        "self",
+    )
+    return _serialize_musician(musician, viewer_is_board=True, viewer_user_id=user.id)
+
+
 # --- Endpoints ---
 
 
@@ -540,6 +628,7 @@ async def leave_band(
     musician.left_at = datetime.now(UTC)
     musician.role = MusicianRole.MEMBER
     session.add(musician)
+    await withdraw_board_invitation(session, musician)
     dropped = await drop_upcoming_answers(session, [musician.id], musician.left_at)
     record_member_left(
         session,
@@ -599,8 +688,14 @@ async def list_musicians(
 
     if musician.is_board:
         invitations = await _pending_invitations(session, fanfare.id)
+        to_board = await _board_invitations(session, fanfare.id)
         return [
-            _serialize_musician(m, viewer_is_board=True, viewer_user_id=user.id)
+            _serialize_musician(
+                m,
+                viewer_is_board=True,
+                viewer_user_id=user.id,
+                board_invitation=to_board.get(m.id),
+            )
             for m in musicians
         ] + [_serialize_invitation(i) for i in invitations]
 
@@ -810,9 +905,11 @@ async def accept_invitation(
 ) -> MusicianResponse:
     """Accept a pending invitation, optionally recording the instrument played.
     Someone offered a board seat may join as a member instead, unless the band
-    has nobody on its board yet."""
+    has nobody on its board yet. A member invited onto the board joins it."""
     fanfare = await _band_by_slug(session, slug)
     invitation = await _own_invitation(session, fanfare, user)
+    if invitation.kind == InvitationKind.BOARD:
+        return await _join_board(session, invitation, user, body)
     await refuse_new_members_if_read_only(session, fanfare)
 
     role = body.role if body and body.role else invitation.role
@@ -880,10 +977,19 @@ async def decline_invitation(
     user: CurrentUser,
     session: DbSession,
 ) -> SuccessResponse:
-    """Decline a pending invitation. A former member stays one."""
+    """Decline a pending invitation. A former member stays one, and a member
+    invited onto the board stays a member: the board sees they declined."""
     fanfare = await _band_by_slug(session, slug)
     invitation = await _own_invitation(session, fanfare, user)
     await answer_invitation(session, invitation, InvitationOutcome.DECLINED)
+    if invitation.kind == InvitationKind.BOARD:
+        assert invitation.musician_id is not None  # an invitation onto the board
+        record_board_declined(
+            session,
+            fanfare_id=fanfare.id,
+            musician_id=invitation.musician_id,
+            actor_id=user.id,
+        )
     await session.commit()
 
     return SuccessResponse(success=True)
@@ -916,6 +1022,7 @@ async def update_invitation(
             .where(
                 Invitation.id == invitation_id,
                 Invitation.fanfare_id == fanfare.id,
+                Invitation.kind == InvitationKind.BAND,
             )
             .options(selectinload(Invitation.invited_by))
         )
@@ -948,7 +1055,8 @@ async def cancel_invitation(
     fanfare: BandFanfare,
     session: DbSession,
 ) -> SuccessResponse:
-    """Withdraw a pending invitation. Board only. A former member stays one.
+    """Withdraw a pending invitation. Board only. A former member stays one,
+    and a member invited onto the board stays a member.
 
     The id is the invitation's. An app that loaded the list before invitations
     had a table of their own may send a former member's id instead: it stands
@@ -963,6 +1071,7 @@ async def cancel_invitation(
                     Invitation.id == musician_id,
                     and_(
                         Invitation.musician_id == musician_id,
+                        Invitation.kind == InvitationKind.BAND,
                         col(Invitation.resolved_at).is_(None),
                     ),
                 ),
@@ -1044,6 +1153,8 @@ async def update_own_musician(
 
     for field, value in update_data.items():
         setattr(musician, field, value)
+    if musician.role == MusicianRole.GUEST:
+        await withdraw_board_invitation(session, musician)
 
     # The board owns the line-up, so it hears about a member stepping off it —
     # and about them coming back, or its picture would stay stale. It hears
@@ -1130,6 +1241,7 @@ async def remove_musician(
     target.left_at = datetime.now(UTC)
     target.role = MusicianRole.MEMBER
     session.add(target)
+    await withdraw_board_invitation(session, target)
     dropped = await drop_upcoming_answers(session, [target.id], target.left_at)
     record_member_left(
         session,
@@ -1166,7 +1278,13 @@ async def update_musician(
     user: CurrentUser,
     session: DbSession,
 ) -> MusicianResponse:
-    """Update a musician's board status, status, or instrument."""
+    """Update a musician's role or instrument.
+
+    Board, for a musician not on it, invites them onto it instead: their role
+    stays until they accept, and the answer shows the invitation. In a demo
+    band, whose musicians are made up, the seat is given at once. A musician
+    who becomes a guest loses the invitation they had.
+    """
     result = await session.execute(
         select(Musician)
         .where(Musician.id == musician_id, Musician.fanfare_id == fanfare.id)
@@ -1185,6 +1303,20 @@ async def update_musician(
 
     update_data = body.model_dump(exclude_unset=True)
     old_role = target.role
+
+    invite_onto_board = (
+        update_data.get("role") == MusicianRole.BOARD
+        and not target.is_board
+        and not fanfare.is_demo
+    )
+    if invite_onto_board:
+        if target.left_at is not None:
+            raise ApiError(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                code=ErrorCode.MUSICIAN_ALREADY_LEFT,
+                detail="Musician has already left",
+            )
+        del update_data["role"]
 
     await _guard_line_up_change(
         session, fanfare.id, target, update_data.get("role", old_role)
@@ -1210,6 +1342,12 @@ async def update_musician(
     for field, value in update_data.items():
         setattr(target, field, value)
 
+    invited = False
+    if invite_onto_board:
+        _invitation, invited = await invite_to_board(session, target, user)
+    elif target.role == MusicianRole.GUEST:
+        await withdraw_board_invitation(session, target)
+
     # One field, one notification: a single move covers what used to be
     # promotion, demotion and status change. It goes out once the edits
     # settle, and only if the role changed by then: a wrong pick put right at
@@ -1228,5 +1366,13 @@ async def update_musician(
             str(user.id),
             "board",
         )
+    if invited:
+        await notify_board_invitation(session, target.id, display_name(user))
 
-    return _serialize_musician(target, viewer_is_board=True, viewer_user_id=user.id)
+    to_board = await _board_invitations(session, fanfare.id, target.id)
+    return _serialize_musician(
+        target,
+        viewer_is_board=True,
+        viewer_user_id=user.id,
+        board_invitation=to_board.get(target.id),
+    )

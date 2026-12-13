@@ -1,4 +1,4 @@
-"""Inviting someone into a band by email or phone.
+"""Inviting someone into a band by email or phone, or a member onto its board.
 
 Shared by the board's invite form, which invites members or board members, and
 by the backoffice, which invites a new band's board.
@@ -26,11 +26,13 @@ from fanfaron.i18n import DEFAULT_LOCALE, Msg
 from fanfaron.models import (
     Fanfare,
     Invitation,
+    InvitationKind,
     InvitationOutcome,
     Musician,
     MusicianRole,
     User,
 )
+from fanfaron.schemas import DocModel
 from fanfaron.services.email import Mail, localize_texts, render_html, send_email
 from fanfaron.services.notifications import recipient_timezone
 from fanfaron.services.rate_limit import (
@@ -40,6 +42,7 @@ from fanfaron.services.rate_limit import (
     record_invite,
 )
 from fanfaron.services.sms import send_sms
+from fanfaron.services.visibility import inviter_name
 
 Channel = Literal["email", "sms"]
 
@@ -81,6 +84,33 @@ class SentInvitation:
     """The membership of an account that joined at once, else None."""
     sent_by: Channel | None
     """None when the invitation was made without notifying anyone."""
+
+
+class BoardInvitationResponse(DocModel):
+    """An invitation onto the board that a member has not answered yet."""
+
+    id: UUID
+    """The invitation, to withdraw it."""
+    invited_at: datetime
+    invited_by_name: str | None
+    """Who sent it. Null when the account is gone or nameless."""
+    expires_at: datetime
+    """When it lapses."""
+
+
+def board_invitation_response(
+    invitation: Invitation | None,
+) -> BoardInvitationResponse | None:
+    """How the API shows an invitation onto the board, with its sender loaded.
+    None for no invitation."""
+    if invitation is None:
+        return None
+    return BoardInvitationResponse(
+        id=invitation.id,
+        invited_at=invitation.created_at,
+        invited_by_name=inviter_name(invitation.invited_by),
+        expires_at=invitation.expires_at,
+    )
 
 
 def lapse_moment(start: datetime, role: MusicianRole, zone: ZoneInfo) -> datetime:
@@ -421,6 +451,68 @@ async def band_has_board(session: AsyncSession, fanfare_id: UUID) -> bool:
     return result.scalar_one_or_none() is not None
 
 
+async def invite_to_board(
+    session: AsyncSession, musician: Musician, by: User
+) -> tuple[Invitation, bool]:
+    """Invite a member onto the band's board, on behalf of `by`. Not committed.
+
+    The member stays where they are until they accept. An invitation already
+    waiting is the one returned, with False: asking twice changes nothing.
+    """
+    await expire_invitations(
+        session, fanfare_id=musician.fanfare_id, user_id=musician.user_id
+    )
+    waiting = await pending_invitation(session, musician.fanfare_id, musician.user_id)
+    if waiting is not None:
+        return waiting, False
+    invitation = Invitation(
+        kind=InvitationKind.BOARD,
+        fanfare_id=musician.fanfare_id,
+        user_id=musician.user_id,
+        musician_id=musician.id,
+        role=MusicianRole.BOARD,
+        invited_by_id=by.id,
+        expires_at=lapse_moment(
+            datetime.now(UTC), MusicianRole.BOARD, invitation_zone(by)
+        ),
+    )
+    try:
+        async with session.begin_nested():
+            session.add(invitation)
+    except IntegrityError:
+        # Another request invited them in between: theirs stands.
+        waiting = await pending_invitation(
+            session, musician.fanfare_id, musician.user_id
+        )
+        assert waiting is not None  # the conflict was a pending invitation
+        return waiting, False
+    return invitation, True
+
+
+async def withdraw_board_invitation(session: AsyncSession, musician: Musician) -> None:
+    """Withdraw the invitation onto the board a member still has, if any. Not
+    committed. For a member who leaves, or steps off the line-up. Like any
+    withdrawn invitation, it loses the identifier it may have kept from the
+    invitation into the band."""
+    now = datetime.now(UTC)
+    await session.execute(
+        update(Invitation)
+        .where(
+            col(Invitation.fanfare_id) == musician.fanfare_id,
+            col(Invitation.user_id) == musician.user_id,
+            col(Invitation.kind) == InvitationKind.BOARD,
+            col(Invitation.resolved_at).is_(None),
+            col(Invitation.expires_at) > now,
+        )
+        .values(
+            resolved_at=now,
+            outcome=InvitationOutcome.WITHDRAWN,
+            identifier=None,
+            updated_at=now,
+        )
+    )
+
+
 async def expire_invitations(
     session: AsyncSession,
     *,
@@ -475,11 +567,68 @@ async def join_band(
     role given. Flushed, not committed: the caller records the arrival in the
     same commit.
 
-    A former member gets their old membership back, with their past. The
-    instrument, when given, replaces the one they had. A 404 when another
-    request answered the invitation first.
+    A former member gets their old membership back, with their past. A member
+    invited onto the board takes their seat. The instrument, when given,
+    replaces the one they had. A 404 when another request answered the
+    invitation first.
     """
     await _answer(session, invitation, InvitationOutcome.ACCEPTED)
+    musician = await _membership(session, invitation)
+    musician.left_at = None
+    musician.role = role or invitation.role
+    if instrument_id is not None:
+        musician.primary_instrument_id = instrument_id
+    session.add(musician)
+    await session.flush()
+    return musician
+
+
+async def join_as_member(
+    session: AsyncSession, invitation: Invitation, instrument_id: UUID | None
+) -> Musician:
+    """Bring someone invited onto the board into the band as a member, and keep
+    the board waiting for their answer. Flushed, not committed.
+
+    For an app that joins through the band's link without asking about the
+    board: the invitation becomes one onto the board, with the same date. A
+    404 when another request answered the invitation first.
+    """
+    musician = await _membership(session, invitation)
+    musician.left_at = None
+    musician.role = MusicianRole.MEMBER
+    if instrument_id is not None:
+        musician.primary_instrument_id = instrument_id
+    session.add(musician)
+    await session.flush()
+    now = datetime.now(UTC)
+    values: dict[str, Any] = {
+        "kind": InvitationKind.BOARD,
+        "musician_id": musician.id,
+        "updated_at": now,
+    }
+    result = await session.execute(
+        update(Invitation)
+        .where(
+            col(Invitation.id) == invitation.id,
+            col(Invitation.resolved_at).is_(None),
+            col(Invitation.expires_at) > now,
+        )
+        .values(**values)
+    )
+    if affected_rows(result) == 0:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="No pending invitation found",
+        )
+    for field, value in values.items():
+        set_committed_value(invitation, field, value)
+    return musician
+
+
+async def _membership(session: AsyncSession, invitation: Invitation) -> Musician:
+    """The membership an invitation leads to: the one it points at, else the
+    account's old one in the band, else a new one, not added yet."""
     musician = None
     if invitation.musician_id is not None:
         musician = await session.get(Musician, invitation.musician_id)
@@ -498,12 +647,6 @@ async def join_band(
         musician = Musician(
             user_id=invitation.user_id, fanfare_id=invitation.fanfare_id
         )
-    musician.left_at = None
-    musician.role = role or invitation.role
-    if instrument_id is not None:
-        musician.primary_instrument_id = instrument_id
-    session.add(musician)
-    await session.flush()
     return musician
 
 

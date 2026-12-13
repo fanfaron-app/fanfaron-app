@@ -92,6 +92,7 @@ const ICONS: Record<string, typeof CalendarPlus> = {
     MEMBER_LEFT: UserMinus,
     BOARD_GRANTED: Star,
     BOARD_REVOKED: Star,
+    BOARD_DECLINED: CircleX,
 };
 
 // Full class strings (Tailwind needs literals) keyed by type.
@@ -112,6 +113,7 @@ const TINTS: Record<string, string> = {
     MEMBER_LEFT: 'bg-surface-300-700/50 text-surface-600-400',
     BOARD_GRANTED: 'bg-primary-500/15 text-primary-800-200',
     BOARD_REVOKED: 'bg-surface-300-700/50 text-surface-600-400',
+    BOARD_DECLINED: 'bg-surface-300-700/50 text-surface-600-400',
 };
 
 const Icon = $derived(ICONS[item.type]);
@@ -176,6 +178,8 @@ function label(entry: ActivityEntry): string {
             return m.activity_boardGranted({ member });
         case 'BOARD_REVOKED':
             return m.activity_boardRevoked({ member });
+        case 'BOARD_DECLINED':
+            return m.activity_boardDeclined({ member });
         default:
             return '';
     }

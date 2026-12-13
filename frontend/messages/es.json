@@ -1792,5 +1792,19 @@
     "musicians_sentOn": "Enviada el {date}",
     "musicians_sentOnBy": "Enviada el {date} por {name}",
     "musicians_offeredRole": "Rol ofrecido",
-    "musicians_offeredRoleHint": "Pasar a Miembro mantiene la fecha límite. Pasar a Junta directiva la reduce a 14 días como máximo."
+    "musicians_offeredRoleHint": "Pasar a Miembro mantiene la fecha límite. Pasar a Junta directiva la reduce a 14 días como máximo.",
+    "activity_boardDeclined": "{member} ha rechazado unirse a la junta directiva",
+    "activity_boardInvitedBy": "{band} te invita a la junta directiva",
+    "boardInvitation_joined": "Te has unido a la junta directiva",
+    "boardInvitation_declined": "Invitación rechazada",
+    "musicians_boardInvitationSent": "Invitación enviada a {name}",
+    "musicians_withdrawBoardInvitation": "Retirar",
+    "musicians_inviteToBoardTitle": "¿Invitar a {name} a unirse a la junta directiva?",
+    "musicians_inviteToBoardText": "{name} se unirá a la junta directiva después de aceptar la invitación. Hasta entonces, nada cambia.",
+    "musicians_inviteToBoard": "Invitar",
+    "membership_lastBoard": "Nadie más está en la junta directiva.",
+    "membership_lastBoardInviteFirst": "Invita primero a otro músico a unirse: podrás irte en cuanto acepte.",
+    "membership_lastBoardWaitingOne": "{name} aún no ha aceptado unirse: podrás dejarla en cuanto lo haga.",
+    "membership_lastBoardWaitingMany": "{count} músicos aún no han aceptado unirse: podrás dejarla en cuanto uno acepte.",
+    "membership_pickMusician": "Elegir un músico"
 }

@@ -99,6 +99,18 @@ export interface Fanfare extends FeatureFlags {
     /** While pending for a board seat: the band has nobody on its board, so
      *  the seat cannot be turned down for a member's place. */
     board_seat_needed?: boolean;
+    /** For a member: the board's invitation they have not answered yet.
+     *  Absent from an older server. */
+    board_invitation?: BoardInvitation | null;
+}
+
+/** An invitation onto the board that a member has not answered yet. */
+export interface BoardInvitation {
+    id: string;
+    invited_at: string;
+    /** Null when the account is gone or nameless. */
+    invited_by_name: string | null;
+    expires_at: string;
 }
 
 interface AuthState {

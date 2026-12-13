@@ -22,7 +22,12 @@ from fanfaron.routers.dependencies import (
 )
 from fanfaron.schemas import DocModel
 from fanfaron.services.activity import record_member_joined
-from fanfaron.services.invitations import join_band, pending_invitation
+from fanfaron.services.invitations import (
+    band_has_board,
+    join_as_member,
+    join_band,
+    pending_invitation,
+)
 from fanfaron.services.roster import has_band_access
 from fanfaron.services.storage import logo_url
 
@@ -206,12 +211,19 @@ async def redeem_link(
         return RedeemResponse(slug=fanfare.slug, already_member=True)
     await refuse_new_members_if_read_only(session, fanfare)
 
-    # Someone the band invited in person joins the way the invitation says,
-    # with the role it offers: the band already decided, a former member
-    # included.
+    # Someone the band invited in person joins the way the invitation says: the
+    # band already decided, a former member included. A seat on the board
+    # needs a yes the link does not ask for: they join as a member, and the
+    # board's invitation waits for their answer. A band with nobody on its
+    # board yet gets its seat taken, or it would have nobody to run it.
     invitation = await pending_invitation(session, fanfare.id, user.id)
     if invitation is not None:
-        musician = await join_band(session, invitation, instrument_id)
+        if invitation.role == MusicianRole.BOARD and await band_has_board(
+            session, fanfare.id
+        ):
+            musician = await join_as_member(session, invitation, instrument_id)
+        else:
+            musician = await join_band(session, invitation, instrument_id)
     else:
         # A link brings new people in; it does not undo a departure. Coming
         # back has to be the band's decision, or a board that took somebody

@@ -52,6 +52,9 @@ msgstr "Baritonsaxofoon"
 msgid "Bass drum"
 msgstr "Grote trom"
 
+msgid "Board invitation"
+msgstr "Uitnodiging voor het bestuur"
+
 msgid "Board's note"
 msgstr "Notitie van het bestuur"
 
@@ -707,10 +710,18 @@ msgid "{name} invites you to Fanfaron.app, where the band plans its events."
 msgstr "{name} nodigt je uit op Fanfaron.app, waar het orkest zijn activiteiten plant."
 
 #, python-brace-format
+msgid "{name} invites you to join the board"
+msgstr "{name} nodigt je uit voor het bestuur"
+
+#, python-brace-format
 msgid "{name} is a member again"
 msgstr "{name} is weer lid"
 
 #, python-brace-format
 msgid "{name} is now a guest"
 msgstr "{name} is nu gast"
+
+#, python-brace-format
+msgid "{name} joined the board"
+msgstr "{name} is toegetreden tot het bestuur"
 

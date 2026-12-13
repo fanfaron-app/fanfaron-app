@@ -4,7 +4,10 @@ import { expect, test } from '../fixtures';
 import {
     bandSlugByLetter,
     createEvent,
+    getFanfareName,
     getFanfareSlug,
+    roleOf,
+    seedBoardInvitation,
     seedLapsedInvitation,
     seedPendingInvitation,
     setMusicianRole,
@@ -173,6 +176,68 @@ Then(
 
 Then('I do not see the role selector', async ({ page }) => {
     await expect(page.getByRole('radiogroup', { name: 'Role' })).toHaveCount(0);
+});
+
+Given(
+    '{string} is on the board',
+    async ({ workerServers }, musician: string) => {
+        setMusicianRole(workerServers.dbPath, musician, fanfareSlug, 'BOARD');
+    },
+);
+
+// --- Invitation onto the board ---
+
+const MEMBER_EMAIL = 'member@example.com';
+
+Given('the board has invited me onto it', async ({ workerServers }) => {
+    seedBoardInvitation(workerServers.dbPath, MEMBER_EMAIL, fanfareSlug);
+});
+
+When('I invite {string} onto the board', async ({ page }, musician: string) => {
+    await openMemberDetail(page, musician);
+    await page.getByRole('radio', { name: 'Board', exact: true }).click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('join the board');
+    const patch = page.waitForResponse(
+        (r) =>
+            r.url().includes('/musicians/') && r.request().method() === 'PATCH',
+    );
+    await dialog.getByRole('button', { name: 'Invite', exact: true }).click();
+    await patch;
+});
+
+When('I withdraw the board invitation', async ({ page }) => {
+    const withdrawn = page.waitForResponse(
+        (r) =>
+            r.url().includes('/invitations/') &&
+            r.request().method() === 'DELETE',
+    );
+    await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
+    await withdrawn;
+});
+
+When(
+    'I open the board invitation from the feed',
+    async ({ page, workerServers }) => {
+        await page.goto(`/fanfare/${fanfareSlug}/activity`);
+        const band = getFanfareName(workerServers.dbPath, fanfareSlug);
+        await page
+            .getByRole('link', { name: `${band} invites you onto the board` })
+            .click();
+        await page.waitForURL(/\/activity\/invitation\//);
+    },
+);
+
+Then('I am on the board', async ({ workerServers }) => {
+    await expect
+        .poll(() => roleOf(workerServers.dbPath, MEMBER_EMAIL, fanfareSlug))
+        .toBe('BOARD');
+});
+
+Then('I am still a member', async ({ workerServers }) => {
+    await expect
+        .poll(() => roleOf(workerServers.dbPath, MEMBER_EMAIL, fanfareSlug))
+        .toBe('MEMBER');
 });
 
 Given(

@@ -6841,7 +6841,7 @@
           "musicians"
         ],
         "summary": "Accept invitation",
-        "description": "Accept a pending invitation, optionally recording the instrument played.\nSomeone offered a board seat may join as a member instead, unless the band\nhas nobody on its board yet.",
+        "description": "Accept a pending invitation, optionally recording the instrument played.\nSomeone offered a board seat may join as a member instead, unless the band\nhas nobody on its board yet. A member invited onto the board joins it.",
         "operationId": "accept_invitation_api_fanfare__slug__invitations_accept_post",
         "parameters": [
           {
@@ -6929,7 +6929,7 @@
           "musicians"
         ],
         "summary": "Decline invitation",
-        "description": "Decline a pending invitation. A former member stays one.",
+        "description": "Decline a pending invitation. A former member stays one, and a member\ninvited onto the board stays a member: the board sees they declined.",
         "operationId": "decline_invitation_api_fanfare__slug__invitations_decline_post",
         "parameters": [
           {
@@ -7085,7 +7085,7 @@
           "musicians"
         ],
         "summary": "Cancel a pending invitation",
-        "description": "Withdraw a pending invitation. Board only. A former member stays one.\n\nThe id is the invitation's. An app that loaded the list before invitations\nhad a table of their own may send a former member's id instead: it stands\nfor the invitation that brings them back.",
+        "description": "Withdraw a pending invitation. Board only. A former member stays one,\nand a member invited onto the board stays a member.\n\nThe id is the invitation's. An app that loaded the list before invitations\nhad a table of their own may send a former member's id instead: it stands\nfor the invitation that brings them back.",
         "operationId": "cancel_invitation_api_fanfare__slug__invitations__musician_id__delete",
         "parameters": [
           {
@@ -7323,7 +7323,7 @@
           "musicians"
         ],
         "summary": "Update a musician",
-        "description": "Update a musician's board status, status, or instrument.",
+        "description": "Update a musician's role or instrument.\n\nBoard, for a musician not on it, invites them onto it instead: their role\nstays until they accept, and the answer shows the invitation. In a demo\nband, whose musicians are made up, the seat is given at once. A musician\nwho becomes a guest loses the invitation they had.",
         "operationId": "update_musician_api_fanfare__slug__musicians__musician_id__patch",
         "parameters": [
           {
@@ -11200,6 +11200,7 @@
           "MEMBER_LEFT",
           "BOARD_GRANTED",
           "BOARD_REVOKED",
+          "BOARD_DECLINED",
           "EVENT_HELD"
         ],
         "title": "ActivityType"
@@ -12279,6 +12280,48 @@
         ],
         "title": "BillingResponse",
         "description": "The band's billing, as the board sees it."
+      },
+      "BoardInvitationResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The invitation, to withdraw it."
+          },
+          "invited_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Invited At"
+          },
+          "invited_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invited By Name",
+            "description": "Who sent it. Null when the account is gone or nameless."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At",
+            "description": "When it lapses."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "invited_at",
+          "invited_by_name",
+          "expires_at"
+        ],
+        "title": "BoardInvitationResponse",
+        "description": "An invitation onto the board that a member has not answered yet."
       },
       "Body_add_event_attachments_api_fanfare__slug__events__event_id__attachments_post": {
         "properties": {
@@ -16531,6 +16574,17 @@
             "title": "Invited By Name",
             "description": "For an invitation, who sent it. Null for a member, or when the team\nsent it, or the account is gone."
           },
+          "board_invitation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoardInvitationResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The board's invitation this member has not answered yet. Shown to the\nboard only, and to the member in `/me`."
+          },
           "sent_by": {
             "anyOf": [
               {
@@ -17270,6 +17324,17 @@
             "title": "Board Seat Needed",
             "description": "While `is_pending` for a board seat: the band has nobody on its board\nyet, so the seat cannot be turned down for a member's place.",
             "default": false
+          },
+          "board_invitation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoardInvitationResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a member, the invitation onto the board they have not answered\nyet."
           }
         },
         "type": "object",
@@ -17697,6 +17762,17 @@
             ],
             "title": "Invited By Name",
             "description": "For an invitation, who sent it. Null for a member, or when the team\nsent it, or the account is gone."
+          },
+          "board_invitation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BoardInvitationResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The board's invitation this member has not answered yet. Shown to the\nboard only, and to the member in `/me`."
           }
         },
         "type": "object",
@@ -17743,7 +17819,7 @@
                 "type": "null"
               }
             ],
-            "description": "Member, board or guest — the three are exclusive."
+            "description": "Member, board or guest — the three are exclusive. Board, for someone\nnot on it, invites them: they join once they accept. A guest loses the\ninvitation they had."
           },
           "primary_instrument_id": {
             "anyOf": [

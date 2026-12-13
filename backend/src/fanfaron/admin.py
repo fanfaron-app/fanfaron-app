@@ -440,6 +440,7 @@ class InvitationAdmin(BackofficeView, model=Invitation):
     column_list = [
         Invitation.fanfare,
         Invitation.identifier,
+        Invitation.kind,
         Invitation.role,
         Invitation.invited_by,
         Invitation.created_at,

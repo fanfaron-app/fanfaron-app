@@ -1744,5 +1744,19 @@
     "musicians_sentOn": "Verstuurd op {date}",
     "musicians_sentOnBy": "Verstuurd op {date} door {name}",
     "musicians_offeredRole": "Aangeboden rol",
-    "musicians_offeredRoleHint": "Naar Lid houdt de termijn. Naar Bestuur brengt die terug tot hoogstens 14 dagen."
+    "musicians_offeredRoleHint": "Naar Lid houdt de termijn. Naar Bestuur brengt die terug tot hoogstens 14 dagen.",
+    "activity_boardDeclined": "{member} heeft de uitnodiging voor het bestuur afgeslagen",
+    "activity_boardInvitedBy": "{band} nodigt je uit voor het bestuur",
+    "boardInvitation_joined": "Je zit nu in het bestuur",
+    "boardInvitation_declined": "Uitnodiging afgeslagen",
+    "musicians_boardInvitationSent": "Uitnodiging verstuurd naar {name}",
+    "musicians_withdrawBoardInvitation": "Intrekken",
+    "musicians_inviteToBoardTitle": "{name} uitnodigen voor het bestuur?",
+    "musicians_inviteToBoardText": "{name} komt in het bestuur zodra de uitnodiging is aanvaard. Tot dan verandert er niets.",
+    "musicians_inviteToBoard": "Uitnodigen",
+    "membership_lastBoard": "Niemand anders zit in het bestuur.",
+    "membership_lastBoardInviteFirst": "Nodig eerst een andere muzikant uit voor het bestuur: je kunt vertrekken zodra die aanvaardt.",
+    "membership_lastBoardWaitingOne": "{name} heeft de uitnodiging nog niet aanvaard: je kunt het bestuur verlaten zodra dat gebeurd is.",
+    "membership_lastBoardWaitingMany": "{count} muzikanten hebben de uitnodiging nog niet aanvaard: je kunt het bestuur verlaten zodra er één aanvaardt.",
+    "membership_pickMusician": "Kies een muzikant"
 }

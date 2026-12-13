@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Fanfaron VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 18:05+0100\n"
+"POT-Creation-Date: 2026-12-13 20:38+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -49,6 +49,9 @@ msgid "Baritone saxophone"
 msgstr ""
 
 msgid "Bass drum"
+msgstr ""
+
+msgid "Board invitation"
 msgstr ""
 
 msgid "Board's note"
@@ -690,10 +693,18 @@ msgid "{name} invites you to Fanfaron.app, where the band plans its events."
 msgstr ""
 
 #, python-brace-format
+msgid "{name} invites you to join the board"
+msgstr ""
+
+#, python-brace-format
 msgid "{name} is a member again"
 msgstr ""
 
 #, python-brace-format
 msgid "{name} is now a guest"
+msgstr ""
+
+#, python-brace-format
+msgid "{name} joined the board"
 msgstr ""
 

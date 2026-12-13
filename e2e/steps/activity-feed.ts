@@ -23,7 +23,7 @@ Given(
                 .get(BOARD_EMAIL) as { id: string };
             const now = new Date().toISOString();
             db.prepare(
-                'INSERT INTO invitation (id, fanfare_id, user_id, role, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                "INSERT INTO invitation (id, kind, fanfare_id, user_id, role, expires_at, created_at, updated_at) VALUES (?, 'BAND', ?, ?, ?, ?, ?, ?)",
             ).run(
                 hexId(),
                 fanfareId,

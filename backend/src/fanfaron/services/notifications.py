@@ -660,6 +660,24 @@ async def notify_musician_role_changed(
     )
 
 
+_BOARD_INVITATION = Msg("Board invitation")
+_BOARD_INVITATION_BODY = Msg("{name} invites you to join the board")
+
+
+async def notify_board_invitation(
+    session: AsyncSession, target_musician_id: UUID, inviter_name: str
+) -> None:
+    """Tell a member they are invited onto the board. The app shows the
+    invitation at the top of the feed, where they answer it."""
+    await notify_musicians(
+        session,
+        [target_musician_id],
+        NotificationCategory.PERSONAL,
+        _BOARD_INVITATION,
+        _BOARD_INVITATION_BODY.bind(name=inviter_name),
+    )
+
+
 _EXPENSE_SUBMITTED = Msg("New expense claim")
 # TRANSLATORS: what the claim is for, such as "Travel", then its amount.
 _EXPENSE_SUBMITTED_BODY = Msg("{description} — {amount}")
@@ -720,6 +738,7 @@ _LINE_UP_CHANGE = Msg("Line-up change")
 _SELF_ROLE_MESSAGES = {
     MusicianRole.GUEST: Msg("{name} is now a guest"),
     MusicianRole.MEMBER: Msg("{name} is a member again"),
+    MusicianRole.BOARD: Msg("{name} joined the board"),
 }
 
 
@@ -730,8 +749,9 @@ async def notify_board_own_role_changed(
     new_role: MusicianRole,
     actor_user_id: UUID,
 ) -> None:
-    """Notify the board that a musician changed their own role. Without this the
-    board could plan a gig around someone who quietly left the line-up."""
+    """Notify the board that a musician changed their own role, or accepted to
+    join the board. Without this the board could plan a gig around someone who
+    quietly left the line-up."""
     board_ids = await _get_board_musician_ids(session, fanfare_id)
     await notify_musicians(
         session,

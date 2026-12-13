@@ -1780,5 +1780,19 @@
     "musicians_sentOn": "Inviato il {date}",
     "musicians_sentOnBy": "Inviato il {date} da {name}",
     "musicians_offeredRole": "Ruolo proposto",
-    "musicians_offeredRoleHint": "Passare a Membro mantiene la scadenza. Passare a Direttivo la riduce a 14 giorni al massimo."
+    "musicians_offeredRoleHint": "Passare a Membro mantiene la scadenza. Passare a Direttivo la riduce a 14 giorni al massimo.",
+    "activity_boardDeclined": "{member} ha rifiutato di entrare nel direttivo",
+    "activity_boardInvitedBy": "{band} ti invita nel direttivo",
+    "boardInvitation_joined": "Ora fai parte del direttivo",
+    "boardInvitation_declined": "Invito rifiutato",
+    "musicians_boardInvitationSent": "Invito inviato a {name}",
+    "musicians_withdrawBoardInvitation": "Ritira",
+    "musicians_inviteToBoardTitle": "Invitare {name} a entrare nel direttivo?",
+    "musicians_inviteToBoardText": "{name} entrerà nel direttivo dopo aver accettato l’invito. Fino ad allora non cambia nulla.",
+    "musicians_inviteToBoard": "Invita",
+    "membership_lastBoard": "Nessun altro fa parte del direttivo.",
+    "membership_lastBoardInviteFirst": "Invita prima un altro musicista a entrare: potrai lasciarlo appena accetta.",
+    "membership_lastBoardWaitingOne": "{name} non ha ancora accettato di entrare: potrai lasciarlo appena lo farà.",
+    "membership_lastBoardWaitingMany": "{count} musicisti non hanno ancora accettato di entrare: potrai lasciarlo appena uno accetterà.",
+    "membership_pickMusician": "Scegli un musicista"
 }

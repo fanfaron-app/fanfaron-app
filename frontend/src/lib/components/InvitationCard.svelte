@@ -21,6 +21,7 @@ export interface LinkOffer {
 import { Check, Crown } from '@lucide/svelte';
 import { createMutation, createQuery } from '@tanstack/svelte-query';
 import BandAvatar from '#lib/components/BandAvatar.svelte';
+import BoardDuties from '#lib/components/BoardDuties.svelte';
 import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 import InstrumentIcon from '#lib/components/InstrumentIcon.svelte';
 import { refusedWith, writeErrorMessage } from '#lib/errors.ts';
@@ -286,22 +287,11 @@ function decline() {
 			</div>
 		</div>
 
-		<!-- What the seat involves, before anyone takes it. -->
 		{#if fanfare?.is_board}
-			<div class="space-y-2 rounded-container bg-surface-100-900 p-3 text-sm">
-				<p class="font-semibold">
-					{invitedBy ? m.dashboard_boardIntroFrom({ name: invitedBy }) : m.dashboard_boardIntro()}
-				</p>
-				<ul class="list-disc space-y-0.5 ps-5">
-					<li>{m.dashboard_boardDutyManage()}</li>
-					<li>{m.dashboard_boardDutyExpenses()}</li>
-					<li>{m.dashboard_boardDutyContacts()}</li>
-					<li>{m.dashboard_boardDutyBilling()}</li>
-				</ul>
-				{#if fanfare.board_seat_needed}
-					<p class="text-surface-600-400">{m.dashboard_boardSeatNeeded()}</p>
-				{/if}
-			</div>
+			<BoardDuties
+				{invitedBy}
+				note={fanfare.board_seat_needed ? m.dashboard_boardSeatNeeded() : undefined}
+			/>
 		{/if}
 
 		{#if instruments.length > 0}

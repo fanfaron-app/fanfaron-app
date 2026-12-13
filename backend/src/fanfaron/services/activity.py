@@ -396,6 +396,26 @@ def record_board_change(
     )
 
 
+def record_board_declined(
+    session: AsyncSession,
+    *,
+    fanfare_id: UUID,
+    musician_id: UUID,
+    actor_id: UUID,
+) -> Activity:
+    """Record a member turning down an invitation onto the board. Seen by the
+    board only: nobody else knew of the invitation."""
+    return _add(
+        session,
+        fanfare_id=fanfare_id,
+        activity_type=ActivityType.BOARD_DECLINED,
+        actor_id=actor_id,
+        musician_id=musician_id,
+        payload={},
+        visibility=ActivityVisibility.BOARD,
+    )
+
+
 def _visibility_clause(
     *,
     all_fanfare_ids: Sequence[UUID],

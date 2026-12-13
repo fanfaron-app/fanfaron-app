@@ -795,8 +795,8 @@ export function seedPendingInvitation(
         user = { id: userId };
     }
     db.prepare(
-        `INSERT INTO invitation (id, fanfare_id, user_id, identifier, role, expires_at, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, 'MEMBER', ?, ?, ?)`,
+        `INSERT INTO invitation (id, kind, fanfare_id, user_id, identifier, role, expires_at, created_at, updated_at)
+		 VALUES (?, 'BAND', ?, ?, ?, 'MEMBER', ?, ?, ?)`,
     ).run(
         generateHexId(),
         fanfare.id,
@@ -1889,8 +1889,8 @@ export function seedLapsedInvitation(
             'INSERT INTO user (id, name, email, calendar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
         ).run(userId, '', email, generateCalendarToken(), sent, sent);
         db.prepare(
-            `INSERT INTO invitation (id, fanfare_id, user_id, identifier, role, expires_at, resolved_at, outcome, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, 'MEMBER', ?, ?, 'EXPIRED', ?, ?)`,
+            `INSERT INTO invitation (id, kind, fanfare_id, user_id, identifier, role, expires_at, resolved_at, outcome, created_at, updated_at)
+			 VALUES (?, 'BAND', ?, ?, ?, 'MEMBER', ?, ?, 'EXPIRED', ?, ?)`,
         ).run(
             generateHexId(),
             fanfare.id,
@@ -1901,6 +1901,73 @@ export function seedLapsedInvitation(
             sent,
             lapsed,
         );
+    } finally {
+        db.close();
+    }
+}
+
+/** Invite a member of the band onto its board, from one of its board
+ *  members, the way the app records it. */
+export function seedBoardInvitation(
+    dbPath: string,
+    userEmail: string,
+    fanfareSlug: string,
+): void {
+    const db = new Database(dbPath);
+    try {
+        const member = db
+            .prepare(
+                `SELECT m.id, m.user_id, m.fanfare_id FROM musician m
+                 JOIN user u ON u.id = m.user_id
+                 JOIN fanfare f ON f.id = m.fanfare_id
+                 WHERE u.email = ? AND f.slug = ?`,
+            )
+            .get(userEmail, fanfareSlug) as {
+            id: string;
+            user_id: string;
+            fanfare_id: string;
+        };
+        const inviter = db
+            .prepare(
+                "SELECT user_id FROM musician WHERE fanfare_id = ? AND role = 'BOARD' AND left_at IS NULL LIMIT 1",
+            )
+            .get(member.fanfare_id) as { user_id: string };
+        const now = new Date().toISOString();
+        db.prepare(
+            `INSERT INTO invitation (id, kind, fanfare_id, user_id, musician_id, role, invited_by_id, expires_at, created_at, updated_at)
+             VALUES (?, 'BOARD', ?, ?, ?, 'BOARD', ?, ?, ?, ?)`,
+        ).run(
+            generateHexId(),
+            member.fanfare_id,
+            member.user_id,
+            member.id,
+            inviter.user_id,
+            invitationExpiry('BOARD'),
+            now,
+            now,
+        );
+    } finally {
+        db.close();
+    }
+}
+
+/** The role of an account in a band. */
+export function roleOf(
+    dbPath: string,
+    userEmail: string,
+    fanfareSlug: string,
+): string | undefined {
+    const db = new Database(dbPath, { readonly: true });
+    try {
+        return db
+            .prepare(
+                `SELECT m.role FROM musician m
+                 JOIN user u ON u.id = m.user_id
+                 JOIN fanfare f ON f.id = m.fanfare_id
+                 WHERE u.email = ? AND f.slug = ?`,
+            )
+            .pluck()
+            .get(userEmail, fanfareSlug) as string | undefined;
     } finally {
         db.close();
     }

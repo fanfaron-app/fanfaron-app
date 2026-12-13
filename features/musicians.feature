@@ -81,11 +81,13 @@ Feature: Musicians
     members are on the line-up; a guest is a former or occasional player who
     reads everything a member reads but is off the line-up: the band does not
     notify them of its activity and events do not list them until they have
-    answered. The board sets any of the three; a musician sets their own only
+    answered. The board sets member or guest, and invites a musician onto the
+    board: they join it once they accept. A musician sets their own role only
     between member and guest, from the membership page or their own card,
     because the board seat is handed out, never taken. A board member who
     gives up their own seat confirms first: only another board member can give
-    it back.
+    it back. The last board member leaves the board once someone else joins
+    it.
 
     @board @guest
     Scenario: Board moves a member off the line-up
@@ -102,14 +104,32 @@ Feature: Musicians
       And I set "Regular Member" role to "MEMBER"
       Then "Regular Member" is not listed as a guest
 
-    @board @guest
-    Scenario: Promoting to board and back
+    @board
+    Scenario: Inviting a member onto the board, then withdrawing it
       Given I am logged in as a board member
       And I navigate to the musicians page
-      When I set "Regular Member" role to "BOARD"
-      Then the "Regular Member" role is "BOARD"
-      When I set "Regular Member" role to "MEMBER"
+      When I invite "Regular Member" onto the board
       Then the "Regular Member" role is "MEMBER"
+      And I see the text "Invitation sent to Regular Member"
+      And I see the text "Awaiting response, until"
+      When I withdraw the board invitation
+      Then I do not see the "Withdraw" button
+
+    @member
+    Scenario: A member joins the board from the feed
+      Given the board has invited me onto it
+      And I am logged in as a member
+      When I open the board invitation from the feed
+      And I click the "Join the board" button
+      Then I am on the board
+
+    @member
+    Scenario: A member turns the board down
+      Given the board has invited me onto it
+      And I am logged in as a member
+      When I open the board invitation from the feed
+      And I click the "Decline" button
+      Then I am still a member
 
     @board
     Scenario: A band always keeps a board member
@@ -139,9 +159,9 @@ Feature: Musicians
 
     @board
     Scenario: Stepping down from the board on my own card asks first
-      Given I am logged in as a board member
+      Given "Regular Member" is on the board
+      And I am logged in as a board member
       And I navigate to the musicians page
-      And I set "Regular Member" role to "BOARD"
       When I open the musician detail for "Existing User"
       And I click the "Member" button
       Then I see the text "Are you sure you want to leave the board?"
@@ -150,9 +170,8 @@ Feature: Musicians
 
     @board @guest
     Scenario: Becoming a guest from the board asks first
-      Given I am logged in as a board member
-      And I navigate to the musicians page
-      And I set "Regular Member" role to "BOARD"
+      Given "Regular Member" is on the board
+      And I am logged in as a board member
       And I open the membership settings page
       When I click the "Become a guest" button
       Then I see the text "Are you sure you want to leave the board?"
@@ -160,12 +179,14 @@ Feature: Musicians
       Then I see the "Become a member again" button
 
     @board
-    Scenario: The sole board member keeps their seat on the way out
+    Scenario: The sole board member is told how to hand over
       Given I am logged in as a board member
       And I open the membership settings page
-      When I click the "Become a guest" button
-      And I confirm the dialog
-      Then I see the text "last board member"
+      Then I see the text "Nobody else is on the board."
+      And the "Become a guest" button is disabled
+      And the "Leave board" button is disabled
+      When I click the "Choose a musician" link
+      Then I see the heading "Musicians"
 
   Rule: Guests keep full access but stay off events
 

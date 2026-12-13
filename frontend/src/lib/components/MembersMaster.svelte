@@ -112,6 +112,11 @@ function reinvite(mu: MusicianItem) {
 					<span class="font-medium text-sm line-clamp-1">{memberName(mu)}</span>
 					<!-- Rows of members who left sit under their own heading. -->
 					<MemberBadge board={mu.is_board} guest={mu.role === 'GUEST'} />
+					<!-- Only the board is served the invitation: for anyone else,
+					     nothing changed. -->
+					{#if mu.board_invitation}
+						<span class="badge preset-tonal-warning text-xs">{m.dashboard_boardInvite()}</span>
+					{/if}
 				</div>
 				{#if secondary}
 					<span class="block text-xs text-surface-400 line-clamp-1">{secondary}</span>

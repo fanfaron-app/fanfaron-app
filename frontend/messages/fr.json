@@ -1780,5 +1780,19 @@
     "musicians_sentOn": "Envoyée le {date}",
     "musicians_sentOnBy": "Envoyée le {date} par {name}",
     "musicians_offeredRole": "Rôle proposé",
-    "musicians_offeredRoleHint": "Passer à Membre garde la date limite. Passer à Bureau la ramène à 14 jours au plus."
+    "musicians_offeredRoleHint": "Passer à Membre garde la date limite. Passer à Bureau la ramène à 14 jours au plus.",
+    "activity_boardDeclined": "{member} a refusé de rejoindre le bureau",
+    "activity_boardInvitedBy": "{band} vous invite au bureau",
+    "boardInvitation_joined": "Vous avez rejoint le bureau",
+    "boardInvitation_declined": "Invitation refusée",
+    "musicians_boardInvitationSent": "Invitation envoyée à {name}",
+    "musicians_withdrawBoardInvitation": "Retirer",
+    "musicians_inviteToBoardTitle": "Inviter {name} à rejoindre le bureau ?",
+    "musicians_inviteToBoardText": "{name} rejoindra le bureau après avoir accepté l’invitation. D’ici là, rien ne change.",
+    "musicians_inviteToBoard": "Inviter",
+    "membership_lastBoard": "Personne d’autre n’est au bureau.",
+    "membership_lastBoardInviteFirst": "Invitez d’abord un autre musicien à le rejoindre : vous pourrez partir dès que cette personne aura accepté.",
+    "membership_lastBoardWaitingOne": "{name} n’a pas encore accepté de le rejoindre : vous pourrez le quitter dès que ce sera fait.",
+    "membership_lastBoardWaitingMany": "{count} musiciens n’ont pas encore accepté de le rejoindre : vous pourrez le quitter dès que l’un d’eux l’aura fait.",
+    "membership_pickMusician": "Choisir un musicien"
 }

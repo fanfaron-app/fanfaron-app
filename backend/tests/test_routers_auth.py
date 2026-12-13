@@ -17,6 +17,7 @@ from fanfaron.models import (
     EventSetlist,
     EventType,
     ExpenseStatus,
+    InvitationKind,
     InvitationOutcome,
     MusicianRole,
     Setlist,
@@ -631,6 +632,41 @@ async def test_get_me_tells_who_invited_and_until_when(
     assert membership["invited_by_name"] == "Bea"
     expires_at = datetime.fromisoformat(membership["invitation_expires_at"])
     assert expires_at == invitation.expires_at
+
+
+@pytest.mark.asyncio
+async def test_get_me_shows_the_board_invitation_on_the_membership(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A member invited onto the board answers from their membership: the band
+    is listed once, not a second time as an invitation."""
+    user = UserFactory()
+    inviter = UserFactory(name="Bea")
+    fanfare = FanfareFactory()
+    async_session.add_all([user, inviter, fanfare])
+    await async_session.commit()
+    member = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
+    async_session.add(member)
+    await async_session.commit()
+    invitation = InvitationFactory(
+        kind=InvitationKind.BOARD,
+        user_id=user.id,
+        fanfare_id=fanfare.id,
+        musician_id=member.id,
+        role=MusicianRole.BOARD,
+        invited_by_id=inviter.id,
+    )
+    async_session.add(invitation)
+    await async_session.commit()
+    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+
+    response = await test_client.get("/api/auth/me")
+
+    (membership,) = response.json()["fanfares"]
+    assert membership["is_pending"] is False
+    assert membership["role"] == "MEMBER"
+    assert membership["board_invitation"]["id"] == str(invitation.id)
+    assert membership["board_invitation"]["invited_by_name"] == "Bea"
 
 
 @pytest.mark.asyncio
