@@ -20,6 +20,7 @@ from sqladmin.fields import TimezoneAwareDateTimeField
 from sqladmin.formatters import BASE_FORMATTERS
 from sqladmin.forms import ModelConverter, converts
 from sqladmin.i18n import I18nConfig, gettext, lazy_gettext, ngettext
+from sqladmin.models import ModelViewMeta
 from sqlalchemy import Select, String, cast, false, inspect, or_
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from sqlalchemy.orm import ColumnProperty, InstrumentedAttribute, Mapper, selectinload
@@ -194,9 +195,32 @@ class BackofficeConverter(ModelConverter):
         return TimezoneAwareDateTimeField(display_timezone=PARIS, **kwargs)
 
 
-class BackofficeView(ModelView):
+def _as_uuid(term: str) -> UUID | None:
+    """The id a search term gives, if it is one."""
+    try:
+        return UUID(term.strip())
+    except ValueError:
+        return None
+
+
+class _BackofficeViewMeta(ModelViewMeta):
+    """Add the id to the searchable columns of a list whose rows have one, once
+    sqladmin has set the list's model. A list with no other searchable column
+    gets a search box for it."""
+
+    def __new__(
+        mcs, name: str, bases: tuple[type, ...], attrs: dict[str, Any], **kwargs: Any
+    ) -> type[ModelView]:
+        cls: type[ModelView] = super().__new__(mcs, name, bases, attrs, **kwargs)
+        identifier = getattr(kwargs.get("model"), "id", None)
+        if identifier is not None:
+            cls.column_searchable_list = [*cls.column_searchable_list, identifier]
+        return cls
+
+
+class BackofficeView(ModelView, metaclass=_BackofficeViewMeta):
     """A list of the backoffice, with readable column labels. Its search ignores
-    accents and case."""
+    accents and case, and finds a row by its id."""
 
     form_converter = BackofficeConverter
     # The lists and the details show a datetime at Paris time, as the forms.
@@ -213,17 +237,22 @@ class BackofficeView(ModelView):
         cls.column_labels = shared | cls.column_labels
 
     def search_query(self, stmt: Select[Any], term: str) -> Select[Any]:
-        """The rows where a searchable column holds the term.
+        """The rows where a searchable column holds the term, or whose id is
+        the term.
 
         Built as sqladmin builds it, with an accent-blind match: “eloi” finds
-        Éloi.
+        Éloi. The id must be given whole.
         """
         expressions = []
         joined_paths: set[str] = set()
+        identifier = _as_uuid(term)
         for field in self._search_fields:
             stmt, model = self._join_relationship_paths(stmt, field, joined_paths)
             attribute = getattr(model, field.split(".")[-1])
-            expressions.append(holds(cast(attribute, String), term))
+            if field != "id":
+                expressions.append(holds(cast(attribute, String), term))
+            elif identifier is not None:
+                expressions.append(attribute == identifier)
         return stmt.filter(or_(false(), *expressions))
 
     def list_query(self, request: Request) -> Select[Any]:

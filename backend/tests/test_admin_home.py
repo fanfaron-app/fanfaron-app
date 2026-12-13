@@ -5,7 +5,13 @@ import pytest
 from httpx2 import ASGITransport, AsyncClient
 from sqlmodel import select
 
-from fanfaron.admin import MusicianAdmin, OTPCodeAdmin, UserAdmin
+from fanfaron.admin import (
+    ClientVersionAdmin,
+    EventAdmin,
+    MusicianAdmin,
+    OTPCodeAdmin,
+    UserAdmin,
+)
 from fanfaron.config import settings
 from fanfaron.main import app
 from fanfaron.models import (
@@ -14,13 +20,20 @@ from fanfaron.models import (
     BandCover,
     ClientVersion,
     CoverSource,
+    Event,
     Musician,
     MusicianRole,
     OTPCode,
     User,
 )
 from fanfaron.team_time import PARIS
-from tests.factories import FanfareFactory, MusicianFactory, OTPCodeFactory, UserFactory
+from tests.factories import (
+    EventFactory,
+    FanfareFactory,
+    MusicianFactory,
+    OTPCodeFactory,
+    UserFactory,
+)
 
 NOW = datetime.now(UTC)
 
@@ -345,3 +358,42 @@ async def test_the_lists_search_through_relationships(session_maker):
         musicians = (await session.execute(query)).scalars().all()
 
     assert [musician.user_id for musician in musicians] == [ana.id]
+
+
+async def test_the_lists_find_a_row_by_its_id(session_maker):
+    """A whole id, pasted with spaces around, finds its row; its name still
+    finds it too."""
+    fanfare = FanfareFactory()
+    gig = EventFactory(fanfare_id=fanfare.id, name="Gig")
+    other = EventFactory(fanfare_id=fanfare.id, name="Rehearsal")
+    await _add(session_maker, fanfare, gig, other)
+
+    async with session_maker() as session:
+        by_id = await session.execute(
+            EventAdmin().search_query(select(Event), f" {gig.id} ")
+        )
+        by_name = await session.execute(EventAdmin().search_query(select(Event), "gig"))
+        assert [event.id for event in by_id.scalars()] == [gig.id]
+        assert [event.id for event in by_name.scalars()] == [gig.id]
+
+
+async def test_a_list_with_no_searchable_column_searches_by_id(session_maker):
+    """The musicians have no searchable column: they get a search by id, and
+    a term that is no id finds nothing. A list whose rows have no id keeps no
+    search."""
+    ana = UserFactory()
+    fanfare = FanfareFactory()
+    musician = MusicianFactory(user_id=ana.id, fanfare_id=fanfare.id)
+    await _add(session_maker, ana, fanfare, musician)
+
+    async with session_maker() as session:
+        by_id = await session.execute(
+            MusicianAdmin().search_query(select(Musician), str(musician.id))
+        )
+        by_text = await session.execute(
+            MusicianAdmin().search_query(select(Musician), "ana")
+        )
+        assert [row.id for row in by_id.scalars()] == [musician.id]
+        assert list(by_text.scalars()) == []
+    assert MusicianAdmin().search_placeholder() == "ID"
+    assert ClientVersionAdmin.column_searchable_list == []
