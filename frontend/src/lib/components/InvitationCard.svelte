@@ -41,7 +41,9 @@ interface Props {
     link?: LinkOffer;
     /** A link was followed: the band it joined. */
     onjoined?: (slug: string) => void;
-    /** "Not now" on a link: nothing is recorded, the link stays valid. */
+    /** "Not now": nothing is recorded. A link stays valid, and so does a
+     *  personal invitation, which beside it can still be declined. Given on
+     *  the link page, which has no other way back to the app. */
     ondismiss?: () => void;
     /** The level of the band's name: the page's title, under it, or under a
      *  list heading. */
@@ -91,9 +93,6 @@ const instruments = $derived(
         ? (query.data?.instruments ?? [])
         : (link?.instruments ?? []).filter((i) => !refused.includes(i.id)),
 );
-// Nothing to pick and nothing to explain: when wide enough, the card fits on
-// one line, its actions beside the name.
-const compact = $derived(!loading && instruments.length === 0 && !isBoard);
 // Who invited, and until when the invitation or the link holds: an older
 // server sends neither.
 const invitedBy = $derived(fanfare?.invited_by_name ?? null);
@@ -111,6 +110,25 @@ const validUntil = $derived.by(() => {
 // A board seat may be turned down for a member's place, unless the band has
 // nobody else to run it.
 const mayJoinAsMember = $derived(isBoard && !fanfare?.board_seat_needed);
+// Join, Join as a member for a board seat, Decline for a personal invitation
+// (a link is not refused), and Not now where the page offers it.
+const actionCount = $derived(
+    1 + (mayJoinAsMember ? 1 : 0) + (link ? 0 : 1) + (ondismiss ? 1 : 0),
+);
+// The width from which the actions fit on one row, wide enough for the
+// longest labels, in Spanish. Four stay stacked.
+const actionRow = $derived(
+    {
+        1: '@min-[28rem]:flex-row-reverse @min-[28rem]:justify-start',
+        2: '@min-[28rem]:flex-row-reverse @min-[28rem]:justify-start',
+        3: '@min-[40rem]:flex-row-reverse @min-[40rem]:justify-start',
+    }[actionCount] ?? '',
+);
+// Nothing to pick and nothing to explain: when wide enough, the card fits on
+// one line, its two actions beside the name.
+const compact = $derived(
+    !loading && instruments.length === 0 && !isBoard && actionCount <= 2,
+);
 
 let error = $state('');
 let declineOpen = $state(false);
@@ -233,17 +251,7 @@ function decline() {
 				: m.dashboard_joinAsMember()}
 		</button>
 	{/if}
-	{#if link}
-		<!-- A link is not refused: it stays valid for later. -->
-		<button
-			type="button"
-			class="btn hover:preset-tonal text-primary-800-200 {$coarsePointer ? 'h-12' : ''}"
-			disabled={busy}
-			onclick={() => ondismiss?.()}
-		>
-			{m.join_notNow()}
-		</button>
-	{:else}
+	{#if !link}
 		<button
 			use:offlineGuard
 			type="button"
@@ -252,6 +260,18 @@ function decline() {
 			onclick={() => (declineOpen = true)}
 		>
 			{m.dashboard_decline()}
+		</button>
+	{/if}
+	{#if ondismiss}
+		<!-- A link is not refused: it stays valid for later. Last, after
+		     Decline, so that the two are not mistaken for each other. -->
+		<button
+			type="button"
+			class="btn hover:preset-tonal text-primary-800-200 {$coarsePointer ? 'h-12' : ''}"
+			disabled={busy}
+			onclick={() => ondismiss?.()}
+		>
+			{m.join_notNow()}
 		</button>
 	{/if}
 {/snippet}
@@ -329,10 +349,10 @@ function decline() {
 		<!-- Stacked in a narrow card with Join on top; one row in a wider one
 		     with Join on the right, where MD3 puts the main action. The card's
 		     width decides, not the window's: on the link page and in the detail
-		     pane, the card stays narrow on a wide screen. Three buttons, for a
-		     board seat, need more room than two. In a compact card, the row sits
-		     beside the name. -->
-		<div class="flex flex-col gap-2 {mayJoinAsMember ? '@min-[40rem]:flex-row-reverse @min-[40rem]:justify-start' : '@min-[28rem]:flex-row-reverse @min-[28rem]:justify-start'} {compact ? '@min-[32rem]:col-start-2 @min-[32rem]:row-start-1 @min-[32rem]:self-center' : ''}">
+		     pane, the card stays narrow on a wide screen. Three buttons need
+		     more room than two. In a compact card, the row sits beside the
+		     name. -->
+		<div class="flex flex-col gap-2 {actionRow} {compact ? '@min-[32rem]:col-start-2 @min-[32rem]:row-start-1 @min-[32rem]:self-center' : ''}">
 			{@render actions()}
 		</div>
 	</div>

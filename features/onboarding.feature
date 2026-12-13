@@ -179,6 +179,28 @@ Feature: Onboarding
       Then I am on the "verification" page
       And I see the text "To join Test Fanfare"
 
+    Scenario: A signed-out visitor who goes home leaves the invitation link
+      Following the link again brings it back.
+
+      Given a board member has created an invitation link for their band
+      When I open the invitation link as a new user
+      Then I see the text "Sign in to accept"
+      When I open the home page
+      Then I see the heading "The app that runs your band"
+      And I am on the "home" page
+      When I fill in "Email address" with "linkhome@example.com"
+      And I click the "Get code" button
+      Then I am on the "verification" page
+      And I see the text "linkhome@example.com"
+      And I do not see the text "To join Test Fanfare"
+      When I enter the OTP code for "linkhome@example.com"
+      And I click the "Verify" button
+      And I fill in "Your name" with "Alex Reed"
+      And I click the "Continue" button
+      Then I am on the "start" page
+      When I open the invitation link
+      Then I see the heading "Test Fanfare"
+
     Scenario: The code step shows the logo of the band it leads to
       Given a board member has created an invitation link for their band
       And their band has a logo
@@ -192,7 +214,8 @@ Feature: Onboarding
 
     The band's link and a personal invitation show the same card. Somebody
     the band invited by name who opens the link sees their invitation, with
-    its choices. A link is not refused: "Not now" leaves it valid for later.
+    its choices. "Not now" leaves the link, and the invitation, valid for
+    later.
 
     Scenario: Accept an email invitation and choose an instrument
       Given I have a pending invitation to a band
@@ -232,6 +255,18 @@ Feature: Onboarding
       When I click the "Join as a member" button
       Then I am on the "activity" page
       And I joined the band with the role "MEMBER"
+
+    Scenario: Someone invited by name can leave the link without answering
+      The link page has no other way back to the app. The invitation stays,
+      in the app.
+
+      Given a board member has created an invitation link for their band
+      And I have a pending board invitation to a band with a board
+      And I am logged in as the invited user
+      When I open the invitation link
+      And I click the "Not now" button
+      Then I am on the "activity" page
+      And I see the "Join the board" button
 
     Scenario: Leave an invitation link for later
       Given a board member has created an invitation link for their band

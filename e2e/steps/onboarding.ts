@@ -140,6 +140,14 @@ When('I open the invitation link', async ({ page, workerServers }) => {
     await page.goto(`${workerServers.baseURL}/join/${inviteToken}`);
 });
 
+When('I open the home page', async ({ page, workerServers }) => {
+    await page.goto(`${workerServers.baseURL}/`);
+    // The home page shows before the session check answers. A redirect would
+    // come after that answer: wait for it, or the next steps see the home
+    // page in the meantime and pass.
+    await page.waitForLoadState('networkidle');
+});
+
 // --- Pending email invitation ---
 
 /** Create an account invited, but not yet joined, into a band. */

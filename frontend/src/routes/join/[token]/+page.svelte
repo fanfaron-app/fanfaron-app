@@ -177,8 +177,8 @@ function joined(slug: string) {
     goto(`/fanfare/${slug}/activity`);
 }
 
-/** "Not now": back home. The link stays valid, but signing in again no
- *  longer leads here. */
+/** "Not now": back home. The link and a personal invitation stay valid, but
+ *  signing in again no longer leads here. */
 function dismiss() {
     forgetInvitation();
     goto('/');
@@ -279,7 +279,7 @@ $effect(() => {
 	{:else if personal}
 		<!-- The same card as the invitation opened from the app. -->
 		{#key personal.id}
-			<InvitationCard fanfare={personal} headingLevel={1} />
+			<InvitationCard fanfare={personal} headingLevel={1} ondismiss={dismiss} />
 		{/key}
 	{:else}
 		<InvitationCard

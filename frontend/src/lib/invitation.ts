@@ -1,6 +1,7 @@
-// An invitation link followed while signed out, remembered for the length of
-// the tab so that signing in, naming oneself or signing out again all come
-// back to it. Kept free of the stores: the auth store reads it.
+// An invitation link followed while signed out, remembered in the tab so that
+// signing in, naming oneself or signing out again all come back to it, until
+// the user leaves it for the home page. Kept free of the stores: the auth
+// store reads it.
 
 export const JOIN_TOKEN_KEY = 'join_token';
 const JOIN_BAND_KEY = 'join_band';
@@ -22,7 +23,8 @@ export function rememberInvitation(token: string, band: InvitationBand): void {
     else sessionStorage.removeItem(JOIN_LOGO_KEY);
 }
 
-/** Forget the invitation once the band is joined, or once its link is dead. */
+/** Forget the invitation once the band is joined, once its link is dead, or
+ *  once the user leaves it: "Not now", or the home page. */
 export function forgetInvitation(): void {
     sessionStorage.removeItem(JOIN_TOKEN_KEY);
     sessionStorage.removeItem(JOIN_BAND_KEY);

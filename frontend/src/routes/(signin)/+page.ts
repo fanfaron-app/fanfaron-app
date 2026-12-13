@@ -8,7 +8,11 @@ export async function load() {
     // The app opens here: the home page starts loading beside the session
     // check, rather than after the redirect.
     void prefetchHome();
-    const isAuthenticated = await auth.check();
+    // Asked to stay: on a 401 the auth store would otherwise leave for the
+    // sign-in page, which is this very page.
+    const isAuthenticated = await auth.check(false, {
+        stayOnUnauthorized: true,
+    });
 
     if (isAuthenticated) {
         const active = get(userFanfares).filter((f) => !f.is_pending);

@@ -1,6 +1,14 @@
 <script lang="ts">
+import { onMount } from 'svelte';
 import LoginForm from '#lib/components/LoginForm.svelte';
+import { forgetInvitation } from '#lib/invitation.ts';
 import * as m from '#lib/paraglide/messages.js';
+
+// Coming home means leaving the invitation link opened earlier in the tab:
+// signing in from here no longer leads back to it. Following the link again
+// does. Done once the page shows, not in its load: hovering a link to the
+// home page runs the load too.
+onMount(forgetInvitation);
 </script>
 
 <svelte:head>
