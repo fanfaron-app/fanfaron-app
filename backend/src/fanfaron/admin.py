@@ -443,6 +443,7 @@ class InvitationAdmin(BackofficeView, model=Invitation):
         Invitation.role,
         Invitation.invited_by,
         Invitation.created_at,
+        Invitation.expires_at,
         Invitation.resolved_at,
         Invitation.outcome,
     ]
@@ -450,6 +451,7 @@ class InvitationAdmin(BackofficeView, model=Invitation):
     column_sortable_list = [
         Invitation.role,
         Invitation.created_at,
+        Invitation.expires_at,
         Invitation.resolved_at,
         Invitation.outcome,
     ]
@@ -1523,6 +1525,7 @@ def _mail_labels() -> dict[str, str]:
     labels = {
         "login_code": gettext("Login code"),
         "invitation": gettext("Invitation to a band"),
+        "board_invitation": gettext("Invitation to a band's board"),
         "cover_month_left": gettext("Read-only in 30 days"),
         "cover_week_left": gettext("Read-only in 7 days"),
         "cover_read_only": gettext("Now read-only"),

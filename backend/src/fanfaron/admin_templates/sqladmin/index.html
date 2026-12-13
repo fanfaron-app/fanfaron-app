@@ -86,7 +86,7 @@
               {{ band_link(invitation.fanfare) }}
               {% if not invitation.board_joined %}<span class="badge bg-red-lt ms-2">{{ _("Nobody on the board yet") }}</span>{% endif %}
             </td>
-            <td>{{ invitation.contact }}</td>
+            <td>{{ invitation.contact }}{% if invitation.expired %}<span class="badge bg-secondary-lt ms-2">{{ _("Expired") }}</span>{% endif %}</td>
             <td class="text-secondary">{{ days_ago(invitation.invited_at, now) }}</td>
           </tr>
           {% endfor %}

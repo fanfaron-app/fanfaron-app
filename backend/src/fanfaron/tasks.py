@@ -35,6 +35,10 @@ from fanfaron.services.event_notifications import (
     run_event_notification_check,
     run_event_status_check,
 )
+from fanfaron.services.invitations import (
+    expire_invitations,
+    forget_expired_identifiers,
+)
 from fanfaron.services.member_notifications import run_role_check
 from fanfaron.services.otp import purge_expired_otps
 
@@ -248,6 +252,15 @@ async def send_cover_reminders_impl() -> None:
         await redis.aclose()
 
 
+async def expire_invitations_impl() -> None:
+    """Close the invitations nobody answered in time, and forget whom the ones
+    the board no longer sees were sent to."""
+    async with async_session() as session:
+        await expire_invitations(session)
+        await forget_expired_identifiers(session)
+        await session.commit()
+
+
 async def run_billing_impl() -> None:
     """Charge the periods due and end the subscriptions whose time has come."""
     async with async_session() as session:
@@ -272,6 +285,10 @@ purge_stale_demos_task = dramatiq.actor(periodic=cron("50 3 * * *"))(
 )
 purge_band_exports_task = dramatiq.actor(periodic=cron("55 3 * * *"))(
     purge_band_exports_impl
+)
+# Hourly, so an invitation leaves the lists soon after it lapsed.
+expire_invitations_task = dramatiq.actor(periodic=cron("5 * * * *"))(
+    expire_invitations_impl
 )
 # Soon after midnight in Paris, winter or summer.
 record_daily_usage_task = dramatiq.actor(periodic=cron("30 0 * * *"))(

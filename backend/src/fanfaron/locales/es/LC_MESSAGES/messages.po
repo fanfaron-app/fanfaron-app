@@ -243,6 +243,10 @@ msgid "Inter-band"
 msgstr "Encuentro de bandas"
 
 #, python-brace-format
+msgid "Invitation to join the board of {band}"
+msgstr "Invitación para unirte a la junta directiva de {band}"
+
+#, python-brace-format
 msgid "Invitation to join {band}"
 msgstr "Invitación para unirte a {band}"
 
@@ -454,6 +458,10 @@ msgstr "La exportación de {band} está lista para descargar"
 msgid "The folders hold the files as they were uploaded: sheet music, attachments, receipts and invoices."
 msgstr "Las carpetas contienen los ficheros tal como se subieron: partituras, adjuntos, justificantes y facturas."
 
+#, python-brace-format
+msgid "The invitation is valid until {day}."
+msgstr "La invitación es válida hasta el {day}."
+
 msgid "The next payments come on the same day each month."
 msgstr "Los pagos siguientes serán el mismo día cada mes."
 
@@ -567,6 +575,17 @@ msgid "You get this email because you sit on the board of {band} on"
 msgstr "Recibes este correo porque formas parte de la junta directiva de {band} en"
 
 #, python-brace-format
+msgid "You've been invited to join the board of {band} on Fanfaron."
+msgstr "Te han invitado a unirte a la junta directiva de {band} en Fanfaron."
+
+#. TRANSLATORS: a text message. Use only letters of the GSM 7-bit alphabet
+#. (no á, í, ó, ú, ã, õ, ê, ç…): a single other letter halves its length and
+#. doubles its cost.
+#, python-brace-format
+msgid "You've been invited to join the board of {band} on Fanfaron. {url}"
+msgstr "Te han invitado a unirte a la junta directiva de {band} en Fanfaron: {url}"
+
+#, python-brace-format
 msgid "You've been invited to join {band} on Fanfaron."
 msgstr "Te han invitado a unirte a {band} en Fanfaron."
 
@@ -669,8 +688,9 @@ msgstr "La eliminación de {fanfare} está programada"
 msgid "{host} - Code: {code} (valid {minutes} min)"
 msgstr "{host} - Clave: {code} (caduca en {minutes} min)"
 
-#. TRANSLATORS: {label} is an event's name or type, such as "Rehearsal". {day}
-#. is the day it starts, such as "Saturday, June 1".
+#. TRANSLATORS: {label} is an event's name or type, such as "Rehearsal",
+#. after the name of its group when it has one, such as "Dunkirk carnival ·
+#. Rehearsal". {day} is the day it starts, such as "Saturday, June 1".
 #, python-brace-format
 msgid "{label} on {day}"
 msgstr "{label} del {day}"

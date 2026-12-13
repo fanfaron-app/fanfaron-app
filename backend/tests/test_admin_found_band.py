@@ -136,7 +136,9 @@ async def test_board_invitations_speak_the_operator_language(client):
             headers={"Accept-Language": "fr"},
         )
 
-    assert mail.call_args[0][1] == "Invitation à rejoindre Les Cuivres Polis"
+    assert (
+        mail.call_args[0][1] == "Invitation à rejoindre le bureau de Les Cuivres Polis"
+    )
 
 
 @pytest.mark.asyncio

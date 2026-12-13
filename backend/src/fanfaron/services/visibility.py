@@ -18,6 +18,14 @@ from fanfaron.services.storage import avatar_url
 ANONYMIZED_NAME = "Deleted user"
 
 
+def inviter_name(user: User | None) -> str | None:
+    """The name of whoever sent an invitation. None when the team sent it, or
+    the account is nameless or was closed."""
+    if user is None or user.name in ("", ANONYMIZED_NAME):
+        return None
+    return user.name
+
+
 def visible_avatar(member: Musician | None) -> str | None:
     """The avatar to show for a member. A portrait is personal data served from
     a public bucket, so it goes away with the membership; unlike the contact

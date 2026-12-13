@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { memberNeighbors } from './members';
+import { memberName, memberNeighbors } from './members';
 
 /** A musician of the members list. */
 function mu(id: string, state: 'pending' | 'member' | 'left' = 'member') {
@@ -42,5 +42,22 @@ describe('memberNeighbors', () => {
             previous: null,
             next: null,
         });
+    });
+});
+
+describe('memberName', () => {
+    it('writes the phone number of an invitation the local way', () => {
+        const invited = { user_name: '+33612345678', is_pending: true };
+        expect(memberName(invited)).toBe('06 12 34 56 78');
+        expect(
+            memberName({ ...invited, is_pending: false, is_expired: true }),
+        ).toBe('06 12 34 56 78');
+    });
+
+    it('leaves a name and an address as they are', () => {
+        expect(memberName({ user_name: 'Ana', is_pending: false })).toBe('Ana');
+        expect(
+            memberName({ user_name: 'ana@example.com', is_pending: true }),
+        ).toBe('ana@example.com');
     });
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-import { ReceiptEuro } from '@lucide/svelte';
+import { Crown, ReceiptEuro } from '@lucide/svelte';
 import { createMutation, createQuery } from '@tanstack/svelte-query';
 import Avatar from '#lib/components/Avatar.svelte';
 import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -11,15 +11,15 @@ import SegmentedChoice from '#lib/components/SegmentedChoice.svelte';
 import SkeletonList from '#lib/components/SkeletonList.svelte';
 import ZoomableAvatar from '#lib/components/ZoomableAvatar.svelte';
 import { writeErrorMessage } from '#lib/errors.ts';
-import { displayLocale } from '#lib/format.ts';
+import { displayLocale, formatDayMonth } from '#lib/format.ts';
 import { dietLabel, garmentLabel } from '#lib/logistics.ts';
-import { roleLabel } from '#lib/members.ts';
+import { memberName, roleLabel } from '#lib/members.ts';
 import { refreshMembership } from '#lib/membership.ts';
 import {
     type MusicianUpdate,
     updateMusicianOptions,
 } from '#lib/mutations/musicians.ts';
-import { writeDelete } from '#lib/mutations/write.ts';
+import { writeDelete, writeJson } from '#lib/mutations/write.ts';
 import { blockedOffline } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { formatPhone } from '#lib/phone.ts';
@@ -45,6 +45,8 @@ interface Props {
 let { data, preview = false, committed = false, musicianId }: Props = $props();
 
 const ROLES = ['MEMBER', 'BOARD', 'GUEST'] as const;
+// What an invitation may offer: a guest is not invited.
+const OFFERS = ['MEMBER', 'BOARD'] as const;
 // What a musician off the board may set on their own card: the board seat is
 // handed out, never taken.
 const OWN_ROLES = ['MEMBER', 'GUEST'] as const;
@@ -59,7 +61,9 @@ const isBoard = $derived(data.musician.is_board);
 const query = createQuery(() => musiciansOptions(slug));
 const list = $derived(query.data ?? []);
 const musician = $derived(list.find((mu) => mu.id === id) ?? null);
-const displayName = $derived(musician?.user_name || m.musicians_newUser());
+const displayName = $derived(
+    musician ? memberName(musician) : m.musicians_newUser(),
+);
 const boardCount = $derived(
     list.filter((mu) => !mu.is_pending && !mu.has_left && mu.is_board).length,
 );
@@ -198,6 +202,26 @@ const cancelMutation = createMutation(() => ({
     },
 }));
 
+// The role an invitation offers. The answer carries the date the invitation
+// lapses, which a board seat may bring closer.
+const offerMutation = createMutation(() => ({
+    scope: { id: `musician-${id}` },
+    mutationFn: ({ mid, role }: { mid: string; role: 'MEMBER' | 'BOARD' }) =>
+        writeJson<MusicianItem>(
+            'PATCH',
+            `/api/fanfare/${slug}/invitations/${mid}`,
+            { role },
+        ),
+    onSuccess: (updated: MusicianItem) => upsert(updated),
+    onError: (err: Error) => {
+        error = writeErrorMessage(err, m.musicians_failedToUpdate);
+        // Answered or lapsed meanwhile: show the list as it stands.
+        queryClient.invalidateQueries({
+            queryKey: musiciansOptions(slug).queryKey,
+        });
+    },
+}));
+
 const removeMutation = createMutation(() => ({
     scope: { id: `musician-${id}` },
     mutationFn: (mid: string) =>
@@ -217,6 +241,7 @@ const removeMutation = createMutation(() => ({
 const busy = $derived(
     roleMutation.isPending ||
         instrumentMutation.isPending ||
+        offerMutation.isPending ||
         cancelMutation.isPending ||
         removeMutation.isPending,
 );
@@ -291,6 +316,14 @@ function updateInstrument(instrumentId: string | null) {
     instrumentMutation.mutate({ primary_instrument_id: instrumentId });
 }
 
+/** Offer another role in the invitation shown. */
+function changeOffer(role: 'MEMBER' | 'BOARD') {
+    if (!musician || musician.role === role) return;
+    if (blockedOffline()) return;
+    error = '';
+    offerMutation.mutate({ mid: musician.id, role });
+}
+
 function cancelInvitation() {
     if (!musician) return;
     if (blockedOffline()) return;
@@ -308,12 +341,12 @@ function removeMusician() {
 
 <svelte:head>
 	{#if !preview}
-		<title>{musician?.user_name || m.fanfare_navMembers()} - {data.fanfare.name} - Fanfaron</title>
+		<title>{musician ? displayName : m.fanfare_navMembers()} - {data.fanfare.name} - Fanfaron</title>
 	{/if}
 </svelte:head>
 
 {#if !preview || committed}
-	<PageHeader title={musician?.user_name || m.fanfare_navMembers()} actions={headerActions} backHref={listHref} />
+	<PageHeader title={musician ? displayName : m.fanfare_navMembers()} actions={headerActions} backHref={listHref} />
 {/if}
 
 {#if error}
@@ -385,11 +418,41 @@ function removeMusician() {
 		<!-- Board management -->
 		{#if isBoard && !musician.has_left}
 			{#if musician.is_pending}
-				<div class="border-t border-surface-200-800 pt-6 space-y-3">
-					<p class="text-sm text-surface-500">{m.musicians_awaitingResponse()}</p>
+				<div class="border-t border-surface-200-800 pt-6 space-y-4">
+					<div class="space-y-1 text-sm">
+						<p>
+							{musician.invited_by_name
+								? m.musicians_sentOnBy({ date: formatDayMonth(musician.created_at), name: musician.invited_by_name })
+								: m.musicians_sentOn({ date: formatDayMonth(musician.created_at) })}
+						</p>
+						<p class="text-surface-500">
+							{musician.invitation_expires_at
+								? m.musicians_awaitingUntil({ date: formatDayMonth(musician.invitation_expires_at) })
+								: m.musicians_awaitingResponse()}
+						</p>
+					</div>
+					<!-- The same control as a member's role, for the role offered.
+					     The person sees the new role on their invitation. -->
+					<fieldset class="space-y-1">
+						<legend id="{uid}-offer" class="text-xs font-medium text-surface-500 mb-1">{m.musicians_offeredRole()}</legend>
+						{#key musician.id}
+							<SegmentedChoice
+								manual
+								labelledby="{uid}-offer"
+								options={OFFERS.map((option) => ({
+									value: option,
+									label: roleLabel(option),
+									icon: option === 'BOARD' ? Crown : undefined,
+								}))}
+								value={musician.role === 'BOARD' ? 'BOARD' : musician.role === 'MEMBER' ? 'MEMBER' : null}
+								onchange={(role) => { if (!busy) changeOffer(role); }}
+							/>
+						{/key}
+						<p class="text-xs text-surface-500">{m.musicians_offeredRoleHint()}</p>
+					</fieldset>
 					<button
 						type="button"
-						class="btn preset-filled-error-500 w-full"
+						class="btn preset-outlined-error-500 w-full"
 						disabled={busy}
 						onclick={cancelInvitation}
 					>

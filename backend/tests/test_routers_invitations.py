@@ -87,6 +87,7 @@ async def test_get_link_info_returns_band_and_instruments(
     assert data["fanfare"]["name"] == "Brass Crew"
     assert data["fanfare"]["slug"] == fanfare.slug
     assert [i["kind"] for i in data["instruments"]] == ["TRUMPET", "TUBA"]
+    assert datetime.fromisoformat(data["expires_at"]) > datetime.now(UTC)
 
 
 @pytest.mark.asyncio

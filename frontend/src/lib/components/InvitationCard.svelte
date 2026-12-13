@@ -3,6 +3,18 @@
 // the card mounts again: the invitation reopened from the feed, or the window
 // crossing the breakpoint of the activity page.
 const picked: Record<string, string> = $state({});
+
+/** A band's shareable link, opened by someone the band did not invite by
+ *  name. */
+export interface LinkOffer {
+    token: string;
+    name: string;
+    slug: string;
+    logo: string | null;
+    instruments: { id: string; kind: string }[];
+    /** When the link stops working. Absent from an older server. */
+    expiresAt: string | null;
+}
 </script>
 
 <script lang="ts">
@@ -11,7 +23,8 @@ import { createMutation, createQuery } from '@tanstack/svelte-query';
 import BandAvatar from '#lib/components/BandAvatar.svelte';
 import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 import InstrumentIcon from '#lib/components/InstrumentIcon.svelte';
-import { WriteError, writeErrorMessage } from '#lib/errors.ts';
+import { refusedWith, writeErrorMessage } from '#lib/errors.ts';
+import { formatDayMonth } from '#lib/format.ts';
 import { instrumentKindLabel } from '#lib/instruments.ts';
 import { blockedOffline, offlineGuard } from '#lib/offline/guard.ts';
 import { writeJson } from '#lib/mutations/write.ts';
@@ -21,70 +34,151 @@ import { auth, type Fanfare } from '#lib/stores/auth.ts';
 import { coarsePointer } from '#lib/stores/device.ts';
 
 interface Props {
-    fanfare: Fanfare;
-    /** The level of the band's name: under the page's title, or under a list
-     *  heading. */
-    headingLevel?: 2 | 3;
+    /** A personal invitation: the band, as the account's bands list it. */
+    fanfare?: Fanfare;
+    /** Or a shareable link, when there is no personal invitation. */
+    link?: LinkOffer;
+    /** A link was followed: the band it joined. */
+    onjoined?: (slug: string) => void;
+    /** "Not now" on a link: nothing is recorded, the link stays valid. */
+    ondismiss?: () => void;
+    /** The level of the band's name: the page's title, under it, or under a
+     *  list heading. */
+    headingLevel?: 1 | 2 | 3;
 }
 
 interface InvitationPreview {
     instruments: { id: string; kind: string }[];
 }
 
-let { fanfare, headingLevel = 3 }: Props = $props();
+let {
+    fanfare,
+    link,
+    onjoined,
+    ondismiss,
+    headingLevel = 3,
+}: Props = $props();
 
 const uid = $props.id();
 
+// One of the two is given. The band is drawn the same way from either.
+const band = $derived(
+    fanfare ??
+        ({ ...(link as LinkOffer), tagline: null } satisfies Pick<
+            Fanfare,
+            'name' | 'slug' | 'logo' | 'tagline'
+        >),
+);
+const isBoard = $derived(!!fanfare?.is_board);
+
 const query = createQuery(() => ({
-    queryKey: qk.invitation(fanfare.slug),
+    queryKey: qk.invitation(band.slug),
     queryFn: () =>
-        apiQuery<InvitationPreview>(`/api/fanfare/${fanfare.slug}/invitation`),
+        apiQuery<InvitationPreview>(`/api/fanfare/${band.slug}/invitation`),
+    // A link brings its instruments along.
+    enabled: !!fanfare,
 }));
 
 // A preview that failed for good leaves no list: the invitation can still be
 // joined, just without the question.
-const loading = $derived(query.isPending);
-const instruments = $derived(query.data?.instruments ?? []);
+const loading = $derived(!!fanfare && query.isPending);
+// Instruments the band refused while this card was open: a link's list
+// comes with the page and is not asked again.
+let refused = $state<string[]>([]);
+const instruments = $derived(
+    fanfare
+        ? (query.data?.instruments ?? [])
+        : (link?.instruments ?? []).filter((i) => !refused.includes(i.id)),
+);
 // Nothing to pick and nothing to explain: when wide enough, the card fits on
 // one line, its actions beside the name.
-const compact = $derived(
-    !loading && instruments.length === 0 && !fanfare.is_board,
-);
+const compact = $derived(!loading && instruments.length === 0 && !isBoard);
+// Who invited, and until when the invitation or the link holds: an older
+// server sends neither.
+const invitedBy = $derived(fanfare?.invited_by_name ?? null);
+const validUntil = $derived.by(() => {
+    if (fanfare?.invitation_expires_at) {
+        return m.dashboard_validUntil({
+            date: formatDayMonth(fanfare.invitation_expires_at),
+        });
+    }
+    if (link?.expiresAt) {
+        return m.join_viaLink({ date: formatDayMonth(link.expiresAt) });
+    }
+    return '';
+});
+// A board seat may be turned down for a member's place, unless the band has
+// nobody else to run it.
+const mayJoinAsMember = $derived(isBoard && !fanfare?.board_seat_needed);
 
 let error = $state('');
 let declineOpen = $state(false);
 
 /** Pick an instrument, or drop it when it was already picked. */
 function togglePick(id: string) {
-    picked[fanfare.slug] = picked[fanfare.slug] === id ? '' : id;
+    picked[band.slug] = picked[band.slug] === id ? '' : id;
 }
 
-// The account's bands change: the shell is drawn from them.
+/** How to join: with the picked instrument, and as a member in place of the
+ *  board seat offered, or with the role offered. */
+interface Joining {
+    instrumentId: string | null;
+    asMember: boolean;
+}
+
+// The account's bands change: the shell is drawn from them. A link answers
+// the band it joined.
 const joinMutation = createMutation(() => ({
-    mutationFn: (instrumentId: string | null) =>
-        writeJson('POST', `/api/fanfare/${fanfare.slug}/invitations/accept`, {
-            primary_instrument_id: instrumentId,
-        }),
-    onSuccess: () => {
-        delete picked[fanfare.slug];
-        return followUp(auth.check(true));
+    mutationFn: ({ instrumentId, asMember }: Joining) =>
+        link
+            ? writeJson<{ slug: string }>(
+                  'POST',
+                  `/api/invitations/link/${link.token}/redeem`,
+                  { primary_instrument_id: instrumentId },
+              )
+            : writeJson<{ slug: string }>(
+                  'POST',
+                  `/api/fanfare/${band.slug}/invitations/accept`,
+                  {
+                      primary_instrument_id: instrumentId,
+                      ...(asMember ? { role: 'MEMBER' } : {}),
+                  },
+              ),
+    onSuccess: async (answer: { slug: string }) => {
+        delete picked[band.slug];
+        await followUp(auth.check(true));
+        if (link) onjoined?.(answer.slug);
     },
     onError: (err: Error) => {
-        error = writeErrorMessage(err, m.dashboard_failedToAccept);
-        if (err instanceof WriteError && err.status === 400) {
+        error = writeErrorMessage(
+            err,
+            link ? m.join_failed : m.dashboard_failedToAccept,
+        );
+        if (refusedWith(err, 'invalid_instrument')) {
             // The picked instrument is gone from the band: drop it and show
             // the instruments the band has now.
-            picked[fanfare.slug] = '';
+            if (link && picked[band.slug]) {
+                refused = [...refused, picked[band.slug]];
+            }
+            picked[band.slug] = '';
             queryClient.invalidateQueries({
-                queryKey: qk.invitation(fanfare.slug),
+                queryKey: qk.invitation(band.slug),
             });
+        }
+        if (
+            refusedWith(err, 'board_seat_needed') ||
+            refusedWith(err, 'role_not_offered')
+        ) {
+            // The band's board changed meanwhile: draw the choices it allows
+            // now.
+            followUp(auth.check(true));
         }
     },
 }));
 
 const declineMutation = createMutation(() => ({
     mutationFn: () =>
-        writeJson('POST', `/api/fanfare/${fanfare.slug}/invitations/decline`),
+        writeJson('POST', `/api/fanfare/${band.slug}/invitations/decline`),
     onSuccess: () => followUp(auth.check(true)),
     onError: (err: Error) => {
         error = writeErrorMessage(err, m.dashboard_failedToDecline);
@@ -94,10 +188,13 @@ const declineMutation = createMutation(() => ({
 const busy = $derived(joinMutation.isPending || declineMutation.isPending);
 
 /** Join the band, with the picked instrument if there is one. */
-function join() {
+function join(asMember = false) {
     if (blockedOffline()) return;
     error = '';
-    joinMutation.mutate(picked[fanfare.slug] || null);
+    joinMutation.mutate({
+        instrumentId: picked[band.slug] || null,
+        asMember,
+    });
 }
 
 /** Decline the invitation for good, once confirmed. */
@@ -114,19 +211,48 @@ function decline() {
 		type="button"
 		class="btn preset-filled-primary-500 {$coarsePointer ? 'h-12' : ''}"
 		disabled={busy || loading}
-		onclick={join}
+		onclick={() => join()}
 	>
-		{joinMutation.isPending ? m.join_joining() : m.join_submit()}
+		{#if joinMutation.isPending && !joinMutation.variables?.asMember}
+			{m.join_joining()}
+		{:else}
+			{isBoard ? m.dashboard_joinBoard() : m.join_submit()}
+		{/if}
 	</button>
-	<button
-		use:offlineGuard
-		type="button"
-		class="btn hover:preset-tonal text-primary-800-200 {$coarsePointer ? 'h-12' : ''}"
-		disabled={busy}
-		onclick={() => (declineOpen = true)}
-	>
-		{m.dashboard_decline()}
-	</button>
+	{#if mayJoinAsMember}
+		<button
+			use:offlineGuard
+			type="button"
+			class="btn preset-tonal {$coarsePointer ? 'h-12' : ''}"
+			disabled={busy || loading}
+			onclick={() => join(true)}
+		>
+			{joinMutation.isPending && joinMutation.variables?.asMember
+				? m.join_joining()
+				: m.dashboard_joinAsMember()}
+		</button>
+	{/if}
+	{#if link}
+		<!-- A link is not refused: it stays valid for later. -->
+		<button
+			type="button"
+			class="btn hover:preset-tonal text-primary-800-200 {$coarsePointer ? 'h-12' : ''}"
+			disabled={busy}
+			onclick={() => ondismiss?.()}
+		>
+			{m.join_notNow()}
+		</button>
+	{:else}
+		<button
+			use:offlineGuard
+			type="button"
+			class="btn hover:preset-tonal text-primary-800-200 {$coarsePointer ? 'h-12' : ''}"
+			disabled={busy}
+			onclick={() => (declineOpen = true)}
+		>
+			{m.dashboard_decline()}
+		</button>
+	{/if}
 {/snippet}
 
 <!-- The actions are drawn once and moved by the grid: a second copy, hidden
@@ -140,20 +266,43 @@ function decline() {
 >
 	<div class="grid grid-cols-1 gap-x-4 gap-y-5 {compact ? '@min-[32rem]:grid-cols-[minmax(0,1fr)_auto]' : ''}">
 		<div class="flex items-center gap-4">
-			<BandAvatar logo={fanfare.logo} name={fanfare.name} size={56} />
+			<BandAvatar logo={band.logo} name={band.name} size={56} />
 			<div class="min-w-0 grow space-y-1">
-				<svelte:element this={`h${headingLevel}`} id="{uid}-name" class="text-xl font-semibold wrap-anywhere">{fanfare.name}</svelte:element>
-				{#if fanfare.tagline}
-					<p class="text-sm text-surface-700-300">{fanfare.tagline}</p>
+				<svelte:element this={`h${headingLevel}`} id="{uid}-name" class="text-xl font-semibold wrap-anywhere">{band.name}</svelte:element>
+				{#if band.tagline}
+					<p class="text-sm text-surface-700-300">{band.tagline}</p>
 				{/if}
-				{#if fanfare.is_board}
+				{#if isBoard}
 					<span class="badge preset-tonal-warning gap-1.5">
 						<Crown size={14} aria-hidden="true" />
 						{m.dashboard_boardInvite()}
 					</span>
 				{/if}
+				{#if (!isBoard && invitedBy) || validUntil}
+					<p class="text-sm text-surface-600-400">
+						{#if !isBoard && invitedBy}{m.dashboard_invitedBy({ name: invitedBy })}{' '}{/if}{validUntil}
+					</p>
+				{/if}
 			</div>
 		</div>
+
+		<!-- What the seat involves, before anyone takes it. -->
+		{#if fanfare?.is_board}
+			<div class="space-y-2 rounded-container bg-surface-100-900 p-3 text-sm">
+				<p class="font-semibold">
+					{invitedBy ? m.dashboard_boardIntroFrom({ name: invitedBy }) : m.dashboard_boardIntro()}
+				</p>
+				<ul class="list-disc space-y-0.5 ps-5">
+					<li>{m.dashboard_boardDutyManage()}</li>
+					<li>{m.dashboard_boardDutyExpenses()}</li>
+					<li>{m.dashboard_boardDutyContacts()}</li>
+					<li>{m.dashboard_boardDutyBilling()}</li>
+				</ul>
+				{#if fanfare.board_seat_needed}
+					<p class="text-surface-600-400">{m.dashboard_boardSeatNeeded()}</p>
+				{/if}
+			</div>
+		{/if}
 
 		{#if instruments.length > 0}
 			<fieldset class="space-y-2.5">
@@ -163,7 +312,7 @@ function decline() {
 				</legend>
 				<div class="flex flex-wrap gap-2">
 					{#each instruments as inst (inst.id)}
-						{@const chosen = picked[fanfare.slug] === inst.id}
+						{@const chosen = picked[band.slug] === inst.id}
 						<button
 							type="button"
 							class="chip gap-1.5 {$coarsePointer ? 'h-10 px-4' : 'h-8'} {chosen ? 'preset-filled-primary-100-900' : 'preset-outlined-surface-300-700'}"
@@ -179,7 +328,7 @@ function decline() {
 					{/each}
 				</div>
 			</fieldset>
-		{:else if fanfare.is_board && !loading}
+		{:else if isBoard && !loading}
 			<p class="text-sm text-surface-700-300">{m.dashboard_boardSetupHint()}</p>
 		{/if}
 
@@ -198,7 +347,7 @@ function decline() {
 
 <ConfirmDialog
 	bind:open={declineOpen}
-	description={m.dashboard_declineConfirm({ band: fanfare.name })}
+	description={m.dashboard_declineConfirm({ band: band.name })}
 	confirmLabel={m.dashboard_decline()}
 	onConfirm={decline}
 />

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Fanfaron VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 13:27+0100\n"
+"POT-Creation-Date: 2026-12-13 18:05+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -226,6 +226,10 @@ msgid "Inter-band"
 msgstr ""
 
 #, python-brace-format
+msgid "Invitation to join the board of {band}"
+msgstr ""
+
+#, python-brace-format
 msgid "Invitation to join {band}"
 msgstr ""
 
@@ -437,6 +441,10 @@ msgstr ""
 msgid "The folders hold the files as they were uploaded: sheet music, attachments, receipts and invoices."
 msgstr ""
 
+#, python-brace-format
+msgid "The invitation is valid until {day}."
+msgstr ""
+
 msgid "The next payments come on the same day each month."
 msgstr ""
 
@@ -550,6 +558,17 @@ msgid "You get this email because you sit on the board of {band} on"
 msgstr ""
 
 #, python-brace-format
+msgid "You've been invited to join the board of {band} on Fanfaron."
+msgstr ""
+
+#. TRANSLATORS: a text message. Use only letters of the GSM 7-bit alphabet
+#. (no á, í, ó, ú, ã, õ, ê, ç…): a single other letter halves its length and
+#. doubles its cost.
+#, python-brace-format
+msgid "You've been invited to join the board of {band} on Fanfaron. {url}"
+msgstr ""
+
+#, python-brace-format
 msgid "You've been invited to join {band} on Fanfaron."
 msgstr ""
 
@@ -650,8 +669,9 @@ msgstr ""
 msgid "{host} - Code: {code} (valid {minutes} min)"
 msgstr ""
 
-#. TRANSLATORS: {label} is an event's name or type, such as "Rehearsal". {day}
-#. is the day it starts, such as "Saturday, June 1".
+#. TRANSLATORS: {label} is an event's name or type, such as "Rehearsal",
+#. after the name of its group when it has one, such as "Dunkirk carnival ·
+#. Rehearsal". {day} is the day it starts, such as "Saturday, June 1".
 #, python-brace-format
 msgid "{label} on {day}"
 msgstr ""

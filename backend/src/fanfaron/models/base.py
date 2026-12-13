@@ -27,6 +27,8 @@ class InvitationOutcome(StrEnum):
     WITHDRAWN = "WITHDRAWN"
     """By the band's board, or by the app once it no longer applies: when two
     accounts merge, for a band the person is already in."""
+    EXPIRED = "EXPIRED"
+    """Nobody answered in time."""
 
 
 class AttendanceStatus(StrEnum):

@@ -31,7 +31,7 @@ from fanfaron.models import (
 )
 from fanfaron.services.deletion import BandFiles, delete_band_rows
 from fanfaron.services.demo import demo_of
-from fanfaron.services.invitations import close_invitation
+from fanfaron.services.invitations import close_invitation, expire_invitations
 from fanfaron.services.session import delete_user_sessions
 from fanfaron.services.storage import public_files
 
@@ -78,8 +78,11 @@ async def _merge_invitations(
     """Give the absorbed account's invitations to the account kept.
 
     One invitation waits per band, the kept account's first. One into a band
-    the person is already a member of no longer applies, and is withdrawn.
+    the person is already a member of no longer applies, and is withdrawn. One
+    that lapsed is closed first, so it cannot win over one still running.
     """
+    for user_id in (initiator_id, absorbed_id):
+        await expire_invitations(session, user_id=user_id)
     member_of = set(
         (
             await session.execute(

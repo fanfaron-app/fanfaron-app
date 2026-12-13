@@ -15,10 +15,11 @@ from fanfaron.models import (
     DailyUsage,
     Event,
     Fanfare,
+    InvitationOutcome,
     OTPCode,
     OTPPurpose,
 )
-from tests.factories import FanfareFactory
+from tests.factories import FanfareFactory, InvitationFactory, UserFactory
 
 
 @pytest.fixture
@@ -165,3 +166,42 @@ async def test_run_billing_impl_runs_the_billing_job(async_session, _task_sessio
     session, now = run.await_args.args
     assert session is async_session
     assert now.tzinfo is not None
+
+
+@pytest.mark.asyncio
+async def test_expire_invitations_impl_closes_the_overdue_ones(
+    async_session, _task_session
+):
+    """A lapsed invitation is closed and keeps its identifier for the board.
+    One the board no longer sees forgets it. One still running is left alone."""
+    now = datetime.now(UTC)
+    fanfare = FanfareFactory()
+    users = [UserFactory() for _ in range(3)]
+    async_session.add_all([fanfare, *users])
+    await async_session.commit()
+
+    def invitation(user, **fields):
+        return InvitationFactory(
+            fanfare_id=fanfare.id, user_id=user.id, identifier="x@example.com", **fields
+        )
+
+    overdue = invitation(users[0], expires_at=now - timedelta(hours=1))
+    long_gone = invitation(
+        users[1],
+        expires_at=now - timedelta(days=31),
+        resolved_at=now - timedelta(days=31),
+        outcome=InvitationOutcome.EXPIRED,
+    )
+    running = invitation(users[2], expires_at=now + timedelta(days=1))
+    async_session.add_all([overdue, long_gone, running])
+    await async_session.commit()
+
+    await tasks.expire_invitations_impl()
+
+    for row in (overdue, long_gone, running):
+        await async_session.refresh(row)
+    assert overdue.outcome == InvitationOutcome.EXPIRED
+    assert overdue.resolved_at == overdue.expires_at
+    assert overdue.identifier == "x@example.com"
+    assert long_gone.identifier is None
+    assert running.resolved_at is None

@@ -94,6 +94,20 @@ export function formatWeekday(iso: string, allDay = false): string {
     return formatEventDay(iso, allDay, options);
 }
 
+/** Format an ISO date string as a day in words (e.g. "December 27"). The year
+ *  shows when it is not this one. */
+export function formatDayMonth(iso: string): string {
+    const date = new Date(iso);
+    return date.toLocaleDateString(displayLocale(), {
+        day: 'numeric',
+        month: 'long',
+        year:
+            date.getFullYear() === new Date().getFullYear()
+                ? undefined
+                : 'numeric',
+    });
+}
+
 /** Join names the way the reader's language does (e.g. "A, B and C").
  *
  * Intl carries the conjunction and the comma rules across locales, which a

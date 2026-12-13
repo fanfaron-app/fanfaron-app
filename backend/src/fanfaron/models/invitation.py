@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, ClassVar, Optional
 from uuid import UUID, uuid7
 
@@ -50,13 +50,17 @@ class Invitation(TimestampMixin, table=True):
     """The address or number the board typed in. It is the only identity a
     pending invitation exposes: serving the account's own fields back would turn
     the invite form into a lookup service. Cleared once the invitation is
-    declined or withdrawn."""
+    declined or withdrawn. An expired one keeps it while the board still sees
+    it, so it can invite the same person again."""
     role: MusicianRole = Field(default=MusicianRole.MEMBER)
     """The role offered."""
     invited_by_id: UUID | None = Field(
         default=None, foreign_key="user.id", ondelete="SET NULL"
     )
+    expires_at: datetime = Field(sa_type=TZDateTime)
+    """When the invitation lapses if nobody answers it."""
     resolved_at: datetime | None = Field(default=None, sa_type=TZDateTime)
+    """When it was answered. For an expired one, when it lapsed."""
     outcome: InvitationOutcome | None = Field(default=None)
 
     fanfare: "Fanfare" = Relationship()
@@ -78,5 +82,5 @@ class Invitation(TimestampMixin, table=True):
 
     @property
     def is_pending(self) -> bool:
-        """Whether the invitation still waits for an answer."""
-        return self.resolved_at is None
+        """Whether the invitation still waits for an answer, and may get one."""
+        return self.resolved_at is None and self.expires_at > datetime.now(UTC)

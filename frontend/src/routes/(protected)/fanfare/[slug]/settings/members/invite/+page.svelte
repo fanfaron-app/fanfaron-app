@@ -1,13 +1,15 @@
 <script lang="ts">
-import { Check, RefreshCw, UserX } from '@lucide/svelte';
+import { Check, Crown, RefreshCw, UserX } from '@lucide/svelte';
 import { createMutation } from '@tanstack/svelte-query';
 import { untrack } from 'svelte';
 import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 import EmptyState from '#lib/components/EmptyState.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
+import SegmentedChoice from '#lib/components/SegmentedChoice.svelte';
 import { createBandHref, mayCreateBand } from '#lib/demo.ts';
 import { WriteError, writeErrorMessage } from '#lib/errors.ts';
 import { displayLocale } from '#lib/format.ts';
+import { roleLabel } from '#lib/members.ts';
 import { writeJson } from '#lib/mutations/write.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -26,6 +28,8 @@ const onboarding = $derived(page.url.searchParams.get('onboarding') === '1');
 const isDemo = $derived(!!$userFanfares.find((f) => f.slug === slug)?.is_demo);
 
 let identifier = $state('');
+// The role offered. A board seat waits for the person to accept it.
+let role = $state<'MEMBER' | 'BOARD'>('MEMBER');
 let error = $state('');
 // Who was invited from this screen and how they were told, shown back while
 // onboarding.
@@ -110,6 +114,7 @@ $effect(() => {
     const bandSlug = slug;
     untrack(() => {
         identifier = '';
+        role = 'MEMBER';
         sentTo = [];
         error = '';
         copied = false;
@@ -195,16 +200,17 @@ function inviteErrorMessage(err: unknown): string {
 interface Invitation {
     bandSlug: string;
     invited: string;
+    offered: 'MEMBER' | 'BOARD';
 }
 
 // The roster lists the invitee as pending. Every band's roster is invalidated:
 // the options follow the band shown, which may have changed since the call.
 const inviteMutation = createMutation(() => ({
-    mutationFn: ({ bandSlug, invited }: Invitation) =>
+    mutationFn: ({ bandSlug, invited, offered }: Invitation) =>
         writeJson<{ sent_by: 'email' | 'sms' }>(
             'POST',
             `/api/fanfare/${bandSlug}/musicians/invite`,
-            { identifier: invited },
+            { identifier: invited, role: offered },
         ),
     meta: { invalidates: [['musicians']] },
     onSuccess: (answer, { bandSlug, invited }) => {
@@ -213,7 +219,11 @@ const inviteMutation = createMutation(() => ({
             return followUp(goto(`/fanfare/${slug}/settings/members`));
         }
         sentTo = [...sentTo, { identifier: invited, by: answer.sent_by }];
-        if (identifier.trim() === invited) identifier = '';
+        // Back to a member's place: the next person is rarely for the board.
+        if (identifier.trim() === invited) {
+            identifier = '';
+            role = 'MEMBER';
+        }
     },
     onError: (err: Error, { bandSlug }) => {
         if (bandSlug === slug) error = inviteErrorMessage(err);
@@ -228,7 +238,11 @@ function handleSubmit(e: SubmitEvent) {
     error = '';
     // Taken now: the field may already hold the next address by the time the
     // answer comes back.
-    inviteMutation.mutate({ bandSlug: slug, invited: identifier.trim() });
+    inviteMutation.mutate({
+        bandSlug: slug,
+        invited: identifier.trim(),
+        offered: role,
+    });
 }
 </script>
 
@@ -340,6 +354,23 @@ function handleSubmit(e: SubmitEvent) {
 				</button>
 			</div>
 		</div>
+
+		<!-- The same control as the role on a musician's card. -->
+		<fieldset class="space-y-1">
+			<legend id="invite-role" class="field-label mb-1">{m.musicians_roleLabel()}</legend>
+			<SegmentedChoice
+				labelledby="invite-role"
+				options={[
+					{ value: 'MEMBER', label: roleLabel('MEMBER') },
+					{ value: 'BOARD', label: roleLabel('BOARD'), icon: Crown },
+				]}
+				value={role}
+				onchange={(value) => (role = value)}
+			/>
+			{#if role === 'BOARD'}
+				<p class="text-xs text-surface-500">{m.invite_boardHint()}</p>
+			{/if}
+		</fieldset>
 
 		{#if error}
 			<p id="invite-error" class="text-error-600-400 text-sm" role="alert">{error}</p>

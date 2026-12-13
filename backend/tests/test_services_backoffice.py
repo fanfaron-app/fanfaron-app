@@ -116,6 +116,76 @@ async def test_a_board_invitation_to_a_band_with_a_board_says_so(async_session):
     assert invitation.board_joined
 
 
+async def test_an_expired_board_invitation_stays_while_the_band_is_empty(
+    async_session,
+):
+    """Nobody answered in time and nobody sits on the board: the band would be
+    lost from view. Once the person is invited again, the old one goes."""
+    expired = {
+        "expires_at": NOW - timedelta(days=6),
+        "resolved_at": NOW - timedelta(days=6),
+        "outcome": InvitationOutcome.EXPIRED,
+    }
+    empty, again = FanfareFactory(), FanfareFactory()
+    user, _invitation = _board_invitation(
+        again, days=20, contact="bea@example.com", **expired
+    )
+    await _add(
+        async_session,
+        empty,
+        again,
+        *_board_invitation(empty, days=20, **expired),
+        user,
+        _invitation,
+        InvitationFactory(
+            user_id=user.id,
+            fanfare_id=again.id,
+            role=MusicianRole.BOARD,
+            created_at=NOW - timedelta(days=1),
+        ),
+    )
+
+    [invitation] = await waiting_board_invitations(async_session, NOW)
+
+    assert invitation.fanfare.id == empty.id
+    assert invitation.expired
+
+
+async def test_a_board_invitation_a_band_sent_is_not_listed(async_session):
+    """Only those the team sent: a band inviting a second board member in the
+    app is its own business."""
+    fanfare = FanfareFactory()
+    inviter = UserFactory()
+    await _add(
+        async_session,
+        fanfare,
+        inviter,
+        *_board_invitation(fanfare, days=12, invited_by_id=inviter.id),
+    )
+
+    assert await waiting_board_invitations(async_session, NOW) == []
+
+
+async def test_an_expired_board_invitation_goes_once_its_contact_is_forgotten(
+    async_session,
+):
+    """Past 30 days, its contact is cleared: the row would say nothing."""
+    empty = FanfareFactory()
+    await _add(
+        async_session,
+        empty,
+        *_board_invitation(
+            empty,
+            days=60,
+            expires_at=NOW - timedelta(days=31),
+            resolved_at=NOW - timedelta(days=31),
+            outcome=InvitationOutcome.EXPIRED,
+        ),
+    )
+
+    assert await waiting_board_invitations(async_session, NOW) == []
+
+
 @pytest.mark.parametrize(
     ("days", "fields"),
     [
@@ -303,8 +373,10 @@ async def test_an_account_that_used_the_app_without_a_band_is_listed(async_sessi
 
 async def test_accounts_in_a_band_or_that_never_came_are_not_listed(async_session):
     """An invited account is in a band; one that never opened the app is the
-    trace of a declined invitation; a made-up musician is no one."""
+    trace of a declined invitation; a made-up musician is no one. An account
+    whose invitation lapsed is in no band."""
     fanfare = FanfareFactory()
+    lapsed = UserFactory(name="Lou")
     invited = UserFactory()
     never_came = UserFactory()
     made_up = UserFactory(demo_fanfare_id=fanfare.id)
@@ -315,11 +387,20 @@ async def test_accounts_in_a_band_or_that_never_came_are_not_listed(async_sessio
         never_came,
         made_up,
         InvitationFactory(user_id=invited.id, fanfare_id=fanfare.id),
+        lapsed,
+        InvitationFactory(
+            user_id=lapsed.id,
+            fanfare_id=fanfare.id,
+            expires_at=datetime.now(UTC) - timedelta(minutes=1),
+        ),
         _seen(invited, days=1),
         _seen(made_up, days=1),
+        _seen(lapsed, days=1),
     )
 
-    assert await bandless_accounts(async_session) == []
+    accounts = await bandless_accounts(async_session)
+
+    assert [a.user.name for a in accounts] == ["Lou"]
 
 
 async def test_an_account_that_left_its_band_is_listed(async_session):

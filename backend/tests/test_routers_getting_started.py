@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fanfaron.config import settings
 from fanfaron.database import get_session
 from fanfaron.main import app
-from fanfaron.models import Fanfare, Musician, MusicianRole
+from fanfaron.models import Fanfare, InvitationOutcome, Musician, MusicianRole
 from fanfaron.routers.dependencies import get_redis
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests.factories import (
@@ -122,6 +122,19 @@ async def test_the_steps_follow_what_the_band_holds(
     await _musician(async_session, fanfare, MusicianRole.MEMBER, pending=True)
     await _musician(async_session, fanfare, MusicianRole.MEMBER)
     await _musician(async_session, fanfare, MusicianRole.BOARD)
+    # One who never answered still counts: the board did invite them.
+    lapsed = UserFactory()
+    async_session.add(lapsed)
+    await async_session.commit()
+    async_session.add(
+        InvitationFactory(
+            user_id=lapsed.id,
+            fanfare_id=fanfare.id,
+            expires_at=datetime.now(UTC) - timedelta(days=1),
+            resolved_at=datetime.now(UTC) - timedelta(days=1),
+            outcome=InvitationOutcome.EXPIRED,
+        )
+    )
     # One whose account is gone no longer counts.
     gone = await _musician(async_session, fanfare, MusicianRole.MEMBER)
     gone.left_at = datetime.now(UTC)
@@ -143,7 +156,7 @@ async def test_the_steps_follow_what_the_band_holds(
             {"key": "sheet_music", "done": False},
             {"key": "announcement", "done": True},
         ],
-        "invited": 2,
+        "invited": 3,
         "closed": False,
     }
 

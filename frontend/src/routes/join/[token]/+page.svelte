@@ -12,19 +12,18 @@ import {
 import { onMount } from 'svelte';
 import { get } from 'svelte/store';
 import { apiFetch, apiUrl, ServerDownError } from '#lib/api.ts';
-import InstrumentPickerField from '#lib/components/InstrumentPickerField.svelte';
+import InvitationCard from '#lib/components/InvitationCard.svelte';
 import LoginForm from '#lib/components/LoginForm.svelte';
 import PublicFooter from '#lib/components/PublicFooter.svelte';
 import SignedInAs from '#lib/components/SignedInAs.svelte';
 import StatusScreen from '#lib/components/StatusScreen.svelte';
-import { readApiError } from '#lib/errors.ts';
 import {
     forgetInvitation,
     JOIN_TOKEN_KEY,
     rememberInvitation,
 } from '#lib/invitation.ts';
 import * as m from '#lib/paraglide/messages.js';
-import { auth, currentUser } from '#lib/stores/auth.ts';
+import { auth, currentUser, userFanfares } from '#lib/stores/auth.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
@@ -41,11 +40,10 @@ type Status =
     | 'failed';
 let status = $state<Status>('loading');
 let bandName = $state('');
+let bandSlug = $state('');
 let bandLogo = $state<string | null>(null);
 let instruments = $state<{ id: string; kind: string }[]>([]);
-let selectedInstrument = $state('');
-let joining = $state(false);
-let error = $state('');
+let expiresAt = $state<string | null>(null);
 /** Why the link could not be checked: no network, or a server that failed. */
 let failure = $state<'offline' | 'server'>('server');
 
@@ -111,8 +109,10 @@ async function load(): Promise<void> {
 
     const data = await info.json();
     bandName = data.fanfare.name;
+    bandSlug = data.fanfare.slug;
     bandLogo = data.fanfare.logo;
     instruments = data.instruments;
+    expiresAt = data.expires_at ?? null;
     // Remembered so the sign-in and identity steps can bring the user back,
     // and say on the way which band they are joining.
     rememberInvitation(token, { name: bandName, logo: bandLogo });
@@ -133,7 +133,55 @@ async function load(): Promise<void> {
         return;
     }
 
+    // Already in the band: the link has nothing more to offer.
+    if (get(userFanfares).some((f) => f.slug === bandSlug && !f.is_pending)) {
+        forgetInvitation();
+        goto(`/fanfare/${bandSlug}/activity`, { replace: true });
+        return;
+    }
+
     status = 'ready';
+}
+
+// Someone the band also invited by name answers that invitation, with its
+// choices (a board seat or a member's place), rather than the link.
+const personal = $derived(
+    $userFanfares.find((f) => f.slug === bandSlug && f.is_pending),
+);
+
+// Once the personal invitation is answered it leaves the account's bands:
+// joined, the band's feed opens; declined, the home page.
+let answering = false;
+$effect(() => {
+    // Signed out meanwhile: the next account starts afresh.
+    if (status !== 'ready') {
+        answering = false;
+        return;
+    }
+    if (personal) {
+        answering = true;
+        return;
+    }
+    if (!answering) return;
+    answering = false;
+    forgetInvitation();
+    const joined = $userFanfares.some(
+        (f) => f.slug === bandSlug && !f.is_pending,
+    );
+    goto(joined ? `/fanfare/${bandSlug}/activity` : '/', { replace: true });
+});
+
+/** The link was followed: open the band it joined. */
+function joined(slug: string) {
+    forgetInvitation();
+    goto(`/fanfare/${slug}/activity`);
+}
+
+/** "Not now": back home. The link stays valid, but signing in again no
+ *  longer leads here. */
+function dismiss() {
+    forgetInvitation();
+    goto('/');
 }
 
 onMount(check);
@@ -143,35 +191,6 @@ onMount(check);
 $effect(() => {
     if (status === 'ready' && !$currentUser) status = 'signin';
 });
-
-async function join() {
-    joining = true;
-    error = '';
-    try {
-        const response = await apiFetch(
-            `/api/invitations/link/${token}/redeem`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    primary_instrument_id: selectedInstrument || null,
-                }),
-            },
-        );
-        if (!response.ok) {
-            error = await readApiError(response, m.join_failed);
-            return;
-        }
-        const data = await response.json();
-        forgetInvitation();
-        await auth.check(true);
-        goto(`/fanfare/${data.slug}/activity`);
-    } catch {
-        error = m.common_connectionError();
-    } finally {
-        joining = false;
-    }
-}
 </script>
 
 <svelte:head>
@@ -257,32 +276,18 @@ async function join() {
 		</header>
 
 		<LoginForm />
+	{:else if personal}
+		<!-- The same card as the invitation opened from the app. -->
+		{#key personal.id}
+			<InvitationCard fanfare={personal} headingLevel={1} />
+		{/key}
 	{:else}
-		<header class="text-center space-y-1">
-			<h1 class="text-2xl font-bold">{m.join_heading({ band: bandName })}</h1>
-			<p class="text-surface-600-400">{m.join_instrumentPrompt()}</p>
-		</header>
-
-		{#if error}
-			<div class="card preset-filled-error-500 p-3 text-sm" role="alert">{error}</div>
-		{/if}
-
-		<form onsubmit={(e) => { e.preventDefault(); join(); }} class="card preset-outlined-surface-200-800 p-6 space-y-5">
-			{#if instruments.length > 0}
-				<InstrumentPickerField
-					label={m.join_instrumentLabel()}
-					{instruments}
-					value={selectedInstrument}
-					noneLabel={m.join_instrumentUnset()}
-					onpick={(instrumentId) => { selectedInstrument = instrumentId; }}
-					disabled={joining}
-				/>
-			{/if}
-
-			<button type="submit" class="btn preset-filled-primary-500 w-full" disabled={joining}>
-				{joining ? m.join_joining() : m.join_submit()}
-			</button>
-		</form>
+		<InvitationCard
+			link={{ token, name: bandName, slug: bandSlug, logo: bandLogo, instruments, expiresAt }}
+			headingLevel={1}
+			onjoined={joined}
+			ondismiss={dismiss}
+		/>
 	{/if}
 </main>
 

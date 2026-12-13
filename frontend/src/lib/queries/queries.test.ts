@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '#lib/api.ts';
 import { ALL_SCOPE } from '#lib/nav.ts';
 import { instrumentsOptions } from './instruments';
-import { musiciansOptions } from './musicians';
+import { expiredInvitationsOptions, musiciansOptions } from './musicians';
 import { fetchPieceIndex } from './pieces';
 import {
     announcementsProbeOptions,
@@ -25,6 +25,17 @@ beforeEach(() => {
 });
 
 describe('query options', () => {
+    it('ask the lapsed invitations apart from the roster', async () => {
+        const options = expiredInvitationsOptions('brass');
+
+        expect(await fetchedPath(options)).toBe(
+            '/api/fanfare/brass/musicians?expired=true',
+        );
+        expect(options.queryKey.slice(0, 2)).toEqual(
+            musiciansOptions('brass').queryKey,
+        );
+    });
+
     it("fetch the band's own endpoints", async () => {
         expect(await fetchedPath(musiciansOptions('brass'))).toBe(
             '/api/fanfare/brass/musicians',

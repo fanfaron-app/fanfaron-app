@@ -5,8 +5,8 @@ from uuid import UUID, uuid7
 
 from fastapi import APIRouter, Depends, Request, status
 from pydantic import Field, model_validator
-from sqlalchemy import and_, func, or_
-from sqlalchemy.orm import selectinload
+from sqlalchemy import and_, exists, func, or_
+from sqlalchemy.orm import aliased, selectinload
 from sqlmodel import col, delete, select
 
 from fanfaron.config import settings
@@ -49,8 +49,12 @@ from fanfaron.services.billing import pays_for
 from fanfaron.services.departure import drop_upcoming_answers, recheck_line_ups
 from fanfaron.services.identifier import NormalizedIdentifier
 from fanfaron.services.invitations import (
+    EXPIRED_SHOWN,
     Channel,
     answer_invitation,
+    band_has_board,
+    change_offered_role,
+    expire_invitations,
     invite,
     join_band,
     pending_invitation,
@@ -66,6 +70,7 @@ from fanfaron.services.roster import (
 from fanfaron.services.storage import logo_url
 from fanfaron.services.visibility import (
     display_name,
+    inviter_name,
     visible_identity,
     visible_logistics,
     visible_name,
@@ -112,6 +117,10 @@ class InviteRequest(RequestModel):
     same E.164 the account holds, or the invitation misses the existing account
     and hands the provider a number it cannot dial."""
 
+    role: Literal[MusicianRole.MEMBER, MusicianRole.BOARD] = MusicianRole.MEMBER
+    """The role offered. A board seat waits for the person to accept it, so it
+    needs `notify` on."""
+
     notify: bool = True
     """Send the invitation by SMS or mail. Off, nobody is told and a new account
     joins the band at once; an existing account still has to accept. The
@@ -131,9 +140,18 @@ class InviteRequest(RequestModel):
         return self
 
 
+class InvitationUpdateRequest(RequestModel):
+    role: Literal[MusicianRole.MEMBER, MusicianRole.BOARD]
+    """The role offered from now on."""
+
+
 class AcceptInvitationRequest(RequestModel):
     primary_instrument_id: UUID | None = None
     """Instrument the joining musician plays."""
+
+    role: Literal[MusicianRole.MEMBER, MusicianRole.BOARD] | None = None
+    """The role taken: the one offered, or member instead of a board seat. Null
+    takes the role offered."""
 
 
 class MusicianInstrumentResponse(DocModel):
@@ -171,6 +189,16 @@ class MusicianResponse(DocModel):
 
     has_left: bool
     created_at: datetime
+    invitation_expires_at: datetime | None
+    """For an invitation, when it lapses, or lapsed. Null for a member."""
+
+    is_expired: bool
+    """An invitation nobody answered in time. The board still sees it for a
+    while, to invite the same person again."""
+
+    invited_by_name: str | None
+    """For an invitation, who sent it. Null for a member, or when the team
+    sent it, or the account is gone."""
 
 
 class InvitedMusicianResponse(MusicianResponse):
@@ -230,6 +258,9 @@ def _serialize_musician(
             is_pending=False,
             has_left=has_left,
             created_at=musician.created_at,
+            invitation_expires_at=None,
+            is_expired=False,
+            invited_by_name=None,
         )
 
     user_name = visible_name(musician)
@@ -265,12 +296,18 @@ def _serialize_musician(
         is_pending=False,
         has_left=False,
         created_at=musician.created_at,
+        invitation_expires_at=None,
+        is_expired=False,
+        invited_by_name=None,
     )
 
 
-def _serialize_invitation(invitation: Invitation) -> MusicianResponse:
-    """Serialize a pending invitation the way the board's list has always shown
-    one: as a musician who has not joined yet, under the invitation's id.
+def _serialize_invitation(
+    invitation: Invitation, *, expired: bool = False
+) -> MusicianResponse:
+    """Serialize an invitation the way the board's list has always shown one:
+    as a musician who has not joined yet, under the invitation's id. An expired
+    one is no longer pending.
 
     Nobody has agreed to anything yet, so the invitee's account stays out of
     this: all the board gets back is the identifier it typed in. `user` is never
@@ -289,9 +326,12 @@ def _serialize_invitation(invitation: Invitation) -> MusicianResponse:
         primary_instrument=None,
         role=invitation.role.value,
         is_board=invitation.role == MusicianRole.BOARD,
-        is_pending=True,
+        is_pending=not expired,
         has_left=False,
         created_at=invitation.created_at,
+        invitation_expires_at=invitation.expires_at,
+        is_expired=expired,
+        invited_by_name=inviter_name(invitation.invited_by),
     )
 
 
@@ -304,7 +344,48 @@ async def _pending_invitations(
         .where(
             Invitation.fanfare_id == fanfare_id,
             col(Invitation.resolved_at).is_(None),
+            col(Invitation.expires_at) > datetime.now(UTC),
         )
+        .options(selectinload(Invitation.invited_by))
+        .order_by(col(Invitation.created_at))
+    )
+    return list(result.scalars().all())
+
+
+async def _expired_invitations(
+    session: DbSession, fanfare_id: UUID
+) -> list[Invitation]:
+    """The band's invitations that lapsed lately, the oldest first. One whose
+    person, or identifier, was invited again since, or whose person is in the
+    band now, is left out."""
+    now = datetime.now(UTC)
+    later = aliased(Invitation)
+    result = await session.execute(
+        select(Invitation)
+        .where(
+            Invitation.fanfare_id == fanfare_id,
+            or_(
+                col(Invitation.outcome) == InvitationOutcome.EXPIRED,
+                col(Invitation.resolved_at).is_(None),
+            ),
+            col(Invitation.expires_at) <= now,
+            col(Invitation.expires_at) > now - EXPIRED_SHOWN,
+            col(Invitation.identifier).is_not(None),
+            ~exists().where(
+                col(later.fanfare_id) == col(Invitation.fanfare_id),
+                or_(
+                    col(later.user_id) == col(Invitation.user_id),
+                    col(later.identifier) == col(Invitation.identifier),
+                ),
+                col(later.created_at) > col(Invitation.created_at),
+            ),
+            ~exists().where(
+                col(Musician.fanfare_id) == col(Invitation.fanfare_id),
+                col(Musician.user_id) == col(Invitation.user_id),
+                col(Musician.left_at).is_(None),
+            ),
+        )
+        .options(selectinload(Invitation.invited_by))
         .order_by(col(Invitation.created_at))
     )
     return list(result.scalars().all())
@@ -489,10 +570,20 @@ async def list_musicians(
     musician: BandMusician,
     user: CurrentUser,
     session: DbSession,
+    expired: bool = False,
 ) -> list[MusicianResponse]:
     """List musicians. Board sees all, the pending invitations last; members see
     the line-up plus the guests, who have to be reachable — calling one in is
-    done outside the app."""
+    done outside the app.
+
+    With `expired`, the board gets only the invitations that lapsed lately,
+    and anyone else an empty list. An app that does not know these rows would
+    take them for members, so they never come with the roster."""
+    if expired:
+        if not musician.is_board:
+            return []
+        lapsed = await _expired_invitations(session, fanfare.id)
+        return [_serialize_invitation(i, expired=True) for i in lapsed]
     stmt = (
         select(Musician)
         .join(User, col(Musician.user_id) == col(User.id))
@@ -525,8 +616,9 @@ async def list_musicians(
     summary="Invite a musician",
     responses={
         400: {
-            "description": "Already a musician, unreachable identifier, or a phone"
-            " number that cannot receive the sign-in SMS"
+            "description": "Already a musician, unreachable identifier, a phone"
+            " number that cannot receive the sign-in SMS, or a board seat"
+            " offered without notifying the person"
         },
         401: {"description": "Not authenticated"},
         403: {"description": "Not a board member"},
@@ -548,6 +640,7 @@ async def invite_musician(
         redis,
         fanfare,
         body.identifier,
+        body.role,
         invited_by=user,
         locale=negotiate_locale(request.headers.get("accept-language")),
         notify=body.notify,
@@ -559,6 +652,7 @@ async def invite_musician(
     # invitee's account. A member who joined at once is shown in full, and that
     # account is one this call created.
     if sent.invitation is not None:
+        await session.refresh(sent.invitation, attribute_names=["invited_by"])
         serialized = _serialize_invitation(sent.invitation)
     else:
         assert sent.member is not None  # invite() returns one or the other
@@ -699,7 +793,10 @@ async def get_invitation(
     "/invitations/accept",
     summary="Accept invitation",
     responses={
-        400: {"description": "Invalid instrument"},
+        400: {
+            "description": "Invalid instrument, a role not offered, or a board"
+            " seat turned down in a band with no board"
+        },
         401: {"description": "Not authenticated"},
         403: {"description": "The band does not take new members for now"},
         404: {"description": "No pending invitation"},
@@ -711,10 +808,31 @@ async def accept_invitation(
     session: DbSession,
     body: AcceptInvitationRequest | None = None,
 ) -> MusicianResponse:
-    """Accept a pending invitation, optionally recording the instrument played."""
+    """Accept a pending invitation, optionally recording the instrument played.
+    Someone offered a board seat may join as a member instead, unless the band
+    has nobody on its board yet."""
     fanfare = await _band_by_slug(session, slug)
     invitation = await _own_invitation(session, fanfare, user)
     await refuse_new_members_if_read_only(session, fanfare)
+
+    role = body.role if body and body.role else invitation.role
+    # Member in place of a board seat, else the role offered.
+    if role != invitation.role and not (
+        role == MusicianRole.MEMBER and invitation.role == MusicianRole.BOARD
+    ):
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.ROLE_NOT_OFFERED,
+            detail="That role was not offered",
+        )
+    # A band with nobody on its board, such as one the team founded, would be
+    # left without anyone to run it.
+    if role != invitation.role and not await band_has_board(session, fanfare.id):
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.BOARD_SEAT_NEEDED,
+            detail="The band has no board yet: take the seat",
+        )
 
     instrument_id = body.primary_instrument_id if body else None
     if instrument_id:
@@ -734,7 +852,7 @@ async def accept_invitation(
                 detail="Invalid instrument",
             )
 
-    musician = await join_band(session, invitation, instrument_id)
+    musician = await join_band(session, invitation, instrument_id, role)
     record_member_joined(
         session,
         fanfare_id=fanfare.id,
@@ -771,6 +889,48 @@ async def decline_invitation(
     return SuccessResponse(success=True)
 
 
+@router.patch(
+    "/invitations/{invitation_id}",
+    summary="Change the role a pending invitation offers",
+    responses={
+        400: {"description": "The invitation was answered or lapsed"},
+        401: {"description": "Not authenticated"},
+        403: {"description": "Not a board member"},
+        404: {"description": "Invitation not found"},
+    },
+    dependencies=[Depends(require_board)],
+)
+async def update_invitation(
+    invitation_id: UUID,
+    body: InvitationUpdateRequest,
+    fanfare: BandFanfare,
+    user: CurrentUser,
+    session: DbSession,
+) -> MusicianResponse:
+    """Offer a board seat instead of a member's place, or the other way round.
+    Board only. Nobody is told: the person sees the new role on the invitation.
+    """
+    invitation = (
+        await session.execute(
+            select(Invitation)
+            .where(
+                Invitation.id == invitation_id,
+                Invitation.fanfare_id == fanfare.id,
+            )
+            .options(selectinload(Invitation.invited_by))
+        )
+    ).scalar_one_or_none()
+    if invitation is None:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail="Invitation not found",
+        )
+    await change_offered_role(session, invitation, body.role, user)
+    await session.commit()
+    return _serialize_invitation(invitation)
+
+
 @router.delete(
     "/invitations/{musician_id}",
     summary="Cancel a pending invitation",
@@ -794,6 +954,8 @@ async def cancel_invitation(
     had a table of their own may send a former member's id instead: it stands
     for the invitation that brings them back.
     """
+    # One that lapsed is no longer pending, even before the sweep closes it.
+    await expire_invitations(session, fanfare_id=fanfare.id)
     invitation = (
         await session.execute(
             select(Invitation).where(

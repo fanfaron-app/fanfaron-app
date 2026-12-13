@@ -1809,12 +1809,19 @@ async def test_send_invitation_falls_back_to_the_account_mail(fake_redis):
         mock_sms.return_value = False
         mock_email.return_value = True
         sent = await send_invitation(
-            "+33612345678", user, "Test Fanfare", fake_redis, "fr"
+            "+33612345678",
+            user,
+            "Test Fanfare",
+            fake_redis,
+            "fr",
+            board=False,
+            valid_until=date(2027, 1, 12),
         )
 
     assert sent == "email"
     assert mock_email.call_args[0][0] == "known@example.com"
     assert mock_email.call_args[0][1] == "Invitation à rejoindre Test Fanfare"
+    assert "valable jusqu’au 12 janvier 2027." in mock_email.call_args[0][2]
     html = mock_email.call_args[0][3]
     assert '<html lang="fr">' in html
     assert "rejoindre Test Fanfare" in html
@@ -1829,7 +1836,13 @@ async def test_invitation_mail_escapes_the_band_name(fake_redis):
     ) as mock_email:
         mock_email.return_value = True
         await send_invitation(
-            "ann@example.com", None, "<a href=x>Band</a>", fake_redis, "en"
+            "ann@example.com",
+            None,
+            "<a href=x>Band</a>",
+            fake_redis,
+            "en",
+            board=False,
+            valid_until=date(2027, 1, 12),
         )
 
     html = mock_email.call_args[0][3]
@@ -1844,7 +1857,14 @@ async def test_send_invitation_reports_an_unreachable_invitee(fake_redis):
         "fanfaron.services.invitations.send_sms", new_callable=AsyncMock
     ) as mock_sms:
         mock_sms.return_value = False
-        sent = await send_invitation("+33612345678", None, "Test Fanfare", fake_redis)
+        sent = await send_invitation(
+            "+33612345678",
+            None,
+            "Test Fanfare",
+            fake_redis,
+            board=False,
+            valid_until=date(2027, 1, 12),
+        )
 
     assert sent is None
 
@@ -3409,3 +3429,360 @@ async def test_another_board_member_may_leave(test_client, async_session, fake_r
     response = await test_client.post(f"/api/fanfare/{fanfare.slug}/leave")
 
     assert response.status_code == 200
+
+
+# --- Board seats and expiry ---
+
+
+@pytest.mark.asyncio
+async def test_invite_to_the_board(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """The board can offer a seat on it. The person has 14 days to answer."""
+    fanfare = await _board_client(test_client, async_session, fake_redis)
+
+    with patch(
+        "fanfaron.services.invitations.send_email",
+        new_callable=AsyncMock,
+        return_value=True,
+    ):
+        response = await test_client.post(
+            f"/api/fanfare/{fanfare.slug}/musicians/invite",
+            json={"identifier": "seat@example.com", "role": "BOARD"},
+        )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["role"] == "BOARD"
+    assert data["is_pending"] is True
+    assert data["is_expired"] is False
+    lasts = datetime.fromisoformat(data["invitation_expires_at"]) - datetime.now(UTC)
+    # To the end of the 14th day.
+    assert timedelta(days=13, hours=23) < lasts < timedelta(days=15)
+
+
+@pytest.mark.asyncio
+async def test_invite_to_the_board_without_notifying_is_refused(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    fanfare = await _board_client(test_client, async_session, fake_redis)
+
+    response = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/musicians/invite",
+        json={
+            "identifier": "seat@example.com",
+            "role": "BOARD",
+            "notify": False,
+            "name": "Seat",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "board_needs_consent"
+
+
+async def _invited(session, role=MusicianRole.MEMBER, *, board=True, **fields):
+    """A named account invited into a fresh band, and the band. The band has
+    someone on its board unless told otherwise."""
+    user = UserFactory()
+    founder = UserFactory()
+    fanfare = FanfareFactory()
+    session.add_all([user, founder, fanfare])
+    await session.commit()
+    session.add(
+        InvitationFactory(user_id=user.id, fanfare_id=fanfare.id, role=role, **fields)
+    )
+    if board:
+        session.add(
+            MusicianFactory(
+                user_id=founder.id, fanfare_id=fanfare.id, role=MusicianRole.BOARD
+            )
+        )
+    await session.commit()
+    return user, fanfare
+
+
+@pytest.mark.asyncio
+async def test_join_as_a_member_instead_of_the_board(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    user, fanfare = await _invited(async_session, MusicianRole.BOARD)
+
+    await _auth_client(test_client, fake_redis, user.id)
+    response = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/invitations/accept", json={"role": "MEMBER"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["role"] == "MEMBER"
+
+
+@pytest.mark.asyncio
+async def test_the_only_board_seat_cannot_be_turned_down(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A band with nobody on its board, such as one the team founded, would be
+    left without anyone to run it."""
+    user, fanfare = await _invited(async_session, MusicianRole.BOARD, board=False)
+
+    await _auth_client(test_client, fake_redis, user.id)
+    response = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/invitations/accept", json={"role": "MEMBER"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "board_seat_needed"
+
+
+@pytest.mark.asyncio
+async def test_a_lapsed_invitation_cannot_be_cancelled(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """It is no longer pending, even before the sweep closes it."""
+    fanfare = await _board_client(test_client, async_session, fake_redis)
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.commit()
+    lapsed = InvitationFactory(
+        user_id=user.id,
+        fanfare_id=fanfare.id,
+        expires_at=datetime.now(UTC) - timedelta(minutes=1),
+    )
+    async_session.add(lapsed)
+    await async_session.commit()
+
+    response = await test_client.delete(
+        f"/api/fanfare/{fanfare.slug}/invitations/{lapsed.id}"
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "not_pending_invitation"
+    await async_session.refresh(lapsed)
+    assert lapsed.outcome == InvitationOutcome.EXPIRED
+
+
+@pytest.mark.asyncio
+async def test_accepting_takes_the_board_seat_offered(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    user, fanfare = await _invited(async_session, MusicianRole.BOARD)
+
+    await _auth_client(test_client, fake_redis, user.id)
+    response = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/invitations/accept", json={"role": "BOARD"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["role"] == "BOARD"
+
+
+@pytest.mark.asyncio
+async def test_a_member_invitation_gives_no_board_seat(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    user, fanfare = await _invited(async_session)
+
+    await _auth_client(test_client, fake_redis, user.id)
+    response = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/invitations/accept", json={"role": "BOARD"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "role_not_offered"
+
+
+@pytest.mark.asyncio
+async def test_a_lapsed_invitation_cannot_be_accepted(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    user, fanfare = await _invited(
+        async_session, expires_at=datetime.now(UTC) - timedelta(minutes=1)
+    )
+
+    await _auth_client(test_client, fake_redis, user.id)
+    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/invitations/accept")
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_the_board_sees_lapsed_invitations_on_request(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Lapsed in the last 30 days, unless the person, or the identifier, was
+    invited again or the person joined since. They never come with the
+    roster."""
+    fanfare = await _board_client(test_client, async_session, fake_redis)
+    now = datetime.now(UTC)
+    users = [UserFactory() for _ in range(7)]
+    async_session.add_all(users)
+    await async_session.commit()
+
+    def invitation(user, identifier, **fields):
+        return InvitationFactory(
+            fanfare_id=fanfare.id, user_id=user.id, identifier=identifier, **fields
+        )
+
+    expired = {
+        "outcome": InvitationOutcome.EXPIRED,
+        "expires_at": now - timedelta(days=2),
+        "resolved_at": now - timedelta(days=2),
+        "created_at": now - timedelta(days=32),
+    }
+    async_session.add_all(
+        [
+            invitation(users[0], "pending@example.com"),
+            invitation(users[1], "expired@example.com", **expired),
+            invitation(
+                users[2], "overdue@example.com", expires_at=now - timedelta(hours=1)
+            ),
+            invitation(
+                users[3],
+                "forgotten@example.com",
+                **{**expired, "expires_at": now - timedelta(days=31)},
+            ),
+            invitation(users[4], "again@example.com", **expired),
+            invitation(users[4], "again@example.com"),
+            invitation(users[5], "joined@example.com", **expired),
+            MusicianFactory(user_id=users[5].id, fanfare_id=fanfare.id),
+            # The account changed its address: inviting it again reached
+            # another account.
+            invitation(users[1], "moved@example.com", **expired),
+            invitation(users[6], "moved@example.com"),
+        ]
+    )
+    await async_session.commit()
+
+    url = f"/api/fanfare/{fanfare.slug}/musicians"
+    plain = (await test_client.get(url)).json()
+    lapsed = (await test_client.get(url, params={"expired": "true"})).json()
+
+    def invitations(rows):
+        return [
+            (row["user_name"], row["is_pending"], row["is_expired"])
+            for row in rows
+            if row["invitation_expires_at"]
+        ]
+
+    assert invitations(plain) == [
+        ("pending@example.com", True, False),
+        ("again@example.com", True, False),
+        ("moved@example.com", True, False),
+    ]
+    assert invitations(lapsed) == [
+        ("expired@example.com", False, True),
+        ("overdue@example.com", False, True),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_member_gets_no_lapsed_invitations(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    user, fanfare = await _invited(async_session)
+    async_session.add(MusicianFactory(user_id=user.id, fanfare_id=fanfare.id))
+    await async_session.commit()
+
+    await _auth_client(test_client, fake_redis, user.id)
+    response = await test_client.get(
+        f"/api/fanfare/{fanfare.slug}/musicians", params={"expired": "true"}
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+async def _pending_seat(test_client, async_session, fake_redis, **fields):
+    """A board's band and an invitation into it sent by Bea, logged in as the
+    board."""
+    fanfare = await _board_client(test_client, async_session, fake_redis)
+    invitee, inviter = UserFactory(), UserFactory(name="Bea")
+    async_session.add_all([invitee, inviter])
+    await async_session.commit()
+    invitation = InvitationFactory(
+        user_id=invitee.id,
+        fanfare_id=fanfare.id,
+        identifier="seat@example.com",
+        invited_by_id=inviter.id,
+        **fields,
+    )
+    async_session.add(invitation)
+    await async_session.commit()
+    return fanfare, invitation
+
+
+@pytest.mark.asyncio
+async def test_the_board_offers_a_seat_instead(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A board seat waits less: the invitation lapses after 14 days at most."""
+    fanfare, invitation = await _pending_seat(test_client, async_session, fake_redis)
+
+    response = await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/invitations/{invitation.id}",
+        json={"role": "BOARD"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["role"] == "BOARD"
+    assert data["invited_by_name"] == "Bea"
+    lasts = datetime.fromisoformat(data["invitation_expires_at"]) - datetime.now(UTC)
+    # To the end of the 14th day.
+    assert timedelta(days=13, hours=23) < lasts < timedelta(days=15)
+
+
+@pytest.mark.asyncio
+async def test_the_board_offers_a_member_place_instead(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """The invitation keeps its date."""
+    fanfare, invitation = await _pending_seat(
+        test_client, async_session, fake_redis, role=MusicianRole.BOARD
+    )
+    expires_at = invitation.expires_at
+
+    response = await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/invitations/{invitation.id}",
+        json={"role": "MEMBER"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["role"] == "MEMBER"
+    await async_session.refresh(invitation)
+    assert invitation.role == MusicianRole.MEMBER
+    assert invitation.expires_at == expires_at
+
+
+@pytest.mark.asyncio
+async def test_a_lapsed_invitation_keeps_its_role(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    fanfare, invitation = await _pending_seat(
+        test_client,
+        async_session,
+        fake_redis,
+        expires_at=datetime.now(UTC) - timedelta(minutes=1),
+    )
+
+    response = await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/invitations/{invitation.id}",
+        json={"role": "BOARD"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "not_pending_invitation"
+
+
+@pytest.mark.asyncio
+async def test_changing_the_role_of_an_unknown_invitation(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    fanfare = await _board_client(test_client, async_session, fake_redis)
+
+    response = await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/invitations/{uuid7()}",
+        json={"role": "BOARD"},
+    )
+
+    assert response.status_code == 404

@@ -1,5 +1,19 @@
 import { neighborsIn } from '#lib/list-neighbors.svelte.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { formatIdentifier } from '#lib/phone.ts';
+
+/** The name the members screens show. An invitation shows the identifier it
+ *  went to, a phone number written the local way rather than as stored. */
+export function memberName(mu: {
+    user_name: string;
+    is_pending: boolean;
+    is_expired?: boolean;
+}): string {
+    if (!mu.user_name) return m.musicians_newUser();
+    return mu.is_pending || mu.is_expired
+        ? formatIdentifier(mu.user_name)
+        : mu.user_name;
+}
 
 /** Localized label for a musician role enum. */
 export function roleLabel(role: string): string {

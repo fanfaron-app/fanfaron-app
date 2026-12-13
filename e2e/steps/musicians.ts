@@ -5,6 +5,7 @@ import {
     bandSlugByLetter,
     createEvent,
     getFanfareSlug,
+    seedLapsedInvitation,
     seedPendingInvitation,
     setMusicianRole,
 } from '../helpers/db';
@@ -62,6 +63,60 @@ When('I invite a musician with a unique email', async ({ page }) => {
     await page.getByRole('button', { name: 'Invite' }).click();
     await page.waitForURL(/\/settings\/members$/);
 });
+
+When(
+    'I invite a musician to the board with a unique email',
+    async ({ page }) => {
+        const uniqueEmail = `seat-${Date.now()}@example.com`;
+        await page.getByLabel('Email or phone number').fill(uniqueEmail);
+        await page.getByRole('radio', { name: 'Board', exact: true }).click();
+        await expect(
+            page.getByText('They join the board once they accept'),
+        ).toBeVisible();
+        await page.getByRole('button', { name: 'Invite', exact: true }).click();
+        await page.waitForURL(/\/settings\/members$/);
+    },
+);
+
+Then('the pending invitation offers a board seat', async ({ page }) => {
+    const row = page.getByRole('link', { name: /seat-\d+@example\.com/ });
+    await expect(row).toContainText('Board');
+});
+
+When(
+    'I offer a board seat in the invitation to {string}',
+    async ({ page }, identifier: string) => {
+        await openMemberDetail(page, identifier);
+        const patch = page.waitForResponse(
+            (r) =>
+                r.url().includes('/invitations/') &&
+                r.request().method() === 'PATCH',
+        );
+        await page.getByRole('radio', { name: 'Board', exact: true }).click();
+        expect((await patch).ok()).toBe(true);
+    },
+);
+
+Then(
+    'the invitation to {string} offers a board seat',
+    async ({ page }, identifier: string) => {
+        // The list beside the card, or the list alone on a phone.
+        await page.goto(page.url().replace(/\/[^/]+$/, ''));
+        const row = page.getByRole('link', { name: identifier });
+        await expect(row).toContainText('Board');
+    },
+);
+
+Given(
+    'the band has an invitation nobody answered in time',
+    async ({ workerServers }) => {
+        seedLapsedInvitation(
+            workerServers.dbPath,
+            fanfareSlug,
+            `lapsed-${Date.now()}@example.com`,
+        );
+    },
+);
 
 // Member, board and guest are exclusive, so the detail offers one segmented
 // control rather than a select plus a switch. The update is optimistic, but the

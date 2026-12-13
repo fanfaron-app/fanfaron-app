@@ -90,6 +90,15 @@ export interface Fanfare extends FeatureFlags {
     /** Until when the board sees the getting started card; null when the
      *  band shows none. Absent from profiles cached by an older build. */
     getting_started_until?: string | null;
+    /** While pending: who sent the invitation, null when the team did or the
+     *  account is gone. Absent from an older server. */
+    invited_by_name?: string | null;
+    /** While pending: when the invitation lapses. Absent from an older
+     *  server. */
+    invitation_expires_at?: string | null;
+    /** While pending for a board seat: the band has nobody on its board, so
+     *  the seat cannot be turned down for a member's place. */
+    board_seat_needed?: boolean;
 }
 
 interface AuthState {

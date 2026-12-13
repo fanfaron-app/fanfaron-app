@@ -8,10 +8,10 @@ import {
     getFanfareSlug,
     hexId,
     insertBand,
+    invitationExpiry,
     latestOtpCode,
 } from '../helpers/db';
 import { PNG } from '../helpers/files';
-import { pickerField, pickInField } from '../helpers/picker';
 import { PAGE_ROUTE_REMAP } from '../helpers/routes';
 import { signUp } from '../helpers/signup';
 
@@ -162,8 +162,17 @@ function inviteNewAccount(
         now,
     );
     db.prepare(
-        'INSERT INTO invitation (id, fanfare_id, user_id, identifier, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    ).run(hexId(), fanfareId, userId, invitedEmail, role, now, now);
+        'INSERT INTO invitation (id, fanfare_id, user_id, identifier, role, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(
+        hexId(),
+        fanfareId,
+        userId,
+        invitedEmail,
+        role,
+        invitationExpiry(role),
+        now,
+        now,
+    );
 }
 
 Given('I have a pending invitation to a band', async ({ workerServers }) => {
@@ -187,6 +196,18 @@ Given(
             `brand-new-${hexId().slice(0, 8)}`,
         );
         inviteNewAccount(db, fanfareId, 'BOARD');
+        db.close();
+    },
+);
+
+Given(
+    'I have a pending board invitation to a band with a board',
+    async ({ workerServers }) => {
+        const db = new Database(workerServers.dbPath);
+        const fanfare = db
+            .prepare("SELECT id FROM fanfare WHERE name = 'Test Fanfare'")
+            .get() as { id: string };
+        inviteNewAccount(db, fanfare.id, 'BOARD');
         db.close();
     },
 );
@@ -249,6 +270,31 @@ Then('I joined the band without an instrument', async ({ workerServers }) => {
         .toEqual({ pending: 0, kind: null });
 });
 
+Then(
+    'I joined the band with the role {string}',
+    async ({ workerServers }, role: string) => {
+        await expect
+            .poll(() => {
+                const db = new Database(workerServers.dbPath, {
+                    readonly: true,
+                });
+                try {
+                    return db
+                        .prepare(
+                            `SELECT m.role FROM musician m
+                             JOIN user u ON u.id = m.user_id
+                             WHERE u.email = ?`,
+                        )
+                        .pluck()
+                        .get(invitedEmail);
+                } finally {
+                    db.close();
+                }
+            })
+            .toBe(role);
+    },
+);
+
 Then('I am no longer invited to the band', async ({ workerServers }) => {
     await expect
         .poll(() => invitedMembership(workerServers.dbPath))
@@ -256,14 +302,7 @@ Then('I am no longer invited to the band', async ({ workerServers }) => {
 });
 
 When('I choose {string} as my instrument', async ({ page }, name: string) => {
-    // A pending invitation offers the instruments as chips, which load after
-    // the card; the invitation link page offers them in a picker field.
-    const chip = page.getByRole('button', { name, exact: true });
-    const field = pickerField(page, 'Instrument');
-    await chip.or(field).first().waitFor();
-    if (await chip.count()) {
-        await chip.click();
-    } else {
-        await pickInField(page, 'Instrument', name);
-    }
+    // The invitation card offers the instruments as chips, whether it opened
+    // from the app or from the band's link. They may load after the card.
+    await page.getByRole('button', { name, exact: true }).click();
 });

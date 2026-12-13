@@ -62,7 +62,12 @@ def _notice(
 
 SAMPLES: dict[str, Callable[[str], Mail]] = {
     "login_code": lambda locale: login_code_mail(CODE, "Fanfaron", locale),
-    "invitation": lambda locale: invitation_mail(BAND, locale),
+    "invitation": lambda locale: invitation_mail(
+        BAND, locale, board=False, valid_until=WRITTEN_ON
+    ),
+    "board_invitation": lambda locale: invitation_mail(
+        BAND, locale, board=True, valid_until=WRITTEN_ON
+    ),
     "cover_month_left": _reminder(ReminderKind.MONTH_LEFT),
     "cover_week_left": _reminder(ReminderKind.WEEK_LEFT),
     "cover_read_only": _reminder(ReminderKind.READ_ONLY),

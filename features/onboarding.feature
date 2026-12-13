@@ -190,8 +190,9 @@ Feature: Onboarding
 
   Rule: A user joining a band picks the instrument they play
 
-    Somebody the band invited by name may also join through the band's link.
-    They then join with the role the invitation offers.
+    The band's link and a personal invitation show the same card. Somebody
+    the band invited by name who opens the link sees their invitation, with
+    its choices. A link is not refused: "Not now" leaves it valid for later.
 
     Scenario: Accept an email invitation and choose an instrument
       Given I have a pending invitation to a band
@@ -204,7 +205,8 @@ Feature: Onboarding
       Given I have a pending board invitation to a band without instruments
       And I am logged in as the invited user
       Then I see the text "The band has no instruments yet"
-      When I click the "Join band" button
+      And I do not see the "Join as a member" button
+      When I click the "Join the board" button
       Then I joined the band without an instrument
 
     Scenario: Join a band through an invitation link
@@ -221,10 +223,39 @@ Feature: Onboarding
       And I click the "Join band" button
       Then I am on the "activity" page
 
+    Scenario: Someone invited to the board who opens the link sees the invitation
+      Given a board member has created an invitation link for their band
+      And I have a pending board invitation to a band with a board
+      And I am logged in as the invited user
+      When I open the invitation link
+      Then I see the text "On the board, you:"
+      When I click the "Join as a member" button
+      Then I am on the "activity" page
+      And I joined the band with the role "MEMBER"
+
+    Scenario: Leave an invitation link for later
+      Given a board member has created an invitation link for their band
+      And I am logged in as "linklater@example.com", who has no band
+      When I open the invitation link
+      And I click the "Not now" button
+      Then I am on the "start" page
+
     Scenario: An expired invitation link is refused
       Given an expired invitation link for a band
       When I open the invitation link
       Then I see the text "This invitation link has expired"
+
+  Rule: A board seat is taken only by accepting it
+
+    The invitation says what the board does. The person may join as a member
+    instead, unless the band has nobody on its board yet.
+
+    Scenario: Join as a member instead of the board
+      Given I have a pending board invitation to a band with a board
+      And I am logged in as the invited user
+      Then I see the text "On the board, you:"
+      When I click the "Join as a member" button
+      Then I joined the band with the role "MEMBER"
 
   Rule: Declining an invitation is final, so it asks first
 

@@ -5,11 +5,11 @@ one's real band, and fifteen of them per demo would bury the real accounts.
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Label, or_
+from sqlalchemy import ColumnElement, Label, and_, or_
 
 # SQLAlchemy's own select, for rows of plain columns: SQLModel's types four
 # columns at most, and its rows as nested tuples.
@@ -32,7 +32,7 @@ from fanfaron.models import (
     SubscriptionStatus,
     User,
 )
-from fanfaron.models.base import ActivityType, MusicianRole
+from fanfaron.models.base import ActivityType, InvitationOutcome, MusicianRole
 from fanfaron.services.cover import (
     Cover,
     CoverState,
@@ -44,6 +44,7 @@ from fanfaron.services.cover import (
 from fanfaron.services.deletion import deletion_due_at
 from fanfaron.services.getting_started import GettingStarted, StepKey, card_for
 from fanfaron.services.identifier import InvalidIdentifierError, normalize_identifier
+from fanfaron.services.invitations import EXPIRED_SHOWN
 from fanfaron.services.search import holds
 
 STALE_INVITATION = timedelta(days=7)
@@ -69,6 +70,8 @@ class WaitingInvitation:
     invited_at: datetime
     board_joined: bool
     """Whether anyone joined the band's board yet."""
+    expired: bool
+    """Nobody answered in time."""
 
 
 @dataclass(frozen=True)
@@ -198,6 +201,7 @@ def in_a_band(user_id: Any = User.id) -> ColumnElement[bool]:
         exists().where(
             col(Invitation.user_id) == user_id,
             col(Invitation.resolved_at).is_(None),
+            col(Invitation.expires_at) > datetime.now(UTC),
             col(Invitation.fanfare_id).in_(real_bands),
         ),
     )
@@ -220,14 +224,35 @@ def _board_joined() -> Label[bool]:
 async def waiting_board_invitations(
     session: AsyncSession, now: datetime
 ) -> list[WaitingInvitation]:
-    """The board invitations sent over a week ago and still not answered,
-    oldest first. The bands about to be deleted are left out."""
+    """The board invitations the team sent over a week ago and still not
+    answered, oldest first. Those a band sends in the app are its own
+    business. The bands about to be deleted are left out.
+
+    One that expired stays while the band has nobody on its board, the person
+    was not invited again and its contact is still known, so a band left empty
+    is not lost from view.
+    """
+    joined = _board_joined()
+    later = aliased(Invitation)
     result = await session.execute(
-        select(Invitation, Fanfare, _board_joined())
+        select(Invitation, Fanfare, joined)
         .join(Fanfare, col(Fanfare.id) == Invitation.fanfare_id)
         .where(
             col(Invitation.role) == MusicianRole.BOARD,
-            col(Invitation.resolved_at).is_(None),
+            col(Invitation.invited_by_id).is_(None),
+            or_(
+                col(Invitation.resolved_at).is_(None),
+                and_(
+                    col(Invitation.outcome) == InvitationOutcome.EXPIRED,
+                    col(Invitation.expires_at) > now - EXPIRED_SHOWN,
+                    ~joined.element,
+                    ~exists().where(
+                        col(later.fanfare_id) == col(Invitation.fanfare_id),
+                        col(later.user_id) == col(Invitation.user_id),
+                        col(later.created_at) > col(Invitation.created_at),
+                    ),
+                ),
+            ),
             col(Invitation.created_at) <= now - STALE_INVITATION,
             col(Fanfare.deletion_requested_at).is_(None),
             real_band(),
@@ -243,6 +268,7 @@ async def waiting_board_invitations(
                 contact=invitation.identifier or "",
                 invited_at=invitation.created_at,
                 board_joined=board_joined,
+                expired=invitation.expires_at <= now,
             )
         )
     return invitations

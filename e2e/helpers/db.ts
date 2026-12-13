@@ -795,8 +795,8 @@ export function seedPendingInvitation(
         user = { id: userId };
     }
     db.prepare(
-        `INSERT INTO invitation (id, fanfare_id, user_id, identifier, role, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, 'MEMBER', ?, ?)`,
+        `INSERT INTO invitation (id, fanfare_id, user_id, identifier, role, expires_at, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, 'MEMBER', ?, ?, ?)`,
     ).run(
         generateHexId(),
         fanfare.id,
@@ -804,6 +804,7 @@ export function seedPendingInvitation(
         // The only identity a pending invitation shows, so the seed has to carry
         // it or the row reads "New user" where the app would show the address.
         email,
+        invitationExpiry(),
         now,
         now,
     );
@@ -1866,4 +1867,48 @@ export function addGroupOrganizer(
         'INSERT INTO event_group_organizer (id, group_id, musician_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
     ).run(generateHexId(), groupId, musicianId, now, now);
     db.close();
+}
+
+/** Seed an invitation into the band that nobody answered in time, two days
+ *  ago, as the hourly sweep leaves it. */
+export function seedLapsedInvitation(
+    dbPath: string,
+    fanfareSlug: string,
+    email: string,
+): void {
+    const db = new Database(dbPath);
+    try {
+        const fanfare = db
+            .prepare('SELECT id FROM fanfare WHERE slug = ?')
+            .get(fanfareSlug) as { id: string };
+        const day = 86_400_000;
+        const lapsed = new Date(Date.now() - 2 * day).toISOString();
+        const sent = new Date(Date.now() - 32 * day).toISOString();
+        const userId = generateHexId();
+        db.prepare(
+            'INSERT INTO user (id, name, email, calendar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+        ).run(userId, '', email, generateCalendarToken(), sent, sent);
+        db.prepare(
+            `INSERT INTO invitation (id, fanfare_id, user_id, identifier, role, expires_at, resolved_at, outcome, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, 'MEMBER', ?, ?, 'EXPIRED', ?, ?)`,
+        ).run(
+            generateHexId(),
+            fanfare.id,
+            userId,
+            email,
+            lapsed,
+            lapsed,
+            sent,
+            lapsed,
+        );
+    } finally {
+        db.close();
+    }
+}
+
+/** When an invitation made now lapses, as the app sets it: 14 days on for a
+ * board seat, 30 days otherwise. */
+export function invitationExpiry(role = 'MEMBER'): string {
+    const days = role === 'BOARD' ? 14 : 30;
+    return new Date(Date.now() + days * 86_400_000).toISOString();
 }

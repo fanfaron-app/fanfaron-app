@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import uuid7
 
 import factory
@@ -96,6 +96,7 @@ class InvitationFactory(factory.Factory):
     identifier = None
     role = MusicianRole.MEMBER
     invited_by_id = None
+    expires_at = factory.LazyFunction(lambda: datetime.now(UTC) + timedelta(days=30))
     resolved_at = None
     outcome = None
     created_at = factory.LazyFunction(lambda: datetime.now(UTC))

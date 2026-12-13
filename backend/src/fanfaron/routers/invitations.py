@@ -54,6 +54,8 @@ class InvitationLinkInfoResponse(DocModel):
 
     fanfare: InvitationFanfareResponse
     instruments: list[InvitationInstrumentResponse]
+    expires_at: datetime
+    """When the link stops working."""
 
 
 class RedeemResponse(DocModel):
@@ -137,7 +139,7 @@ async def _fanfare_instruments(
 )
 async def get_link_info(token: str, session: DbSession) -> InvitationLinkInfoResponse:
     """Public preview of the band behind an invitation link, with its instruments."""
-    _link, fanfare = await valid_link_or_error(token, session)
+    link, fanfare = await valid_link_or_error(token, session)
     await refuse_new_members_if_read_only(session, fanfare)
     return InvitationLinkInfoResponse(
         fanfare=InvitationFanfareResponse(
@@ -146,6 +148,7 @@ async def get_link_info(token: str, session: DbSession) -> InvitationLinkInfoRes
             logo=logo_url(fanfare.logo),
         ),
         instruments=await _fanfare_instruments(fanfare.id, session),
+        expires_at=link.expires_at,
     )
 
 

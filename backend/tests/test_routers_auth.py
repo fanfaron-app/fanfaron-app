@@ -532,24 +532,29 @@ async def test_login_verify_existing_user_with_fanfares(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("waiting", "has_fanfares"), [(True, True), (False, False)])
+@pytest.mark.parametrize(
+    ("fields", "has_fanfares"),
+    [
+        ({}, True),
+        (
+            {"resolved_at": datetime.now(UTC), "outcome": InvitationOutcome.DECLINED},
+            False,
+        ),
+        ({"expires_at": datetime.now(UTC) - timedelta(minutes=1)}, False),
+    ],
+)
 async def test_login_verify_counts_an_invitation_still_waiting(
-    test_client: AsyncClient, async_session: AsyncSession, waiting, has_fanfares
+    test_client: AsyncClient, async_session: AsyncSession, fields, has_fanfares
 ):
     """Someone invited lands on the invitation, not on creating a band. An
-    invitation answered long ago is no band."""
+    invitation answered long ago, or past its date, is no band."""
     user = UserFactory(email="invited@example.com")
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
     await async_session.commit()
     async_session.add_all(
         [
-            InvitationFactory(
-                user_id=user.id,
-                fanfare_id=fanfare.id,
-                resolved_at=None if waiting else datetime.now(UTC),
-                outcome=None if waiting else InvitationOutcome.DECLINED,
-            ),
+            InvitationFactory(user_id=user.id, fanfare_id=fanfare.id, **fields),
             OTPCodeFactory(
                 identifier="invited@example.com",
                 code="123456",
@@ -594,6 +599,77 @@ async def test_get_me_shows_an_invitation_as_a_membership_not_joined(
     assert membership["role"] == "BOARD"
     assert membership["is_board"] is True
     assert membership["primary_instrument_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_get_me_tells_who_invited_and_until_when(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A lapsed invitation is gone, even before the sweep closes it."""
+    user = UserFactory()
+    inviter = UserFactory(name="Bea")
+    fanfare = FanfareFactory()
+    lapsed_band = FanfareFactory()
+    async_session.add_all([user, inviter, fanfare, lapsed_band])
+    await async_session.commit()
+    invitation = InvitationFactory(
+        user_id=user.id, fanfare_id=fanfare.id, invited_by_id=inviter.id
+    )
+    lapsed = InvitationFactory(
+        user_id=user.id,
+        fanfare_id=lapsed_band.id,
+        expires_at=datetime.now(UTC) - timedelta(minutes=1),
+    )
+    async_session.add_all([invitation, lapsed])
+    await async_session.commit()
+    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+
+    response = await test_client.get("/api/auth/me")
+
+    [membership] = response.json()["fanfares"]
+    assert membership["slug"] == fanfare.slug
+    assert membership["invited_by_name"] == "Bea"
+    expires_at = datetime.fromisoformat(membership["invitation_expires_at"])
+    assert expires_at == invitation.expires_at
+
+
+@pytest.mark.asyncio
+async def test_get_me_says_when_a_board_seat_is_needed(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A band with nobody on its board needs the seat taken. The name of an
+    inviter whose account was deleted is not shown."""
+    user = UserFactory()
+    founder = UserFactory()
+    gone = UserFactory(name="Deleted user", email=None)
+    empty, seated = FanfareFactory(name="A"), FanfareFactory(name="B")
+    async_session.add_all([user, founder, gone, empty, seated])
+    await async_session.commit()
+    async_session.add_all(
+        [
+            InvitationFactory(
+                user_id=user.id,
+                fanfare_id=empty.id,
+                role=MusicianRole.BOARD,
+                invited_by_id=gone.id,
+            ),
+            InvitationFactory(
+                user_id=user.id, fanfare_id=seated.id, role=MusicianRole.BOARD
+            ),
+            MusicianFactory(
+                user_id=founder.id, fanfare_id=seated.id, role=MusicianRole.BOARD
+            ),
+        ]
+    )
+    await async_session.commit()
+    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+
+    response = await test_client.get("/api/auth/me")
+
+    bands = {f["slug"]: f for f in response.json()["fanfares"]}
+    assert bands[empty.slug]["board_seat_needed"] is True
+    assert bands[empty.slug]["invited_by_name"] is None
+    assert bands[seated.slug]["board_seat_needed"] is False
 
 
 @pytest.mark.asyncio

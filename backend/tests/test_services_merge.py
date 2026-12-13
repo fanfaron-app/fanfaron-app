@@ -288,6 +288,35 @@ async def test_merge_hands_over_the_invitations(async_session, fake_redis):
 
 
 @pytest.mark.asyncio
+async def test_merge_keeps_the_running_invitation_over_a_lapsed_one(
+    async_session, fake_redis
+):
+    """The kept account's invitation goes first, unless it lapsed."""
+    initiator = UserFactory(email="alice@example.com", phone=None)
+    absorbed = UserFactory(email=None, phone="+33600000001")
+    fanfare = FanfareFactory()
+    async_session.add_all([initiator, absorbed, fanfare])
+    await async_session.commit()
+    lapsed = InvitationFactory(
+        user_id=initiator.id,
+        fanfare_id=fanfare.id,
+        expires_at=datetime.now(UTC) - timedelta(minutes=1),
+    )
+    running = InvitationFactory(user_id=absorbed.id, fanfare_id=fanfare.id)
+    async_session.add_all([lapsed, running])
+    await async_session.commit()
+
+    await merge_users(async_session, fake_redis, initiator, absorbed)
+    await async_session.commit()
+
+    await async_session.refresh(lapsed)
+    await async_session.refresh(running)
+    assert lapsed.outcome == InvitationOutcome.EXPIRED
+    assert running.is_pending
+    assert running.user_id == initiator.id
+
+
+@pytest.mark.asyncio
 async def test_merge_hands_over_the_invitations_an_account_sent(
     async_session, fake_redis
 ):

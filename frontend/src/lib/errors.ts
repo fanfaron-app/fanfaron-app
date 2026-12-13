@@ -67,6 +67,9 @@ const MESSAGES = {
     too_many_invitations: () => m.apiError_tooManyInvitations(),
     unreachable_contact: () => m.apiError_unreachableContact(),
     already_member: () => m.apiError_alreadyMember(),
+    board_needs_consent: () => m.apiError_boardNeedsConsent(),
+    role_not_offered: () => m.apiError_roleNotOffered(),
+    board_seat_needed: () => m.apiError_boardSeatNeeded(),
     band_creation_closed: () =>
         m.apiError_bandCreationClosed({ email: CONTACT_EMAIL }),
     band_creation_limit: (params) =>

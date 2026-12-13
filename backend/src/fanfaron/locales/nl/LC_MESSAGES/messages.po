@@ -243,6 +243,10 @@ msgid "Inter-band"
 msgstr "Orkestentreffen"
 
 #, python-brace-format
+msgid "Invitation to join the board of {band}"
+msgstr "Uitnodiging voor het bestuur van {band}"
+
+#, python-brace-format
 msgid "Invitation to join {band}"
 msgstr "Uitnodiging voor {band}"
 
@@ -454,6 +458,10 @@ msgstr "De export van {band} staat klaar om te downloaden"
 msgid "The folders hold the files as they were uploaded: sheet music, attachments, receipts and invoices."
 msgstr "De mappen bevatten de bestanden zoals ze zijn geüpload: bladmuziek, bijlagen, bonnetjes en facturen."
 
+#, python-brace-format
+msgid "The invitation is valid until {day}."
+msgstr "De uitnodiging is geldig tot {day}."
+
 msgid "The next payments come on the same day each month."
 msgstr "De volgende betalingen zijn elke maand op dezelfde dag."
 
@@ -567,6 +575,17 @@ msgid "You get this email because you sit on the board of {band} on"
 msgstr "Je ontvangt deze e-mail als bestuurslid van {band} op"
 
 #, python-brace-format
+msgid "You've been invited to join the board of {band} on Fanfaron."
+msgstr "Je bent uitgenodigd voor het bestuur van {band} op Fanfaron."
+
+#. TRANSLATORS: a text message. Use only letters of the GSM 7-bit alphabet
+#. (no á, í, ó, ú, ã, õ, ê, ç…): a single other letter halves its length and
+#. doubles its cost.
+#, python-brace-format
+msgid "You've been invited to join the board of {band} on Fanfaron. {url}"
+msgstr "Je bent uitgenodigd voor het bestuur van {band} op Fanfaron: {url}"
+
+#, python-brace-format
 msgid "You've been invited to join {band} on Fanfaron."
 msgstr "Je bent uitgenodigd voor {band} op Fanfaron."
 
@@ -667,8 +686,9 @@ msgstr "De verwijdering van {fanfare} is ingepland"
 msgid "{host} - Code: {code} (valid {minutes} min)"
 msgstr "{host} - Code: {code} ({minutes} min geldig)"
 
-#. TRANSLATORS: {label} is an event's name or type, such as "Rehearsal". {day}
-#. is the day it starts, such as "Saturday, June 1".
+#. TRANSLATORS: {label} is an event's name or type, such as "Rehearsal",
+#. after the name of its group when it has one, such as "Dunkirk carnival ·
+#. Rehearsal". {day} is the day it starts, such as "Saturday, June 1".
 #, python-brace-format
 msgid "{label} on {day}"
 msgstr "{label} op {day}"

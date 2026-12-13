@@ -152,6 +152,7 @@ from fanfaron.services.session import (
 from fanfaron.services.storage import avatar_url, logo_url
 from fanfaron.services.visibility import (
     display_name,
+    inviter_name,
     visible_avatar,
     visible_identity,
     visible_name,
@@ -355,6 +356,14 @@ class MeMembershipResponse(FeatureFlagsResponse):
     getting_started_until: datetime | None = None
     """Until when the band's board sees the getting started card. Null for a
     band that shows none."""
+    invited_by_name: str | None = None
+    """While `is_pending`, the name of the person who sent the invitation. Null
+    when it came from the Fanfaron team, or the account is gone or nameless."""
+    invitation_expires_at: datetime | None = None
+    """While `is_pending`, when the invitation lapses."""
+    board_seat_needed: bool = False
+    """While `is_pending` for a board seat: the band has nobody on its board
+    yet, so the seat cannot be turned down for a member's place."""
 
 
 class MeResponse(DocModel):
@@ -526,6 +535,7 @@ async def login_verify(
             .where(
                 Invitation.user_id == user.id,
                 col(Invitation.resolved_at).is_(None),
+                col(Invitation.expires_at) > datetime.now(UTC),
             )
             .limit(1)
         )
@@ -572,18 +582,32 @@ async def get_me(
     memberships = membership_result.all()
     # The invitations still waiting show as memberships not joined yet: the app
     # draws the invitation from them.
+    now = datetime.now(UTC)
     invitation_result = await session.execute(
         select(Invitation, Fanfare)
         .join(Fanfare, col(Fanfare.id) == col(Invitation.fanfare_id))
         .where(
             col(Invitation.user_id) == user.id,
             col(Invitation.resolved_at).is_(None),
+            col(Invitation.expires_at) > now,
         )
+        .options(selectinload(Invitation.invited_by))
         .order_by(col(Invitation.created_at))
     )
     invitations = invitation_result.all()
+    # The bands offering a board seat that have nobody on their board yet.
+    seat_bands = [f.id for i, f in invitations if i.role == MusicianRole.BOARD]
+    boardless: set[UUID] = set()
+    if seat_bands:
+        seated = await session.execute(
+            select(Musician.fanfare_id).where(
+                col(Musician.fanfare_id).in_(seat_bands),
+                Musician.role == MusicianRole.BOARD,
+                col(Musician.left_at).is_(None),
+            )
+        )
+        boardless = set(seat_bands) - set(seated.scalars())
 
-    now = datetime.now(UTC)
     covers = await covers_by_band(
         session,
         [fanfare.id for _m, fanfare in memberships]
@@ -597,8 +621,11 @@ async def get_me(
         role: MusicianRole,
         is_pending: bool,
         primary_instrument_id: UUID | None,
+        invitation: Invitation | None = None,
     ) -> MeMembershipResponse:
-        """The account's standing in one band."""
+        """The account's standing in one band. An invitation adds who sent it,
+        until when it holds, and whether its board seat is needed."""
+        inviter = invitation.invited_by if invitation else None
         return MeMembershipResponse(
             id=fanfare.id,
             name=fanfare.name,
@@ -616,6 +643,9 @@ async def get_me(
             cover=CoverResponse.model_validate(
                 cover_from(fanfare, covers[fanfare.id], now), from_attributes=True
             ),
+            invited_by_name=inviter_name(inviter),
+            invitation_expires_at=invitation.expires_at if invitation else None,
+            board_seat_needed=invitation is not None and fanfare.id in boardless,
             **feature_flags(fanfare),
         )
 
@@ -635,6 +665,7 @@ async def get_me(
             role=invitation.role,
             is_pending=True,
             primary_instrument_id=None,
+            invitation=invitation,
         )
         for invitation, fanfare in invitations
     ]

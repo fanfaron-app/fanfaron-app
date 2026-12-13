@@ -9,12 +9,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
+from sqlalchemy import or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, exists, func, select
 
 from fanfaron.config import settings
 from fanfaron.models import Announcement, Event, Fanfare, Invitation, Musician, Piece
-from fanfaron.models.base import MusicianRole
+from fanfaron.models.base import InvitationOutcome, MusicianRole
 from fanfaron.models.fanfare import feature_available
 
 StepKey = Literal["invite", "event", "sheet_music", "announcement"]
@@ -46,8 +47,10 @@ async def getting_started(session: AsyncSession, fanfare: Fanfare) -> GettingSta
     """Where a band stands on its first steps.
 
     The invitations count the members who still have an account, and the
-    invitations to join as a member still waiting: the board founded the band,
-    the musicians are the ones it invites.
+    invitations to join as a member still waiting or left unanswered: the
+    board founded the band, the musicians are the ones it invites. An
+    invitation that lapsed still counts, so a card the board finished does not
+    come back when nobody answers.
     """
     result = await session.execute(
         select(
@@ -62,7 +65,10 @@ async def getting_started(session: AsyncSession, fanfare: Fanfare) -> GettingSta
             .where(
                 col(Invitation.fanfare_id) == fanfare.id,
                 col(Invitation.role) == MusicianRole.MEMBER,
-                col(Invitation.resolved_at).is_(None),
+                or_(
+                    col(Invitation.resolved_at).is_(None),
+                    col(Invitation.outcome) == InvitationOutcome.EXPIRED,
+                ),
             )
             .scalar_subquery(),
             exists().where(col(Event.fanfare_id) == fanfare.id),

@@ -6488,7 +6488,7 @@
           "musicians"
         ],
         "summary": "List musicians",
-        "description": "List musicians. Board sees all, the pending invitations last; members see\nthe line-up plus the guests, who have to be reachable — calling one in is\ndone outside the app.",
+        "description": "List musicians. Board sees all, the pending invitations last; members see\nthe line-up plus the guests, who have to be reachable — calling one in is\ndone outside the app.\n\nWith `expired`, the board gets only the invitations that lapsed lately,\nand anyone else an empty list. An app that does not know these rows would\ntake them for members, so they never come with the roster.",
         "operationId": "list_musicians_api_fanfare__slug__musicians_get",
         "parameters": [
           {
@@ -6498,6 +6498,16 @@
             "schema": {
               "type": "string",
               "title": "Slug"
+            }
+          },
+          {
+            "name": "expired",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Expired"
             }
           },
           {
@@ -6608,7 +6618,7 @@
             }
           },
           "400": {
-            "description": "Already a musician, unreachable identifier, or a phone number that cannot receive the sign-in SMS"
+            "description": "Already a musician, unreachable identifier, a phone number that cannot receive the sign-in SMS, or a board seat offered without notifying the person"
           },
           "401": {
             "description": "Not authenticated"
@@ -6831,7 +6841,7 @@
           "musicians"
         ],
         "summary": "Accept invitation",
-        "description": "Accept a pending invitation, optionally recording the instrument played.",
+        "description": "Accept a pending invitation, optionally recording the instrument played.\nSomeone offered a board seat may join as a member instead, unless the band\nhas nobody on its board yet.",
         "operationId": "accept_invitation_api_fanfare__slug__invitations_accept_post",
         "parameters": [
           {
@@ -6889,7 +6899,7 @@
             }
           },
           "400": {
-            "description": "Invalid instrument"
+            "description": "Invalid instrument, a role not offered, or a board seat turned down in a band with no board"
           },
           "401": {
             "description": "Not authenticated"
@@ -6964,6 +6974,97 @@
           },
           "404": {
             "description": "No pending invitation"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fanfare/{slug}/invitations/{invitation_id}": {
+      "patch": {
+        "tags": [
+          "musicians"
+        ],
+        "summary": "Change the role a pending invitation offers",
+        "description": "Offer a board seat instead of a member's place, or the other way round.\nBoard only. Nobody is told: the person sees the new role on the invitation.",
+        "operationId": "update_invitation_api_fanfare__slug__invitations__invitation_id__patch",
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invitation Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicianResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The invitation was answered or lapsed"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a board member"
+          },
+          "404": {
+            "description": "Invitation not found"
           },
           "422": {
             "description": "Validation Error",
@@ -10889,6 +10990,22 @@
             ],
             "title": "Primary Instrument Id",
             "description": "Instrument the joining musician plays."
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "MEMBER",
+                  "BOARD"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role",
+            "description": "The role taken: the one offered, or member instead of a board seat. Null\ntakes the role offered."
           }
         },
         "additionalProperties": false,
@@ -16142,12 +16259,19 @@
             },
             "type": "array",
             "title": "Instruments"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At",
+            "description": "When the link stops working."
           }
         },
         "type": "object",
         "required": [
           "fanfare",
-          "instruments"
+          "instruments",
+          "expires_at"
         ],
         "title": "InvitationLinkInfoResponse",
         "description": "Public preview of an invitation link."
@@ -16212,12 +16336,41 @@
         "title": "InvitationPreviewResponse",
         "description": "The band a pending invitee is being asked to join.\n\nFlat, unlike the link preview in `invitations`: that one answers a stranger\nholding a URL, this one answers someone the band already named."
       },
+      "InvitationUpdateRequest": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "MEMBER",
+              "BOARD"
+            ],
+            "title": "Role",
+            "description": "The role offered from now on."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role"
+        ],
+        "title": "InvitationUpdateRequest"
+      },
       "InviteRequest": {
         "properties": {
           "identifier": {
             "type": "string",
             "title": "Identifier",
             "description": "Email address or phone number of the person to invite.\n\nNormalized like a login identifier: a phone typed as 06… has to become the\nsame E.164 the account holds, or the invitation misses the existing account\nand hands the provider a number it cannot dial."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "MEMBER",
+              "BOARD"
+            ],
+            "title": "Role",
+            "description": "The role offered. A board seat waits for the person to accept it, so it\nneeds `notify` on.",
+            "default": "MEMBER"
           },
           "notify": {
             "type": "boolean",
@@ -16348,6 +16501,36 @@
             "format": "date-time",
             "title": "Created At"
           },
+          "invitation_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation Expires At",
+            "description": "For an invitation, when it lapses, or lapsed. Null for a member."
+          },
+          "is_expired": {
+            "type": "boolean",
+            "title": "Is Expired",
+            "description": "An invitation nobody answered in time. The board still sees it for a\nwhile, to invite the same person again."
+          },
+          "invited_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invited By Name",
+            "description": "For an invitation, who sent it. Null for a member, or when the team\nsent it, or the account is gone."
+          },
           "sent_by": {
             "anyOf": [
               {
@@ -16381,6 +16564,9 @@
           "is_pending",
           "has_left",
           "created_at",
+          "invitation_expires_at",
+          "is_expired",
+          "invited_by_name",
           "sent_by"
         ],
         "title": "InvitedMusicianResponse",
@@ -17053,6 +17239,37 @@
             ],
             "title": "Getting Started Until",
             "description": "Until when the band's board sees the getting started card. Null for a\nband that shows none."
+          },
+          "invited_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invited By Name",
+            "description": "While `is_pending`, the name of the person who sent the invitation. Null\nwhen it came from the Fanfaron team, or the account is gone or nameless."
+          },
+          "invitation_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation Expires At",
+            "description": "While `is_pending`, when the invitation lapses."
+          },
+          "board_seat_needed": {
+            "type": "boolean",
+            "title": "Board Seat Needed",
+            "description": "While `is_pending` for a board seat: the band has nobody on its board\nyet, so the seat cannot be turned down for a member's place.",
+            "default": false
           }
         },
         "type": "object",
@@ -17450,6 +17667,36 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "invitation_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation Expires At",
+            "description": "For an invitation, when it lapses, or lapsed. Null for a member."
+          },
+          "is_expired": {
+            "type": "boolean",
+            "title": "Is Expired",
+            "description": "An invitation nobody answered in time. The board still sees it for a\nwhile, to invite the same person again."
+          },
+          "invited_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invited By Name",
+            "description": "For an invitation, who sent it. Null for a member, or when the team\nsent it, or the account is gone."
           }
         },
         "type": "object",
@@ -17467,7 +17714,10 @@
           "is_board",
           "is_pending",
           "has_left",
-          "created_at"
+          "created_at",
+          "invitation_expires_at",
+          "is_expired",
+          "invited_by_name"
         ],
         "title": "MusicianResponse",
         "description": "A member of the band, as `_serialize_musician` sends it.\n\nThe contact fields are what this reader is allowed to see rather than what\nthe account holds, which is why they are all optional."

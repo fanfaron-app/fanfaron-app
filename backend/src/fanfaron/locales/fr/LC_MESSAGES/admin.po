@@ -431,6 +431,9 @@ msgstr "Justificatifs"
 msgid "Expenses"
 msgstr "Défraiements"
 
+msgid "Expired"
+msgstr "Expirée"
+
 msgid "Fanfare"
 msgstr "Fanfare"
 
@@ -510,6 +513,9 @@ msgstr "Invitation"
 
 msgid "Invitation to a band"
 msgstr "Invitation dans une fanfare"
+
+msgid "Invitation to a band's board"
+msgstr "Invitation au bureau d’une fanfare"
 
 msgid "Invitations"
 msgstr "Invitations"

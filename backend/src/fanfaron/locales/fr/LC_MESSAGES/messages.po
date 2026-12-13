@@ -243,6 +243,10 @@ msgid "Inter-band"
 msgstr "Inter-fanfare"
 
 #, python-brace-format
+msgid "Invitation to join the board of {band}"
+msgstr "Invitation à rejoindre le bureau de {band}"
+
+#, python-brace-format
 msgid "Invitation to join {band}"
 msgstr "Invitation à rejoindre {band}"
 
@@ -454,6 +458,10 @@ msgstr "L’export de {band} est prêt à télécharger"
 msgid "The folders hold the files as they were uploaded: sheet music, attachments, receipts and invoices."
 msgstr "Les dossiers contiennent les fichiers tels qu’ils ont été déposés : partitions, pièces jointes, justificatifs et factures."
 
+#, python-brace-format
+msgid "The invitation is valid until {day}."
+msgstr "L’invitation est valable jusqu’au {day}."
+
 msgid "The next payments come on the same day each month."
 msgstr "Les paiements suivants ont lieu le même jour chaque mois."
 
@@ -567,6 +575,17 @@ msgid "You get this email because you sit on the board of {band} on"
 msgstr "Vous recevez cet e-mail parce que vous êtes au bureau de {band} sur"
 
 #, python-brace-format
+msgid "You've been invited to join the board of {band} on Fanfaron."
+msgstr "Vous avez une invitation à rejoindre le bureau de {band} sur Fanfaron."
+
+#. TRANSLATORS: a text message. Use only letters of the GSM 7-bit alphabet
+#. (no á, í, ó, ú, ã, õ, ê, ç…): a single other letter halves its length and
+#. doubles its cost.
+#, python-brace-format
+msgid "You've been invited to join the board of {band} on Fanfaron. {url}"
+msgstr "Invitation à rejoindre le bureau de {band} sur Fanfaron : {url}"
+
+#, python-brace-format
 msgid "You've been invited to join {band} on Fanfaron."
 msgstr "Vous avez une invitation à rejoindre {band} sur Fanfaron."
 
@@ -669,8 +688,9 @@ msgstr "La suppression de {fanfare} est programmée"
 msgid "{host} - Code: {code} (valid {minutes} min)"
 msgstr "{host} - Code : {code} (valide {minutes} min)"
 
-#. TRANSLATORS: {label} is an event's name or type, such as "Rehearsal". {day}
-#. is the day it starts, such as "Saturday, June 1".
+#. TRANSLATORS: {label} is an event's name or type, such as "Rehearsal",
+#. after the name of its group when it has one, such as "Dunkirk carnival ·
+#. Rehearsal". {day} is the day it starts, such as "Saturday, June 1".
 #, python-brace-format
 msgid "{label} on {day}"
 msgstr "{label} du {day}"

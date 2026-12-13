@@ -231,6 +231,11 @@ class Settings(BaseSettings):
     # Invitation links: shareable join links expire after this many days.
     invitation_link_ttl_days: int = 7
 
+    # Invitations sent to a person lapse after this many days, a board seat
+    # sooner: a board needs its answer faster.
+    invitation_ttl_days: int = 30
+    board_invitation_ttl_days: int = 14
+
     # Uploads
     max_attachment_size: int = 10_485_760  # 10 MB
 

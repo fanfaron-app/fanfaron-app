@@ -133,6 +133,7 @@ def _invitation(invitation: Invitation) -> dict[str, Any]:
         "role": invitation.role.value,
         "sent_to": invitation.identifier,
         "invited_at": _iso(invitation.created_at),
+        "expires_at": _iso(invitation.expires_at),
         "answered_at": _iso(invitation.resolved_at),
         "outcome": invitation.outcome.value if invitation.outcome else None,
     }

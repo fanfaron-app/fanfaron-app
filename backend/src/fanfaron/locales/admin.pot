@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 16:54+0100\n"
+"POT-Creation-Date: 2026-12-13 18:24+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -420,6 +420,9 @@ msgstr ""
 msgid "Expenses"
 msgstr ""
 
+msgid "Expired"
+msgstr ""
+
 msgid "Fanfare"
 msgstr ""
 
@@ -497,6 +500,9 @@ msgid "Invitation"
 msgstr ""
 
 msgid "Invitation to a band"
+msgstr ""
+
+msgid "Invitation to a band's board"
 msgstr ""
 
 msgid "Invitations"

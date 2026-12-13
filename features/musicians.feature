@@ -41,6 +41,32 @@ Feature: Musicians
       Then I see the text "Pending invitations"
 
     @board
+    Scenario: Invite a musician to the board
+      Given I am logged in as a board member
+      And I navigate to the musicians page
+      When I click the "Invite a musician" link
+      And I invite a musician to the board with a unique email
+      Then the pending invitation offers a board seat
+
+    @board
+    Scenario: Offer a board seat in a pending invitation
+      Given I am logged in as a board member
+      And the band has a pending invitation
+      And I navigate to the musicians page
+      When I offer a board seat in the invitation to "pending-invite@example.com"
+      Then the invitation to "pending-invite@example.com" offers a board seat
+
+    @board
+    Scenario: Invite again someone who did not answer in time
+      Given I am logged in as a board member
+      And the band has an invitation nobody answered in time
+      And I navigate to the musicians page
+      Then I see the text "Expired invitations"
+      When I click the "Invite again" button
+      Then I see the text "Pending invitations"
+      And I do not see the text "Expired invitations"
+
+    @board
     Scenario: Cancel pending invitation
       Given I am logged in as a board member
       And the band has a pending invitation
