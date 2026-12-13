@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!--
+  Overrides src/main for debug builds of the prod flavor. A debug build sits
+  beside the release one on a phone (see buildTypes in build.gradle), so its
+  launcher label must tell them apart.
+-->
+<resources>
+    <string name="app_name">Fanfaron (debug)</string>
+    <string name="title_activity_main">Fanfaron (debug)</string>
+    <string name="package_name">app.fanfaron.debug</string>
+    <string name="custom_url_scheme">app.fanfaron.debug</string>
+</resources>

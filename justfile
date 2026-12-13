@@ -189,7 +189,11 @@ db-reset-e2e:
 # phone at once.
 #
 # Everything here is debug-signed. The release-signed APKs are CI's business,
-# because CI is the only place the keystores exist.
+# because CI is the only place the keystores exist. A debug build has a
+# `.debug` suffix on its applicationId, so it installs beside the APK from CI
+# instead of replacing it. A phone that holds a debug build from before the
+# suffix still blocks the CI APK: uninstall it once with
+# `adb uninstall app.fanfaron.staging` (or `app.fanfaron`).
 
 # Build a debug-signed APK. flavor is `prod` or `staging`.
 android-apk flavor="staging":
@@ -254,8 +258,8 @@ android-sms-hash flavor="staging":
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{flavor}}" in
-        prod) PKG=app.fanfaron ;;
-        staging) PKG=app.fanfaron.staging ;;
+        prod) PKG=app.fanfaron.debug ;;
+        staging) PKG=app.fanfaron.staging.debug ;;
         *) echo "usage: just android-sms-hash <prod|staging>" >&2; exit 1 ;;
     esac
     CERT_HEX=$(keytool -exportcert -alias androiddebugkey -keystore ~/.android/debug.keystore -storepass android | xxd -p | tr -d '\n')

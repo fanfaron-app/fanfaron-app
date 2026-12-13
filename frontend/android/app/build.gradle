@@ -93,7 +93,8 @@ android {
     // appLinkHost is the site whose shared links open in the app. The site
     // must list this app in /.well-known/assetlinks.json
     // (frontend/static/.well-known/assetlinks.json), or Android leaves the
-    // links to the browser.
+    // links to the browser. It lists the CI-signed release packages only, so
+    // links open in a debug build only by hand, from its app settings.
     productFlavors {
         prod {
             dimension "environment"
@@ -107,6 +108,15 @@ android {
     }
 
     buildTypes {
+        // A debug APK is signed with the local debug key, a release APK with
+        // the CI keystore. Android refuses to update an app with another
+        // signature. Under the same applicationId, installing one therefore
+        // means uninstalling the other, which wipes its data. The suffix makes
+        // a debug build a separate app beside the release one:
+        // app.fanfaron.debug and app.fanfaron.staging.debug.
+        debug {
+            applicationIdSuffix ".debug"
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -251,6 +261,11 @@ flavorNames.each { flavorName ->
 // send a notification to a prod token. Without the file, the app crashes on
 // sign-in when it registers for push. The plugin fails the build when the file
 // is missing.
+//
+// The plugin also fails the build when the file has no client for the APK's
+// package name. Each file must declare both the release package and the
+// debug one: app.fanfaron and app.fanfaron.debug, app.fanfaron.staging and
+// app.fanfaron.staging.debug.
 //
 // The files are not in the repository: the release build adds them. To build
 // the app yourself, download them from your own Firebase project.

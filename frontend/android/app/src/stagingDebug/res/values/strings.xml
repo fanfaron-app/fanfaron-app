@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!--
+  Overrides src/staging for debug builds of the staging flavor. A debug build
+  sits beside the release one on a phone (see buildTypes in build.gradle), so
+  its launcher label must tell them apart.
+-->
+<resources>
+    <string name="app_name">Fanfaron (staging debug)</string>
+    <string name="title_activity_main">Fanfaron (staging debug)</string>
+    <string name="package_name">app.fanfaron.staging.debug</string>
+    <string name="custom_url_scheme">app.fanfaron.staging.debug</string>
+</resources>

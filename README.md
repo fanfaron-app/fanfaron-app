@@ -67,7 +67,7 @@ The `justfile` runs the checks that the CI runs:
 
 `just --list` shows every task.
 
-To build the Android app, put the `google-services.json` of a Firebase project in `frontend/android/app/src/prod/` and `frontend/android/app/src/staging/`, then run `just android-apk staging`. The files of the project's own Firebase apps are not in the repository.
+To build the Android app, put the `google-services.json` of a Firebase project in `frontend/android/app/src/prod/` and `frontend/android/app/src/staging/`, then run `just android-apk staging`. A local build is a debug build, and its package name ends in `.debug`. Each Firebase project must declare both Android apps: `app.fanfaron` and `app.fanfaron.debug` for prod, `app.fanfaron.staging` and `app.fanfaron.staging.debug` for staging. The files of the project's own Firebase apps are not in the repository.
 
 ## Contribute
 
