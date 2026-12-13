@@ -183,6 +183,9 @@ msgstr "Vanaf de betaling van {date} kost het abonnement {price}."
 msgid "From the payment of {date}, {band} pays {price}."
 msgstr "Vanaf de betaling van {date} betaalt {band} {price}."
 
+msgid "Group"
+msgstr "Groep"
+
 msgid "Hello,"
 msgstr "Hallo,"
 

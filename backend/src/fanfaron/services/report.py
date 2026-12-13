@@ -37,6 +37,7 @@ from fanfaron.models import (
     Musician,
 )
 from fanfaron.models.event_type import event_label, event_type_label
+from fanfaron.models.labels import loaded
 from fanfaron.services.expense_categories import NO_CATEGORY, NO_EVENT_LABEL
 from fanfaron.services.visibility import visible_name
 
@@ -102,6 +103,12 @@ _EVENT_COLUMNS = (
         Msg("Type"),
         "3cm",
     ),
+    # The festival or the tour the event is part of: a column of its own, to
+    # sort or filter by.
+    _Column(
+        Msg("Group"),
+        "4cm",
+    ),
     _Column(
         Msg("Event"),
         "5cm",
@@ -141,6 +148,10 @@ _EXPENSE_COLUMNS = (
         Msg("Date"),
         "3.6cm",
         "day",
+    ),
+    _Column(
+        Msg("Group"),
+        "4cm",
     ),
     _Column(
         Msg("Event"),
@@ -331,6 +342,12 @@ def _when(
     return moment.date() if event.all_day else _local(moment, tz)
 
 
+def _group_name(event: Event) -> str:
+    """The name of the group an event is part of, or nothing."""
+    group = loaded(event, "group")
+    return group.name if group is not None else ""
+
+
 def _expense_day(expense: Expense, tz: ZoneInfo) -> date:
     """The day a claim goes by: its event's, or the purchase's."""
     event = expense.event
@@ -404,6 +421,7 @@ async def _event_rows(
             _starts_in(since, until, tz),
         )
         .order_by(col(Event.start_date))
+        .options(selectinload(Event.group))
     )
     rows: list[list[Value]] = []
     for event, attending, count, claimed, reimbursed in await session.execute(stmt):
@@ -414,6 +432,7 @@ async def _event_rows(
                 event_type_label(EventType(event.event_type), locale)
                 if event.event_type
                 else "",
+                _group_name(event),
                 event_label(event, locale),
                 event.location or "",
                 _EVENT_STATUSES[ConfirmationStatus(event.confirmation_status)].render(
@@ -444,7 +463,7 @@ async def _expense_rows(
         .outerjoin(Event, col(Expense.event_id) == col(Event.id))
         .options(
             selectinload(Expense.musician).selectinload(Musician.user),
-            contains_eager(Expense.event),
+            contains_eager(Expense.event).selectinload(Event.group),
             selectinload(Expense.category),
         )
         .where(col(Expense.fanfare_id) == fanfare_id, in_period(since, until))
@@ -464,6 +483,7 @@ async def _expense_rows(
         rows.append(
             [
                 day,
+                _group_name(event) if event else "",
                 event_label(event, locale) if event else NO_EVENT_LABEL.render(locale),
                 visible_name(expense.musician),
                 expense.category.name

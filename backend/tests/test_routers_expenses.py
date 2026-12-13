@@ -18,6 +18,7 @@ from fanfaron.main import app
 from fanfaron.models import (
     Activity,
     AttendanceStatus,
+    EventGroup,
     EventType,
     Expense,
     ExpenseAttachment,
@@ -2442,11 +2443,50 @@ async def test_report_keeps_the_expenses_of_the_period(
         in (response.headers["content-disposition"])
     )
     rows = _sheet(response.content, 1)
-    assert {row[3] for row in rows[1:-1]} == {"Sans catégorie"}
-    details = {row[4] for row in rows[1:-1]}
+    assert {row[4] for row in rows[1:-1]} == {"Sans catégorie"}
+    details = {row[5] for row in rows[1:-1]}
     assert details == {"Fuel", "Toll", "Owed at year end"}
     assert rows[-1][0] == "Total"
-    assert rows[-1][6] == Decimal("52")
+    assert rows[-1][7] == Decimal("52")
+
+
+@pytest.mark.asyncio
+async def test_report_gives_the_group_of_each_event(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """The festival an event is part of has a column of its own, on the events
+    and on their claims, to sort or filter by."""
+    fanfare, _, musician = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    group = EventGroup(fanfare_id=fanfare.id, name="Dunkirk carnival")
+    async_session.add(group)
+    await async_session.commit()
+    parade = EventFactory(
+        fanfare_id=fanfare.id,
+        name="Parade",
+        group_id=group.id,
+        start_date=datetime(2025, 3, 9, 10, 0, tzinfo=UTC),
+    )
+    async_session.add(parade)
+    await async_session.commit()
+    await _expense(
+        async_session,
+        parade,
+        musician,
+        comment="Fuel",
+        created_at=datetime(2025, 3, 10, tzinfo=UTC),
+    )
+
+    response = await _report(
+        test_client, fanfare, start="2025-01-01", end="2025-12-31", lang="en"
+    )
+
+    events = _sheet(response.content, 0)
+    claims = _sheet(response.content, 1)
+    assert events[1][3:5] == ["Dunkirk carnival", "Parade"]
+    assert claims[0][1] == "Group"
+    assert claims[1][1:3] == ["Dunkirk carnival", "Parade"]
 
 
 @pytest.mark.asyncio
@@ -2527,11 +2567,12 @@ async def test_report_lists_the_events_of_the_period(
     sheet = Document(BytesIO(response.content)).body.get_table(0)
     assert sheet.name == "Événements"
     rows = _sheet(response.content, 0)
-    assert rows[0][:4] == ["Début", "Fin", "Type", "Événement"]
-    assert rows[1][:10] == [
+    assert rows[0][:5] == ["Début", "Fin", "Type", "Groupe", "Événement"]
+    assert rows[1][:11] == [
         datetime(2025, 3, 9, 20, 30),
         datetime(2025, 3, 9, 23, 0),
         "Contrat",
+        None,
         "Carnival",
         "Town hall",
         "Confirmé",
@@ -2540,11 +2581,12 @@ async def test_report_lists_the_events_of_the_period(
         Decimal("20.5"),
         Decimal("20"),
     ]
-    assert rows[1][10].endswith(f"/fanfare/{fanfare.slug}/events/{concert.id}")
-    assert rows[2][:10] == [
+    assert rows[1][11].endswith(f"/fanfare/{fanfare.slug}/events/{concert.id}")
+    assert rows[2][:11] == [
         datetime(2025, 5, 1, 20, 0),
         None,
         "Répétition",
+        None,
         "Répétition",
         None,
         "Annulé",
@@ -2554,8 +2596,8 @@ async def test_report_lists_the_events_of_the_period(
         Decimal("0"),
     ]
     assert rows[3][0] == "Total"
-    assert rows[3][3] == 2
-    assert rows[3][7:10] == [2, Decimal("20.5"), Decimal("20")]
+    assert rows[3][4] == 2
+    assert rows[3][8:11] == [2, Decimal("20.5"), Decimal("20")]
 
 
 @pytest.mark.asyncio
@@ -2675,7 +2717,7 @@ async def test_report_totals_an_empty_sheet_without_a_formula(
 
     table = Document(BytesIO(response.content)).body.get_table(0)
     total = table.get_row(1)
-    assert total.get_cell(3).value == 0
+    assert total.get_cell(4).value == 0
     assert all(cell.formula is None for cell in total.traverse())
 
 
@@ -2702,6 +2744,7 @@ async def test_report_leaves_out_expenses_when_the_band_does_not_use_them(
         "Start",
         "End",
         "Type",
+        "Group",
         "Event",
         "Location",
         "Status",
@@ -2784,7 +2827,7 @@ async def test_report_takes_all_day_events_by_their_day(
         tz="America/Guadeloupe",
     )
 
-    names = [row[3] for row in _sheet(response.content, 0)[1:-1]]
+    names = [row[4] for row in _sheet(response.content, 0)[1:-1]]
     assert names == ["New Year"]
 
 
@@ -3027,7 +3070,7 @@ async def test_report_lists_the_claims_with_no_event_on_their_day(
     )
 
     rows = _sheet(response.content, 1)
-    assert [(row[0], row[1], row[4]) for row in rows[1:-1]] == [
+    assert [(row[0], row[2], row[5]) for row in rows[1:-1]] == [
         (date(2025, 5, 20), "Hors événement", "Stands"),
         (date(2025, 6, 1), event.name, "Fuel"),
     ]

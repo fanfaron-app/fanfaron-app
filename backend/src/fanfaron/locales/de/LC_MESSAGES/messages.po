@@ -183,6 +183,9 @@ msgstr "Ab der Zahlung vom {date} kostet das Abo {price}."
 msgid "From the payment of {date}, {band} pays {price}."
 msgstr "Ab der Zahlung vom {date} zahlt {band} {price}."
 
+msgid "Group"
+msgstr "Gruppe"
+
 msgid "Hello,"
 msgstr "Hallo,"
 
