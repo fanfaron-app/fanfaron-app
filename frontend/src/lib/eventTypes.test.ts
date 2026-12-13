@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { eventLabelWithDay, publicByDefault, shownType } from './eventTypes';
+import {
+    eventLabelWithDay,
+    eventRefLabel,
+    groupedLabel,
+    publicByDefault,
+    shownType,
+} from './eventTypes';
 import { baseLocale, overwriteGetLocale } from './paraglide/runtime.js';
 
 // Noon UTC, so the day is the same in every time zone the tests run in, and
@@ -78,5 +84,48 @@ describe('publicByDefault', () => {
         expect(publicByDefault('RESIDENCY')).toBe(false);
         expect(publicByDefault('')).toBe(false);
         expect(publicByDefault(null)).toBe(false);
+    });
+});
+
+describe('groupedLabel', () => {
+    it('names an event after its group', () => {
+        expect(
+            groupedLabel({
+                name: 'Concert',
+                group: { name: 'Dunkirk carnival' },
+            }),
+        ).toBe('Dunkirk carnival · Concert');
+    });
+
+    it('leaves an event of no group as it is', () => {
+        expect(groupedLabel({ name: 'Concert', group: null })).toBe('Concert');
+    });
+});
+
+describe('eventRefLabel', () => {
+    it('names the event after the group the API gives', () => {
+        expect(
+            eventRefLabel({
+                event_name: 'Rennes',
+                event_group_name: 'Brittany tour',
+            }),
+        ).toBe('Brittany tour · Rennes');
+    });
+
+    it('reads a copy cached before the API gave the group', () => {
+        expect(eventRefLabel({ event_name: 'Rennes' })).toBe('Rennes');
+    });
+});
+
+describe('eventLabelWithDay in a group', () => {
+    it('names the event after its group, then gives its day', () => {
+        overwriteGetLocale(() => 'en');
+        expect(
+            eventLabelWithDay({
+                name: 'Concert',
+                group: { name: 'Dunkirk carnival' },
+                start_date: START,
+            }),
+        ).toBe('Dunkirk carnival · Concert on Tue, Mar 10, 2099');
     });
 });

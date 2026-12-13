@@ -63,6 +63,7 @@ import { page } from '$app/state';
 interface ConflictItem {
     type: 'overlap' | 'same_day';
     event_name: string | null;
+    event_group_name?: string | null;
     event_type?: string | null;
     event_id: string;
     fanfare_name: string;

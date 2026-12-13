@@ -9,7 +9,7 @@ from uuid import UUID
 import mistune
 from sqlalchemy import and_, delete, exists, func, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import load_only, selectinload
 from sqlmodel import col, select
 
 from fanfaron.database import affected_rows
@@ -25,6 +25,7 @@ from fanfaron.models.base import (
 from fanfaron.models.event import Event
 from fanfaron.models.expense import Expense
 from fanfaron.models.fanfare import Fanfare
+from fanfaron.models.labels import loaded
 from fanfaron.models.musician import Musician
 from fanfaron.schemas import DocModel
 from fanfaron.services.event_dates import not_over_clause
@@ -446,11 +447,15 @@ async def list_activity(
         .options(
             selectinload(Activity.fanfare),
             selectinload(Activity.actor),
-            selectinload(Activity.event).load_only(
-                Event.name,
-                Event.event_type,
-                Event.start_date,
-                Event.all_day,
+            selectinload(Activity.event).options(
+                load_only(
+                    Event.name,
+                    Event.event_type,
+                    Event.start_date,
+                    Event.all_day,
+                    Event.group_id,
+                ),
+                selectinload(Event.group),
             ),
             selectinload(Activity.musician).selectinload(Musician.user),
         )
@@ -639,6 +644,8 @@ def _serialize_activity(
         # Entries written before then still hold a copy of the label.
         payload.pop("subject", None)
         payload["event_name"] = activity.event.name
+        group = loaded(activity.event, "group")
+        payload["event_group_name"] = group.name if group else None
         payload["event_type"] = activity.event.event_type
         payload["event_start"] = activity.event.start_date.isoformat()
         payload["event_all_day"] = activity.event.all_day

@@ -853,6 +853,10 @@ class ConflictResponse(DocModel):
     it by its type, in the reader's language."""
 
     event_type: EventType | None
+    event_group_name: str | None = None
+    """The name of the other event's group, when it has one: out of its group,
+    the client names the event after it."""
+
     event_id: UUID
     fanfare_name: str
     fanfare_slug: str
@@ -1182,7 +1186,7 @@ async def _detect_conflicts(
                 ),
             ),
         )
-        .options(selectinload(Event.fanfare))
+        .options(selectinload(Event.fanfare), selectinload(Event.group))
     )
     other_events = other_events_result.scalars().all()
 
@@ -1227,6 +1231,9 @@ async def _detect_conflicts(
                         if other_event.event_type
                         else None
                     ),
+                    event_group_name=other_event.group.name
+                    if other_event.group
+                    else None,
                     event_id=other_event.id,
                     fanfare_name=other_event.fanfare.name,
                     fanfare_slug=other_event.fanfare.slug,
@@ -1607,6 +1614,7 @@ async def create_event(
     record_event_created(session, event=event, actor_id=user.id)
     await session.commit()
     await session.refresh(event)
+    await session.refresh(event, ["group"])
 
     # Nobody needs a push for an event that is already over, such as one
     # entered after the fact.
@@ -2167,6 +2175,7 @@ async def delete_event(
             selectinload(Event.attendances),
             selectinload(Event.organizers),
             selectinload(Event.attachments),
+            selectinload(Event.group),
         )
     )
     event = result.scalar_one_or_none()

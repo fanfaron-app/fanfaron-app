@@ -135,6 +135,12 @@ Feature: Event groups
     event of another band stays in its group. The clash shows under it, and
     under the other event, as a clash with an event not beside it does.
 
+    Out of its group, an event is named after it: "Brittany tour · Vannes".
+    So it is in a clash, a notification, the activity, a claim, the next
+    events of the home page and a calendar feed. Within the
+    group, in the agenda, the group's page and the table, its own name is
+    enough.
+
     @board
     Scenario: A group waiting for my answer shows unfolded
       Given I am logged in as a board member
@@ -214,7 +220,7 @@ Feature: Event groups
       When the musician views the list of all their bands
       Then I see the event "Vannes" in the group "Brittany tour"
       And "Vannes" shows a clash with "Ball"
-      And "Ball" shows a clash with "Vannes"
+      And "Ball" shows a clash with "Brittany tour · Vannes"
 
   Rule: A group has a page of its own
 
@@ -308,11 +314,13 @@ Feature: Event groups
       And I confirm the dialog
       Then there is no group "Dunkirk carnival"
 
-  Rule: The calendar feeds name the group
+  Rule: The calendar feeds show the group
 
-    Each event stays one entry of the calendar feeds. Its description starts
-    with the name of its group. The band's public calendar says the name, the
-    dates and the place of an event only, so it does not name the group.
+    Each event stays one entry of the calendar feeds. Its title starts with
+    the name of its group, then " · " and the event's own: "Dunkirk carnival ·
+    Morning parade". Its description gives its type. The band's public
+    calendar says the name, the dates and the place of an event only, so it
+    leaves the group out.
 
     @board
     Scenario: The calendar feed names the group of an event
@@ -322,7 +330,7 @@ Feature: Event groups
       And I navigate to the profile page
       When I click the "Calendar feeds" link
       And I open the personal calendar feed
-      Then the entry "Morning parade" says "Dunkirk carnival"
+      Then the page contains "SUMMARY:Dunkirk carnival · Morning parade"
 
   Rule: The demo band shows a group
 

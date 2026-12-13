@@ -16,7 +16,7 @@ from fanfaron.config import settings
 from fanfaron.database import get_session
 from fanfaron.i18n import SUPPORTED_LOCALES
 from fanfaron.main import app
-from fanfaron.models import InvitationLink, Setlist, SetlistItem
+from fanfaron.models import EventGroup, InvitationLink, Setlist, SetlistItem
 from fanfaron.routers.dependencies import get_redis
 from fanfaron.routers.link_preview import _APP_DESCRIPTION
 from fanfaron.services.storage import absolute_url
@@ -468,6 +468,22 @@ async def test_the_card_of_an_event_shows_its_day_time_band_and_place(
         _og(html, "title") == "Summer Parade · Saturday, August 15, 2099, 10:00\u202fPM"
     )
     assert _og(html, "description") == "Brass Crew · Place du Parlement"
+
+
+@pytest.mark.asyncio
+async def test_the_card_of_an_event_leaves_its_group_out(test_client, async_session):
+    """A crawler reads the card without logging in: the group's name, which the
+    public calendar leaves out too, stays out of it."""
+    fanfare = await _band(async_session)
+    group = EventGroup(fanfare_id=fanfare.id, name="Dupont wedding")
+    async_session.add(group)
+    await async_session.commit()
+    event = await _parade(async_session, fanfare, group_id=group.id)
+
+    html = await _card(test_client, f"fanfare/{fanfare.slug}/events/{event.id}")
+
+    assert "Dupont wedding" not in html
+    assert _og(html, "title").startswith("Summer Parade · ")
 
 
 @pytest.mark.asyncio

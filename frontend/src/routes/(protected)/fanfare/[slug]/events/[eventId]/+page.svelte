@@ -63,7 +63,12 @@ import {
     formatEventSpan,
     isOver,
 } from '#lib/eventDates.ts';
-import { eventLabel, eventRefLabel, eventTypeLabel } from '#lib/eventTypes.ts';
+import {
+    eventLabel,
+    eventRefLabel,
+    eventTypeLabel,
+    groupedLabel,
+} from '#lib/eventTypes.ts';
 import { type FeatureFlags, featureAvailable } from '#lib/features.ts';
 import { showAnswer, showAnswerInEventLists } from '#lib/feed-answers.ts';
 import { displayLocale } from '#lib/format.ts';
@@ -193,6 +198,7 @@ interface OrganizerItem {
 interface ConflictItem {
     type: 'overlap' | 'same_day';
     event_name: string | null;
+    event_group_name?: string | null;
     event_type?: string | null;
     event_id: string;
     fanfare_name: string;
@@ -446,7 +452,7 @@ async function addToCalendar() {
     const platform = Capacitor.getPlatform();
     if (platform === 'ios' || platform === 'android') {
         await CapacitorCalendar.createEventWithPrompt({
-            title: eventLabel(event),
+            title: groupedLabel(event),
             ...deviceCalendarDates(event, platform),
             location: event.location ?? undefined,
             description: event.notes ?? undefined,
@@ -466,7 +472,7 @@ function shareEvent() {
         kind: 'event',
         id: event.id,
         code: event.share_code,
-        title: eventLabel(event),
+        title: groupedLabel(event),
         text: lines.join('\n'),
     });
 }
@@ -726,7 +732,7 @@ const musiciansHref = $derived(
 
 <svelte:head>
 	{#if !preview}
-		<title>{eventLabel(event)} - {data.fanfare.name} - Fanfaron.app</title>
+		<title>{groupedLabel(event)} - {data.fanfare.name} - Fanfaron.app</title>
 	{/if}
 </svelte:head>
 

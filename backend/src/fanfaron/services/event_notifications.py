@@ -97,7 +97,7 @@ async def run_event_status_check(
     Each change queues a check; only the one queued by the last change acts,
     on behalf of whoever made it.
     """
-    event = await session.get(Event, event_id)
+    event = await session.get(Event, event_id, options=[selectinload(Event.group)])
     if event is None or event.status_change_id != change_id:
         return
     changed = event.confirmation_status != event.status_before_change
@@ -163,7 +163,7 @@ async def run_attendance_check(
         if attendance
         else (AttendanceStatus.NOT_ANSWERED, None)
     )
-    event = await session.get(Event, event_id)
+    event = await session.get(Event, event_id, options=[selectinload(Event.group)])
     musician = await session.get(Musician, musician_id)
     if (
         after == before

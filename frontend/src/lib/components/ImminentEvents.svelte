@@ -5,7 +5,7 @@ import AttendanceCycleButton from '#lib/components/AttendanceCycleButton.svelte'
 import BandAvatar from '#lib/components/BandAvatar.svelte';
 import OngoingChip from '#lib/components/OngoingChip.svelte';
 import { formatEventWhen } from '#lib/eventDates.ts';
-import { eventLabel } from '#lib/eventTypes.ts';
+import { groupedLabel } from '#lib/eventTypes.ts';
 import { showAnswer } from '#lib/feed-answers.ts';
 import { formatTime } from '#lib/format.ts';
 import {
@@ -63,7 +63,7 @@ function when(event: ImminentEvent, ongoing: boolean): string {
 	<section aria-label={m.activity_imminent()} class="mb-0.5 space-y-0.5">
 		{#each shown as event (event.id)}
 			{@const ongoing = isOngoing(event, now)}
-			{@const label = eventLabel(event)}
+			{@const label = groupedLabel(event)}
 			{@const mapUrl = event.my_status ? buildMapUrl(event.location, event.gps_lat, event.gps_lon) : null}
 			<!-- The transparent border is the one of the feed rows: it keeps both on the same lines. -->
 			<div use:morphToDetail class="relative flex items-start gap-3 rounded-lg border-2 border-transparent px-3 py-2.5 bg-primary-500/10 hover:not-has-[.button-press:hover]:bg-primary-500/20">

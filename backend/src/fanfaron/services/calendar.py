@@ -16,8 +16,7 @@ from fanfaron.models import (
     Musician,
     User,
 )
-from fanfaron.models.event_type import event_label, event_type_label
-from fanfaron.models.labels import loaded
+from fanfaron.models.event_type import event_label, event_type_label, grouped_label
 from fanfaron.services.event_dates import ONE_DAY
 from fanfaron.services.notifications import recipient_locale
 from fanfaron.services.roster import band_access_clauses
@@ -85,23 +84,19 @@ def _build_ics_event(
         if event.end_date:
             ics_event.add("dtend", event.end_date)
     named = bool(event.name and event.name.strip())
-    if public_band is not None and not named:
-        ics_event.add("summary", public_band)
-    else:
-        ics_event.add("summary", event_label(event, locale))
     if public_band is None:
-        # The group first: "Dunkirk carnival", then "Contract". The public
-        # calendar says neither, as it says no type.
-        group = loaded(event, "group")
-        lines = [
-            group.name if group is not None else None,
-            event_type_label(EventType(event.event_type), locale)
-            if event.event_type
-            else None,
-        ]
-        description = "\n".join(line for line in lines if line)
-        if description:
-            ics_event.add("description", description)
+        # After its group: "Dunkirk carnival · Parade", as a calendar lists it
+        # among other events. Then the type: "Contract". The public calendar
+        # says neither.
+        ics_event.add("summary", grouped_label(event, locale))
+        if event.event_type:
+            ics_event.add(
+                "description", event_type_label(EventType(event.event_type), locale)
+            )
+    elif named:
+        ics_event.add("summary", event_label(event, locale))
+    else:
+        ics_event.add("summary", public_band)
     if event.location:
         ics_event.add("location", event.location)
     if event.gps_lat is not None and event.gps_lon is not None:
@@ -123,7 +118,7 @@ def _make_calendar(name: str) -> Calendar:
 
 def build_single_event_calendar(event: Event, locale: str) -> Calendar:
     """Build an ICS calendar containing a single event, in this language."""
-    cal = _make_calendar(event_label(event, locale))
+    cal = _make_calendar(grouped_label(event, locale))
     cal.add_component(_build_ics_event(event, locale))
     return cal
 

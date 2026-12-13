@@ -11116,6 +11116,18 @@
               }
             ]
           },
+          "event_group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Group Name",
+            "description": "The name of the other event's group, when it has one: out of its group,\nthe client names the event after it."
+          },
           "event_id": {
             "type": "string",
             "format": "uuid",
@@ -12346,6 +12358,18 @@
                 "type": "null"
               }
             ]
+          },
+          "event_group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Group Name",
+            "description": "The name of the other event's group, when it has one: out of its group,\nthe client names the event after it."
           },
           "event_id": {
             "type": "string",
@@ -14380,6 +14404,18 @@
               }
             ]
           },
+          "event_group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Group Name",
+            "description": "The name of the event's group, when it has one: the client names the\nevent after it."
+          },
           "event_start_date": {
             "anyOf": [
               {
@@ -14686,6 +14722,18 @@
                 "type": "null"
               }
             ]
+          },
+          "event_group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Group Name",
+            "description": "The name of the event's group, when it has one: the client names the\nevent after it."
           },
           "event_start_date": {
             "anyOf": [
@@ -15127,6 +15175,18 @@
                 "type": "null"
               }
             ]
+          },
+          "event_group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Group Name",
+            "description": "The name of the event's group, when it has one: the client names the\nevent after it."
           },
           "event_start_date": {
             "anyOf": [
@@ -17840,6 +17900,18 @@
               }
             ]
           },
+          "event_group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Group Name",
+            "description": "The name of the event's group, when it has one: the client names the\nevent after it."
+          },
           "event_start_date": {
             "anyOf": [
               {
@@ -18148,6 +18220,18 @@
                 "type": "null"
               }
             ]
+          },
+          "event_group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Group Name",
+            "description": "The name of the event's group, when it has one: the client names the\nevent after it."
           },
           "event_start_date": {
             "anyOf": [

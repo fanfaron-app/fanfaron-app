@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid7
 
 import fakeredis.aioredis
@@ -36,6 +37,7 @@ from tests.factories import (
     AttendanceFactory,
     EventFactory,
     EventOrganizerFactory,
+    ExpenseFactory,
     FanfareFactory,
     MusicianFactory,
     UserFactory,
@@ -708,7 +710,7 @@ async def test_a_musician_neither_renames_nor_deletes_a_group(
 async def test_the_event_calendar_file_names_its_group(
     test_client, async_session, fake_redis
 ):
-    """The .ics of one event starts its description with the group."""
+    """The .ics of one event names it after its group, and gives its type."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     group = await _group(async_session, fanfare.id, "Dunkirk carnival")
     parade = await _event(
@@ -719,14 +721,17 @@ async def test_the_event_calendar_file_names_its_group(
         f"/api/fanfare/{fanfare.slug}/events/{parade.id}/export.ics"
     )
 
-    assert "DESCRIPTION:Dunkirk carnival\\n" in response.text
+    assert "SUMMARY:Dunkirk carnival · Parade" in response.text
+    # The reader is French.
+    assert "DESCRIPTION:Contrat" in response.text
 
 
 # --- The calendar feeds and the export ---
 
 
 async def test_the_band_feed_names_the_group_then_the_type(async_session):
-    """The description starts with the group, then the type when there is one."""
+    """An event shows after its group's name; the description gives its type,
+    when it has one."""
     fanfare = FanfareFactory()
     async_session.add(fanfare)
     await async_session.commit()
@@ -739,14 +744,14 @@ async def test_the_band_feed_names_the_group_then_the_type(async_session):
 
     feed = (await build_fanfare_calendar(async_session, fanfare, "en")).to_ical()
 
-    descriptions = [
-        component.get("description")
-        for component in Calendar.from_ical(feed).walk("VEVENT")
+    entries = Calendar.from_ical(feed).walk("VEVENT")
+    assert sorted(str(entry.get("summary")) for entry in entries) == [
+        "Dunkirk carnival · Parade",
+        "Dunkirk carnival · Serenade",
+        "Rehearsal",
     ]
-    assert sorted(map(str, filter(None, descriptions))) == [
-        "Dunkirk carnival",
-        "Dunkirk carnival\nContract",
-    ]
+    descriptions = [entry.get("description") for entry in entries]
+    assert [str(text) for text in descriptions if text] == ["Contract"]
 
 
 async def test_the_public_calendar_does_not_name_the_group(async_session):
@@ -785,7 +790,7 @@ async def test_my_feed_names_the_group(async_session):
 
     feed = (await build_user_calendar(async_session, user)).to_ical()
 
-    assert b"DESCRIPTION:Dunkirk carnival" in feed
+    assert "SUMMARY:Dunkirk carnival · Parade".encode() in feed
 
 
 async def test_the_export_holds_the_groups(async_session):
@@ -1358,3 +1363,81 @@ async def test_the_attendance_table_names_the_groups_and_keeps_them_whole(
     assert page["events"][0]["group"] == {"id": str(tour.id), "name": "Tour"}
     assert page["events"][1]["group"] is None
     assert page["next_cursor"] is not None
+
+
+# --- Out of its group, an event is named after it ---
+
+
+async def test_the_push_for_a_new_event_names_its_group(
+    test_client, async_session, fake_redis
+):
+    """A push says "Dunkirk carnival · Parade": "Parade" alone says little."""
+    fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
+    group = await _group(async_session, fanfare.id, "Dunkirk carnival")
+    await _event(async_session, fanfare.id, "Concert", 3, group)
+    start = datetime.now(UTC) + timedelta(days=3)
+
+    with patch(
+        "fanfaron.routers.events.notify_event_created", new_callable=AsyncMock
+    ) as notify:
+        response = await test_client.post(
+            f"/api/fanfare/{fanfare.slug}/events",
+            json={
+                "name": "Parade",
+                "start_date": start.isoformat(),
+                "group_id": str(group.id),
+            },
+        )
+
+    assert response.status_code == 201
+    mention = notify.call_args.args[2]
+    assert mention.label.render("en") == "Dunkirk carnival · Parade"
+
+
+async def test_a_clash_names_the_other_event_after_its_group(
+    test_client, async_session, fake_redis
+):
+    """The clash with another band's event names that event's group, on the
+    event's page and in the list of all my bands."""
+    fanfare, user, _ = await _setup_member(async_session, fake_redis, test_client)
+    other = FanfareFactory()
+    async_session.add(other)
+    await async_session.commit()
+    async_session.add(
+        MusicianFactory(user_id=user.id, fanfare_id=other.id, is_pending=False)
+    )
+    await async_session.commit()
+    tour = await _group(async_session, other.id, "Brittany tour")
+    await _event(async_session, other.id, "Rennes", 3, tour)
+    gig = await _event(async_session, fanfare.id, "Gig", 3)
+
+    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{gig.id}")
+
+    [conflict] = response.json()["event"]["conflicts"]
+    assert conflict["event_name"] == "Rennes"
+    assert conflict["event_group_name"] == "Brittany tour"
+
+    mine = (await test_client.get("/api/auth/events")).json()["items"]
+    [listed] = [item for item in mine if item["id"] == str(gig.id)]
+    assert listed["conflicts"][0]["event_group_name"] == "Brittany tour"
+
+
+async def test_a_claim_names_its_event_after_its_group(
+    test_client, async_session, fake_redis
+):
+    """A claim and the claims summed per event name the event's group."""
+    fanfare, _, musician = await _setup_member(async_session, fake_redis, test_client)
+    group = await _group(async_session, fanfare.id, "Dunkirk carnival")
+    parade = await _event(async_session, fanfare.id, "Parade", -3, group)
+    async_session.add(
+        ExpenseFactory(
+            fanfare_id=fanfare.id, event_id=parade.id, musician_id=musician.id
+        )
+    )
+    await async_session.commit()
+
+    claims = await test_client.get(f"/api/fanfare/{fanfare.slug}/expenses")
+    by_event = await test_client.get(f"/api/fanfare/{fanfare.slug}/expenses/by-event")
+
+    assert claims.json()["items"][0]["event_group_name"] == "Dunkirk carnival"
+    assert by_event.json()["items"][0]["event_group_name"] == "Dunkirk carnival"

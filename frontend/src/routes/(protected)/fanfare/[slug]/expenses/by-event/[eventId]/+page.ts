@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { eventLabel, eventRefLabel } from '#lib/eventTypes.ts';
+import { eventRefLabel, groupedLabel } from '#lib/eventTypes.ts';
 import { DRILL_DOWN_STATUSES, NO_EVENT } from '#lib/expenses.ts';
 import { formatDay } from '#lib/format.ts';
 import { ALL_SCOPE } from '#lib/nav.ts';
@@ -49,14 +49,18 @@ export async function load({
         throw error(503, 'offline');
     }
     const body: {
-        items: { event_name: string | null; event_type?: string | null }[];
+        items: {
+            event_name: string | null;
+            event_type?: string | null;
+            event_group_name?: string | null;
+        }[];
     } = listResult.value;
     const event =
         eventResult.status === 'fulfilled' ? eventResult.value?.event : null;
     const eventName = noEvent
         ? m.expenses_noEvent()
         : event
-          ? eventLabel(event)
+          ? groupedLabel(event)
           : body.items[0]
             ? eventRefLabel(body.items[0])
             : '';

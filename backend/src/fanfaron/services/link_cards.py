@@ -76,7 +76,9 @@ def item_in_path(path: str) -> tuple[ShareKind, UUID] | None:
 
 def _event_card(event: Event, fanfare: Fanfare, locale: str) -> ItemCard:
     """An event: its label, day and time, then its band and place."""
-    mention = event_mention(event)
+    # A crawler reads the card without logging in: the group stays out, as on
+    # the public calendar.
+    mention = event_mention(event, grouped=False)
     if event.all_day:
         when = mention.day_label(locale, CARD_TIME_ZONE)
     else:

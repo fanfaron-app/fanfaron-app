@@ -55,14 +55,32 @@ export function eventLabel(event: {
     return eventTypeLabel(event.event_type) || m.events_untitled();
 }
 
+/** Display label for an event where it shows alone, out of its group: after
+ *  its group's name, "Dunkirk carnival · Concert". "Concert" alone says
+ *  little. Within the group, the plain label is enough. */
+export function groupedLabel(event: {
+    name?: string | null;
+    event_type?: string | null;
+    group?: { name: string } | null;
+}): string {
+    const label = eventLabel(event);
+    return event.group ? `${event.group.name} · ${label}` : label;
+}
+
 /** Display label for an event the API refers to by its own name and type:
- *  a claim's event, a conflict, a setlist's event. A copy cached before the API
- *  sent `event_type` holds the label in `event_name` already. */
+ *  a claim's event, a conflict. It shows out of its group, so after the
+ *  group's name when the API gives it. A copy cached before the API sent `event_type`
+ *  holds the label in `event_name` already. */
 export function eventRefLabel(ref: {
     event_name: string | null;
     event_type?: string | null;
+    event_group_name?: string | null;
 }): string {
-    return eventLabel({ name: ref.event_name, event_type: ref.event_type });
+    return groupedLabel({
+        name: ref.event_name,
+        event_type: ref.event_type,
+        group: ref.event_group_name ? { name: ref.event_group_name } : null,
+    });
 }
 
 /** The type to show beside an event's name, or nothing when the label is
@@ -78,15 +96,17 @@ export function shownType(event: {
 }
 
 /** An event's label with its day: several events share a label ("Rehearsal",
- *  or a name the band gives every year), and the day tells them apart. */
+ *  or a name the band gives every year), and the day tells them apart. It
+ *  shows out of its group, so after the group's name. */
 export function eventLabelWithDay(event: {
     name?: string | null;
     event_type?: string | null;
+    group?: { name: string } | null;
     start_date: string;
     all_day?: boolean;
 }): string {
     return m.events_labelOnDay({
-        label: eventLabel(event),
+        label: groupedLabel(event),
         day: formatWeekday(event.start_date, event.all_day),
     });
 }

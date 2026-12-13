@@ -43,7 +43,7 @@ import {
     musiciansView,
 } from '#lib/event-musicians-view.svelte.ts';
 import { eventShortDay, isOver } from '#lib/eventDates.ts';
-import { eventLabel } from '#lib/eventTypes.ts';
+import { groupedLabel } from '#lib/eventTypes.ts';
 import { showAnswer, showAnswerInEventLists } from '#lib/feed-answers.ts';
 import { instrumentKindLabel } from '#lib/instruments.ts';
 import { dietIcon, dietLabel, tallyDiets } from '#lib/logistics.ts';
@@ -470,7 +470,7 @@ const headerActions = $derived(
 
 <svelte:head>
 	{#if !preview}
-		<title>{m.eventDetail_musiciansHeading()} - {eventLabel(event)} - Fanfaron.app</title>
+		<title>{m.eventDetail_musiciansHeading()} - {groupedLabel(event)} - Fanfaron.app</title>
 	{/if}
 </svelte:head>
 
@@ -479,7 +479,7 @@ const headerActions = $derived(
 {#if !preview || committed}
 	<PageHeader
 		title={m.eventDetail_musiciansHeading()}
-		subtitle={`${eventLabel(event)} · ${eventShortDay(event)}`}
+		subtitle={`${groupedLabel(event)} · ${eventShortDay(event)}`}
 		actions={headerActions}
 		backHref={eventHref}
 	/>

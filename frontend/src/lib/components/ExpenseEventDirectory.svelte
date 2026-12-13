@@ -26,6 +26,7 @@ interface Row {
     /** None on the row that gathers the claims with no event. */
     event_id: string | null;
     event_name: string | null;
+    event_group_name?: string | null;
     event_type?: string | null;
     event_start_date: string | null;
     event_all_day: boolean;

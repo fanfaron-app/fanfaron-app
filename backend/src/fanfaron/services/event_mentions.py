@@ -13,10 +13,11 @@ from zoneinfo import ZoneInfo
 from fanfaron.formatting import day_text
 from fanfaron.i18n import Localized, Msg
 from fanfaron.models.event import Event
-from fanfaron.models.event_type import event_title
+from fanfaron.models.event_type import event_title, grouped_title
 
-# TRANSLATORS: {label} is an event's name or type, such as "Rehearsal". {day}
-# is the day it starts, such as "Saturday, June 1".
+# TRANSLATORS: {label} is an event's name or type, such as "Rehearsal",
+# after the name of its group when it has one, such as "Dunkirk carnival ·
+# Rehearsal". {day} is the day it starts, such as "Saturday, June 1".
 _ON_DAY = Msg("{label} on {day}")
 
 
@@ -53,8 +54,11 @@ class EventMention:
         )
 
 
-def event_mention(event: Event) -> EventMention:
-    """What texts need to refer to this event."""
+def event_mention(event: Event, *, grouped: bool = True) -> EventMention:
+    """What texts need to refer to this event: its label and its day. The
+    label comes after its group's name when `grouped` and the group is loaded."""
     return EventMention(
-        label=event_title(event), start=event.start_date, all_day=event.all_day
+        label=grouped_title(event) if grouped else event_title(event),
+        start=event.start_date,
+        all_day=event.all_day,
     )

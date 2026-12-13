@@ -27,6 +27,7 @@ export interface ExpenseDetail {
     /** None for a purchase outside any event. */
     event_id: string | null;
     event_name: string | null;
+    event_group_name?: string | null;
     event_type?: string | null;
     event_start_date: string | null;
     event_all_day: boolean;
@@ -124,6 +125,7 @@ export function purchaseDayInput(claim: {
 export function claimEventLabel(claim: {
     event_id?: string | null;
     event_name: string | null;
+    event_group_name?: string | null;
     event_type?: string | null;
     event_start_date: string | null;
     event_all_day: boolean;

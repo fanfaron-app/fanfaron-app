@@ -44,6 +44,7 @@ interface ActivityEntry {
         amount?: number;
         member_name?: string;
         event_name?: string | null;
+        event_group_name?: string | null;
         event_type?: string | null;
         event_start?: string;
         event_all_day?: boolean;
@@ -127,6 +128,7 @@ function subjectOf(entry: ActivityEntry): string {
         ? eventLabelWithDay({
               name: p.event_name,
               event_type: p.event_type,
+              group: p.event_group_name ? { name: p.event_group_name } : null,
               start_date: p.event_start,
               all_day: p.event_all_day,
           })

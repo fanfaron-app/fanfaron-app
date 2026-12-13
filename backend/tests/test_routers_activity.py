@@ -14,6 +14,7 @@ from fanfaron.models import (
     Activity,
     ActivityType,
     ActivityVisibility,
+    EventGroup,
     MusicianRole,
 )
 from fanfaron.routers.dependencies import get_redis
@@ -865,6 +866,29 @@ async def test_feed_reads_the_event_at_display_time(
     assert item["payload"]["event_type"] == "REHEARSAL"
     assert datetime.fromisoformat(item["payload"]["event_start"]) == start
     assert "subject" not in item["payload"]
+
+
+async def test_feed_entry_names_the_group_of_its_event(
+    test_client, async_session, fake_redis
+):
+    """Out of its group, an event is named after it: the entry says its group."""
+    fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
+    group = EventGroup(fanfare_id=fanfare.id, name="Dunkirk carnival")
+    async_session.add(group)
+    await async_session.commit()
+    event = EventFactory(fanfare_id=fanfare.id, name="Parade", group_id=group.id)
+    async_session.add(event)
+    await async_session.commit()
+    entry = _stage(
+        async_session,
+        fanfare_id=fanfare.id,
+        activity_type=ActivityType.EVENT_BECAME_PLAYABLE,
+        event_id=event.id,
+    )
+    await async_session.commit()
+
+    item = await _feed_entry(test_client, entry.id)
+    assert item["payload"]["event_group_name"] == "Dunkirk carnival"
 
 
 async def test_feed_entry_without_an_event_carries_no_event_fields(

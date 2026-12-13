@@ -15,6 +15,7 @@ export interface ImminentEvent {
     gps_lat: number | null;
     gps_lon: number | null;
     confirmation_status: string;
+    group?: { name: string } | null;
     my_status: string | null;
     fanfare_name: string;
     fanfare_slug: string;

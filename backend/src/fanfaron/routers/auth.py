@@ -810,7 +810,8 @@ async def list_my_events(
         )
         my_answers = {att.event_id: att for att in att_result.scalars().all()}
     primary_by_fanfare = {m.fanfare_id: m.primary_instrument_id for m in musicians}
-    groups = await groups_of(session, page_events)
+    clashing = [other for e in page_events for other, _ in clashes.get(e.id, [])]
+    groups = await groups_of(session, [*page_events, *clashing])
 
     def conflicts_of(event: Event) -> list[AggregatedConflictResponse]:
         """The clashes of a page event, as the response shows them."""
@@ -819,6 +820,9 @@ async def list_my_events(
                 type=clash,
                 event_name=other.name,
                 event_type=EventType(other.event_type) if other.event_type else None,
+                event_group_name=groups[other.group_id].name
+                if other.group_id in groups
+                else None,
                 event_id=other.id,
                 fanfare_name=fanfare_by_id[other.fanfare_id].name,
                 fanfare_slug=fanfare_by_id[other.fanfare_id].slug,

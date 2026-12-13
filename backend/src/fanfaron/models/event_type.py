@@ -1,7 +1,9 @@
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from fanfaron.i18n import Localized, Msg, Verbatim
 from fanfaron.models.base import EventType
+from fanfaron.models.labels import loaded
 
 if TYPE_CHECKING:
     from fanfaron.models.event import Event
@@ -52,3 +54,30 @@ def event_title(event: "Event") -> Localized:
 def event_label(event: "Event", locale: str) -> str:
     """What an event is called, in this language."""
     return event_title(event).render(locale)
+
+
+@dataclass(frozen=True)
+class _InGroup:
+    """An event's label after its group's name: "Dunkirk carnival · Concert".
+    The dot reads the same in every language."""
+
+    group: str
+    label: Localized
+
+    def render(self, locale: str) -> str:
+        """The group's name, then the event's label in this language."""
+        return f"{self.group} · {self.label.render(locale)}"
+
+
+def grouped_title(event: "Event") -> Localized:
+    """What an event is called where it shows alone, out of its group: after
+    its group's name, when it has a group. The group must be loaded."""
+    group = loaded(event, "group")
+    if group is None:
+        return event_title(event)
+    return _InGroup(group.name, event_title(event))
+
+
+def grouped_label(event: "Event", locale: str) -> str:
+    """What an event is called out of its group, in this language."""
+    return grouped_title(event).render(locale)

@@ -23,6 +23,7 @@ from fanfaron.models import (
     User,
 )
 from fanfaron.models.base import EventType
+from fanfaron.models.labels import loaded
 from fanfaron.routers.dependencies import (
     BandFanfare,
     BandMusician,
@@ -176,6 +177,10 @@ class ExpenseResponse(DocModel):
     then calls it by its type, in the reader's language."""
 
     event_type: EventType | None
+    event_group_name: str | None = None
+    """The name of the event's group, when it has one: the client names the
+    event after it."""
+
     event_start_date: datetime | None
     event_all_day: bool
     spent_on: date | None
@@ -222,6 +227,10 @@ class ExpenseByEventResponse(DocModel):
     reader's language."""
 
     event_type: EventType | None
+    event_group_name: str | None = None
+    """The name of the event's group, when it has one: the client names the
+    event after it."""
+
     event_start_date: datetime | None
     """Null on the row of the claims with no event."""
 
@@ -357,6 +366,7 @@ def _serialize_expense(expense: Expense) -> ExpenseResponse:
         decided_at=expense.decided_at,
         event_id=expense.event_id,
         event_name=event.name if event else None,
+        event_group_name=_group_name(event),
         event_type=EventType(event.event_type) if event and event.event_type else None,
         event_start_date=event.start_date if event else None,
         event_all_day=event.all_day if event else False,
@@ -419,7 +429,7 @@ def _expense_query(event_from_join: bool = False) -> SelectOfScalar[Expense]:
         contains_eager(Expense.event)
         if event_from_join
         else selectinload(Expense.event)
-    )
+    ).selectinload(Event.group)
     return select(Expense).options(
         selectinload(Expense.musician).selectinload(Musician.user),
         event_loader,
@@ -671,10 +681,17 @@ def by_event_query(fanfare_ids: list[UUID], include_no_event: bool) -> Any:
             col(Event.id).desc(),
             col(Expense.fanfare_id),
         )
+        .options(selectinload(Event.group))
     )
     if not include_no_event:
         stmt = stmt.where(col(Expense.event_id).is_not(None))
     return stmt
+
+
+def _group_name(event: Event | None) -> str | None:
+    """The name of an event's group, when it has one and it is loaded."""
+    group = loaded(event, "group") if event else None
+    return group.name if group else None
 
 
 def by_event_fields(row: Any) -> dict[str, Any]:
@@ -683,6 +700,7 @@ def by_event_fields(row: Any) -> dict[str, Any]:
     return {
         "event_id": event.id if event else None,
         "event_name": event.name if event else None,
+        "event_group_name": _group_name(event),
         "event_type": (
             EventType(event.event_type) if event and event.event_type else None
         ),
