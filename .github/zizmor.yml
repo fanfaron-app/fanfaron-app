@@ -1,6 +1,7 @@
 rules:
   adhoc-packages:
-    # The e2e job installs corepack with npm, at a pinned version: the
-    # Playwright image runs a Node that no longer bundles it.
+    # The jobs that run pnpm install corepack with npm, at a pinned version:
+    # Node 26 no longer bundles it.
     ignore:
       - ci.yml
+      - images.yml
