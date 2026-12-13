@@ -6622,14 +6622,12 @@ OVER = {"start_date": NOW - timedelta(days=7)}
 ONGOING = {"start_date": NOW - timedelta(days=1), "end_date": NOW + timedelta(days=1)}
 # Started an hour ago with no end: taken to last a day, so still on.
 STARTED = {"start_date": NOW - timedelta(hours=1)}
-# Next week, with an end typed in the past: the end is ignored.
-TYPO = {"start_date": NOW + timedelta(days=7), "end_date": NOW - timedelta(days=7)}
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("dates", "notified"),
-    [(UPCOMING, True), (ONGOING, True), (STARTED, True), (TYPO, True), (OVER, False)],
+    [(UPCOMING, True), (ONGOING, True), (STARTED, True), (OVER, False)],
 )
 async def test_create_event_notifies_only_until_it_is_over(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis, dates, notified
@@ -7098,6 +7096,98 @@ async def test_update_event_to_all_day_and_back(
         url, json={"all_day": False, "start_date": "2026-12-05T20:00:00Z"}
     )
     assert response.json()["all_day"] is False
+
+
+@pytest.mark.asyncio
+async def test_create_event_refuses_an_end_before_the_start(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A timed event cannot end before it starts."""
+    fanfare, *_ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+
+    response = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/events",
+        json={
+            "name": "Gig",
+            "start_date": "2027-02-06T13:30:00Z",
+            "end_date": "2026-12-06T17:00:00Z",
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "end_before_start"
+
+
+@pytest.mark.asyncio
+async def test_update_event_refuses_a_start_moved_past_the_end(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Moving the start alone past the end is refused: the dates are checked as
+    the edit leaves the event."""
+    fanfare, *_ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    event = EventFactory(
+        fanfare_id=fanfare.id,
+        start_date=datetime(2026, 12, 6, 13, 30, tzinfo=UTC),
+        end_date=datetime(2026, 12, 6, 17, 0, tzinfo=UTC),
+    )
+    async_session.add(event)
+    await async_session.commit()
+
+    response = await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/events/{event.id}",
+        json={"start_date": "2027-02-06T13:30:00Z"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "end_before_start"
+
+
+@pytest.mark.asyncio
+async def test_update_event_keeps_taking_edits_with_dates_saved_before_the_rule(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """An event that ends before it starts, saved before the rule, still takes
+    an edit that leaves its dates alone."""
+    fanfare, *_ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    event = EventFactory(
+        fanfare_id=fanfare.id,
+        start_date=datetime(2027, 2, 6, 13, 30, tzinfo=UTC),
+        end_date=datetime(2026, 12, 6, 17, 0, tzinfo=UTC),
+    )
+    async_session.add(event)
+    await async_session.commit()
+
+    response = await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/events/{event.id}", json={"name": "Gig"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["name"] == "Gig"
+
+
+@pytest.mark.asyncio
+async def test_update_event_refuses_to_take_the_start_away(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A null start is refused, not stored."""
+    fanfare, *_ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    event = EventFactory(fanfare_id=fanfare.id)
+    async_session.add(event)
+    await async_session.commit()
+
+    response = await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/events/{event.id}", json={"start_date": None}
+    )
+
+    assert response.status_code == 422
 
 
 @pytest.mark.asyncio

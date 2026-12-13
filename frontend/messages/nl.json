@@ -1358,6 +1358,7 @@
     "apiError_instrumentAlreadyListed": "Dit instrument staat al in de lijst.",
     "apiError_invalidOrganizers": "Organisatoren moeten actieve muzikanten zijn.",
     "apiError_invalidAllDayDates": "Deze dagen zijn niet geldig: het moeten hele dagen zijn, en de laatste dag mag niet vóór de eerste liggen.",
+    "apiError_endBeforeStart": "Het einde moet na het begin liggen.",
     "apiError_setlistAlreadyAttached": "Deze setlist is al aan de activiteit gekoppeld.",
     "apiError_deletionAlreadyRequested": "Verwijdering is al aangevraagd.",
     "apiError_noDeletionPending": "Er is geen verwijdering gepland.",

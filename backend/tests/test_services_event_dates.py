@@ -35,9 +35,24 @@ def _timed(start: datetime, end: datetime | None = None) -> Event:
 # --- check_dates ---
 
 
-def test_check_dates_accepts_any_timed_dates():
-    """A timed event keeps its times, even an end before its start."""
-    check_dates(DAY + timedelta(hours=20), DAY, all_day=False)
+def test_check_dates_accepts_a_timed_event_that_does_not_end_before_it_starts():
+    """A timed event with an end after its start, at its start, or with no end,
+    is accepted."""
+    check_dates(DAY + timedelta(hours=20), DAY + timedelta(hours=23), all_day=False)
+    check_dates(DAY + timedelta(hours=20), DAY + timedelta(hours=20), all_day=False)
+    check_dates(DAY + timedelta(hours=20), None, all_day=False)
+    # 22:00 in UTC+1 is 21:00 UTC, after 20:00 UTC.
+    later = (DAY + timedelta(hours=22)).replace(tzinfo=timezone(timedelta(hours=1)))
+    check_dates(DAY + timedelta(hours=20), later, all_day=False)
+
+
+@pytest.mark.parametrize("end", [DAY + timedelta(hours=19), DAY - timedelta(days=61)])
+def test_check_dates_refuses_a_timed_end_before_the_start(end):
+    """A timed event that ends before it starts is refused."""
+    with pytest.raises(ApiError) as raised:
+        check_dates(DAY + timedelta(hours=20), end, all_day=False)
+    assert raised.value.status_code == 422
+    assert raised.value.code == ErrorCode.END_BEFORE_START
 
 
 def test_check_dates_accepts_whole_days():

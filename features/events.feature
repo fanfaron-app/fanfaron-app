@@ -60,6 +60,17 @@ Feature: Events
       And I switch off "All day"
       Then the "start date" date field has value "2027-07-10T21:30"
 
+    # Moving the start of a timed event moves its end too: the event keeps its
+    # length, and cannot end before it starts.
+    @board
+    Scenario: Moving the start moves the end
+      Given I am logged in as a board member
+      And I navigate to the new event page
+      When I fill in "start date" with "2027-07-09T20:00"
+      And I fill in "end date" with "2027-07-09T23:00"
+      And I fill in "start date" with "2027-07-16T20:30"
+      Then the "end date" date field has value "2027-07-16T23:30"
+
     @board
     Scenario: Event appears in upcoming list
       Given I am logged in as a board member

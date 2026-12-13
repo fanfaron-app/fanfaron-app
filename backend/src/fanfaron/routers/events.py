@@ -389,6 +389,13 @@ class EventUpdateRequest(RequestModel):
     `group_id`. Board members only."""
 
     @model_validator(mode="after")
+    def _start_kept(self) -> "EventUpdateRequest":
+        """An event always has a start: one may be sent, not taken away."""
+        if "start_date" in self.model_fields_set and self.start_date is None:
+            raise ValueError("start_date cannot be null")
+        return self
+
+    @model_validator(mode="after")
     def _one_group(self) -> "EventUpdateRequest":
         """A group to join, or one to make: not both."""
         if "group_id" in self.model_fields_set and self.new_group_name is not None:
@@ -2096,7 +2103,10 @@ async def update_event(
             del update_data[flag]
     for field, value in update_data.items():
         setattr(event, field, value)
-    check_dates(event.start_date, event.end_date, event.all_day)
+    # Checked only when the dates change: an event saved before a rule was
+    # added keeps taking its other edits.
+    if update_data.keys() & {"start_date", "end_date", "all_day"}:
+        check_dates(event.start_date, event.end_date, event.all_day)
 
     event.updated_at = datetime.now(UTC)
     # The status is announced once the edits settle, and only if it changed

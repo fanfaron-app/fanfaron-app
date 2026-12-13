@@ -1406,6 +1406,7 @@
     "apiError_instrumentAlreadyListed": "Este instrumento ya está en la lista.",
     "apiError_invalidOrganizers": "Los organizadores deben ser músicos activos.",
     "apiError_invalidAllDayDates": "Estos días no son válidos: deben ser días completos y el último día no puede ser anterior al primero.",
+    "apiError_endBeforeStart": "El final debe ser posterior al inicio.",
     "apiError_setlistAlreadyAttached": "Esta setlist ya está vinculada al evento.",
     "apiError_deletionAlreadyRequested": "Ya se ha solicitado la eliminación.",
     "apiError_noDeletionPending": "No hay ninguna eliminación pendiente.",

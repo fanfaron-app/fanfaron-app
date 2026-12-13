@@ -52,6 +52,7 @@ const MESSAGES = {
     instrument_already_listed: () => m.apiError_instrumentAlreadyListed(),
     invalid_organizers: () => m.apiError_invalidOrganizers(),
     invalid_all_day_dates: () => m.apiError_invalidAllDayDates(),
+    end_before_start: () => m.apiError_endBeforeStart(),
     setlist_already_attached: () => m.apiError_setlistAlreadyAttached(),
     deletion_already_requested: () => m.apiError_deletionAlreadyRequested(),
     no_deletion_pending: () => m.apiError_noDeletionPending(),

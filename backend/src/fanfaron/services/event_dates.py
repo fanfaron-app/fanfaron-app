@@ -30,13 +30,20 @@ def _as_utc(value: datetime) -> datetime:
 
 
 def check_dates(start: datetime, end: datetime | None, all_day: bool) -> None:
-    """Refuse all-day dates that are not whole days, or that end before they start.
+    """Refuse dates that end before they start.
 
-    A time on an all-day date is refused rather than cut off: it means the
-    client converted a day through a time zone, and cutting would move the event
-    to the day before or after.
+    A timed event may end as it starts, a moment, but not before. An all-day
+    event may end on its first day, and its dates must be whole days. A time on an all-day date is
+    refused rather than cut off: it means the client converted a day through a
+    time zone, and cutting would move the event to the day before or after.
     """
     if not all_day:
+        if end is not None and _as_utc(end) < _as_utc(start):
+            raise ApiError(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                ErrorCode.END_BEFORE_START,
+                "The end comes before the start",
+            )
         return
     start = _as_utc(start)
     end = _as_utc(end) if end is not None else None

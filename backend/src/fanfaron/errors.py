@@ -60,6 +60,7 @@ class ErrorCode(StrEnum):
     INSTRUMENT_ALREADY_LISTED = "instrument_already_listed"
     INVALID_ORGANIZERS = "invalid_organizers"
     INVALID_ALL_DAY_DATES = "invalid_all_day_dates"
+    END_BEFORE_START = "end_before_start"
     SETLIST_ALREADY_ATTACHED = "setlist_already_attached"
     DELETION_ALREADY_REQUESTED = "deletion_already_requested"
     NO_DELETION_PENDING = "no_deletion_pending"

@@ -40,6 +40,7 @@ import {
     type DateInputs,
     dateInputs,
     datesPayload,
+    followStart,
     toDayInputs,
     toTimeInputs,
 } from '#lib/eventDates.ts';
@@ -87,6 +88,17 @@ function setAllDay(on: boolean) {
  *  field shows what is saved. */
 function dropPassedLastDay() {
     if (endDate && endDate <= startDate) endDate = '';
+}
+
+// The start field's value when it took the focus. A timed end moves as much
+// as the start, so the event keeps its length.
+let startBefore = '';
+
+/** Move the end of a timed event with its start. A start cleared on the way,
+ *  as while a date is typed, keeps the last one to move from. */
+function moveEndWithStart() {
+    endDate = followStart(startBefore, startDate, endDate);
+    if (startDate) startBefore = startDate;
 }
 let location = $state('');
 let notes = $state('');
@@ -801,6 +813,8 @@ function handleDelete() {
 								class="input min-w-0"
 								aria-invalid={startDate === '' || !!saver.errorFor('start_date')}
 								aria-describedby="start-note"
+								onfocus={() => (startBefore = startDate)}
+								onchange={moveEndWithStart}
 								onblur={() => saver.save()}
 							/>
 						{/if}
@@ -830,6 +844,7 @@ function handleDelete() {
 							<input
 								type="datetime-local"
 								bind:value={endDate}
+								min={startDate}
 								class="input min-w-0"
 								aria-invalid={!!saver.errorFor('end_date')}
 								aria-describedby="end-note"

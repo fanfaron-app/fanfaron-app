@@ -307,15 +307,47 @@ export function toTimeInputs(
     return { start, end: `${endDay}T${before.end.slice(11)}` };
 }
 
+/** The value of a date and time field for a moment, in the device time zone. */
+function timeInput(d: Date): string {
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** A date and time field's value read as a wall clock, in milliseconds: the
+ *  sums on it skip the changes of time zone offset. */
+function wallClock(input: string): number {
+    return Date.parse(`${input}Z`);
+}
+
+/** The value of a date and time field for a wall clock in milliseconds. */
+function wallClockInput(ms: number): string {
+    const d = new Date(ms);
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    // A year typed digit by digit goes through 0002, 0020…: it keeps 4 digits.
+    const year = d.getUTCFullYear().toString().padStart(4, '0');
+    return `${year}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+/** The end field of a timed event after its start moved from `before` to
+ *  `after`: the event keeps its length on the clock, across a change of
+ *  summer time too. An empty end, or one that was before the old start,
+ *  stays as it is. */
+export function followStart(
+    before: string,
+    after: string,
+    end: string,
+): string {
+    const length = wallClock(end) - wallClock(before);
+    const start = wallClock(after);
+    if (!(length >= 0) || Number.isNaN(start)) return end;
+    return wallClockInput(start + length);
+}
+
 /** The form values of an event's dates, as the API sends them. A timed date
  *  is shown in the device time zone, an all-day one is its UTC day. */
 export function dateInputs(event: EventDates): DateInputs {
-    const input = (iso: string) => {
-        if (event.all_day) return iso.slice(0, 10);
-        const d = new Date(iso);
-        const pad = (n: number) => n.toString().padStart(2, '0');
-        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    };
+    const input = (iso: string) =>
+        event.all_day ? iso.slice(0, 10) : timeInput(new Date(iso));
     return {
         start: input(event.start_date),
         end: event.end_date ? input(event.end_date) : '',

@@ -6,6 +6,7 @@ import {
     endsAt,
     eventShortDay,
     eventWhenLines,
+    followStart,
     formatEventRange,
     formatEventSpan,
     formatEventWhen,
@@ -432,5 +433,80 @@ describe('deviceCalendarDates', () => {
             startDate: Date.parse('2026-12-05T19:00:00Z'),
             endDate: undefined,
         });
+    });
+});
+
+describe('followStart', () => {
+    it('moves the end with the start, keeping the length', () => {
+        expect(
+            followStart(
+                '2026-12-06T13:30',
+                '2027-02-06T13:30',
+                '2026-12-06T17:00',
+            ),
+        ).toBe('2027-02-06T17:00');
+    });
+
+    it('keeps an evening that ends after midnight on the next day', () => {
+        expect(
+            followStart(
+                '2026-12-05T22:00',
+                '2026-12-12T23:00',
+                '2026-12-06T01:00',
+            ),
+        ).toBe('2026-12-13T02:00');
+    });
+
+    it('keeps four digits to a year being typed', () => {
+        expect(
+            followStart(
+                '2026-12-06T13:30',
+                '0002-12-06T13:30',
+                '2026-12-06T17:00',
+            ),
+        ).toBe('0002-12-06T17:00');
+    });
+
+    it('keeps the clock time across a change of summer time', () => {
+        // Paris goes to summer time on 2027-03-28: the event still ends at 18:00.
+        expect(
+            followStart(
+                '2027-03-26T18:00',
+                '2027-04-02T18:00',
+                '2027-03-28T18:00',
+            ),
+        ).toBe('2027-04-04T18:00');
+    });
+
+    it('leaves an empty end empty', () => {
+        expect(followStart('2026-12-05T20:00', '2026-12-06T20:00', '')).toBe(
+            '',
+        );
+    });
+
+    it('moves an end at the start along with it', () => {
+        expect(
+            followStart(
+                '2026-12-05T20:00',
+                '2026-12-06T21:00',
+                '2026-12-05T20:00',
+            ),
+        ).toBe('2026-12-06T21:00');
+    });
+
+    it('leaves an end that was before the old start', () => {
+        expect(
+            followStart(
+                '2026-12-05T20:00',
+                '2026-12-06T20:00',
+                '2026-12-05T19:00',
+            ),
+        ).toBe('2026-12-05T19:00');
+    });
+
+    it('leaves the end while the start is empty', () => {
+        expect(followStart('2026-12-05T20:00', '', '2026-12-05T23:00')).toBe(
+            '2026-12-05T23:00',
+        );
     });
 });

@@ -1394,6 +1394,7 @@
     "apiError_instrumentAlreadyListed": "Questo strumento è già nell'elenco.",
     "apiError_invalidOrganizers": "I referenti devono essere musicisti attivi.",
     "apiError_invalidAllDayDates": "Questi giorni non sono validi: devono essere giorni interi e l'ultimo giorno non può precedere il primo.",
+    "apiError_endBeforeStart": "La fine deve essere successiva all'inizio.",
     "apiError_setlistAlreadyAttached": "Questa scaletta è già collegata all'evento.",
     "apiError_deletionAlreadyRequested": "L'eliminazione è già stata richiesta.",
     "apiError_noDeletionPending": "Nessuna eliminazione in corso.",
