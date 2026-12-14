@@ -18,16 +18,18 @@ interface Props {
 const { shown, direction, onclick, inBox = false }: Props = $props();
 </script>
 
-<!-- Floats at the bottom of the agenda while today is off screen. It takes no
-     room in the list: the box is as tall as nothing, and the button is
-     centred on it. On the page, the box sits on the middle of the FAB. -->
+<!-- Floats at the bottom of the agenda while today is off screen, with its
+     middle on the middle of the FAB. It takes no room in the list: the box is
+     as tall as the button and pulled up by as much. Nothing hangs below it,
+     so the list does not scroll further than its own end. -->
 <div
-	class="today-chip pointer-events-none sticky z-30 flex h-0 justify-center {inBox ? 'bottom-[calc(var(--fab-line)-var(--nav-bar-height,0px))] left-0 w-[100cqw]' : 'bottom-(--fab-line)'}"
+	class="today-chip pointer-events-none sticky z-30 flex justify-center {inBox ? 'left-0 w-[100cqw]' : ''}"
 	data-shown={shown || undefined}
+	data-in-box={inBox || undefined}
 >
 	<button
 		type="button"
-		class="btn pointer-events-auto -translate-y-1/2 rounded-full shadow-lg preset-filled-primary-500"
+		class="btn pointer-events-auto rounded-full shadow-lg preset-filled-primary-500"
 		{onclick}
 	>
 		{#if direction === 'up'}
@@ -44,13 +46,22 @@ const { shown, direction, onclick, inBox = false }: Props = $props();
 	   came. A change of mind halfway turns back from where it is. Hidden, it
 	   only fades out: a tap goes through it, but the keyboard and a screen
 	   reader still reach it, and it shows when the keyboard gives it the
-	   focus. A click leaves the focus on it: that does not count. */
+	   focus. A click leaves the focus on it: that does not count.
+	   The box takes the height of the button, which is the least height of
+	   a `.btn` unless large text makes it taller. */
 	.today-chip {
+		margin-top: calc(-1 * var(--btn-min-height));
+		bottom: calc(var(--fab-line) - var(--btn-min-height) / 2);
 		opacity: 0;
 		scale: 0.8;
 		transition-property: opacity, scale;
 		transition-duration: 150ms;
 		transition-timing-function: var(--md-emphasized-accelerate);
+	}
+
+	/* The box ends on the nav bar: the button still lines up on the FAB. */
+	.today-chip[data-in-box] {
+		bottom: calc(var(--fab-line) - var(--nav-bar-height, 0px) - var(--btn-min-height) / 2);
 	}
 
 	.today-chip:not([data-shown]):not(:has(:focus-visible)) button {

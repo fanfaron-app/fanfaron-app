@@ -254,6 +254,8 @@ export class AgendaScroll {
     fade = $state<'' | 'out'>('');
 
     #opening: HTMLElement | null = null;
+    /** `#rowsBelow` when the room was last set or trimmed. */
+    #roomBelow = 0;
     #endsOnScreen = new Set<HTMLElement>();
     /** The direction the reader scrolls in, null before they scroll. */
     #direction = $state<'up' | 'down' | null>(null);
@@ -467,16 +469,39 @@ export class AgendaScroll {
      *  room shows in an element marked `data-agenda-room`, in the list or
      *  after it. */
     async toToday(list: HTMLElement | undefined, smooth = false) {
-        const el = this.#opening;
-        if (list && el?.isConnected) {
-            const room = list.querySelector<HTMLElement>('[data-agenda-room]');
-            const bottom =
-                list.getBoundingClientRect().bottom - (room?.offsetHeight ?? 0);
-            const below = bottom - el.getBoundingClientRect().top;
-            this.room = Math.max(0, this.#viewHeight() - below);
+        const below = this.#rowsBelow(list);
+        const room = below === null ? Number.NaN : this.#viewHeight() - below;
+        if (below !== null && Number.isFinite(room)) {
+            this.room = Math.max(0, room);
+            this.#roomBelow = below;
             await tick();
         }
         this.goToday(smooth);
+    }
+
+    /** Rows came in under the rows of `list`: they fill some of the room,
+     *  which shrinks by their height. The list keeps its height, so nothing
+     *  moves on screen, even if the screen got taller or shorter since. */
+    trimRoom(list: HTMLElement | undefined) {
+        if (this.room === 0) return;
+        const below = this.#rowsBelow(list);
+        if (below === null) return;
+        const added = below - this.#roomBelow;
+        this.#roomBelow = below;
+        if (added > 0) this.room = Math.max(0, this.room - added);
+    }
+
+    /** How far the rows of `list` reach under the top of the row the agenda
+     *  opens on, without the room. Null when it cannot be measured: no such
+     *  row, or a list hidden under a detail. */
+    #rowsBelow(list: HTMLElement | undefined): number | null {
+        const el = this.#opening;
+        if (!list?.getClientRects().length || !el?.isConnected) return null;
+        const room = list.querySelector<HTMLElement>('[data-agenda-room]');
+        const bottom =
+            list.getBoundingClientRect().bottom - (room?.offsetHeight ?? 0);
+        const below = bottom - el.getBoundingClientRect().top;
+        return Number.isFinite(below) ? below : null;
     }
 
     /**

@@ -355,6 +355,11 @@ $effect(() => {
         restore = null;
     });
 });
+// Rows that come in below take the place of the room left under the list.
+$effect(() => {
+    void sides.below;
+    untrack(() => agenda.trimRoom(listEl));
+});
 
 // --- Opening on today: on the first load, for other filters, and when the
 // list comes back on screen from elsewhere. The back button puts it back

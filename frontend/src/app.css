@@ -779,15 +779,19 @@ html[data-nav]
    event form), and the same button stood 48px on mobile against 30 on desktop.
    `btn-sm` stays out of both rules — it is the compact variant, and its 26px
    still clears the WCAG minimum. */
-.btn:not(.btn-sm) {
-    min-height: 40px;
+:root {
+    --btn-min-height: 40px;
 }
 
 /* Then the 48dp touch target, wherever a finger is doing the pointing. */
 @media (pointer: coarse) {
-    .btn:not(.btn-sm) {
-        min-height: 48px;
+    :root {
+        --btn-min-height: 48px;
     }
+}
+
+.btn:not(.btn-sm) {
+    min-height: var(--btn-min-height);
 }
 
 /* A field's outline is a 1px stroke, which is 1.25 device pixels at a 125%

@@ -223,6 +223,11 @@ $effect(() => {
         restore = null;
     });
 });
+// Rows that come in below take the place of the room left under the table.
+$effect(() => {
+    void below;
+    untrack(() => agenda.trimRoom(body));
+});
 
 /** Back to today, and to the table as it opens. */
 function backToToday() {
