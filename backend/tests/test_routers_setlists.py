@@ -1,3 +1,4 @@
+from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 
 import fakeredis.aioredis
@@ -9,7 +10,9 @@ from sqlmodel import select
 from fanfaron.database import get_session
 from fanfaron.main import app
 from fanfaron.models import EventType, MusicianRole, Piece, Setlist
+from fanfaron.routers import setlists
 from fanfaron.routers.dependencies import get_redis
+from fanfaron.services.notification_kinds import SETLIST_CREATED
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests.factories import (
     EventFactory,
@@ -1134,3 +1137,27 @@ async def test_read_setlist_other_fanfare_falls_back(
         f"/api/fanfare/{fanfare.slug}/pieces/{caravan.id}?setlist={foreign.id}&pos=0"
     )
     assert "setlist" not in response.json()
+
+
+@pytest.mark.asyncio
+async def test_a_new_setlist_is_announced_to_the_band(
+    test_client, async_session, fake_redis
+):
+    """A setlist created or copied tells the band, but not the board member
+    who made it."""
+    fanfare, user, _ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+
+    with patch.object(setlists, "notify_library_change", new=AsyncMock()) as notify:
+        sid = await _create_setlist(test_client, fanfare.slug, "Spring Concert")
+        await test_client.post(
+            f"/api/fanfare/{fanfare.slug}/setlists/{sid}/duplicate",
+            json={"name": "Summer Concert"},
+        )
+
+    sent = [call.args[1:] for call in notify.await_args_list]
+    assert sent == [
+        (SETLIST_CREATED, fanfare.id, "Spring Concert", user.id),
+        (SETLIST_CREATED, fanfare.id, "Summer Concert", user.id),
+    ]

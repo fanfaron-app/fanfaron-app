@@ -30,6 +30,8 @@ from fanfaron.routers.dependencies import (
     require_feature,
 )
 from fanfaron.schemas import DocModel
+from fanfaron.services.notification_kinds import SETLIST_CREATED
+from fanfaron.services.notifications import notify_library_change
 
 router = APIRouter(
     prefix="/api/fanfare/{slug}",
@@ -301,6 +303,9 @@ async def create_setlist(
     await session.commit()
 
     setlist = await _get_setlist_or_404(session, fanfare.id, setlist.id)
+    await notify_library_change(
+        session, SETLIST_CREATED, fanfare.id, setlist.name, musician.user_id
+    )
     return _serialize_setlist_detail(setlist)
 
 
@@ -376,6 +381,9 @@ async def duplicate_setlist(
     await session.commit()
 
     copy = await _get_setlist_or_404(session, fanfare.id, copy.id)
+    await notify_library_change(
+        session, SETLIST_CREATED, fanfare.id, copy.name, musician.user_id
+    )
     return _serialize_setlist_detail(copy)
 
 

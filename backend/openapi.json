@@ -18986,6 +18986,11 @@
             "type": "boolean",
             "title": "Management",
             "default": true
+          },
+          "pieces": {
+            "type": "boolean",
+            "title": "Pieces",
+            "default": true
           }
         },
         "type": "object",
@@ -19041,6 +19046,18 @@
             ],
             "title": "Management",
             "description": "Receive management notifications."
+          },
+          "pieces": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces",
+            "description": "Receive notifications about the library: new pieces, new setlists and\nthe archives."
           }
         },
         "additionalProperties": false,

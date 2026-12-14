@@ -50,6 +50,12 @@ from fanfaron.schemas import DocModel
 from fanfaron.services import filetype, images
 from fanfaron.services.activity import record_piece_added
 from fanfaron.services.attachments import AttachmentResponse, read_valid_files
+from fanfaron.services.notification_kinds import (
+    PIECE_ARCHIVED,
+    PIECE_CREATED,
+    PIECE_RESTORED,
+)
+from fanfaron.services.notifications import notify_library_change
 from fanfaron.services.search import title_matches
 from fanfaron.services.storage import private_files, window_start
 from fanfaron.services.thumbnails import remove as remove_thumbnail
@@ -1064,6 +1070,9 @@ async def create_piece(
 
     result = await session.execute(_piece_query().where(Piece.id == piece.id))
     piece = result.scalar_one()
+    await notify_library_change(
+        session, PIECE_CREATED, fanfare.id, piece.title, user.id
+    )
     return _serialize_piece(piece, _can_edit(musician, piece))
 
 
@@ -1205,6 +1214,7 @@ async def edit_piece(
         piece.title = body.title
     if not body.partial or body.composer is not None:
         piece.composer = body.composer or None
+    archived = body.is_active is not None and body.is_active != piece.is_active
     if body.is_active is not None:
         piece.is_active = body.is_active
     if body.notes is not None:
@@ -1222,6 +1232,14 @@ async def edit_piece(
         .execution_options(populate_existing=True)
     )
     piece = result.scalar_one()
+    if archived:
+        await notify_library_change(
+            session,
+            PIECE_RESTORED if piece.is_active else PIECE_ARCHIVED,
+            fanfare.id,
+            piece.title,
+            musician.user_id,
+        )
     return _serialize_piece(piece, _can_edit(musician, piece))
 
 

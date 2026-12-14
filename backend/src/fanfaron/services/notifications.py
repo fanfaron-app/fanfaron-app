@@ -561,6 +561,25 @@ async def notify_announcement_created(
     )
 
 
+async def notify_library_change(
+    session: AsyncSession,
+    kind: NotificationKind,
+    fanfare_id: UUID,
+    name: str,
+    actor_user_id: UUID,
+) -> None:
+    """Tell the band about a change to its library: a new piece or setlist, or
+    a piece archived or back from the archives. The text is its name."""
+    musician_ids = await _get_roster_musician_ids(session, fanfare_id)
+    await notify_musicians(
+        session,
+        musician_ids,
+        kind,
+        Verbatim(name),
+        exclude_user_id=actor_user_id,
+    )
+
+
 _DELETION_REQUESTED_BODY = Msg("{fanfare} is scheduled for deletion")
 _DELETION_CANCELLED_BODY = Msg("{fanfare} deletion has been cancelled")
 

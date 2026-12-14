@@ -121,8 +121,9 @@ def test_every_table_model_has_a_label(model):
                 announcements=False,
                 expenses=True,
                 management=False,
+                pieces=True,
             ),
-            "events, expenses",
+            "events, expenses, pieces",
         ),
         (
             NotificationPreference(
@@ -131,6 +132,7 @@ def test_every_table_model_has_a_label(model):
                 announcements=False,
                 expenses=False,
                 management=False,
+                pieces=False,
             ),
             "-",
         ),

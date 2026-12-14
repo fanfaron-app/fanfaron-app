@@ -2,6 +2,7 @@
 import { Capacitor } from '@capacitor/core';
 import type { LucideIcon } from '@lucide/svelte';
 import {
+    Bell,
     CalendarDays,
     ChevronRight,
     CloudDownload,
@@ -92,6 +93,11 @@ const groups = $derived([
                 href: `${base}/preferences`,
                 label: m.settings_myPreferences(),
                 icon: SlidersHorizontal,
+            },
+            {
+                href: `${base}/notifications`,
+                label: m.settings_notifications(),
+                icon: Bell,
             },
             {
                 href: `${base}/offline`,

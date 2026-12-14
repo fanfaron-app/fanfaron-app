@@ -1608,6 +1608,7 @@ def _muted_by(category: NotificationCategory) -> str:
         NotificationCategory.ANNOUNCEMENTS: gettext("Announcements"),
         NotificationCategory.EXPENSES: gettext("Expenses"),
         NotificationCategory.MANAGEMENT: gettext("Management"),
+        NotificationCategory.PIECES: gettext("Pieces"),
         NotificationCategory.PERSONAL: gettext("None: always sent"),
     }
     return labels[category]

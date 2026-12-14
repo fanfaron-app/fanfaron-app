@@ -1,6 +1,7 @@
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
 
+from sqlalchemy import true
 from sqlmodel import Field, Relationship, SQLModel
 
 from fanfaron.models.timestamps import TimestampMixin
@@ -20,6 +21,7 @@ class NotificationPreference(TimestampMixin, table=True):
     announcements: bool = Field(default=True)
     expenses: bool = Field(default=True)
     management: bool = Field(default=True)
+    pieces: bool = Field(default=True, sa_column_kwargs={"server_default": true()})
 
     musician: "Musician" = Relationship(
         back_populates="notification_preference",
@@ -27,7 +29,7 @@ class NotificationPreference(TimestampMixin, table=True):
 
     def __str__(self) -> str:
         """The kinds of notification that are on."""
-        kinds = ("events", "announcements", "expenses", "management")
+        kinds = ("events", "announcements", "expenses", "management", "pieces")
         return ", ".join(kind for kind in kinds if getattr(self, kind)) or "-"
 
 
@@ -38,3 +40,4 @@ class NotificationPreferenceRead(SQLModel):
     announcements: bool = True
     expenses: bool = True
     management: bool = True
+    pieces: bool = True

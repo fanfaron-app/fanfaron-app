@@ -152,6 +152,10 @@ class NotificationPreferenceUpdateRequest(RequestModel):
     management: bool | None = None
     """Receive management notifications."""
 
+    pieces: bool | None = None
+    """Receive notifications about the library: new pieces, new setlists and
+    the archives."""
+
 
 @notification_prefs_router.get(
     "/notification-preferences",
@@ -170,12 +174,7 @@ async def get_notification_preferences(
     pref = result.scalar_one_or_none()
 
     if pref:
-        return NotificationPreferenceRead(
-            events=pref.events,
-            announcements=pref.announcements,
-            expenses=pref.expenses,
-            management=pref.management,
-        )
+        return NotificationPreferenceRead.model_validate(pref, from_attributes=True)
 
     return NotificationPreferenceRead()
 
@@ -214,9 +213,4 @@ async def update_notification_preferences(
     await session.commit()
     await session.refresh(pref)
 
-    return NotificationPreferenceRead(
-        events=pref.events,
-        announcements=pref.announcements,
-        expenses=pref.expenses,
-        management=pref.management,
-    )
+    return NotificationPreferenceRead.model_validate(pref, from_attributes=True)

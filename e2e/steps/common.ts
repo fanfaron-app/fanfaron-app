@@ -157,14 +157,13 @@ When('I toggle the {string} checkbox', async ({ page }, label: string) => {
     await page.getByRole('checkbox', { name: label }).click();
 });
 
-// Notification preferences share section names (Events, Announcements) with the
-// per-band section toggles, so scope to the "Notification preferences" card.
-// Like the section toggles these are Skeleton switches whose checkbox is
-// sr-only, so click the visible label text.
+// Scoped to the toggles of the notifications page, whose names (Events,
+// Announcements) the settings menu shares. Like the section toggles these are
+// Skeleton switches whose checkbox is sr-only, so click the visible label text.
 // The switch flips at once and saves in the background. Wait for the save:
 // a reload right after the click would otherwise cancel it.
 When('I toggle the {string} notification', async ({ page }, label: string) => {
-    const card = page.getByText('Notification preferences').locator('..');
+    const card = page.getByRole('region', { name: 'Notifications' });
     const saved = page.waitForResponse(
         (response) =>
             response.url().endsWith('/notification-preferences') &&
@@ -176,10 +175,10 @@ When('I toggle the {string} notification', async ({ page }, label: string) => {
 });
 
 // Every category defaults to on, so "off" is what a toggle leaves behind. The
-// switch itself is the assertion rather than the card's title: reading the title
-// back would pass even if the preference never reached the server.
+// switch itself is the assertion: reading a label back would pass even if the
+// preference never reached the server.
 Then('the {string} notification is off', async ({ page }, label: string) => {
-    const card = page.getByText('Notification preferences').locator('..');
+    const card = page.getByRole('region', { name: 'Notifications' });
     await expect(
         card.getByRole('checkbox', { name: label, exact: true }),
     ).not.toBeChecked();

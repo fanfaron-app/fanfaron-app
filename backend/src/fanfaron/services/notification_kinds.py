@@ -19,6 +19,7 @@ class NotificationCategory(StrEnum):
     ANNOUNCEMENTS = "announcements"
     EXPENSES = "expenses"
     MANAGEMENT = "management"
+    PIECES = "pieces"
     # Personal notifications addressed to a single member (role, status or
     # attendance changes). This category deliberately has no matching column on
     # NotificationPreference, so the getattr(pref, category, True) gate always
@@ -197,6 +198,41 @@ BAND_EXPORT_READY = NotificationKind(
     category=NotificationCategory.MANAGEMENT,
     trigger=backoffice_text("The export a board member asked for is ready."),
     recipients=backoffice_text("The board member who asked for it"),
+)
+
+PIECE_CREATED = NotificationKind(
+    name="piece_created",
+    label=backoffice_text("New piece"),
+    title=Msg("New piece"),
+    category=NotificationCategory.PIECES,
+    trigger=backoffice_text("Someone adds a piece to the library."),
+    recipients=_ROSTER,
+)
+SETLIST_CREATED = NotificationKind(
+    name="setlist_created",
+    label=backoffice_text("New setlist"),
+    title=Msg("New setlist"),
+    category=NotificationCategory.PIECES,
+    trigger=backoffice_text("A board member creates or copies a setlist."),
+    recipients=_ROSTER,
+)
+PIECE_ARCHIVED = NotificationKind(
+    name="piece_archived",
+    label=backoffice_text("Piece archived"),
+    title=Msg("Piece archived"),
+    category=NotificationCategory.PIECES,
+    trigger=backoffice_text("A board member or an arranger archives a piece."),
+    recipients=_ROSTER,
+)
+PIECE_RESTORED = NotificationKind(
+    name="piece_restored",
+    label=backoffice_text("Piece back in the library"),
+    title=Msg("Piece back in the library"),
+    category=NotificationCategory.PIECES,
+    trigger=backoffice_text(
+        "A board member or an arranger brings a piece back from the archives."
+    ),
+    recipients=_ROSTER,
 )
 
 KINDS: dict[str, NotificationKind] = {

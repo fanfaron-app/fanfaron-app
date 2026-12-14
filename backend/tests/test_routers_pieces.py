@@ -1,6 +1,7 @@
 import json
 import time
 from io import BytesIO
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import fakeredis.aioredis
@@ -16,6 +17,11 @@ from fanfaron.models import Instrument, MusicianRole
 from fanfaron.routers import pieces
 from fanfaron.routers.dependencies import get_redis
 from fanfaron.services import storage
+from fanfaron.services.notification_kinds import (
+    PIECE_ARCHIVED,
+    PIECE_CREATED,
+    PIECE_RESTORED,
+)
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests import files
 from tests.factories import (
@@ -2248,3 +2254,75 @@ async def test_an_instrument_off_the_line_up_goes_with_its_last_part(
 
     assert response.status_code == 200
     assert "CONDUCTOR" not in await _instruments_of(async_session, fanfare.id)
+
+
+@pytest.mark.asyncio
+async def test_a_new_piece_is_announced_to_the_band(
+    test_client, async_session, fake_redis
+):
+    """Adding a piece tells the band, but not the musician who added it."""
+    fanfare, user, _ = await _setup_member(async_session, fake_redis, test_client)
+    trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
+
+    with patch.object(pieces, "notify_library_change", new=AsyncMock()) as notify:
+        await test_client.post(
+            f"/api/fanfare/{fanfare.slug}/pieces",
+            data={"title": "Zombie", "parts_meta": _meta([trumpet.id])},
+            files=[_pdf("Zombie.pdf")],
+        )
+
+    _session, kind, fanfare_id, name, actor = notify.await_args.args
+    assert (kind, fanfare_id, name, actor) == (
+        PIECE_CREATED,
+        fanfare.id,
+        "Zombie",
+        user.id,
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("was_active", "is_active", "kind"),
+    [(True, "false", PIECE_ARCHIVED), (False, "true", PIECE_RESTORED)],
+)
+async def test_the_archives_reach_the_band(
+    test_client, async_session, fake_redis, was_active, is_active, kind
+):
+    """Archiving a piece, or bringing it back, tells the band."""
+    fanfare, user, _ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
+    piece = await _seed_piece(
+        async_session, fanfare.id, "Zombie", [(None, [trumpet])], is_active=was_active
+    )
+
+    with patch.object(pieces, "notify_library_change", new=AsyncMock()) as notify:
+        await test_client.patch(
+            f"/api/fanfare/{fanfare.slug}/pieces/{piece.id}",
+            data={"title": "Zombie", "is_active": is_active},
+        )
+
+    _session, sent, fanfare_id, name, actor = notify.await_args.args
+    assert (sent, fanfare_id, name, actor) == (kind, fanfare.id, "Zombie", user.id)
+
+
+@pytest.mark.asyncio
+async def test_an_edit_that_keeps_the_piece_where_it_is_tells_nobody(
+    test_client, async_session, fake_redis
+):
+    """Renaming a piece, or archiving one already archived, sends nothing."""
+    fanfare, _, _ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
+    piece = await _seed_piece(
+        async_session, fanfare.id, "Zombie", [(None, [trumpet])], is_active=False
+    )
+    url = f"/api/fanfare/{fanfare.slug}/pieces/{piece.id}"
+
+    with patch.object(pieces, "notify_library_change", new=AsyncMock()) as notify:
+        await test_client.patch(url, data={"title": "Zombie (v2)"})
+        await test_client.patch(url, data={"title": "Zombie", "is_active": "false"})
+
+    notify.assert_not_awaited()

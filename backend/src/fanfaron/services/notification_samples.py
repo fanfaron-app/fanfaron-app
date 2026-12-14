@@ -61,5 +61,9 @@ SAMPLES: dict[str, Body] = {
     "cover_ending": _COVER_ENDING_BODY.bind(fanfare=BAND, date=READ_ONLY_ON),
     "cover_read_only": _COVER_READ_ONLY_BODY.bind(fanfare=BAND),
     "band_export_ready": EXPORT_READY_PUSH.bind(band=BAND),
+    "piece_created": Verbatim("Zombie"),
+    "setlist_created": Verbatim("Spring Concert"),
+    "piece_archived": Verbatim("Zombie"),
+    "piece_restored": Verbatim("Zombie"),
 }
 """The text of each notification, by the name of its kind."""

@@ -327,9 +327,15 @@ msgstr "Nuovo evento"
 msgid "New expense claim"
 msgstr "Nuova richiesta di rimborso"
 
+msgid "New piece"
+msgstr "Nuovo brano"
+
 #, python-brace-format
 msgid "New price for the subscription of {band}"
 msgstr "Nuovo prezzo per l’abbonamento di {band}"
+
+msgid "New setlist"
+msgstr "Nuova scaletta"
 
 #, python-brace-format
 msgid "New way to pay for {band}"
@@ -378,6 +384,12 @@ msgstr "In attesa"
 
 msgid "Percussion"
 msgstr "Percussioni"
+
+msgid "Piece archived"
+msgstr "Brano archiviato"
+
+msgid "Piece back in the library"
+msgstr "Brano ripristinato"
 
 msgid "Read-only soon"
 msgstr "Presto in sola lettura"

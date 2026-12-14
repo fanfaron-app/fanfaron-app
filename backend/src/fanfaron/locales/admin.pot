@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 21:18+0100\n"
+"POT-Creation-Date: 2026-12-14 21:29+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -131,7 +131,16 @@ msgstr ""
 msgid "A board member changes a musician's answer to an event."
 msgstr ""
 
+msgid "A board member creates or copies a setlist."
+msgstr ""
+
 msgid "A board member invites a member onto the board."
+msgstr ""
+
+msgid "A board member or an arranger archives a piece."
+msgstr ""
+
+msgid "A board member or an arranger brings a piece back from the archives."
 msgstr ""
 
 msgid "A musician becomes a guest or a member again, or accepts to join the board."
@@ -718,10 +727,16 @@ msgstr ""
 msgid "New expense claim"
 msgstr ""
 
+msgid "New piece"
+msgstr ""
+
 msgid "New price"
 msgstr ""
 
 msgid "New price, below the amount chosen"
+msgstr ""
+
+msgid "New setlist"
 msgstr ""
 
 msgid "New way to pay"
@@ -896,6 +911,12 @@ msgstr ""
 msgid "Piece Attachments"
 msgstr ""
 
+msgid "Piece archived"
+msgstr ""
+
+msgid "Piece back in the library"
+msgstr ""
+
 msgid "Pieces"
 msgstr ""
 
@@ -1032,6 +1053,9 @@ msgid "Shown on events: nothing to count"
 msgstr ""
 
 msgid "Signed up"
+msgstr ""
+
+msgid "Someone adds a piece to the library."
 msgstr ""
 
 msgid "Someone cancels an event."

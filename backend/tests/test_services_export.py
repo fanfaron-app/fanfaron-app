@@ -213,6 +213,7 @@ async def test_export_reports_notification_preferences_when_stored(
         "announcements": True,
         "expenses": False,
         "management": True,
+        "pieces": True,
     }
 
 

@@ -17,7 +17,7 @@ from fanfaron.services.notification_samples import BAND, SAMPLES
 from fanfaron.services.notifications import render_body
 
 NOTIFICATIONS = "/admin/notifications"
-SERVICES = Path(notification_kinds.__file__).parent
+PACKAGE = Path(notification_kinds.__file__).parent.parent
 
 
 @pytest.fixture
@@ -35,10 +35,10 @@ def test_every_kind_has_a_sample():
 
 
 def test_every_kind_is_sent():
-    """Each kind of the catalogue is used by a service, so the catalogue lists
+    """Each kind of the catalogue is used by the app, so the catalogue lists
     no notification the app no longer sends."""
     used = set()
-    for path in SERVICES.glob("*.py"):
+    for path in PACKAGE.rglob("*.py"):
         if path.name in {"notification_kinds.py", "notification_samples.py"}:
             continue
         tree = ast.parse(path.read_text())

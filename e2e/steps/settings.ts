@@ -31,6 +31,17 @@ When(
     },
 );
 
+Then(
+    'I see the {string} entry in the {string} section',
+    async ({ page }, entry: string, section: string) => {
+        const group = page
+            .getByRole('navigation')
+            .getByRole('heading', { name: section, exact: true })
+            .locator('..');
+        await expect(group.getByRole('link', { name: entry })).toBeVisible();
+    },
+);
+
 When('I upload a test logo', async ({ page }) => {
     await page.locator('input[type="file"]').setInputFiles({
         name: 'test-logo.png',

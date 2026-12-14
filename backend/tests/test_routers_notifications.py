@@ -335,6 +335,7 @@ async def test_get_preferences_default_values(
         "announcements": True,
         "expenses": True,
         "management": True,
+        "pieces": True,
     }
 
 
@@ -402,10 +403,11 @@ async def test_update_preferences_expenses(
 
     response = await test_client.patch(
         f"/api/fanfare/{fanfare.slug}/notification-preferences",
-        json={"expenses": False},
+        json={"expenses": False, "pieces": False},
     )
     assert response.status_code == 200
     assert response.json()["expenses"] is False
+    assert response.json()["pieces"] is False
 
     result = await async_session.execute(
         select(NotificationPreference).where(
@@ -414,6 +416,7 @@ async def test_update_preferences_expenses(
     )
     pref = result.scalar_one()
     assert pref.expenses is False
+    assert pref.pieces is False
 
 
 @pytest.mark.asyncio
@@ -445,6 +448,7 @@ async def test_get_preferences_with_existing_row(
         "announcements": True,
         "expenses": False,
         "management": False,
+        "pieces": True,
     }
 
 

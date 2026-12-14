@@ -150,6 +150,7 @@ def _notification_preferences(musician: Musician) -> dict[str, bool] | None:
         "announcements": preference.announcements,
         "expenses": preference.expenses,
         "management": preference.management,
+        "pieces": preference.pieces,
     }
 
 

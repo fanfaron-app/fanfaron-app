@@ -141,8 +141,17 @@ msgstr "Un membre du bureau annule la suppression de la fanfare."
 msgid "A board member changes a musician's answer to an event."
 msgstr "Un membre du bureau modifie la réponse d’un musicien à un événement."
 
+msgid "A board member creates or copies a setlist."
+msgstr "Un membre du bureau crée ou copie une setlist."
+
 msgid "A board member invites a member onto the board."
 msgstr "Un membre du bureau invite un membre à rejoindre le bureau."
+
+msgid "A board member or an arranger archives a piece."
+msgstr "Un membre du bureau ou un arrangeur archive un morceau."
+
+msgid "A board member or an arranger brings a piece back from the archives."
+msgstr "Un membre du bureau ou un arrangeur sort un morceau des archives."
 
 msgid "A musician becomes a guest or a member again, or accepts to join the board."
 msgstr "Un musicien passe invité ou redevient membre, ou accepte de rejoindre le bureau."
@@ -731,11 +740,17 @@ msgstr "Nouvel événement"
 msgid "New expense claim"
 msgstr "Nouvelle demande de défraiement"
 
+msgid "New piece"
+msgstr "Nouveau morceau"
+
 msgid "New price"
 msgstr "Nouveau prix"
 
 msgid "New price, below the amount chosen"
 msgstr "Nouveau prix, sous le montant choisi"
+
+msgid "New setlist"
+msgstr "Nouvelle setlist"
 
 msgid "New way to pay"
 msgstr "Nouveau moyen de paiement"
@@ -912,6 +927,12 @@ msgstr "Pièce jointe de morceau"
 msgid "Piece Attachments"
 msgstr "Pièces jointes des morceaux"
 
+msgid "Piece archived"
+msgstr "Morceau archivé"
+
+msgid "Piece back in the library"
+msgstr "Morceau de retour dans la bibliothèque"
+
 msgid "Pieces"
 msgstr "Morceaux"
 
@@ -1050,6 +1071,9 @@ msgstr "Affichée sur les événements : rien à compter"
 
 msgid "Signed up"
 msgstr "Inscrit le"
+
+msgid "Someone adds a piece to the library."
+msgstr "Quelqu’un ajoute un morceau à la bibliothèque."
 
 msgid "Someone cancels an event."
 msgstr "Quelqu’un annule un événement."

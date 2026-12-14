@@ -23,6 +23,7 @@ from fanfaron.services.event_mentions import EventMention
 from fanfaron.services.notification_kinds import (
     EVENT_CREATED,
     EXPENSE_SUBMITTED,
+    PIECE_CREATED,
     ROLE_CHANGED,
 )
 from fanfaron.services.notifications import (
@@ -41,6 +42,7 @@ from fanfaron.services.notifications import (
     notify_event_created,
     notify_event_deleted,
     notify_expense_processed,
+    notify_library_change,
     notify_musician_left,
     notify_musician_role_changed,
     notify_musicians,
@@ -1585,3 +1587,43 @@ async def test_notify_dates_an_event_in_the_time_zone_of_each_user(
         "unknown": "Gig on Monday, June 1, 2099",
         "forgotten": "Gig on Monday, June 1, 2099",
     }
+
+
+@pytest.mark.asyncio
+async def test_a_library_change_reaches_the_line_up_but_its_author(
+    async_session: AsyncSession,
+):
+    """The members hear of a new piece by its name. Its author, a guest and a
+    musician who muted the library do not."""
+    fanfare = FanfareFactory(name="Brass")
+    users = [UserFactory(locale="en") for _ in range(4)]
+    async_session.add_all([fanfare, *users])
+    await async_session.commit()
+    member, author, guest, muted = (
+        MusicianFactory(user_id=user.id, fanfare_id=fanfare.id) for user in users
+    )
+    guest.role = MusicianRole.GUEST
+    async_session.add_all([member, author, guest, muted])
+    await async_session.commit()
+    async_session.add_all(
+        [
+            NotificationPreferenceFactory(musician_id=muted.id, pieces=False),
+            *(
+                PushSubscriptionFactory(user_id=user.id, token=f"tok-{i}")
+                for i, user in enumerate(users)
+            ),
+        ]
+    )
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_library_change(
+            async_session, PIECE_CREATED, fanfare.id, "Zombie", author.user_id
+        )
+
+    mock_fcm.assert_called_once()
+    token, title, body = mock_fcm.call_args.args[:3]
+    assert (token, title, body) == ("tok-0", "Brass · New piece", "Zombie")

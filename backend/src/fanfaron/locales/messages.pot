@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Fanfaron VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-14 21:18+0100\n"
+"POT-Creation-Date: 2026-12-14 21:29+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -310,8 +310,14 @@ msgstr ""
 msgid "New expense claim"
 msgstr ""
 
+msgid "New piece"
+msgstr ""
+
 #, python-brace-format
 msgid "New price for the subscription of {band}"
+msgstr ""
+
+msgid "New setlist"
 msgstr ""
 
 #, python-brace-format
@@ -360,6 +366,12 @@ msgid "Pending"
 msgstr ""
 
 msgid "Percussion"
+msgstr ""
+
+msgid "Piece archived"
+msgstr ""
+
+msgid "Piece back in the library"
 msgstr ""
 
 msgid "Read-only soon"
