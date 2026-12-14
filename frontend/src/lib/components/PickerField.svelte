@@ -12,7 +12,8 @@ interface Group {
 interface Props {
     /** Field label, shown above the trigger and read with the chosen value. */
     label: string;
-    /** Sheet heading. */
+    /** Sheet heading. On a wide window the list opens as a menu under the
+     *  field instead, and this only names it for screen readers. */
     title: string;
     groups: Group[];
     /** Chosen id, or the chosen ids when `multiple`. */
@@ -72,6 +73,14 @@ const valueId = `${uid}-value`;
 const addId = `${uid}-add`;
 
 let open = $state(false);
+let trigger = $state<HTMLButtonElement | null>(null);
+
+/** Up and down open the list too, as on a native select. */
+function openOnArrow(event: KeyboardEvent) {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    open = true;
+}
 
 const items = $derived(groups.flatMap((group) => group.items));
 const chosen = $derived(
@@ -120,6 +129,7 @@ const chosenItems = $derived(
 	<span id={labelId} class="field-label block">{label}</span>
 	<div class="flex items-center gap-2">
 	<button
+		bind:this={trigger}
 		type="button"
 		aria-haspopup="dialog"
 		aria-expanded={open}
@@ -127,6 +137,7 @@ const chosenItems = $derived(
 		aria-describedby={describedby}
 		{disabled}
 		onclick={() => { open = true; }}
+		onkeydown={openOnArrow}
 		class="input min-w-0 flex-1 flex items-center justify-between gap-2 text-left press-instant transition-colors disabled:opacity-50 {invalid ? 'border-error-500' : ''}"
 	>
 		<span id={valueId} class="truncate {chosen ? '' : 'text-surface-500'}">
@@ -151,4 +162,5 @@ const chosenItems = $derived(
 	{item}
 	{onpick}
 	{noSearch}
+	anchor={multiple ? undefined : () => trigger}
 />

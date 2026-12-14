@@ -58,7 +58,8 @@ interface Props {
     empty?: string;
     /** The button that opens the list. From `expanded` up, the list then
      *  opens as a menu under it rather than as a dialog in the middle of the
-     *  screen. Not for `multiple`, which keeps its Done button. */
+     *  screen, as wide as the button. Not for `multiple`, which keeps its
+     *  Done button. */
     anchor?: () => HTMLElement | null;
 }
 
@@ -153,16 +154,16 @@ function menuFocusEl(): HTMLElement | null {
     );
 }
 
-/** The menu's width in pixels: as wide as its button, from 16rem to 28rem.
- *  Keep in step with the classes of Popover.Content. */
+/** The menu's least width in pixels. It is as wide as its button otherwise,
+ *  as a Material select menu is as wide as its field. Keep in step with the
+ *  classes of Popover.Content. */
 const MENU_MIN = 256;
-const MENU_MAX = 448;
 
 /** The menu lines up with the start of its button, as Material menus do, and
  *  with its end when it would not fit on the screen that way. */
 const positioning = $derived.by(() => {
     const rect = open ? anchor?.()?.getBoundingClientRect() : undefined;
-    const width = rect ? Math.min(Math.max(rect.width, MENU_MIN), MENU_MAX) : 0;
+    const width = rect ? Math.max(rect.width, MENU_MIN) : 0;
     const end = !!rect && rect.left + width > window.innerWidth - 8;
     return {
         placement: end ? ('bottom-end' as const) : ('bottom-start' as const),
@@ -279,7 +280,7 @@ function pick(picked: T) {
 	>
 		<Portal {target}>
 			<Popover.Positioner class="z-50">
-				<Popover.Content aria-label={title} class="card flex flex-col overflow-hidden w-[max(var(--reference-width),16rem)] max-w-[min(28rem,var(--available-width))] max-h-[min(28rem,var(--available-height))] border border-surface-200-800 bg-surface-50-950 shadow-lg outline-none">
+				<Popover.Content aria-label={title} class="card flex flex-col overflow-hidden w-[max(var(--reference-width),16rem)] max-w-(--available-width) max-h-[min(28rem,var(--available-height))] border border-surface-200-800 bg-surface-50-950 shadow-lg outline-none">
 					{#if description}
 						<Popover.Description class="shrink-0 px-4 pt-3 text-xs text-surface-500">{description}</Popover.Description>
 					{/if}
@@ -302,19 +303,19 @@ function pick(picked: T) {
 			<LoadFailure {retry} compact />
 		</div>
 	{/if}
-	{#if searchable}
+	{#if searchable && anchored}
+		<!-- In a menu the search is its first row, with no frame of its own: the
+		     menu's border is the only one. The line under it thickens on focus,
+		     as a Material filled field's active indicator does. -->
+		<div class="flex min-h-12 shrink-0 items-center gap-3 border-b border-surface-200-800 px-4 text-surface-500 transition-[border-color,box-shadow] focus-within:border-primary-500 focus-within:shadow-[inset_0_-1px_0_var(--color-primary-500)]">
+			<Search size={16} class="shrink-0" />
+			{@render searchField()}
+		</div>
+	{:else if searchable}
 		<div class="px-4 pb-1 shrink-0">
 			<div class="flex items-center gap-2 rounded-lg border border-surface-200-800 px-3 py-2 text-surface-500">
 				<Search size={16} class="shrink-0" />
-				<input
-					bind:this={searchInput}
-					bind:value={query}
-					type="search"
-					{placeholder}
-					aria-label={m.common_search()}
-					onkeydown={moveFocus}
-					class="w-full bg-transparent text-sm text-surface-900-100 focus:outline-none"
-				/>
+				{@render searchField()}
 			</div>
 		</div>
 	{/if}
@@ -353,6 +354,18 @@ function pick(picked: T) {
 			{/each}
 		{/if}
 	</div>
+{/snippet}
+
+{#snippet searchField()}
+	<input
+		bind:this={searchInput}
+		bind:value={query}
+		type="search"
+		{placeholder}
+		aria-label={m.common_search()}
+		onkeydown={moveFocus}
+		class="w-full bg-transparent text-sm text-surface-900-100 focus:outline-none"
+	/>
 {/snippet}
 
 <!-- Picking one row no longer closes the sheet when several can be picked, so
