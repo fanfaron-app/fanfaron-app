@@ -774,7 +774,7 @@ function answer(status: string | null): string | null {
 						<li
 							data-clash={entry.type}
 							{@attach (el) => (openingId && ids.has(openingId) ? agenda.opening(el) : undefined)}
-							class="rounded-xl border {state.settled ? 'border-surface-200-800' : overlap ? 'border-error-500/35' : 'border-warning-500/40'} {!state.settled && state.unanswered ? (overlap ? 'bg-error-500/5' : 'bg-warning-500/10') : ''}"
+							class="rounded-xl border {state.settled ? 'border-surface-200 dark:border-surface-700' : overlap ? 'border-error-500/35' : 'border-warning-500/40'} {!state.settled && state.unanswered ? (overlap ? 'bg-error-500/5' : 'bg-warning-500/10') : ''}"
 						>
 							<p class="flex flex-wrap items-center gap-x-1.5 px-3 pt-2 text-xs font-semibold {state.settled ? (state.playsWith ? 'text-success-700-300' : 'text-surface-600-400') : overlap ? 'text-error-700-300' : 'text-warning-700-300'}">
 								{#if state.settled && state.playsWith}
@@ -810,11 +810,15 @@ function answer(status: string | null): string | null {
 						<li
 							data-group={entry.group.id}
 							{@attach (el) => (openingId && ids.has(openingId) ? agenda.opening(el) : undefined)}
-							class="rounded-xl transition-colors duration-200 motion-reduce:transition-none {open ? 'bg-surface-100-900/50' : ''}"
+							class="relative isolate rounded-xl outline -outline-offset-1 transition-colors duration-200 motion-reduce:transition-none {open ? 'outline-surface-200 dark:outline-surface-700' : 'outline-transparent'}"
 						>
-							<!-- Unfolded, a light grey card holds the heading and its events:
-							     light enough that a selected, hovered or clashing row keeps its
-							     colour on it. Folded, the group is one row, plain like an event's.
+							<!-- Unfolded, a thin line goes round the heading and its events.
+							     There is no background, so a selected, hovered or clashing row
+							     keeps its colour. The line is an outline, so folding moves nothing.
+							     The block isolates its rows, so the line is drawn over their
+							     backgrounds and not hidden by a hovered or selected row. It is
+							     one step lighter in the dark theme, to stand out as much as in
+							     the light one. Folded, the group is one row, plain like an event's.
 							     The heading leads to the group's page; the ring, my answers to
 							     its events, folds and unfolds them, as the disc of an event
 							     answers it. The transparent border lines the ring up with the
@@ -850,7 +854,7 @@ function answer(status: string | null): string | null {
 							{#if open}
 								<ul
 									id={entry.key}
-									class="pb-1"
+									class="*:last:rounded-b-xl"
 									role="list"
 									aria-label={entry.group.name}
 									transition:slide={{ duration: slideMs(entry.group.id), easing: quintOut }}
