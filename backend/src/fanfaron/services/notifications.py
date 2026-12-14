@@ -2,7 +2,6 @@ import asyncio
 import json
 import logging
 from collections.abc import Callable
-from enum import StrEnum
 from functools import cache
 from typing import Any
 from uuid import UUID
@@ -34,6 +33,25 @@ from fanfaron.models import (
 from fanfaron.services.activity import plain_excerpt
 from fanfaron.services.event_mentions import EventMention
 from fanfaron.services.expense_categories import NO_CATEGORY, expense_label
+from fanfaron.services.notification_kinds import (
+    ANNOUNCEMENT_CREATED,
+    ATTENDANCE_SET,
+    BOARD_INVITATION,
+    COVER_ENDING,
+    COVER_READ_ONLY,
+    DELETION_CANCELLED,
+    DELETION_REQUESTED,
+    EVENT_CANCELLED,
+    EVENT_CONFIRMED,
+    EVENT_CREATED,
+    EVENT_DELETED,
+    EXPENSE_SUBMITTED,
+    EXPENSES_SETTLED,
+    LINE_UP_CHANGE,
+    MUSICIAN_LEFT,
+    ROLE_CHANGED,
+    NotificationKind,
+)
 from fanfaron.services.roster import (
     band_access_clauses,
     board_clauses,
@@ -42,18 +60,6 @@ from fanfaron.services.roster import (
 from fanfaron.services.storage import absolute_url, logo_url
 
 logger = logging.getLogger(__name__)
-
-
-class NotificationCategory(StrEnum):
-    EVENTS = "events"
-    ANNOUNCEMENTS = "announcements"
-    EXPENSES = "expenses"
-    MANAGEMENT = "management"
-    # Personal notifications addressed to a single member (role, status or
-    # attendance changes). This category deliberately has no matching column on
-    # NotificationPreference, so the getattr(pref, category, True) gate always
-    # returns True: these are transactional and can never be muted.
-    PERSONAL = "personal"
 
 
 # ---------------------------------------------------------------------------
@@ -269,7 +275,7 @@ type Body = Localized | Callable[[str, ZoneInfo], str]
 for each reader's language and time zone, as a date is."""
 
 
-def _render(body: Body, locale: str, tz: ZoneInfo) -> str:
+def render_body(body: Body, locale: str, tz: ZoneInfo) -> str:
     """A notification's text for one reader."""
     return body(locale, tz) if callable(body) else body.render(locale)
 
@@ -309,8 +315,7 @@ def recipient_timezone(user: User) -> ZoneInfo:
 async def notify_musicians(
     session: AsyncSession,
     musician_ids: list[UUID],
-    category: NotificationCategory,
-    title: Localized,
+    kind: NotificationKind,
     body: Body,
     data: dict[str, str] | None = None,
     exclude_user_id: UUID | None = None,
@@ -348,7 +353,7 @@ async def notify_musicians(
             if musician.fanfare.is_demo:
                 continue
             pref = musician.notification_preference
-            if pref and not getattr(pref, category.value, True):
+            if pref and not getattr(pref, kind.category.value, True):
                 continue
             recipients[musician.user_id] = (
                 musician.fanfare,
@@ -373,8 +378,8 @@ async def notify_musicians(
         # than once per device
         shown = {
             (band.id, locale, tz): (
-                f"{band.name} · {title.render(locale)}",
-                _render(body, locale, tz),
+                f"{band.name} · {kind.title.render(locale)}",
+                render_body(body, locale, tz),
                 _band_logo(band),
             )
             for band, locale, tz in recipients.values()
@@ -462,12 +467,6 @@ async def _get_board_musician_ids(
 # Convenience functions (one per trigger)
 # ---------------------------------------------------------------------------
 
-_EVENT_CREATED = Msg("New event")
-_EVENT_CANCELLED = Msg("Event cancelled")
-_EVENT_CONFIRMED = Msg("Event confirmed")
-_EVENT_DELETED = Msg("Event deleted")
-_ANNOUNCEMENT_CREATED = Msg("New announcement")
-
 
 async def notify_event_created(
     session: AsyncSession,
@@ -480,8 +479,7 @@ async def notify_event_created(
     await notify_musicians(
         session,
         musician_ids,
-        NotificationCategory.EVENTS,
-        _EVENT_CREATED,
+        EVENT_CREATED,
         event.render,
         exclude_user_id=actor_user_id,
     )
@@ -503,8 +501,7 @@ async def notify_event_cancelled(
     await notify_musicians(
         session,
         all_ids,
-        NotificationCategory.EVENTS,
-        _EVENT_CANCELLED,
+        EVENT_CANCELLED,
         event.render,
         exclude_user_id=actor_user_id,
     )
@@ -523,8 +520,7 @@ async def notify_event_confirmed(
     await notify_musicians(
         session,
         attending_ids,
-        NotificationCategory.EVENTS,
-        _EVENT_CONFIRMED,
+        EVENT_CONFIRMED,
         event.render,
         exclude_user_id=actor_user_id,
     )
@@ -542,8 +538,7 @@ async def notify_event_deleted(
     await notify_musicians(
         session,
         all_ids,
-        NotificationCategory.EVENTS,
-        _EVENT_DELETED,
+        EVENT_DELETED,
         event.render,
         exclude_user_id=actor_user_id,
     )
@@ -560,16 +555,13 @@ async def notify_announcement_created(
     await notify_musicians(
         session,
         musician_ids,
-        NotificationCategory.ANNOUNCEMENTS,
-        _ANNOUNCEMENT_CREATED,
+        ANNOUNCEMENT_CREATED,
         Verbatim(title_or_content),
         exclude_user_id=actor_user_id,
     )
 
 
-_DELETION_REQUESTED = Msg("Deletion requested")
 _DELETION_REQUESTED_BODY = Msg("{fanfare} is scheduled for deletion")
-_DELETION_CANCELLED = Msg("Deletion cancelled")
 _DELETION_CANCELLED_BODY = Msg("{fanfare} deletion has been cancelled")
 
 
@@ -584,8 +576,7 @@ async def notify_deletion_requested(
     await notify_musicians(
         session,
         musician_ids,
-        NotificationCategory.MANAGEMENT,
-        _DELETION_REQUESTED,
+        DELETION_REQUESTED,
         _DELETION_REQUESTED_BODY.bind(fanfare=fanfare_name),
         exclude_user_id=actor_user_id,
     )
@@ -602,14 +593,12 @@ async def notify_deletion_cancelled(
     await notify_musicians(
         session,
         musician_ids,
-        NotificationCategory.MANAGEMENT,
-        _DELETION_CANCELLED,
+        DELETION_CANCELLED,
         _DELETION_CANCELLED_BODY.bind(fanfare=fanfare_name),
         exclude_user_id=actor_user_id,
     )
 
 
-_ATTENDANCE_UPDATED = Msg("Attendance updated")
 _ATTENDANCE_UPDATED_BODY = Msg(
     "Your attendance for {event} was updated by a board member"
 )
@@ -625,14 +614,12 @@ async def notify_board_attendance_set(
     await notify_musicians(
         session,
         [target_musician_id],
-        NotificationCategory.PERSONAL,
-        _ATTENDANCE_UPDATED,
+        ATTENDANCE_SET,
         _about_event(_ATTENDANCE_UPDATED_BODY, event),
         exclude_user_id=actor_user_id,
     )
 
 
-_ROLE_CHANGED = Msg("Role changed")
 _ROLE_MESSAGES = {
     MusicianRole.BOARD: Msg("You are now a board member of {fanfare}"),
     MusicianRole.MEMBER: Msg("You are now a member of {fanfare}"),
@@ -654,13 +641,11 @@ async def notify_musician_role_changed(
     await notify_musicians(
         session,
         [target_musician_id],
-        NotificationCategory.PERSONAL,
-        _ROLE_CHANGED,
+        ROLE_CHANGED,
         _ROLE_MESSAGES[new_role].bind(fanfare=fanfare_name),
     )
 
 
-_BOARD_INVITATION = Msg("Board invitation")
 _BOARD_INVITATION_BODY = Msg("{name} invites you to join the board")
 
 
@@ -672,16 +657,13 @@ async def notify_board_invitation(
     await notify_musicians(
         session,
         [target_musician_id],
-        NotificationCategory.PERSONAL,
-        _BOARD_INVITATION,
+        BOARD_INVITATION,
         _BOARD_INVITATION_BODY.bind(name=inviter_name),
     )
 
 
-_EXPENSE_SUBMITTED = Msg("New expense claim")
 # TRANSLATORS: what the claim is for, such as "Travel", then its amount.
 _EXPENSE_SUBMITTED_BODY = Msg("{description} — {amount}")
-_EXPENSES_SETTLED = Msg("Expenses settled")
 # The count is at least one.
 _EXPENSES_SETTLED_BODY = Plural(
     "{count} expense settled — {total}", "{count} expenses settled — {total}"
@@ -699,8 +681,7 @@ async def notify_expense_submitted(
     await notify_musicians(
         session,
         board_ids,
-        NotificationCategory.EXPENSES,
-        _EXPENSE_SUBMITTED,
+        EXPENSE_SUBMITTED,
         _EXPENSE_SUBMITTED_BODY.bind(
             description=expense_label(expense) or NO_CATEGORY,
             amount=Amount(expense.amount),
@@ -728,13 +709,11 @@ async def notify_expense_processed(
     await notify_musicians(
         session,
         [musician_id],
-        NotificationCategory.EXPENSES,
-        _EXPENSES_SETTLED,
+        EXPENSES_SETTLED,
         body,
     )
 
 
-_LINE_UP_CHANGE = Msg("Line-up change")
 _SELF_ROLE_MESSAGES = {
     MusicianRole.GUEST: Msg("{name} is now a guest"),
     MusicianRole.MEMBER: Msg("{name} is a member again"),
@@ -756,14 +735,12 @@ async def notify_board_own_role_changed(
     await notify_musicians(
         session,
         board_ids,
-        NotificationCategory.MANAGEMENT,
-        _LINE_UP_CHANGE,
+        LINE_UP_CHANGE,
         _SELF_ROLE_MESSAGES[new_role].bind(name=musician_name),
         exclude_user_id=actor_user_id,
     )
 
 
-_MUSICIAN_LEFT = Msg("Musician left")
 _MUSICIAN_LEFT_BODY = Msg("{name} has left the band")
 
 
@@ -778,18 +755,15 @@ async def notify_musician_left(
     await notify_musicians(
         session,
         board_ids,
-        NotificationCategory.MANAGEMENT,
-        _MUSICIAN_LEFT,
+        MUSICIAN_LEFT,
         _MUSICIAN_LEFT_BODY.bind(name=musician_name),
         exclude_user_id=actor_user_id,
     )
 
 
-_COVER_ENDING = Msg("Read-only soon")
 _COVER_ENDING_BODY = Msg(
     "{fanfare} becomes read-only on {date}. The details went to the board."
 )
-_COVER_READ_ONLY = Msg("Now read-only")
 _COVER_READ_ONLY_BODY = Msg(
     "{fanfare} is now read-only. The details went to the board."
 )
@@ -808,15 +782,14 @@ async def notify_cover_ending(
     Neutral on purpose: the apps may not lead to a payment, so the notification
     states what happens and points to the message the board got, e-mail or SMS.
     """
-    title, body = (
-        (_COVER_READ_ONLY, _COVER_READ_ONLY_BODY)
+    kind, body = (
+        (COVER_READ_ONLY, _COVER_READ_ONLY_BODY)
         if read_only
-        else (_COVER_ENDING, _COVER_ENDING_BODY)
+        else (COVER_ENDING, _COVER_ENDING_BODY)
     )
     await notify_musicians(
         session,
         board_ids,
-        NotificationCategory.MANAGEMENT,
-        title,
+        kind,
         body.bind(fanfare=fanfare_name, date=date),
     )

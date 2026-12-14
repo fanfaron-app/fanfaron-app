@@ -126,8 +126,32 @@ msgstr "12 mois"
 msgid "3 months"
 msgstr "3 mois"
 
+msgid "30 seconds after the last change, and only if the change still stands"
+msgstr "30 secondes après la dernière modification, et seulement si elle tient toujours"
+
 msgid "6 months"
 msgstr "6 mois"
+
+msgid "A board member asks to delete the band."
+msgstr "Un membre du bureau demande la suppression de la fanfare."
+
+msgid "A board member cancels the deletion of the band."
+msgstr "Un membre du bureau annule la suppression de la fanfare."
+
+msgid "A board member changes a musician's answer to an event."
+msgstr "Un membre du bureau modifie la réponse d’un musicien à un événement."
+
+msgid "A board member invites a member onto the board."
+msgstr "Un membre du bureau invite un membre à rejoindre le bureau."
+
+msgid "A musician becomes a guest or a member again, or accepts to join the board."
+msgstr "Un musicien passe invité ou redevient membre, ou accepte de rejoindre le bureau."
+
+msgid "A musician leaves the band, or the board removes them."
+msgstr "Un musicien quitte la fanfare, ou le bureau le retire."
+
+msgid "A musician submits an expense claim."
+msgstr "Un musicien soumet une demande de défraiement."
 
 msgid "A new price starts after the first price of its rhythm."
 msgstr "Un nouveau prix commence après le premier prix de son rythme."
@@ -239,6 +263,9 @@ msgstr "Annonces"
 msgid "Announcements read"
 msgstr "Annonces lues"
 
+msgid "Answer set by the board"
+msgstr "Réponse modifiée par le bureau"
+
 msgid "App"
 msgstr "Application"
 
@@ -271,6 +298,12 @@ msgstr "Couverture d’une fanfare"
 
 msgid "Band creation is closed: they can only join one"
 msgstr "La création de fanfare est fermée : ils ne peuvent qu’en rejoindre une"
+
+msgid "Band deletion cancelled"
+msgstr "Suppression de la fanfare annulée"
+
+msgid "Band deletion requested"
+msgstr "Suppression de la fanfare demandée"
 
 msgid "Band export ready"
 msgstr "Export de fanfare prêt"
@@ -315,6 +348,9 @@ msgstr "Invitations au bureau en attente depuis plus de 7 jours"
 
 msgid "Board not joined yet"
 msgstr "Bureau pas encore rejoint"
+
+msgid "Board of the band"
+msgstr "Bureau de la fanfare"
 
 msgid "Board: one email or phone number per line"
 msgstr "Bureau : un e-mail ou un numéro de téléphone par ligne"
@@ -377,6 +413,9 @@ msgstr "Créé"
 msgid "Debug mode: the mail to %(address)s only went to the logs."
 msgstr "Mode debug : l’e-mail pour %(address)s n’est parti que dans les journaux."
 
+msgid "Delay"
+msgstr "Délai"
+
 msgid "Deleted bands and closed accounts are gone from the curves, from their first week on."
 msgstr "Les fanfares supprimées et les comptes fermés disparaissent des courbes, dès leur première semaine."
 
@@ -413,8 +452,20 @@ msgstr "Pièce jointe d’événement"
 msgid "Event Attachments"
 msgstr "Pièces jointes des événements"
 
+msgid "Event cancelled"
+msgstr "Événement annulé"
+
+msgid "Event confirmed"
+msgstr "Événement confirmé"
+
+msgid "Event deleted"
+msgstr "Événement supprimé"
+
 msgid "Events"
 msgstr "Événements"
+
+msgid "Every notification"
+msgstr "Toutes les notifications"
 
 msgid "Every subscription follows the price list. A new price applies to the periods that start once it is in effect, and 30 days after the subscribers were told. A new price waits and applies to nobody until it is announced: announcing it e-mails the board of every subscription of its rhythm."
 msgstr "Chaque abonnement suit la grille de prix. Un nouveau prix s’applique aux périodes qui commencent une fois qu’il est en vigueur, et 30 jours après que les abonnés ont été prévenus. Un nouveau prix attend et ne s’applique à personne tant qu’il n’est pas annoncé : l’annoncer envoie un e-mail au bureau de chaque abonnement de son rythme."
@@ -430,6 +481,9 @@ msgstr "Justificatifs"
 
 msgid "Expenses"
 msgstr "Défraiements"
+
+msgid "Expenses settled"
+msgstr "Défraiements traités"
 
 msgid "Expired"
 msgstr "Expirée"
@@ -517,6 +571,9 @@ msgstr "Invitation dans une fanfare"
 msgid "Invitation to a band's board"
 msgstr "Invitation au bureau d’une fanfare"
 
+msgid "Invitation to the board"
+msgstr "Invitation au bureau"
+
 msgid "Invitations"
 msgstr "Invitations"
 
@@ -572,6 +629,9 @@ msgstr "Reste :"
 msgid "Let them create bands"
 msgstr "Leur permettre de créer des fanfares"
 
+msgid "Line-up change"
+msgstr "Changement d’effectif"
+
 msgid "Login code"
 msgstr "Code de connexion"
 
@@ -588,11 +648,17 @@ msgstr "E-mail envoyé à %(address)s."
 msgid "Mails"
 msgstr "E-mails"
 
+msgid "Management"
+msgstr "Gestion"
+
 msgid "Mandate"
 msgstr "Mandat"
 
 msgid "Mandates"
 msgstr "Mandats"
+
+msgid "Members and board of the band, not the guests"
+msgstr "Membres et bureau de la fanfare, sans les invités"
 
 msgid "Members who read an announcement within 7 days"
 msgstr "Membres qui ont lu une annonce dans les 7 jours"
@@ -613,6 +679,9 @@ msgstr "Mois"
 msgid "Musician"
 msgstr "Musicien"
 
+msgid "Musician left"
+msgstr "Départ d’un musicien"
+
 msgid "Musicians"
 msgstr "Musiciens"
 
@@ -626,8 +695,17 @@ msgstr[2] "Les musiciens comptent depuis leur invitation, et le fil est gardé %
 msgid "Musicians in a band"
 msgstr "Musiciens dans une fanfare"
 
+msgid "Musicians who answered present or maybe"
+msgstr "Musiciens qui ont répondu présent ou peut-être"
+
+msgid "Musicians who answered present, and the board"
+msgstr "Musiciens qui ont répondu présent, et le bureau"
+
 msgid "Musicians who answered, for the events held in 30 days"
 msgstr "Musiciens qui ont répondu, pour les événements des 30 derniers jours"
+
+msgid "Muted by"
+msgstr "Coupée par"
 
 msgid "Name"
 msgstr "Nom"
@@ -641,8 +719,17 @@ msgstr "Nouveaux comptes"
 msgid "New amount chosen by the band"
 msgstr "Nouveau montant choisi par la fanfare"
 
+msgid "New announcement"
+msgstr "Nouvelle annonce"
+
 msgid "New bands with steps left"
 msgstr "Nouvelles fanfares avec des étapes restantes"
+
+msgid "New event"
+msgstr "Nouvel événement"
+
+msgid "New expense claim"
+msgstr "Nouvelle demande de défraiement"
 
 msgid "New price"
 msgstr "Nouveau prix"
@@ -687,6 +774,9 @@ msgstr "Personne au bureau pour l’instant"
 msgid "None"
 msgstr "Aucune"
 
+msgid "None: always sent"
+msgstr "Aucun : toujours envoyée"
+
 #, python-format
 msgid "Not an email or phone number: %(contacts)s"
 msgstr "Ni une adresse e-mail ni un numéro de téléphone : %(contacts)s"
@@ -709,6 +799,12 @@ msgstr "Note"
 #, python-format
 msgid "Nothing waiting in %(sections)s."
 msgstr "Rien en attente dans %(sections)s."
+
+msgid "Notification"
+msgstr "Notification"
+
+msgid "Notifications"
+msgstr "Notifications"
 
 msgid "Now read-only"
 msgstr "Passée en lecture seule"
@@ -884,6 +980,9 @@ msgstr "En lecture seule depuis"
 msgid "Real bands and accounts only"
 msgstr "Vraies fanfares et vrais comptes uniquement"
 
+msgid "Recipients"
+msgstr "Destinataires"
+
 msgid "Refused"
 msgstr "Refusé"
 
@@ -898,6 +997,9 @@ msgstr "Relancez-les avec le second formulaire une fois la cause corrigée."
 
 msgid "Rhythm"
 msgstr "Rythme"
+
+msgid "Role changed"
+msgstr "Rôle modifié"
 
 msgid "Sales terms accepted"
 msgstr "CGV acceptées"
@@ -949,6 +1051,21 @@ msgstr "Affichée sur les événements : rien à compter"
 msgid "Signed up"
 msgstr "Inscrit le"
 
+msgid "Someone cancels an event."
+msgstr "Quelqu’un annule un événement."
+
+msgid "Someone confirms an event that was to be confirmed."
+msgstr "Quelqu’un confirme un événement à confirmer."
+
+msgid "Someone creates an event."
+msgstr "Quelqu’un crée un événement."
+
+msgid "Someone deletes an event."
+msgstr "Quelqu’un supprime un événement."
+
+msgid "Someone posts an announcement."
+msgstr "Quelqu’un publie une annonce."
+
 msgid "Source"
 msgstr "Origine"
 
@@ -982,11 +1099,35 @@ msgstr "Reprendre"
 msgid "Text"
 msgstr "Texte"
 
+msgid "That member"
+msgstr "Ce membre"
+
+msgid "That musician"
+msgstr "Ce musicien"
+
+msgid "The band becomes read-only in 7 days, with the reminder sent by mail or SMS."
+msgstr "La fanfare passe en lecture seule dans 7 jours, avec le rappel envoyé par e-mail ou SMS."
+
+msgid "The band has become read-only, with the notice sent by mail or SMS."
+msgstr "La fanfare est passée en lecture seule, avec l’avis envoyé par e-mail ou SMS."
+
 msgid "The band is created empty, without you in it. Each contact receives an invitation and joins as a board member once they accept. The board then picks the instruments and invites the musicians."
 msgstr "La fanfare est créée vide, sans vous. Chaque contact reçoit une invitation et rejoint le bureau une fois qu’il l’accepte. Le bureau choisit ensuite les instruments et invite les musiciens."
 
+msgid "The board makes a musician a guest, a member or a board member."
+msgstr "Le bureau fait d’un musicien un invité, un membre ou un membre du bureau."
+
+msgid "The board member who asked for it"
+msgstr "Le membre du bureau qui l’a demandé"
+
+msgid "The board settles one or more claims of a musician."
+msgstr "Le bureau traite une ou plusieurs demandes d’un musicien."
+
 msgid "The daily job looks for them on Mollie. Still here, Mollie could not be reached, or the payment needs a look on Mollie's dashboard."
 msgstr "La tâche quotidienne les recherche chez Mollie. S’ils sont toujours là, Mollie n’a pas pu être joint, ou le paiement demande un coup d’œil au tableau de bord de Mollie."
+
+msgid "The export a board member asked for is ready."
+msgstr "L’export demandé par un membre du bureau est prêt."
 
 msgid "The first price of a rhythm applies at once. A later one takes effect 30 days from today at the earliest."
 msgstr "Le premier prix d’un rythme s’applique tout de suite. Un prix suivant prend effet au plus tôt 30 jours après aujourd’hui."
@@ -1005,6 +1146,9 @@ msgstr "Le prix doit être supérieur à 0."
 
 msgid "The values in this mail are made up."
 msgstr "Les valeurs de cet e-mail sont fictives."
+
+msgid "The values in this notification are made up. The phone shows it with the band's logo."
+msgstr "Les valeurs de cette notification sont inventées. Le téléphone l’affiche avec le logo de la fanfare."
 
 #, python-format
 msgid "Their “Get started” card, in the first %(num)d day"
@@ -1033,6 +1177,9 @@ msgstr "Au"
 
 msgid "To do"
 msgstr "À faire"
+
+msgid "Trigger"
+msgstr "Déclencheur"
 
 msgid "Turned on"
 msgstr "Activée"

@@ -6,6 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from babel import Locale as BabelLocale
 from babel.support import Translations
@@ -121,6 +122,14 @@ from fanfaron.services.cover import (
 )
 from fanfaron.services.email import Mail, send_mail
 from fanfaron.services.mail_samples import SAMPLES
+from fanfaron.services.notification_kinds import (
+    KINDS,
+    NotificationCategory,
+    NotificationKind,
+)
+from fanfaron.services.notification_samples import BAND as SAMPLE_BAND
+from fanfaron.services.notification_samples import SAMPLES as NOTIFICATION_SAMPLES
+from fanfaron.services.notifications import render_body
 from fanfaron.services.search import holds
 from fanfaron.services.storage import private_files
 from fanfaron.team_time import PARIS
@@ -1547,6 +1556,63 @@ def _mail_labels() -> dict[str, str]:
     return labels
 
 
+class NotificationsView(BaseView):
+    """See each push notification the app sends: what triggers it, who gets
+    it, and its text with made-up values."""
+
+    name = lazy_gettext("Notifications")
+    icon = "fa-solid fa-bell"
+    category = lazy_gettext("App")
+
+    @expose("/notifications", methods=["GET"])
+    async def notifications(self, request: Request) -> Response:
+        """List the notifications, and show the one and the language picked."""
+        kind = KINDS.get(request.query_params.get("kind", ""))
+        if kind is None:
+            kind = next(iter(KINDS.values()))
+        chosen_locale = request.query_params.get("locale", "")
+        locale = chosen_locale if chosen_locale in SUPPORTED_LOCALES else "fr"
+        tz = ZoneInfo(settings.default_user_timezone)
+        sample = NOTIFICATION_SAMPLES[kind.name]
+        return await self.templates.TemplateResponse(
+            request,
+            "notifications.html",
+            {
+                "title": self.name,
+                "kinds": [_kind_row(each) for each in KINDS.values()],
+                "kind": _kind_row(kind),
+                "locale": locale,
+                "locales": {code: _locale_name(code) for code in SUPPORTED_LOCALES},
+                "shown_title": f"{SAMPLE_BAND} · {kind.title.render(locale)}",
+                "shown_body": render_body(sample, locale, tz),
+            },
+        )
+
+
+def _kind_row(kind: NotificationKind) -> dict[str, str | None]:
+    """What the backoffice shows of a notification, in its language."""
+    return {
+        "name": kind.name,
+        "label": gettext(kind.label),
+        "trigger": gettext(kind.trigger),
+        "recipients": gettext(kind.recipients),
+        "muted_by": _muted_by(kind.category),
+        "delay": gettext(kind.delay) if kind.delay else None,
+    }
+
+
+def _muted_by(category: NotificationCategory) -> str:
+    """The toggle of the band settings that mutes a notification."""
+    labels = {
+        NotificationCategory.EVENTS: gettext("Events"),
+        NotificationCategory.ANNOUNCEMENTS: gettext("Announcements"),
+        NotificationCategory.EXPENSES: gettext("Expenses"),
+        NotificationCategory.MANAGEMENT: gettext("Management"),
+        NotificationCategory.PERSONAL: gettext("None: always sent"),
+    }
+    return labels[category]
+
+
 def _locale_name(code: str) -> str:
     """A language's name, in French: the backoffice exists in French only."""
     name = BabelLocale.parse(code, sep="-").get_display_name("fr") or code
@@ -1663,5 +1729,6 @@ def setup_admin(app: FastAPI, engine: AsyncEngine) -> Admin:
     admin.add_view(OTPCodeAdmin)
     admin.add_base_view(AdoptionView)
     admin.add_base_view(MailsView)
+    admin.add_base_view(NotificationsView)
     admin.add_view(ClientVersionAdmin)
     return admin

@@ -1,0 +1,69 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+{# One wrapper for the whole page: d-block undoes the flex that the layout's
+   row-deck puts on each column, which would set the cards side by side. #}
+<div class="col-12 d-block">
+  <div class="card mb-3" id="notification-shown">
+    <div class="card-body">
+      <form method="GET" class="row g-2 align-items-end mb-3">
+        <div class="col-md-6">
+          <label class="form-label" for="notification-kind">{{ _("Notification") }}</label>
+          <select class="form-select" id="notification-kind" name="kind">
+            {% for row in kinds %}
+            <option value="{{ row.name }}" {% if row.name == kind.name %}selected{% endif %}>{{ row.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="notification-locale">{{ _("Language") }}</label>
+          <select class="form-select" id="notification-locale" name="locale">
+            {% for code, label in locales.items() %}
+            <option value="{{ code }}" {% if code == locale %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <button type="submit" class="btn btn-primary w-100">{{ _("Show") }}</button>
+        </div>
+      </form>
+      <div class="border rounded p-3 bg-light" data-notification-shown>
+        <div class="fw-bold">{{ shown_title }}</div>
+        <div>{{ shown_body }}</div>
+      </div>
+      <p class="text-secondary small mt-2 mb-0">
+        {{ _("The values in this notification are made up. The phone shows it with the band's logo.") }}
+      </p>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Every notification") }}</h3>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead>
+          <tr>
+            <th>{{ _("Notification") }}</th>
+            <th>{{ _("Trigger") }}</th>
+            <th>{{ _("Recipients") }}</th>
+            <th>{{ _("Muted by") }}</th>
+            <th>{{ _("Delay") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in kinds %}
+          <tr data-notification="{{ row.name }}" {% if row.name == kind.name %}class="table-active"{% endif %}>
+            <td><a href="?kind={{ row.name }}&amp;locale={{ locale }}#notification-shown">{{ row.label }}</a></td>
+            <td>{{ row.trigger }}</td>
+            <td>{{ row.recipients }}</td>
+            <td>{{ row.muted_by }}</td>
+            <td>{{ row.delay or _("None") }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

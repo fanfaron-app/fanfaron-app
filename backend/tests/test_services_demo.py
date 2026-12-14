@@ -56,7 +56,8 @@ from fanfaron.services.demo import (
 )
 from fanfaron.services.event_dates import conflict_type
 from fanfaron.services.merge import merge_users
-from fanfaron.services.notifications import NotificationCategory, notify_musicians
+from fanfaron.services.notification_kinds import EVENT_CREATED
+from fanfaron.services.notifications import notify_musicians
 from fanfaron.tasks import purge_stale_demos_impl
 from tests.factories import (
     EventFactory,
@@ -350,8 +351,7 @@ async def test_a_demo_band_notifies_nobody(async_session):
         await notify_musicians(
             async_session,
             [demo.musicians[OWNER].id],
-            NotificationCategory.EVENTS,
-            Verbatim("Title"),
+            EVENT_CREATED,
             Verbatim("Body"),
         )
 

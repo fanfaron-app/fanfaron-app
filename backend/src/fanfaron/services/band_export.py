@@ -63,11 +63,8 @@ from fanfaron.services.billing import paris_today
 from fanfaron.services.calendar import build_fanfare_calendar
 from fanfaron.services.cover import day_start
 from fanfaron.services.email import Mail, localize_texts, render_html, send_mail
-from fanfaron.services.notifications import (
-    NotificationCategory,
-    notify_musicians,
-    recipient_locale,
-)
+from fanfaron.services.notification_kinds import BAND_EXPORT_READY
+from fanfaron.services.notifications import notify_musicians, recipient_locale
 from fanfaron.services.roster import has_left
 from fanfaron.services.storage import Storage, private_files, public_files
 from fanfaron.services.visibility import (
@@ -854,8 +851,8 @@ _MAIL = {
     "link": Msg("Or open this link:"),
     "footer": Msg("You get this email because you asked for the export of {band} on"),
 }
-_PUSH_BODY = Msg("The export of {band} is ready to download")
-_PUSH_TITLE = Msg("Export ready")
+EXPORT_READY_PUSH = Msg("The export of {band} is ready to download")
+"""The text of the notification that says an export is ready."""
 
 
 def export_ready_mail(band: str, slug: str, until: date, locale: str) -> Mail:
@@ -903,9 +900,8 @@ async def _tell_ready(
     await notify_musicians(
         session,
         musician_ids,
-        NotificationCategory.MANAGEMENT,
-        _PUSH_TITLE,
-        _PUSH_BODY.bind(band=fanfare.name),
+        BAND_EXPORT_READY,
+        EXPORT_READY_PUSH.bind(band=fanfare.name),
     )
 
 

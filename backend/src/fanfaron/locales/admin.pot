@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-13 18:24+0100\n"
+"POT-Creation-Date: 2026-12-14 21:18+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -116,7 +116,31 @@ msgstr ""
 msgid "3 months"
 msgstr ""
 
+msgid "30 seconds after the last change, and only if the change still stands"
+msgstr ""
+
 msgid "6 months"
+msgstr ""
+
+msgid "A board member asks to delete the band."
+msgstr ""
+
+msgid "A board member cancels the deletion of the band."
+msgstr ""
+
+msgid "A board member changes a musician's answer to an event."
+msgstr ""
+
+msgid "A board member invites a member onto the board."
+msgstr ""
+
+msgid "A musician becomes a guest or a member again, or accepts to join the board."
+msgstr ""
+
+msgid "A musician leaves the band, or the board removes them."
+msgstr ""
+
+msgid "A musician submits an expense claim."
 msgstr ""
 
 msgid "A new price starts after the first price of its rhythm."
@@ -228,6 +252,9 @@ msgstr ""
 msgid "Announcements read"
 msgstr ""
 
+msgid "Answer set by the board"
+msgstr ""
+
 msgid "App"
 msgstr ""
 
@@ -259,6 +286,12 @@ msgid "Band cover"
 msgstr ""
 
 msgid "Band creation is closed: they can only join one"
+msgstr ""
+
+msgid "Band deletion cancelled"
+msgstr ""
+
+msgid "Band deletion requested"
 msgstr ""
 
 msgid "Band export ready"
@@ -303,6 +336,9 @@ msgid "Board invitations waiting for more than 7 days"
 msgstr ""
 
 msgid "Board not joined yet"
+msgstr ""
+
+msgid "Board of the band"
 msgstr ""
 
 msgid "Board: one email or phone number per line"
@@ -366,6 +402,9 @@ msgstr ""
 msgid "Debug mode: the mail to %(address)s only went to the logs."
 msgstr ""
 
+msgid "Delay"
+msgstr ""
+
 msgid "Deleted bands and closed accounts are gone from the curves, from their first week on."
 msgstr ""
 
@@ -402,7 +441,19 @@ msgstr ""
 msgid "Event Attachments"
 msgstr ""
 
+msgid "Event cancelled"
+msgstr ""
+
+msgid "Event confirmed"
+msgstr ""
+
+msgid "Event deleted"
+msgstr ""
+
 msgid "Events"
+msgstr ""
+
+msgid "Every notification"
 msgstr ""
 
 msgid "Every subscription follows the price list. A new price applies to the periods that start once it is in effect, and 30 days after the subscribers were told. A new price waits and applies to nobody until it is announced: announcing it e-mails the board of every subscription of its rhythm."
@@ -418,6 +469,9 @@ msgid "Expense Attachments"
 msgstr ""
 
 msgid "Expenses"
+msgstr ""
+
+msgid "Expenses settled"
 msgstr ""
 
 msgid "Expired"
@@ -505,6 +559,9 @@ msgstr ""
 msgid "Invitation to a band's board"
 msgstr ""
 
+msgid "Invitation to the board"
+msgstr ""
+
 msgid "Invitations"
 msgstr ""
 
@@ -560,6 +617,9 @@ msgstr ""
 msgid "Let them create bands"
 msgstr ""
 
+msgid "Line-up change"
+msgstr ""
+
 msgid "Login code"
 msgstr ""
 
@@ -576,10 +636,16 @@ msgstr ""
 msgid "Mails"
 msgstr ""
 
+msgid "Management"
+msgstr ""
+
 msgid "Mandate"
 msgstr ""
 
 msgid "Mandates"
+msgstr ""
+
+msgid "Members and board of the band, not the guests"
 msgstr ""
 
 msgid "Members who read an announcement within 7 days"
@@ -601,6 +667,9 @@ msgstr ""
 msgid "Musician"
 msgstr ""
 
+msgid "Musician left"
+msgstr ""
+
 msgid "Musicians"
 msgstr ""
 
@@ -613,7 +682,16 @@ msgstr[1] ""
 msgid "Musicians in a band"
 msgstr ""
 
+msgid "Musicians who answered present or maybe"
+msgstr ""
+
+msgid "Musicians who answered present, and the board"
+msgstr ""
+
 msgid "Musicians who answered, for the events held in 30 days"
+msgstr ""
+
+msgid "Muted by"
 msgstr ""
 
 msgid "Name"
@@ -628,7 +706,16 @@ msgstr ""
 msgid "New amount chosen by the band"
 msgstr ""
 
+msgid "New announcement"
+msgstr ""
+
 msgid "New bands with steps left"
+msgstr ""
+
+msgid "New event"
+msgstr ""
+
+msgid "New expense claim"
 msgstr ""
 
 msgid "New price"
@@ -674,6 +761,9 @@ msgstr ""
 msgid "None"
 msgstr ""
 
+msgid "None: always sent"
+msgstr ""
+
 #, python-format
 msgid "Not an email or phone number: %(contacts)s"
 msgstr ""
@@ -695,6 +785,12 @@ msgstr ""
 
 #, python-format
 msgid "Nothing waiting in %(sections)s."
+msgstr ""
+
+msgid "Notification"
+msgstr ""
+
+msgid "Notifications"
 msgstr ""
 
 msgid "Now read-only"
@@ -867,6 +963,9 @@ msgstr ""
 msgid "Real bands and accounts only"
 msgstr ""
 
+msgid "Recipients"
+msgstr ""
+
 msgid "Refused"
 msgstr ""
 
@@ -880,6 +979,9 @@ msgid "Retry them with the second form once the cause is fixed."
 msgstr ""
 
 msgid "Rhythm"
+msgstr ""
+
+msgid "Role changed"
 msgstr ""
 
 msgid "Sales terms accepted"
@@ -932,6 +1034,21 @@ msgstr ""
 msgid "Signed up"
 msgstr ""
 
+msgid "Someone cancels an event."
+msgstr ""
+
+msgid "Someone confirms an event that was to be confirmed."
+msgstr ""
+
+msgid "Someone creates an event."
+msgstr ""
+
+msgid "Someone deletes an event."
+msgstr ""
+
+msgid "Someone posts an announcement."
+msgstr ""
+
 msgid "Source"
 msgstr ""
 
@@ -965,10 +1082,34 @@ msgstr ""
 msgid "Text"
 msgstr ""
 
+msgid "That member"
+msgstr ""
+
+msgid "That musician"
+msgstr ""
+
+msgid "The band becomes read-only in 7 days, with the reminder sent by mail or SMS."
+msgstr ""
+
+msgid "The band has become read-only, with the notice sent by mail or SMS."
+msgstr ""
+
 msgid "The band is created empty, without you in it. Each contact receives an invitation and joins as a board member once they accept. The board then picks the instruments and invites the musicians."
 msgstr ""
 
+msgid "The board makes a musician a guest, a member or a board member."
+msgstr ""
+
+msgid "The board member who asked for it"
+msgstr ""
+
+msgid "The board settles one or more claims of a musician."
+msgstr ""
+
 msgid "The daily job looks for them on Mollie. Still here, Mollie could not be reached, or the payment needs a look on Mollie's dashboard."
+msgstr ""
+
+msgid "The export a board member asked for is ready."
 msgstr ""
 
 msgid "The first price of a rhythm applies at once. A later one takes effect 30 days from today at the earliest."
@@ -987,6 +1128,9 @@ msgid "The price must be above 0."
 msgstr ""
 
 msgid "The values in this mail are made up."
+msgstr ""
+
+msgid "The values in this notification are made up. The phone shows it with the band's logo."
 msgstr ""
 
 #, python-format
@@ -1014,6 +1158,9 @@ msgid "To"
 msgstr ""
 
 msgid "To do"
+msgstr ""
+
+msgid "Trigger"
 msgstr ""
 
 msgid "Turned on"

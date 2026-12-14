@@ -20,8 +20,12 @@ from fanfaron.models import (
     PushTransport,
 )
 from fanfaron.services.event_mentions import EventMention
+from fanfaron.services.notification_kinds import (
+    EVENT_CREATED,
+    EXPENSE_SUBMITTED,
+    ROLE_CHANGED,
+)
 from fanfaron.services.notifications import (
-    NotificationCategory,
     _band_logo,
     _get_attending_musician_ids,
     _get_board_musician_ids,
@@ -457,8 +461,7 @@ async def test_notify_skips_musician_with_disabled_preference(
         await notify_musicians(
             async_session,
             [musician.id],
-            NotificationCategory.EVENTS,
-            Verbatim("Test"),
+            EVENT_CREATED,
             Verbatim("Body"),
         )
         mock_fcm.assert_not_called()
@@ -487,8 +490,7 @@ async def test_notify_skips_actor(async_session: AsyncSession):
         await notify_musicians(
             async_session,
             [musician.id],
-            NotificationCategory.EVENTS,
-            Verbatim("Test"),
+            EVENT_CREATED,
             Verbatim("Body"),
             exclude_user_id=user.id,
         )
@@ -520,8 +522,7 @@ async def test_notify_defaults_enabled_when_no_preference_row(
         await notify_musicians(
             async_session,
             [musician.id],
-            NotificationCategory.EVENTS,
-            Verbatim("Test"),
+            EVENT_CREATED,
             Verbatim("Body"),
         )
         mock_fcm.assert_called_once()
@@ -554,8 +555,7 @@ async def test_notify_expenses_muted_when_disabled(async_session: AsyncSession):
         await notify_musicians(
             async_session,
             [musician.id],
-            NotificationCategory.EXPENSES,
-            Verbatim("Test"),
+            EXPENSE_SUBMITTED,
             Verbatim("Body"),
         )
         mock_fcm.assert_not_called()
@@ -595,8 +595,7 @@ async def test_notify_personal_category_never_muted(async_session: AsyncSession)
         await notify_musicians(
             async_session,
             [musician.id],
-            NotificationCategory.PERSONAL,
-            Verbatim("Test"),
+            ROLE_CHANGED,
             Verbatim("Body"),
         )
         mock_fcm.assert_called_once()
@@ -611,8 +610,7 @@ async def test_notify_empty_musician_ids(async_session: AsyncSession):
         await notify_musicians(
             async_session,
             [],
-            NotificationCategory.EVENTS,
-            Verbatim("Test"),
+            EVENT_CREATED,
             Verbatim("Body"),
         )
         mock_fcm.assert_not_called()
@@ -645,8 +643,7 @@ async def test_notify_web_push_transport(async_session: AsyncSession):
         await notify_musicians(
             async_session,
             [musician.id],
-            NotificationCategory.EVENTS,
-            Verbatim("Test"),
+            EVENT_CREATED,
             Verbatim("Body"),
         )
         mock_wp.assert_called_once()
@@ -676,8 +673,7 @@ async def test_stale_subscription_deleted_on_failed_send(async_session: AsyncSes
         await notify_musicians(
             async_session,
             [musician.id],
-            NotificationCategory.EVENTS,
-            Verbatim("Test"),
+            EVENT_CREATED,
             Verbatim("Body"),
         )
 
@@ -720,8 +716,7 @@ async def test_stale_subscription_already_deleted(async_session: AsyncSession):
         await notify_musicians(
             async_session,
             [musician.id],
-            NotificationCategory.EVENTS,
-            Verbatim("Test"),
+            EVENT_CREATED,
             Verbatim("Body"),
         )
 
@@ -737,8 +732,7 @@ async def test_notify_exception_does_not_raise(async_session: AsyncSession):
         await notify_musicians(
             async_session,
             [uuid7()],
-            NotificationCategory.EVENTS,
-            Verbatim("Test"),
+            EVENT_CREATED,
             Verbatim("Body"),
         )
 
@@ -1370,8 +1364,8 @@ def test_band_logo_keeps_a_media_domain_url():
 @pytest.mark.asyncio
 async def test_notify_shows_the_band_name_and_logo(async_session: AsyncSession):
     """Each notification starts with the band name and carries its logo."""
-    fcm_user = UserFactory()
-    web_user = UserFactory()
+    fcm_user = UserFactory(locale="en")
+    web_user = UserFactory(locale="en")
     fanfare = FanfareFactory(name="Pistons Pressés", logo="logo-1.webp")
     async_session.add_all([fcm_user, web_user, fanfare])
     await async_session.commit()
@@ -1406,8 +1400,7 @@ async def test_notify_shows_the_band_name_and_logo(async_session: AsyncSession):
         await notify_musicians(
             async_session,
             [fcm_musician.id, web_musician.id],
-            NotificationCategory.EVENTS,
-            Verbatim("New event"),
+            EVENT_CREATED,
             Verbatim("Concert"),
         )
 
@@ -1491,8 +1484,8 @@ async def test_notify_expense_processed_counts_the_claims(amounts, body):
     ) as mock_notify:
         await notify_expense_processed(MagicMock(), uuid7(), expenses)  # type: ignore[arg-type]
 
-    assert mock_notify.call_args.args[3].render("fr") == "Défraiements traités"
-    assert mock_notify.call_args.args[4].render("fr") == body
+    assert mock_notify.call_args.args[2].title.render("fr") == "Défraiements traités"
+    assert mock_notify.call_args.args[3].render("fr") == body
 
 
 @pytest.mark.asyncio
@@ -1504,7 +1497,7 @@ async def test_notify_expense_processed_carries_the_note_of_one_claim():
     ) as mock_notify:
         await notify_expense_processed(MagicMock(), uuid7(), expenses)  # type: ignore[arg-type]
 
-    assert mock_notify.call_args.args[4]("fr", ZoneInfo("Europe/Paris")) == (
+    assert mock_notify.call_args.args[3]("fr", ZoneInfo("Europe/Paris")) == (
         "1 défraiement traité — 0,00\u00a0€ · No receipt"
     )
 
@@ -1544,9 +1537,9 @@ async def test_notify_cover_ending_tells_the_board_neutrally(
             read_only=read_only,
         )
 
-    _session, ids, _category, sent_title, sent_body = notify.await_args.args
+    _session, ids, kind, sent_body = notify.await_args.args
     assert ids == board_ids
-    assert sent_title.render("fr") == title
+    assert kind.title.render("fr") == title
     assert sent_body.render("fr") == body
 
 
