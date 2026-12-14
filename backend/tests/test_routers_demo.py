@@ -17,7 +17,14 @@ from fanfaron.main import app
 from fanfaron.models import Event, Fanfare, InvitationLink, MusicianRole, User
 from fanfaron.routers import demo as demo_router
 from fanfaron.routers.dependencies import get_redis
-from fanfaron.services.demo import HUGO, DemoBand, build_demo, demo_of
+from fanfaron.services.demo import (
+    HUGO,
+    DemoBand,
+    build_demo,
+    build_second_demo,
+    demo_of,
+    second_demo_of,
+)
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests.factories import (
     EventFactory,
@@ -141,7 +148,7 @@ async def test_opening_twice_at_once_returns_the_band_built_first(
         """No demo at first, then the one another request built."""
         return next(found)
 
-    async def failing_build(_session, _user):
+    async def failing_build(_session, _user, **_options):
         """Fail as when another request built the demo first."""
         raise IntegrityError("insert", {}, Exception("duplicate"))
 
@@ -163,7 +170,7 @@ async def test_a_failure_that_built_nothing_is_raised(
         """No demo, ever."""
         return None
 
-    async def failing_build(_session, _user):
+    async def failing_build(_session, _user, **_options):
         """Fail for another reason."""
         raise IntegrityError("insert", {}, Exception("broken"))
 
@@ -301,6 +308,205 @@ async def test_leaving_without_a_demo_changes_nothing(
     response = await test_client.delete("/api/demo")
 
     assert response.status_code == 204
+
+
+# --- The second band --------------------------------------------------------
+
+
+async def _with_second(session: AsyncSession, user: User) -> tuple[Fanfare, Fanfare]:
+    """The user's demo band and its second band, committed."""
+    demo = await _demo_band(session, user)
+    second = await build_second_demo(session, demo, user, datetime.now(UTC))
+    await session.commit()
+    return demo, second.fanfare
+
+
+async def test_adding_the_second_band_needs_a_demo(
+    test_client, fake_redis, async_session
+):
+    """Adding the second band needs a demo the owner is still in."""
+    user = await _signed_in(test_client, fake_redis, async_session)
+
+    without = await test_client.post("/api/demo/second")
+    demo = await _demo_band(async_session, user)
+    assert (await test_client.post(f"/api/fanfare/{demo.slug}/leave")).is_success
+    left = await test_client.post("/api/demo/second")
+
+    assert without.status_code == left.status_code == 404
+    assert without.json()["code"] == "not_found"
+
+
+async def test_adding_the_second_band_builds_it_once(
+    test_client, fake_redis, async_session
+):
+    """Adding the second band builds it once."""
+    user = await _signed_in(test_client, fake_redis, async_session)
+    demo = await _demo_band(async_session, user)
+
+    first = await test_client.post("/api/demo/second")
+    again = await test_client.post("/api/demo/second")
+
+    assert first.status_code == again.status_code == 200
+    second = await second_demo_of(async_session, demo)
+    assert second is not None
+    assert first.json() == again.json() == {"slug": second.slug}
+
+
+async def test_an_owner_who_left_the_second_band_gets_a_new_one(
+    test_client, fake_redis, async_session
+):
+    """An owner who left the second band through its pages gets a new one."""
+    user = await _signed_in(test_client, fake_redis, async_session)
+    demo, old = await _with_second(async_session, user)
+    left = await test_client.post(f"/api/fanfare/{old.slug}/leave")
+    assert left.status_code == 200
+
+    response = await test_client.post("/api/demo/second")
+
+    second = await second_demo_of(async_session, demo)
+    assert second is not None
+    assert response.json()["slug"] == second.slug != old.slug
+
+
+async def test_adding_the_second_band_twice_at_once_returns_the_first(
+    test_client, fake_redis, async_session, monkeypatch
+):
+    """Adding the second band twice at once returns the band added first."""
+    user = await _signed_in(test_client, fake_redis, async_session)
+    demo, second = await _with_second(async_session, user)
+    calls: list[object] = []
+
+    async def racing_second_demo_of(session, parent):
+        """None at first, as before the other request committed."""
+        calls.append(parent)
+        return None if len(calls) == 1 else await second_demo_of(session, parent)
+
+    monkeypatch.setattr(demo_router, "second_demo_of", racing_second_demo_of)
+
+    response = await test_client.post("/api/demo/second")
+
+    assert response.status_code == 200
+    assert response.json()["slug"] == second.slug
+    assert await second_demo_of(async_session, demo) == second
+
+
+async def test_a_failure_that_added_no_second_band_is_raised(
+    test_client, fake_redis, async_session, monkeypatch
+):
+    """A failure that added no second band is raised."""
+    user = await _signed_in(test_client, fake_redis, async_session)
+    await _demo_band(async_session, user)
+
+    async def none(_session, _parent):
+        """No second band, ever."""
+        return None
+
+    async def failing_build(*_args):
+        """Fail as a duplicate would."""
+        raise IntegrityError("insert", {}, Exception("broken"))
+
+    monkeypatch.setattr(demo_router, "second_demo_of", none)
+    monkeypatch.setattr(demo_router, "build_second_demo", failing_build)
+
+    with pytest.raises(IntegrityError):
+        await test_client.post("/api/demo/second")
+
+
+async def test_a_second_band_not_committed_leaves_no_logo_behind(
+    test_client, fake_redis, async_session, monkeypatch, storage_dir
+):
+    """A second band that is not committed leaves no logo behind."""
+    user = await _signed_in(test_client, fake_redis, async_session)
+    await _demo_band(async_session, user)
+    logos = set(storage_dir.glob("logo-*"))
+
+    async def failing_commit():
+        """Fail the commit."""
+        raise IntegrityError("insert", {}, Exception("broken"))
+
+    monkeypatch.setattr(async_session, "commit", failing_commit)
+
+    with pytest.raises(IntegrityError):
+        await test_client.post("/api/demo/second")
+
+    assert set(storage_dir.glob("logo-*")) == logos
+
+
+async def test_turning_the_second_band_off_keeps_the_demo(
+    test_client, fake_redis, async_session
+):
+    """Turning the second band off deletes it alone."""
+    user = await _signed_in(test_client, fake_redis, async_session)
+    demo, second = await _with_second(async_session, user)
+
+    response = await test_client.delete("/api/demo/second")
+
+    assert response.status_code == 204
+    assert await demo_of(async_session, user.id) == demo
+    assert await async_session.get(Fanfare, second.id) is None
+
+
+async def test_turning_off_a_second_band_not_there_changes_nothing(
+    test_client, fake_redis, async_session
+):
+    """Turning off a second band that is not there changes nothing."""
+    user = await _signed_in(test_client, fake_redis, async_session)
+
+    without_demo = await test_client.delete("/api/demo/second")
+    await _demo_band(async_session, user)
+    without_second = await test_client.delete("/api/demo/second")
+
+    assert without_demo.status_code == without_second.status_code == 204
+    assert await demo_of(async_session, user.id) is not None
+
+
+async def test_starting_over_brings_the_second_band_back(
+    test_client, fake_redis, async_session
+):
+    """Starting over a demo with a second band brings both back as new."""
+    user = await _signed_in(test_client, fake_redis, async_session)
+    old, old_second = await _with_second(async_session, user)
+
+    response = await test_client.post("/api/demo/reset")
+
+    assert response.status_code == 200
+    demo = await demo_of(async_session, user.id)
+    assert demo is not None
+    assert demo.id != old.id
+    second = await second_demo_of(async_session, demo)
+    assert second is not None
+    assert second.id != old_second.id
+    assert await async_session.get(Fanfare, old_second.id) is None
+
+
+async def test_leaving_deletes_the_second_band_too(
+    test_client, fake_redis, async_session
+):
+    """Leaving the demo deletes its second band too."""
+    user = await _signed_in(test_client, fake_redis, async_session)
+    _demo, second = await _with_second(async_session, user)
+
+    response = await test_client.delete("/api/demo")
+
+    assert response.status_code == 204
+    assert await async_session.get(Fanfare, second.id) is None
+
+
+async def test_the_account_lists_the_second_band_after_the_demo(
+    test_client, fake_redis, async_session
+):
+    """The account lists the second band after the demo, so that the apps
+    installed before it take the first one as the demo."""
+    user = await _signed_in(test_client, fake_redis, async_session)
+    demo, second = await _with_second(async_session, user)
+
+    response = await test_client.get("/api/auth/me")
+
+    bands = [
+        (band["slug"], band["is_demo"], band["is_second_demo"])
+        for band in response.json()["fanfares"]
+    ]
+    assert bands == [(demo.slug, True, False), (second.slug, True, True)]
 
 
 # --- The demo in use --------------------------------------------------------

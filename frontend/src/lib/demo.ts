@@ -1,6 +1,7 @@
 // The account's demo band: a band full of made-up content, to see what the app
 // does before creating one. The server builds it on first opening, and deletes
-// it when the user leaves it or after 30 days without a visit.
+// it when the user leaves it or after 30 days without a visit. A second band
+// may go with it, to see what a musician of several bands sees.
 
 import { get } from 'svelte/store';
 import { apiFetch } from '#lib/api.ts';
@@ -16,9 +17,16 @@ import {
 import { toaster } from '#lib/toast.ts';
 import { goto } from '$app/navigation';
 
-/** The account's demo band, if it has one. */
+/** The account's demo band, if it has one, without its second band. */
 export function demoBand(fanfares: Fanfare[]): Fanfare | undefined {
-    return fanfares.find((f) => f.is_demo && !f.is_pending);
+    return fanfares.find(
+        (f) => f.is_demo && !f.is_second_demo && !f.is_pending,
+    );
+}
+
+/** The second band of the account's demo band, if it has one. */
+export function secondDemoBand(fanfares: Fanfare[]): Fanfare | undefined {
+    return fanfares.find((f) => f.is_second_demo && !f.is_pending);
 }
 
 /** The home of the demo band. */
@@ -93,6 +101,22 @@ export async function startDemoOver(): Promise<void> {
         return;
     }
     await goto(demoHref(slug));
+}
+
+/** Add a second band to the demo band, without leaving the page. */
+export async function addSecondDemo(): Promise<void> {
+    await build('/api/demo/second', m.demo_secondFailedToAdd);
+}
+
+/** Delete the second band of the demo band, without leaving the page. */
+export async function deleteSecondDemo(): Promise<void> {
+    const response = await apiFetch('/api/demo/second', { method: 'DELETE' });
+    if (!response.ok) {
+        throw new DemoError(
+            await readApiError(response, m.demo_secondFailedToDelete),
+        );
+    }
+    await auth.check(true);
 }
 
 /** Delete the demo band, without leaving the page. */

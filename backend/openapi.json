@@ -1952,7 +1952,7 @@
           "demo"
         ],
         "summary": "Leave the demo band",
-        "description": "Delete the account's demo band, with everything done in it.",
+        "description": "Delete the account's demo band, with everything done in it, and its\nsecond band.",
         "operationId": "leave_demo_api_demo_delete",
         "parameters": [
           {
@@ -1998,7 +1998,7 @@
           "demo"
         ],
         "summary": "Start the demo band over",
-        "description": "Replace the account's demo band with a new one, as on the first day.",
+        "description": "Replace the account's demo band with a new one, as on the first day.\nA demo with a second band gets a new second band too.",
         "operationId": "reset_demo_api_demo_reset_post",
         "parameters": [
           {
@@ -2034,6 +2034,109 @@
           },
           "429": {
             "description": "Built too often today"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/demo/second": {
+      "post": {
+        "tags": [
+          "demo"
+        ],
+        "summary": "Add the second demo band",
+        "description": "Add a second band to the account's demo band, whose events clash with\nthe demo's. Returns the second band, the one already there if any.",
+        "operationId": "add_second_demo_api_demo_second_post",
+        "parameters": [
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "404": {
+            "description": "No demo band"
+          },
+          "429": {
+            "description": "Built too often today"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "demo"
+        ],
+        "summary": "Delete the second demo band",
+        "description": "Delete the second band of the account's demo band, keeping the demo.",
+        "operationId": "delete_second_demo_api_demo_second_delete",
+        "parameters": [
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not authenticated"
           },
           "422": {
             "description": "Validation Error",
@@ -17293,6 +17396,12 @@
             "type": "boolean",
             "title": "Is Demo",
             "description": "A demo band, full of made-up content: the account's own, to try the app.\nIt shows in the all-bands views, but not in the personal calendar feed.",
+            "default": false
+          },
+          "is_second_demo": {
+            "type": "boolean",
+            "title": "Is Second Demo",
+            "description": "The second band of the account's demo band, which goes with it. It\ncomes after the demo band in the list.",
             "default": false
           },
           "getting_started_until": {

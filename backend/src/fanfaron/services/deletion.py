@@ -125,26 +125,35 @@ class BandFiles:
     pointing at a file already gone breaks a page.
 
     `public` holds other public files, such as the avatars of a demo band's
-    made-up musicians."""
+    made-up musicians. `others` holds the files of the bands deleted with it:
+    a demo band's second band."""
 
     private: list[str] = field(default_factory=list)
     logo: str | None = None
     public: list[str] = field(default_factory=list)
+    others: list["BandFiles"] = field(default_factory=list)
 
     def delete(self) -> None:
         """Delete the private files, their thumbnails, the logo and the
-        avatars."""
+        avatars, then those of the bands deleted with it."""
         for name in self.private:
             private_files.delete(name)
             remove_thumbnail(name)
         delete_logo_files(self.logo)
         for name in self.public:
             public_files.delete(name)
+        for files in self.others:
+            files.delete()
 
 
 async def delete_band_rows(session: AsyncSession, fanfare: Fanfare) -> BandFiles:
     """Delete a band's rows, without committing. Returns its files, for the
-    caller to delete once the deletion is committed."""
+    caller to delete once the deletion is committed. A demo band takes its
+    second band with it."""
+    seconds = await session.execute(
+        select(Fanfare).where(col(Fanfare.demo_parent_id) == fanfare.id)
+    )
+    others = [await delete_band_rows(session, second) for second in seconds.scalars()]
     private = await _stored_files(session, fanfare.id)
     logo = fanfare.logo
 
@@ -158,7 +167,9 @@ async def delete_band_rows(session: AsyncSession, fanfare: Fanfare) -> BandFiles
         .where(col(User.demo_fanfare_id) == fanfare.id)
         .returning(col(User.avatar))
     )
-    return BandFiles(private, logo, [name for name in avatars.scalars() if name])
+    return BandFiles(
+        private, logo, [name for name in avatars.scalars() if name], others
+    )
 
 
 async def purge_fanfare(session: AsyncSession, fanfare: Fanfare) -> None:

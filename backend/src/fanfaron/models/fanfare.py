@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
 
-from sqlalchemy import false, true
+from sqlalchemy import Index, false, text, true
 from sqlmodel import Field, Relationship
 
 from fanfaron.models.base import new_calendar_token
@@ -25,6 +25,18 @@ if TYPE_CHECKING:
 
 
 class Fanfare(TimestampMixin, table=True):
+    __table_args__ = (
+        # Each account has one demo band of its own. A second demo band shares
+        # its owner, so that every filter on the owner leaves it out too.
+        Index(
+            "uq_fanfare_demo_owner",
+            "demo_owner_id",
+            unique=True,
+            postgresql_where=text("demo_parent_id IS NULL"),
+            sqlite_where=text("demo_parent_id IS NULL"),
+        ),
+    )
+
     name: str = Field(index=True)
     tagline: str | None = Field(default=None)
     id: UUID = Field(default_factory=uuid7, primary_key=True)
@@ -41,11 +53,15 @@ class Fanfare(TimestampMixin, table=True):
     expenses_enabled: bool = Field(default=True, sa_column_kwargs=_enabled_default())
     playability_enabled: bool = Field(default=True, sa_column_kwargs=_enabled_default())
     deletion_requested_at: datetime | None = Field(default=None, sa_type=TZDateTime)
-    # Set on a demo band only: the account it was made for. Each account has at
-    # most one demo band.
+    # Set on a demo band only: the account it was made for.
     demo_owner_id: UUID | None = Field(
+        default=None, foreign_key="user.id", index=True, ondelete="CASCADE"
+    )
+    # Set on a second demo band only: the demo band it belongs to. It goes
+    # with that band.
+    demo_parent_id: UUID | None = Field(
         default=None,
-        foreign_key="user.id",
+        foreign_key="fanfare.id",
         unique=True,
         index=True,
         ondelete="CASCADE",

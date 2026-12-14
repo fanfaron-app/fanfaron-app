@@ -16,6 +16,7 @@ from fanfaron.models import (
     EventGroupOrganizer,
     EventOrganizer,
     Expense,
+    Fanfare,
     Invitation,
     InvitationKind,
     InvitationLink,
@@ -153,13 +154,17 @@ async def merge_users(
 
     session.add(initiator)
 
-    # A demo band follows the person, as long as they keep only one.
+    # A demo band follows the person, with its second band, as long as they
+    # keep only one.
     dropped = BandFiles()
     absorbed_demo = await demo_of(session, absorbed.id)
     if absorbed_demo is not None:
         if await demo_of(session, initiator.id) is None:
-            absorbed_demo.demo_owner_id = initiator.id
-            session.add(absorbed_demo)
+            await session.execute(
+                update(Fanfare)
+                .where(col(Fanfare.demo_owner_id) == absorbed.id)
+                .values(demo_owner_id=initiator.id)
+            )
         else:
             dropped = await delete_band_rows(session, absorbed_demo)
 

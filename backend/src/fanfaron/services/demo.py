@@ -1,7 +1,8 @@
 """Demo bands: a band full of made-up content, for one account to try the app.
 
-Each account has at most one. It is a real band in the database, flagged by
-`Fanfare.demo_owner_id`, so every page works on it unchanged. Its musicians
+Each account has at most one, and it may have a second band, to show what a
+musician of two bands sees. Both are real bands in the database, flagged by
+`Fanfare.demo_owner_id`, so every page works on them unchanged. Its musicians
 are made-up accounts that nobody can sign in as, and nothing it does reaches
 anyone: the code that sends messages, bills or lists bands leaves it out.
 
@@ -18,16 +19,18 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from functools import partial
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import python_avatars as pa
-from sqlalchemy import delete
+from sqlalchemy import delete, exists
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from sqlmodel import col, select
 
 from fanfaron.config import settings
-from fanfaron.demo.content import TEXTS
+from fanfaron.demo.content import TEXTS, Texts
 from fanfaron.models import (
     Activity,
     Announcement,
@@ -890,10 +893,205 @@ async def _fill_demo(
     )
 
 
-async def demo_of(session: AsyncSession, user_id: UUID) -> Fanfare | None:
-    """The demo band of an account, if it has one."""
+async def add_harbour(
+    session: AsyncSession, fanfare: Fanfare, locale: str
+) -> dict[InstrumentKind, Instrument]:
+    """Add the band of the harbour, a small brass band, with its logo. Returns
+    its instruments."""
+    harbour = await add_band(
+        session,
+        fanfare,
+        [K.TRUMPET, K.TROMBONE, K.SOUSAPHONE, K.DRUMS],
+        locale,
+    )
+    rows = await session.execute(
+        select(Instrument).where(col(Instrument.fanfare_id) == harbour.id)
+    )
+    instruments = {InstrumentKind(i.kind): i for i in rows.scalars()}
+    logo = (ASSETS / "harbour.png").read_bytes()
+    harbour.logo = public_files.save(logo, f"logo-{harbour.id}-demo.png")
+    return instruments
+
+
+def add_concert(
+    session: AsyncSession, harbour: Fanfare, texts: Texts, clashing: Event
+) -> Event:
+    """The harbour band's concert, which starts before an event ends."""
+    start = clashing.start_date + timedelta(hours=2)
+    return add_event(
+        session,
+        harbour,
+        texts.concert,
+        EventType.CONTRACT,
+        start,
+        start + timedelta(hours=3),
+        location=texts.concert_place,
+    )
+
+
+def _clash_anchors(events: list[Event]) -> list[Event]:
+    """Up to three events, on different days, for the second band to clash
+    with: the first contract, then the first events of other days."""
+    contract = next((e for e in events if e.event_type == EventType.CONTRACT), None)
+    anchors: list[Event] = []
+    for event in [contract, *events] if contract else events:
+        if all(a.start_date.date() != event.start_date.date() for a in anchors):
+            anchors.append(event)
+    return anchors[:3]
+
+
+def _same_day_slot(event: Event) -> tuple[datetime, datetime]:
+    """Two hours on the day of an event, an hour clear of it: before it, or
+    after it when before falls on another day."""
+    end = event.start_date - timedelta(hours=1)
+    start = end - timedelta(hours=2)
+    if start.date() == event.start_date.date():
+        return start, end
+    start = (event.end_date or event.start_date) + timedelta(hours=1)
+    return start, start + timedelta(hours=2)
+
+
+async def _upcoming_events(
+    session: AsyncSession, demo: Fanfare, now: datetime
+) -> list[Event]:
+    """The demo band's events still to come, with a time to clash with."""
     result = await session.execute(
-        select(Fanfare).where(col(Fanfare.demo_owner_id) == user_id)
+        select(Event)
+        .where(
+            col(Event.fanfare_id) == demo.id,
+            col(Event.start_date) > now,
+            col(Event.end_date).is_not(None),
+            col(Event.all_day).is_(False),
+            col(Event.confirmation_status) != "CANCELLED",
+        )
+        .order_by(col(Event.start_date))
+    )
+    return list(result.scalars().all())
+
+
+async def _demo_players(
+    session: AsyncSession, demo: Fanfare, kinds: tuple[InstrumentKind, ...]
+) -> list[tuple[User, InstrumentKind]]:
+    """For each kind of instrument, the first made-up musician of the demo
+    band who plays it."""
+    result = await session.execute(
+        select(User, Instrument.kind)
+        .join(Musician, col(Musician.user_id) == User.id)
+        .join(Instrument, col(Instrument.id) == Musician.primary_instrument_id)
+        .where(
+            col(Musician.fanfare_id) == demo.id,
+            col(User.demo_fanfare_id) == demo.id,
+        )
+        .order_by(col(User.id))
+    )
+    first: dict[InstrumentKind, User] = {}
+    for user, kind in result.all():
+        first.setdefault(InstrumentKind(kind), user)
+    return [(first[kind], kind) for kind in kinds if kind in first]
+
+
+@dataclass
+class SecondDemo:
+    """The second band of a demo band, as built."""
+
+    fanfare: Fanfare
+    # A band that is not committed in the end has its files deleted.
+    files: BandFiles
+
+
+async def build_second_demo(
+    session: AsyncSession, demo: Fanfare, owner: User, now: datetime
+) -> SecondDemo:
+    """Add the second band of a demo band, whose events clash with the demo's.
+
+    Flushed, not committed. The owner plays the trumpet in it as a member,
+    with a trumpet and the sousaphone of the demo. Its events clash with the
+    demo's: a concert overlaps the first contract, unanswered; a rehearsal
+    falls on the same day as another event; a rehearsal overlaps a third
+    event, which the owner settled by being away. If the build fails, its logo
+    is deleted.
+    """
+    locale = recipient_locale(owner)
+    texts = TEXTS[locale]
+    harbour = Fanfare(
+        name=texts.other_band,
+        slug=generate_slug(texts.other_band),
+        demo_owner_id=owner.id,
+        demo_parent_id=demo.id,
+        demo_opened_at=now,
+    )
+    instruments = await add_harbour(session, harbour, locale)
+    files = BandFiles(logo=harbour.logo)
+    try:
+        await _fill_second_demo(session, harbour, instruments, demo, owner, now)
+    except Exception:
+        files.delete()
+        raise
+    return SecondDemo(harbour, files)
+
+
+async def _fill_second_demo(
+    session: AsyncSession,
+    harbour: Fanfare,
+    instruments: dict[InstrumentKind, Instrument],
+    demo: Fanfare,
+    owner: User,
+    now: datetime,
+) -> None:
+    """Add the musicians and the events of a demo band's second band."""
+    texts = TEXTS[recipient_locale(owner)]
+    owner_musician = join(
+        session, harbour, owner, instruments[K.TRUMPET], MusicianRole.MEMBER
+    )
+    players = [owner_musician] + [
+        join(session, harbour, user, instruments[kind], MusicianRole.MEMBER)
+        for user, kind in await _demo_players(session, demo, (K.TRUMPET, K.SOUSAPHONE))
+    ]
+    await session.flush()
+
+    anchors = _clash_anchors(await _upcoming_events(session, demo, now))
+    events: list[tuple[Event, AttendanceStatus | None]] = []
+    if anchors:
+        events.append((add_concert(session, harbour, texts, anchors[0]), None))
+    if len(anchors) > 1:
+        start, end = _same_day_slot(anchors[1])
+        rehearsal = add_event(
+            session, harbour, None, EventType.REHEARSAL, start, end, location=None
+        )
+        events.append((rehearsal, P))
+    if len(anchors) > 2:
+        start = anchors[2].start_date + timedelta(hours=1)
+        rehearsal = add_event(
+            session,
+            harbour,
+            None,
+            EventType.REHEARSAL,
+            start,
+            start + timedelta(hours=2),
+            location=None,
+        )
+        events.append((rehearsal, A))
+    await session.flush()
+    for event, status in events:
+        _answer(session, event, players, [status] + [P] * (len(players) - 1))
+    await session.flush()
+
+
+async def demo_of(session: AsyncSession, user_id: UUID) -> Fanfare | None:
+    """The demo band of an account, if it has one, without its second band."""
+    result = await session.execute(
+        select(Fanfare).where(
+            col(Fanfare.demo_owner_id) == user_id,
+            col(Fanfare.demo_parent_id).is_(None),
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def second_demo_of(session: AsyncSession, demo: Fanfare) -> Fanfare | None:
+    """The second band of a demo band, if it has one."""
+    result = await session.execute(
+        select(Fanfare).where(col(Fanfare.demo_parent_id) == demo.id)
     )
     return result.scalar_one_or_none()
 
@@ -910,29 +1108,43 @@ def note_opened(fanfare: Fanfare, now: datetime) -> bool:
     return True
 
 
+def _unopened_since(now: datetime) -> tuple[Any, ...]:
+    """The clauses of a demo band nobody opened for too long: neither it nor
+    its second band."""
+    cutoff = now - timedelta(days=settings.demo_lifetime_days)
+    second = aliased(Fanfare)
+    return (
+        col(Fanfare.demo_owner_id).is_not(None),
+        col(Fanfare.demo_parent_id).is_(None),
+        col(Fanfare.demo_opened_at) < cutoff,
+        ~exists().where(
+            col(second.demo_parent_id) == Fanfare.id,
+            col(second.demo_opened_at) >= cutoff,
+        ),
+    )
+
+
 async def stale_demos(session: AsyncSession, now: datetime) -> list[Fanfare]:
     """The demo bands nobody opened for too long."""
-    cutoff = now - timedelta(days=settings.demo_lifetime_days)
-    result = await session.execute(
-        select(Fanfare).where(
-            col(Fanfare.demo_owner_id).is_not(None),
-            col(Fanfare.demo_opened_at) < cutoff,
-        )
-    )
+    result = await session.execute(select(Fanfare).where(*_unopened_since(now)))
     return list(result.scalars().all())
 
 
 async def _still_stale(session: AsyncSession, fanfare: Fanfare, now: datetime) -> bool:
     """Whether a demo band is still unopened, locking its row until the purge
-    commits. The owner may have opened it since it was listed."""
-    cutoff = now - timedelta(days=settings.demo_lifetime_days)
+    commits. The owner may have opened it, or its second band, since it was
+    listed."""
+    # The second band first: a visit to it that is not committed yet is waited
+    # for, so the check below sees it.
+    await session.execute(
+        select(Fanfare.id)
+        .where(col(Fanfare.demo_parent_id) == fanfare.id)
+        .with_for_update()
+    )
     result = await session.execute(
         select(Fanfare.id)
-        .where(
-            col(Fanfare.id) == fanfare.id,
-            col(Fanfare.demo_opened_at) < cutoff,
-        )
-        .with_for_update()
+        .where(col(Fanfare.id) == fanfare.id, *_unopened_since(now))
+        .with_for_update(of=Fanfare)
     )
     return result.first() is not None
 

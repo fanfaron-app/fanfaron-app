@@ -358,6 +358,9 @@ class MeMembershipResponse(FeatureFlagsResponse):
     is_demo: bool = False
     """A demo band, full of made-up content: the account's own, to try the app.
     It shows in the all-bands views, but not in the personal calendar feed."""
+    is_second_demo: bool = False
+    """The second band of the account's demo band, which goes with it. It
+    comes after the demo band in the list."""
     getting_started_until: datetime | None = None
     """Until when the band's board sees the getting started card. Null for a
     band that shows none."""
@@ -586,6 +589,9 @@ async def get_me(
             col(Musician.user_id) == user.id,
             col(Musician.left_at).is_(None),
         )
+        # The apps installed before the second demo band take the first demo
+        # band of the list as the account's demo.
+        .order_by(col(Fanfare.demo_parent_id).is_not(None))
     )
     memberships = membership_result.all()
     # The invitations still waiting show as memberships not joined yet: the app
@@ -651,6 +657,7 @@ async def get_me(
             primary_instrument_id=primary_instrument_id,
             created_at=fanfare.created_at,
             is_demo=fanfare.is_demo,
+            is_second_demo=fanfare.demo_parent_id is not None,
             getting_started_until=getting_started_until(fanfare),
             cover=CoverResponse.model_validate(
                 cover_from(fanfare, covers[fanfare.id], now), from_attributes=True

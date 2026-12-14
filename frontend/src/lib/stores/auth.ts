@@ -87,6 +87,9 @@ export interface Fanfare extends FeatureFlags {
     /** The account's demo band, full of made-up content. Absent from profiles
      *  cached by an older build. */
     is_demo?: boolean;
+    /** The second band of the account's demo band, which goes with it.
+     *  Absent from profiles cached by an older build. */
+    is_second_demo?: boolean;
     /** Until when the board sees the getting started card; null when the
      *  band shows none. Absent from profiles cached by an older build. */
     getting_started_until?: string | null;

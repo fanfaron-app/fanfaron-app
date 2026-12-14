@@ -1,16 +1,19 @@
 <script lang="ts">
-import { FlaskConical } from '@lucide/svelte';
+import { FlaskConical, Layers } from '@lucide/svelte';
 import { Switch } from '@skeletonlabs/skeleton-svelte';
 import { get } from 'svelte/store';
 import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import {
     activateDemo,
+    addSecondDemo,
     deleteDemo,
+    deleteSecondDemo,
     demoBand,
     demoErrorMessage,
     demoHref,
     resetDemo,
+    secondDemoBand,
 } from '#lib/demo.ts';
 import { homeHref } from '#lib/nav.ts';
 import { blockedOffline } from '#lib/offline/guard.ts';
@@ -18,35 +21,43 @@ import * as m from '#lib/paraglide/messages.js';
 import { userFanfares } from '#lib/stores/auth.ts';
 import { goto } from '$app/navigation';
 
+type Busy = 'building' | 'deleting';
+type Target = 'demo' | 'second';
+
 const demo = $derived(demoBand($userFanfares));
-// What runs, to say so in place of the state.
-let busy = $state<'building' | 'deleting' | null>(null);
+const second = $derived(secondDemoBand($userFanfares));
+// What runs, and on which band, to say so in place of its state.
+let busy = $state<{ what: Busy; target: Target } | null>(null);
 let error = $state('');
 let confirmOff = $state(false);
+let confirmSecondOff = $state(false);
 let confirmStartOver = $state(false);
-// The switch keeps a state of its own once clicked. Remounting it puts it
-// back on the account's band after a cancel or a failure.
+// The switches keep a state of their own once clicked. Remounting them puts
+// them back on the account's bands after a cancel or a failure.
 let switchKey = $state(0);
 
-const status = $derived(
-    busy === 'building'
-        ? m.demo_opening()
-        : busy === 'deleting'
-          ? m.demo_deleting()
-          : demo
-            ? m.demo_stateOn()
-            : m.demo_stateOff(),
+/** What a switch says: the action running on its band, or its state. */
+function statusOf(target: Target, on: boolean, onLabel: string): string {
+    if (busy?.target === target) {
+        return busy.what === 'building' ? m.demo_opening() : m.demo_deleting();
+    }
+    return on ? onLabel : m.demo_stateOff();
+}
+
+const status = $derived(statusOf('demo', !!demo, m.demo_stateOn()));
+const secondStatus = $derived(
+    statusOf('second', !!second, m.demo_secondStateOn()),
 );
 
 /** Run a demo action on this page, keeping its error to show. */
-async function run(action: () => Promise<void>, what: 'building' | 'deleting') {
+async function run(action: () => Promise<void>, what: Busy, target: Target) {
     if (blockedOffline()) {
         // Nothing happened: the switch goes back to the account's band.
         switchKey += 1;
         return;
     }
     error = '';
-    busy = what;
+    busy = { what, target };
     try {
         await action();
     } catch (err) {
@@ -68,9 +79,19 @@ async function turnOff() {
 /** Turn the demo on at once; turning it off deletes it, so it asks first. */
 function toggle({ checked }: { checked: boolean }) {
     if (checked) {
-        run(activateDemo, 'building');
+        run(activateDemo, 'building', 'demo');
     } else {
         confirmOff = true;
+    }
+}
+
+/** Add the second band at once; turning it off deletes it, so it asks
+ *  first. */
+function toggleSecond({ checked }: { checked: boolean }) {
+    if (checked) {
+        run(addSecondDemo, 'building', 'second');
+    } else {
+        confirmSecondOff = true;
     }
 }
 </script>
@@ -111,7 +132,7 @@ function toggle({ checked }: { checked: boolean }) {
 
 	<!-- Hidden while the demo is rebuilt or deleted: the link would lead to a
 	     band about to go. -->
-	{#if demo && busy === null}
+	{#if demo && busy?.target !== 'demo'}
 		<div class="flex flex-wrap gap-2">
 			<a href={demoHref(demo.slug)} class="btn preset-filled-primary-500">{m.demo_goTo()}</a>
 			<button type="button" class="btn hover:preset-tonal" disabled={busy !== null} onclick={() => (confirmStartOver = true)}>
@@ -125,13 +146,46 @@ function toggle({ checked }: { checked: boolean }) {
 		<p>{m.demo_paneFictional()}</p>
 		<p>{m.demo_paneLifetime()}</p>
 	</div>
+
+	<!-- Hidden while the demo is rebuilt or deleted: the second band goes
+	     with it. -->
+	{#if demo && busy?.target !== 'demo'}
+		{#key switchKey}
+		<Switch
+			checked={!!second}
+			disabled={busy !== null}
+			onCheckedChange={toggleSecond}
+			class="card preset-outlined-surface-200-800 p-3 flex items-center gap-3"
+		>
+			<span aria-hidden="true" class="size-10 shrink-0 rounded-lg bg-secondary-100-900 text-secondary-800-200 flex items-center justify-center">
+				<Layers size={20} />
+			</span>
+			<span class="flex-1 min-w-0">
+				<Switch.Label class="block text-sm font-semibold">{m.demo_secondEntry()}</Switch.Label>
+				<span class="block text-sm text-surface-600-400">{secondStatus}</span>
+			</span>
+			<Switch.Control>
+				<Switch.Thumb />
+			</Switch.Control>
+			<Switch.HiddenInput />
+		</Switch>
+		{/key}
+		<p class="text-sm text-surface-600-400">{m.demo_secondText()}</p>
+	{/if}
 </div>
 
 <ConfirmDialog
 	bind:open={confirmOff}
 	description={m.demo_deactivateConfirm()}
 	confirmLabel={m.demo_deactivate()}
-	onConfirm={() => run(turnOff, 'deleting')}
+	onConfirm={() => run(turnOff, 'deleting', 'demo')}
+	onCancel={() => (switchKey += 1)}
+/>
+<ConfirmDialog
+	bind:open={confirmSecondOff}
+	description={m.demo_secondDeactivateConfirm()}
+	confirmLabel={m.demo_deactivate()}
+	onConfirm={() => run(deleteSecondDemo, 'deleting', 'second')}
 	onCancel={() => (switchKey += 1)}
 />
 <ConfirmDialog
@@ -139,5 +193,5 @@ function toggle({ checked }: { checked: boolean }) {
 	description={m.demo_startOverConfirm()}
 	confirmLabel={m.demo_startOver()}
 	confirmClass="btn preset-filled-primary-500"
-	onConfirm={() => run(resetDemo, 'building')}
+	onConfirm={() => run(resetDemo, 'building', 'demo')}
 />

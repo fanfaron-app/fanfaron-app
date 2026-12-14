@@ -50,6 +50,7 @@ COLUMN_LABELS = {
     "demo_fanfare_id": "Demo band ID",
     "demo_opened_at": "Demo opened",
     "demo_owner_id": "Demo of",
+    "demo_parent_id": "Second band of",
     "diet": "Diet",
     "duration_seconds": "Duration (seconds)",
     "effective_on": "From",

@@ -16,41 +16,38 @@ import json
 import os
 import random
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import col, select
 
 from fanfaron.database import async_session, engine, rebuild_schema
 from fanfaron.demo.content import TEXTS, Texts
 from fanfaron.models import (
     Diet,
     Event,
-    EventType,
     Fanfare,
     GarmentCut,
     GarmentSize,
-    Instrument,
     InstrumentKind,
     MusicianRole,
     User,
     generate_slug,
 )
 from fanfaron.services import thumbnails
-from fanfaron.services.bands import add_band
 from fanfaron.services.demo import (
     FICTION_PHONES,
     HUGO,
     OLD_TUNES,
     ROSA,
-    add_event,
+    add_concert,
+    add_harbour,
     build_demo,
     draw_avatar,
     join,
 )
-from fanfaron.services.storage import private_files, public_files
+from fanfaron.services.storage import private_files
 
 SOURCES = Path(__file__).parent / "demo"
 ZONE = ZoneInfo("Europe/Paris")
@@ -67,30 +64,11 @@ async def add_rival(
 ) -> str:
     """A second band whose concert clashes with the street party. Returns the
     concert's id."""
-    other = await add_band(
-        session,
-        Fanfare(name=texts.other_band, slug=generate_slug(texts.other_band)),
-        [K.TRUMPET, K.TROMBONE, K.SOUSAPHONE, K.DRUMS],
-        locale,
-    )
-    rows = await session.execute(
-        select(Instrument).where(col(Instrument.fanfare_id) == other.id)
-    )
-    instruments = {InstrumentKind(i.kind): i for i in rows.scalars()}
-    harbour = (SOURCES / "harbour.png").read_bytes()
-    other.logo = public_files.save(harbour, "logo-demo-harbour.png")
+    other = Fanfare(name=texts.other_band, slug=generate_slug(texts.other_band))
+    instruments = await add_harbour(session, other, locale)
     for index, kind in ((0, K.TRUMPET), (HUGO, K.TRUMPET), (ROSA, K.SOUSAPHONE)):
         join(session, other, users[index], instruments[kind], MusicianRole.MEMBER)
-    start = street_party.start_date + timedelta(hours=2)
-    concert = add_event(
-        session,
-        other,
-        texts.concert,
-        EventType.CONTRACT,
-        start,
-        start + timedelta(hours=3),
-        location=texts.concert_place,
-    )
+    concert = add_concert(session, other, texts, street_party)
     await session.flush()
     return str(concert.id)
 

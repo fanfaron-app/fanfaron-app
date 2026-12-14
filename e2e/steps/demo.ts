@@ -15,16 +15,32 @@ const { Given, When, Then } = createBdd(test);
 // scenarios one at a time).
 let openedSlug = '';
 
-/** The demo band of the account signed in, as `/api/auth/me` lists it. */
-async function demoSlug(page: Page): Promise<string | null> {
+/** A band of the account, as `/api/auth/me` lists it. */
+interface DemoFlags {
+    slug: string;
+    is_demo?: boolean;
+    is_second_demo?: boolean;
+}
+
+/** The bands of the account signed in. */
+async function bands(page: Page): Promise<DemoFlags[]> {
     const response = await page.request.get('/api/auth/me', {
         headers: AS_THE_APP,
     });
     expect(response.ok()).toBe(true);
-    const me = (await response.json()) as {
-        fanfares: { slug: string; is_demo?: boolean }[];
-    };
-    return me.fanfares.find((f) => f.is_demo)?.slug ?? null;
+    return ((await response.json()) as { fanfares: DemoFlags[] }).fanfares;
+}
+
+/** The demo band of the account signed in, without its second band. */
+async function demoSlug(page: Page): Promise<string | null> {
+    const fanfares = await bands(page);
+    return fanfares.find((f) => f.is_demo && !f.is_second_demo)?.slug ?? null;
+}
+
+/** The second band of the account's demo band. */
+async function secondSlug(page: Page): Promise<string | null> {
+    const fanfares = await bands(page);
+    return fanfares.find((f) => f.is_second_demo)?.slug ?? null;
 }
 
 /** The demo band's slug, which must exist. */
@@ -48,6 +64,20 @@ Given('I opened a demo band', async ({ page }) => {
     const { slug } = (await response.json()) as { slug: string };
     openedSlug = slug;
     await page.goto(`/fanfare/${slug}/activity`);
+    await expect(page.getByRole('region', { name: 'Demo band' })).toBeVisible();
+});
+
+Given('I opened a demo band with a second band', async ({ page }) => {
+    const response = await page.request.post('/api/demo', {
+        headers: AS_THE_APP,
+    });
+    expect(response.ok()).toBe(true);
+    openedSlug = ((await response.json()) as { slug: string }).slug;
+    const second = await page.request.post('/api/demo/second', {
+        headers: AS_THE_APP,
+    });
+    expect(second.ok()).toBe(true);
+    await page.goto(`/fanfare/${openedSlug}/activity`);
     await expect(page.getByRole('region', { name: 'Demo band' })).toBeVisible();
 });
 
@@ -114,13 +144,26 @@ When(
 );
 
 When('I turn the demo band {word}', async ({ page }, state: string) => {
-    // The switch's checkbox is hidden: its label takes the click.
-    const toggle = page.locator('label').filter({ hasText: 'Demo band' });
+    // The switch's checkbox is hidden: its label takes the click. The second
+    // band's switch has a label of its own.
+    const toggle = page
+        .locator('label')
+        .filter({ has: page.getByText('Demo band', { exact: true }) });
     await toggle.click();
     if (state === 'on') {
         await expect(
             page.getByRole('link', { name: 'Go to the demo' }),
         ).toBeVisible();
+    }
+});
+
+When('I turn the second demo band {word}', async ({ page }, state: string) => {
+    const toggle = page
+        .locator('label')
+        .filter({ has: page.getByText('Second demo band', { exact: true }) });
+    await toggle.click();
+    if (state === 'on') {
+        await expect(toggle).toContainText('You play in it as a member');
     }
 });
 
@@ -179,7 +222,8 @@ Then('I have no demo band', async ({ page }) => {
     await expect(page).not.toHaveURL(new RegExp(openedSlug));
 });
 
-Then('the demo band is not in the band menu', async ({ page }) => {
+/** Check that no band of the menu is marked as a demo. */
+async function noDemoInBandMenu(page: Page) {
     await expect(page.getByRole('region', { name: 'Demo band' })).toHaveCount(
         0,
     );
@@ -190,4 +234,44 @@ Then('the demo band is not in the band menu', async ({ page }) => {
     await expect(
         page.getByRole('menuitem').filter({ hasText: 'Demo' }),
     ).toHaveCount(0);
+}
+
+Then('the demo band is not in the band menu', async ({ page }) => {
+    await noDemoInBandMenu(page);
+});
+
+Then('no demo band is in the band menu', async ({ page }) => {
+    await noDemoInBandMenu(page);
+});
+
+Then('both demo bands are marked {string}', async ({ page }, tag: string) => {
+    await expect(
+        page.getByRole('menuitem').filter({ hasText: tag }),
+    ).toHaveCount(2);
+});
+
+Then('I see a clash between the two demo bands', async ({ page }) => {
+    // The second band's concert overlaps the demo's street party.
+    const clash = page
+        .locator('li[data-clash="overlap"]')
+        .filter({ hasText: 'Harbour Brass' })
+        .filter({ hasText: 'Street party' });
+    await expect(clash).toBeVisible();
+    await expect(clash).toContainText('At the same time');
+});
+
+Then('I have a demo band without a second band', async ({ page }) => {
+    await expect.poll(() => secondSlug(page)).toBeNull();
+    expect(await demoSlug(page)).toBe(openedSlug);
+});
+
+Then('I have a demo band with a second band', async ({ page }) => {
+    // Started over, both bands are new.
+    await expect
+        .poll(async () => {
+            const slug = await demoSlug(page);
+            return slug !== null && slug !== openedSlug;
+        })
+        .toBe(true);
+    expect(await secondSlug(page)).not.toBeNull();
 });

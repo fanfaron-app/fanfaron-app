@@ -21,7 +21,10 @@ from fanfaron.models import (
     Activity,
     ActivityType,
     Announcement,
+    Attendance,
+    AttendanceStatus,
     Event,
+    EventType,
     Fanfare,
     Musician,
     MusicianRole,
@@ -31,6 +34,7 @@ from fanfaron.services import cover_reminders
 from fanfaron.services.account import close_account, sole_board_bands
 from fanfaron.services.calendar import build_user_calendar
 from fanfaron.services.cover import CoverState, band_blocking_creation, cover_from
+from fanfaron.services.deletion import purge_fanfare
 from fanfaron.services.demo import (
     FICTION_DOMAIN,
     FICTION_PHONES,
@@ -42,15 +46,20 @@ from fanfaron.services.demo import (
     DemoBand,
     _free_phones,
     _handle,
+    _same_day_slot,
     build_demo,
+    build_second_demo,
     demo_of,
     note_opened,
     purge_stale_demos,
+    second_demo_of,
 )
+from fanfaron.services.event_dates import conflict_type
 from fanfaron.services.merge import merge_users
 from fanfaron.services.notifications import NotificationCategory, notify_musicians
 from fanfaron.tasks import purge_stale_demos_impl
 from tests.factories import (
+    EventFactory,
     FanfareFactory,
     PushSubscriptionFactory,
     UserFactory,
@@ -514,3 +523,210 @@ def test_every_language_cites_the_same_items():
             texts.announcements, english.announcements, strict=True
         ):
             assert cited(text) == cited(reference)
+
+
+# --- The second band --------------------------------------------------------
+
+
+async def _second(
+    session: AsyncSession, demo: DemoBand, owner: User, now: datetime = NOW
+) -> Fanfare:
+    """The second band of a demo band, committed."""
+    second = await build_second_demo(session, demo.fanfare, owner, now)
+    await session.commit()
+    return second.fanfare
+
+
+async def _events(session: AsyncSession, fanfare: Fanfare) -> list[Event]:
+    """A band's events, in time order."""
+    result = await session.execute(
+        select(Event)
+        .where(col(Event.fanfare_id) == fanfare.id)
+        .order_by(col(Event.start_date))
+    )
+    return list(result.scalars())
+
+
+async def _answer_of(session: AsyncSession, owner: User, event: Event) -> object:
+    """The owner's answer to an event, if any."""
+    result = await session.execute(
+        select(Attendance.status)
+        .join(Musician, col(Musician.id) == Attendance.musician_id)
+        .where(
+            col(Attendance.event_id) == event.id,
+            col(Musician.user_id) == owner.id,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def test_the_second_band_clashes_with_the_demo(async_session, storage_dir):
+    """The second band's events clash three ways with the demo's: a concert
+    overlaps the street party, unanswered; a rehearsal falls on the day of the
+    next rehearsal; a rehearsal overlaps the market, where the owner is away."""
+    owner = await _owner(async_session)
+    demo = await _demo(async_session, owner)
+
+    second = await _second(async_session, demo, owner)
+
+    assert second.name == TEXTS["fr"].other_band
+    assert second.demo_owner_id == owner.id
+    assert second.demo_parent_id == demo.fanfare.id
+    assert (storage_dir / second.logo).exists()
+    assert await demo_of(async_session, owner.id) == demo.fanfare
+    assert await second_demo_of(async_session, demo.fanfare) == second
+    roles = await async_session.execute(
+        select(Musician.user_id, Musician.role).where(
+            col(Musician.fanfare_id) == second.id
+        )
+    )
+    players = dict(roles.all())
+    assert players[owner.id] == MusicianRole.MEMBER
+    names = await async_session.execute(
+        select(User.name).where(col(User.id).in_(players))
+    )
+    assert set(names.scalars()) >= {
+        TEXTS["fr"].musicians[1],
+        TEXTS["fr"].musicians[ROSA],
+    }
+
+    same_day, concert, settled = await _events(async_session, second)
+    by_id = {e.id: e for e in await _events(async_session, demo.fanfare)}
+    clashes = {
+        (event.id, conflict_type(event, other), other.id)
+        for event in (concert, same_day, settled)
+        for other in by_id.values()
+        if conflict_type(event, other) == "overlap"
+        or conflict_type(event, other) == "same_day"
+    }
+    street_party = demo.street_party
+    assert (concert.id, "overlap", street_party.id) in clashes
+    assert concert.event_type == EventType.CONTRACT
+    assert any(clash[0] == same_day.id and clash[1] == "same_day" for clash in clashes)
+    assert not any(
+        clash[0] == same_day.id and clash[1] == "overlap" for clash in clashes
+    )
+    assert any(clash[0] == settled.id and clash[1] == "overlap" for clash in clashes)
+    assert await _answer_of(async_session, owner, concert) is None
+    assert await _answer_of(async_session, owner, same_day) == AttendanceStatus.PRESENT
+    assert await _answer_of(async_session, owner, settled) == AttendanceStatus.ABSENT
+
+
+async def test_the_second_band_clashes_with_the_events_still_to_come(
+    async_session,
+):
+    """Added a week after the demo, the second band clashes with the events
+    still to come: the street party is over by then."""
+    owner = await _owner(async_session)
+    demo = await _demo(async_session, owner, NOW - timedelta(days=7))
+
+    second = await _second(async_session, demo, owner)
+
+    events = await _events(async_session, second)
+    assert len(events) == 3
+    assert all(event.start_date > NOW for event in events)
+
+
+async def test_a_second_band_with_nothing_to_clash_with_has_no_events(
+    async_session,
+):
+    """A demo with no event to come gets a second band without events."""
+    owner = await _owner(async_session)
+    demo = await _demo(async_session, owner, NOW - timedelta(days=60))
+
+    second = await _second(async_session, demo, owner)
+
+    assert await _events(async_session, second) == []
+
+
+def test_a_same_day_slot_falls_after_an_early_event():
+    """Before an event early in the day would fall on the day before: the slot
+    falls after it."""
+    early = EventFactory(
+        start_date=datetime(2026, 12, 3, 1, tzinfo=UTC),
+        end_date=datetime(2026, 12, 3, 2, tzinfo=UTC),
+    )
+    late = EventFactory(
+        start_date=datetime(2026, 12, 3, 19, tzinfo=UTC),
+        end_date=datetime(2026, 12, 3, 21, tzinfo=UTC),
+    )
+
+    assert _same_day_slot(early) == (
+        datetime(2026, 12, 3, 3, tzinfo=UTC),
+        datetime(2026, 12, 3, 5, tzinfo=UTC),
+    )
+    assert _same_day_slot(late) == (
+        datetime(2026, 12, 3, 16, tzinfo=UTC),
+        datetime(2026, 12, 3, 18, tzinfo=UTC),
+    )
+
+
+async def test_a_failed_second_build_leaves_no_file_behind(
+    async_session, storage_dir, monkeypatch
+):
+    """A failed second build leaves no logo behind."""
+    owner = await _owner(async_session)
+    demo = await _demo(async_session, owner)
+    logos = set(storage_dir.glob("logo-*"))
+
+    async def broken(*_args):
+        """Fail once the logo is stored."""
+        raise RuntimeError("broken")
+
+    monkeypatch.setattr("fanfaron.services.demo._demo_players", broken)
+
+    with pytest.raises(RuntimeError):
+        await build_second_demo(async_session, demo.fanfare, owner, NOW)
+
+    assert set(storage_dir.glob("logo-*")) == logos
+
+
+async def test_deleting_the_demo_deletes_its_second_band(async_session, storage_dir):
+    """Deleting the demo deletes its second band, with its logo."""
+    owner = await _owner(async_session)
+    demo = await _demo(async_session, owner)
+    second = await _second(async_session, demo, owner)
+    logo = second.logo
+
+    await purge_fanfare(async_session, demo.fanfare)
+
+    assert await async_session.get(Fanfare, second.id) is None
+    assert not (storage_dir / logo).exists()
+
+
+async def test_a_second_band_opened_lately_keeps_the_demo(
+    async_session, private_storage_dir, storage_dir
+):
+    """A demo whose second band was opened lately is kept; one where neither
+    band was is deleted with its second band."""
+    kept_owner = await _owner(async_session)
+    kept = await _demo(async_session, kept_owner, NOW - timedelta(days=31))
+    await _second(async_session, kept, kept_owner, NOW - timedelta(days=1))
+    gone_owner = await _owner(async_session)
+    gone = await _demo(async_session, gone_owner, NOW - timedelta(days=31))
+    gone_second = await _second(
+        async_session, gone, gone_owner, NOW - timedelta(days=31)
+    )
+
+    assert await purge_stale_demos(async_session, NOW) == 1
+
+    assert await demo_of(async_session, kept_owner.id) is not None
+    assert await demo_of(async_session, gone_owner.id) is None
+    assert await async_session.get(Fanfare, gone_second.id) is None
+
+
+async def test_a_merged_account_takes_over_the_second_band(async_session):
+    """A merged account takes over the demo with its second band."""
+    initiator = await _owner(async_session)
+    absorbed = await _owner(async_session)
+    demo = await _demo(async_session, absorbed)
+    second = await _second(async_session, demo, absorbed)
+
+    await merge_users(
+        async_session, fakeredis.aioredis.FakeRedis(), initiator, absorbed
+    )
+    await async_session.commit()
+
+    assert await demo_of(async_session, initiator.id) == demo.fanfare
+    await async_session.refresh(second)
+    assert second.demo_owner_id == initiator.id
