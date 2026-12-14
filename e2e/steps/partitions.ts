@@ -347,6 +347,15 @@ When('I open the archived pieces', async ({ page }) => {
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 });
 
+Then('the archived pieces are shown', async ({ page }) => {
+    await expect(
+        page
+            .getByRole('button', { name: 'Archived pieces', exact: true })
+            .filter({ visible: true })
+            .first(),
+    ).toHaveAttribute('aria-pressed', 'true');
+});
+
 When('I include the archived pieces', async ({ page }) => {
     const chip = page.getByRole('button', { name: 'Include archived pieces' });
     await chip.click();

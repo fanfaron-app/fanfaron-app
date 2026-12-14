@@ -66,13 +66,6 @@ function rowHref(s: SetlistSummary, read = false): string {
 </script>
 
 <div bind:this={box} class="space-y-3">
-	{#if archives}
-		<!-- The header's toggle alone says little on a phone. -->
-		<h2 class="flex items-center gap-2 px-3 text-sm font-medium text-surface-700-300">
-			<Archive size={16} aria-hidden="true" />
-			{m.setlists_archives()}
-		</h2>
-	{/if}
 	{#if query.isPending}
 		<!-- Rows with the markup of the setlists, so they are as tall: the
 		     name, the count of tunes, and the play button. -->

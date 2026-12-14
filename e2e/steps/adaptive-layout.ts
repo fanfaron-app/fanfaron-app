@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { EXPANDED, MEDIUM } from '../../frontend/src/lib/breakpoints';
 import { expect, test } from '../fixtures';
@@ -100,20 +101,36 @@ Then(
     },
 );
 
+/** Pick a scope in the band sheet of the bottom bar. */
+async function switchFromBottomBar(page: Page, name: string): Promise<void> {
+    await page
+        .locator('[data-nav="bar"]')
+        .getByRole('button', { name: /^Bands,/ })
+        .click();
+    await page
+        .getByRole('dialog', { name: 'Switch band' })
+        .getByRole('link', { name, exact: true })
+        .click();
+}
+
 When(
     'I switch to band {word} from the bottom bar',
     async ({ page, workerServers }, letter: string) => {
-        await page
-            .locator('[data-nav="bar"]')
-            .getByRole('button', { name: /^Bands,/ })
-            .click();
-        await page
-            .getByRole('dialog', { name: 'Switch band' })
-            .getByRole('link', {
-                name: bandName(workerServers.dbPath, letter),
-                exact: true,
-            })
-            .click();
+        await switchFromBottomBar(page, bandName(workerServers.dbPath, letter));
+    },
+);
+
+When('I switch to all my bands from the bottom bar', async ({ page }) => {
+    await switchFromBottomBar(page, 'All my bands');
+});
+
+Then(
+    'I am on the sheet music page of band {word}',
+    async ({ page, workerServers }, letter: string) => {
+        const slug = bandSlugByLetter(workerServers.dbPath, letter);
+        await expect(page).toHaveURL(
+            new RegExp(`/fanfare/${slug}/partitions(\\?|$)`),
+        );
     },
 );
 

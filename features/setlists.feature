@@ -181,11 +181,12 @@ Feature: Setlists
 
     The board archives a setlist once the band no longer plays it. The setlists
     view then leaves it out, so this season's setlists are not lost among the
-    old ones. A toggle in the header shows the archived setlists instead, under
-    a line that says so. The toggle is off on every visit. The events keep the
-    setlists they had, archived or not, and the sheet that picks an event's
-    setlists only offers the active ones. A copy of an archived setlist is
-    active: a setlist is copied to be played again.
+    old ones. A toggle in the header shows the archived setlists instead, and
+    the title says so. The toggle is off on every visit, and stays on in
+    another band or in all of them. The events keep the setlists they had,
+    archived or not, and the sheet that picks an event's setlists only offers
+    the active ones. A copy of an archived setlist is active: a setlist is
+    copied to be played again.
 
     @board
     Scenario: The board archives a setlist
@@ -202,9 +203,22 @@ Feature: Setlists
       And the setlist "Old Tour" is archived
       When I navigate to the setlists view
       And I open the archived setlists
-      Then I see the heading "Archived setlists"
+      Then I see the heading "Archived sheet music"
       And the setlist "Old Tour" is in the list
       And the setlist "Spring Concert" is not in the list
+
+    @board
+    Scenario: The archives stay open in all my bands
+      Given I am logged in as a board member
+      And there is a setlist "Old Tour"
+      And the setlist "Old Tour" is archived
+      And the window is compact
+      When I navigate to the setlists view
+      And I open the archived setlists
+      And I switch to all my bands from the bottom bar
+      Then I see the heading "Archived sheet music"
+      And the archived setlists are shown
+      And the setlist "Old Tour" is in the list
 
     @member
     Scenario: An event keeps its archived setlist

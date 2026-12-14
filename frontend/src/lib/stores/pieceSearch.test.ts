@@ -40,6 +40,18 @@ describe('pieceSearch', () => {
         expect(pieceSearch.showArchived).toBe(true);
     });
 
+    it('keeps the archives when cleared for another band', () => {
+        pieceSearch.archivesToggle().onclick?.({} as MouseEvent);
+        pieceSearch.start();
+        pieceSearch.input('car');
+        vi.advanceTimersByTime(250);
+        pieceSearch.clear();
+        expect(pieceSearch.open).toBe(false);
+        expect(pieceSearch.query).toBe('');
+        expect(pieceSearch.showArchived).toBe(true);
+        expect(pieceSearch.takeFocusBack()).toBe(false);
+    });
+
     it('hands the focus back to the magnifier once, after a close', () => {
         pieceSearch.start();
         pieceSearch.stop();

@@ -377,11 +377,12 @@ Feature: Sheet music
     The board archives a piece once the band stops playing it. The list then
     leaves it out, so what the band plays now is not lost among years of old
     tunes. A toggle in the header, beside the search, shows the archived pieces
-    instead, under a line that says so. The search opens from the header too,
-    in place of its title. Out of the archives, a search looks through the
+    instead, and the title says so. The search opens from the header too, in
+    place of its title. Out of the archives, a search looks through the
     archived pieces too, marked, so a piece nobody plays any more is never
-    taken for deleted. The toggle is off on every visit. An archived piece
-    stays in its setlists, and its parts stay readable.
+    taken for deleted. The toggle is off on every visit, and stays on in
+    another band. An archived piece stays in its setlists, and its parts stay
+    readable.
 
     @board
     Scenario: The board archives a piece
@@ -403,9 +404,20 @@ Feature: Sheet music
       And I am logged in as a member
       And I navigate to the sheet music page
       When I open the archived pieces
-      Then I see the heading "Archived pieces"
+      Then I see the heading "Archived sheet music"
       And the piece "Caravan" is not marked archived
       And the piece "Nostalgia" is not in the list
+
+    @board
+    Scenario: The archives stay open in another band
+      Given I am logged in as a board member
+      And the window is compact
+      And I navigate to the sheet music page
+      When I open the archived pieces
+      And I switch to band B from the bottom bar
+      Then I am on the sheet music page of band B
+      And I see the heading "Archived sheet music"
+      And the archived pieces are shown
 
     @board
     Scenario: A piece brought back from the archives stays in the list
@@ -438,7 +450,7 @@ Feature: Sheet music
       When I search for the piece "Carav"
       And I open the piece "Caravan"
       And I close the search
-      Then I see the heading "Archived pieces"
+      Then I see the heading "Archived sheet music"
       And the piece "Caravan" is in the list
 
     @member

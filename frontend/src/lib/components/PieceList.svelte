@@ -33,8 +33,9 @@ interface Props {
     /** Aggregated "all bands" mode: fetch /api/auth/pieces and show the fanfare
      *  name, linking each item to its own band. */
     aggregated?: boolean;
-    /** The live list, not a swipe preview: it starts the search afresh. A
-     *  preview must not wipe the search of the list it stands for. */
+    /** The live list, not a swipe preview: it opens the archives for an
+     *  archived piece. A preview must not change the search of the list it
+     *  stands for. */
     ownsSearch?: boolean;
 }
 
@@ -47,16 +48,14 @@ const {
     ownsSearch = true,
 }: Props = $props();
 
-// The search and the toggle live in the header (pieceSearch). Both start
-// afresh on each visit: the list is about what the band plays now.
+// The search and the toggle live in the header (pieceSearch). The partitions
+// layout starts both afresh on each visit.
 // The open piece must be in the list beside it. When an archived piece opens,
 // the list shows the archives. When the open piece leaves the archives, the
 // list leaves them too. The list reacts once to each change. After that, the
 // user can turn the toggle off. Another active piece does not close the
 // archives: on a wide screen, the detail pane opens the first active piece by
 // itself.
-// svelte-ignore state_referenced_locally
-if (ownsSearch) pieceSearch.reset(currentPieceArchived);
 // svelte-ignore state_referenced_locally
 let followed = { id: currentPieceId, archived: currentPieceArchived };
 $effect(() => {
@@ -88,14 +87,6 @@ const markArchived = $derived(!pieceSearch.showArchived);
 // key (cold, skeleton); a mutation invalidating ['pieces'] refetches in place.
 const scope = $derived(aggregated ? 'all' : fanfareSlug);
 
-// Another band's list starts afresh too.
-// svelte-ignore state_referenced_locally
-let searchedScope = scope;
-$effect(() => {
-    if (scope === searchedScope) return;
-    searchedScope = scope;
-    if (ownsSearch) untrack(() => pieceSearch.reset(currentPieceArchived));
-});
 const base = $derived(
     aggregated ? '/api/auth/pieces' : `/api/fanfare/${fanfareSlug}/pieces`,
 );
@@ -136,13 +127,6 @@ async function scrollToCurrent() {
 </script>
 
 <div class="space-y-3">
-	{#if pieceSearch.showArchived}
-		<!-- The header's toggle alone says little on a phone. -->
-		<h2 class="flex items-center gap-2 px-3 text-sm font-medium text-surface-700-300">
-			<Archive size={16} aria-hidden="true" />
-			{m.partitions_archives()}
-		</h2>
-	{/if}
 	<InfiniteList
 		queryKey={source.queryKey}
 		queryFn={source.queryFn}

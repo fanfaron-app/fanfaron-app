@@ -849,6 +849,15 @@ When('I open the archived setlists', async ({ page }) => {
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 });
 
+Then('the archived setlists are shown', async ({ page }) => {
+    await expect(
+        page
+            .getByRole('button', { name: 'Archived setlists', exact: true })
+            .filter({ visible: true })
+            .first(),
+    ).toHaveAttribute('aria-pressed', 'true');
+});
+
 Then(
     'the setlist {string} is listed as archived',
     async ({ page }, name: string) => {

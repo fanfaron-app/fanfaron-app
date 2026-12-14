@@ -17,8 +17,8 @@ interface ListSearchLabels {
 
 /**
  * The search of a list, and its toggle for the archives. Both live in
- * the header, apart from the list, so they are kept here. The list starts
- * them afresh on each visit.
+ * the header, apart from the list, so they are kept here. The partitions
+ * layout starts them afresh on each visit.
  */
 export class ListSearch implements HeaderSearch {
     open = $state(false);
@@ -78,9 +78,15 @@ export class ListSearch implements HeaderSearch {
 
     /** Start afresh, out of the archives unless asked for. */
     reset(showArchived = false): void {
+        this.clear();
+        this.showArchived = showArchived;
+    }
+
+    /** Close the search without giving the focus back. The archives stay
+     *  shown or hidden. */
+    clear(): void {
         this.stop();
         this.#focusBack = false;
-        this.showArchived = showArchived;
     }
 
     /** The header toggle that shows the archived items instead of the

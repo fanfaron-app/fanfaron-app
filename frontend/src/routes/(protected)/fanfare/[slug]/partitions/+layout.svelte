@@ -1,7 +1,7 @@
 <script lang="ts">
 import { FileMusic, ListMusic, Pencil, Plus, Share2 } from '@lucide/svelte';
 import { createQuery, type QueryKey } from '@tanstack/svelte-query';
-import { type ComponentProps, untrack } from 'svelte';
+import { type ComponentProps, onDestroy, untrack } from 'svelte';
 import { clickedButton } from '#lib/clicked-button.ts';
 import BandHeader from '#lib/components/BandHeader.svelte';
 import CreateMenu from '#lib/components/CreateMenu.svelte';
@@ -36,11 +36,14 @@ import { pieceSearch } from '#lib/stores/pieceSearch.svelte.ts';
 import { piecesVersion } from '#lib/stores/piecesVersion.ts';
 import { setlistSearch } from '#lib/stores/setlistSearch.svelte.ts';
 import { transitionSettled } from '#lib/view-transition.ts';
-import { preloadData } from '$app/navigation';
+import { afterNavigate, beforeNavigate, preloadData } from '$app/navigation';
 import { page } from '$app/state';
 import PieceDetailPage from './[pieceId]/+page.svelte';
 
 const { data, children } = $props();
+
+/** A path of this section, with its scope (a band's slug or all of them). */
+const SECTION_PATH = /^\/fanfare\/([^/]+)\/partitions(?:\/|$)/;
 
 const isAll = $derived(page.params.slug === ALL_SCOPE);
 const showDetailAll = $derived(
@@ -77,13 +80,55 @@ function openCreate(event: MouseEvent) {
 
 const slug = $derived(data.fanfare?.slug);
 
-// The setlists view is about what the band plays now: its search and its
-// toggle for the inactive setlists start afresh on each visit to the section,
-// and in each band or scope. Opening a setlist and coming back is the same
-// visit.
+// The pieces and setlists views are about what the band plays now: their
+// searches and their toggles for the archives start afresh on each visit to
+// the section. Another band or scope keeps the archives open or closed, but
+// not the search: its words were for the other list. The layout is mounted
+// again between a band and all of them, so the reset happens on leaving the
+// section, once the next page has replaced this one.
+const openPieceArchived = $derived(
+    (page.data as { piece?: { is_active?: boolean } }).piece?.is_active ===
+        false,
+);
+// An archived piece opened from elsewhere shows the archives beside it.
+if (untrack(() => openPieceArchived)) pieceSearch.showArchived = true;
+
+/** Where the current navigation goes: a scope of this section, or null. */
+let nextScope: string | null = null;
+beforeNavigate(({ to }) => {
+    nextScope = to?.url.pathname.match(SECTION_PATH)?.[1] ?? null;
+});
+afterNavigate(({ from }) => {
+    nextScope = null;
+    // Coming from elsewhere is a new visit, even if the last one did not end
+    // here: a band switch that ended on an error page keeps the archives.
+    if (from && !SECTION_PATH.test(from.url.pathname)) {
+        pieceSearch.reset(untrack(() => openPieceArchived));
+        setlistSearch.reset();
+    }
+});
+onDestroy(() => {
+    if (nextScope === null) {
+        pieceSearch.reset();
+        setlistSearch.reset();
+    } else {
+        pieceSearch.clear();
+        setlistSearch.clear();
+    }
+});
+
+// The same layout in another band. Every navigation brings new params, so
+// the slug is compared with the last one. Opening a setlist and coming back
+// keeps both searches.
+let searchedSlug = page.params.slug;
 $effect.pre(() => {
-    void page.params.slug;
-    untrack(() => setlistSearch.reset());
+    const current = page.params.slug;
+    if (current === searchedSlug) return;
+    searchedSlug = current;
+    untrack(() => {
+        pieceSearch.clear();
+        setlistSearch.clear();
+    });
 });
 
 // Keep the offline library in sync on entering the section and whenever a piece
@@ -263,12 +308,31 @@ const masterActions: HeaderAction[] = $derived(
                 },
             ],
 );
-// Back on the Pieces tab, the setlists search starts afresh, as the pieces
-// list does each time it is shown. Reading a setlist and coming back keeps it.
+// Back on the Pieces tab, both searches start afresh. Reading a setlist and
+// coming back to the setlists keeps theirs.
+// svelte-ignore state_referenced_locally
+let shownMode = masterMode;
 $effect.pre(() => {
-    if (masterMode !== 'pieces') return;
-    untrack(() => setlistSearch.reset());
+    const mode = masterMode;
+    if (mode === shownMode) return;
+    shownMode = mode;
+    if (mode !== 'pieces') return;
+    untrack(() => {
+        pieceSearch.reset(openPieceArchived);
+        setlistSearch.reset();
+    });
 });
+
+// The archives say so in the title, as the header's toggle alone says little
+// on a phone.
+const archivesShown = $derived(
+    masterMode === 'pieces'
+        ? pieceSearch.showArchived
+        : masterMode === 'setlists' && setlistSearch.showArchived,
+);
+const masterTitle = $derived(
+    archivesShown ? m.partitions_headingArchived() : m.partitions_heading(),
+);
 
 // The pieces list and the setlists search from their header; a setlist being
 // read does not.
@@ -425,7 +489,7 @@ let committedSide = $state<'previous' | 'next' | null>(null);
 				<ScopeHeader title={readingSetlistName} subtitle={readingSubtitle} backHref={readingListHref} actions={readingActions} />
 			{:else}
 				<ScopeHeader
-					title={m.fanfare_navPartitions()}
+					title={archivesShown ? m.partitions_headingArchived() : m.fanfare_navPartitions()}
 					onCreate={canCreate ? openCreate : undefined}
 					{createLabel}
 					actions={masterMode === 'pieces' ? [pieceSearch.archivesToggle()] : masterMode === 'setlists' ? [setlistSearch.archivesToggle()] : []}
@@ -500,7 +564,7 @@ let committedSide = $state<'previous' | 'next' | null>(null);
 			{:else}
 				<BandHeader
 					fanfare={data.fanfare}
-					title={m.partitions_heading()}
+					title={masterTitle}
 					actions={masterActions}
 					search={masterSearch}
 				/>

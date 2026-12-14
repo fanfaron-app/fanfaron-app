@@ -1,5 +1,6 @@
 <script lang="ts">
 import { FileMusic, Plus } from '@lucide/svelte';
+import { untrack } from 'svelte';
 import { apiFetch } from '#lib/api.ts';
 import { hasTwoPanes } from '#lib/breakpoints.ts';
 import EmptyState from '#lib/components/EmptyState.svelte';
@@ -56,9 +57,12 @@ async function hasAnyPiece(): Promise<boolean> {
  *  gone or a navigation starts. */
 async function resolvePane(run: { left: boolean }) {
     if (!hasTwoPanes()) return;
+    // The piece opened beside the list is one of the list: an archived one
+    // when the list shows the archives, as it may after a band switch.
+    const active = untrack(() => !pieceSearch.showArchived);
     try {
         const res = await apiFetch(
-            `/api/fanfare/${slug}/pieces?limit=1&active=true`,
+            `/api/fanfare/${slug}/pieces?limit=1&active=${active}`,
         );
         if (res.ok) {
             const firstId = (await res.json()).items[0]?.id ?? null;
@@ -70,8 +74,8 @@ async function resolvePane(run: { left: boolean }) {
             // landing, and every piece that *is* on the device still opens from
             // the list.
             if (!firstId) {
-                // No active piece. The library is empty only if it holds no
-                // inactive one either.
+                // No piece of the list. The library is empty only if it holds
+                // no piece of the other kind either.
                 libraryEmpty = !(await hasAnyPiece());
             } else if (
                 await readableNow(`/api/fanfare/${slug}/pieces/${firstId}`)
@@ -97,7 +101,11 @@ async function resolvePane(run: { left: boolean }) {
 	<title>{m.partitions_heading()} - {data.fanfare.name} - Fanfaron</title>
 </svelte:head>
 
-<PageHeader title={m.partitions_heading()} actions={headerActions} search={pieceSearch} />
+<PageHeader
+	title={pieceSearch.showArchived ? m.partitions_headingArchived() : m.partitions_heading()}
+	actions={headerActions}
+	search={pieceSearch}
+/>
 
 {#if resolved}
 	<EmptyState icon={FileMusic} message={libraryEmpty ? m.partitions_noPieces() : m.partitions_selectHint()}>

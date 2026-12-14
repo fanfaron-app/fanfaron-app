@@ -913,6 +913,7 @@
     "expenses_saving": "Saving…",
     "fanfare_navPartitions": "Sheet music",
     "partitions_heading": "Sheet music",
+    "partitions_headingArchived": "Archived sheet music",
     "partitions_newPiece": "New piece",
     "partitions_selectHint": "Select a piece to view its parts",
     "partitions_searchPlaceholder": "Search a tune…",

@@ -30,7 +30,11 @@ const headerActions: HeaderAction[] = $derived([
 
 <!-- The section's name, as on the Pieces tab: the tabs say which one is shown,
      and a title that changed with them would cross-fade on every switch. -->
-<PageHeader title={m.partitions_heading()} actions={headerActions} search={setlistSearch} />
+<PageHeader
+	title={setlistSearch.showArchived ? m.partitions_headingArchived() : m.partitions_heading()}
+	actions={headerActions}
+	search={setlistSearch}
+/>
 
 <EmptyState icon={ListMusic} message={m.setlists_selectHint()}>
 	{#if data.musician?.is_board}
