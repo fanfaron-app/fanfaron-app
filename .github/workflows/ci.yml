@@ -140,7 +140,7 @@ jobs:
       # are relative to the config file.
       - name: Breaking changes since the version in production
         if: steps.base.outputs.found == 'true'
-        uses: docker://tufin/oasdiff:v1.39.0@sha256:004bef22058ace818b61f0eb2f05efb89fc6a3882f68bf4db0b6a86f40723fe0
+        uses: docker://tufin/oasdiff:v1.43.0@sha256:ffd1d130c021f7bbde609ae96a2e037a2dba9ca765027aeb4b42a721f3ff4214
         with:
           args: breaking --config backend/.oasdiff.yaml backend/base-openapi.json backend/openapi.json
 
