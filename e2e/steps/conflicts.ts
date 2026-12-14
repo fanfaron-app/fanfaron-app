@@ -337,6 +337,15 @@ When(
     },
 );
 
+When(
+    "I navigate to band {word}'s events page",
+    async ({ page, workerServers }, band: string) => {
+        const slug = bandSlug(band, workerServers.dbPath);
+        await page.goto(`/fanfare/${slug}/events`);
+        await page.waitForLoadState('networkidle');
+    },
+);
+
 When('the musician views the event list', async ({ page, workerServers }) => {
     const slug = bandSlug('A', workerServers.dbPath);
     await page.goto(`/fanfare/${slug}/events`);
@@ -362,6 +371,16 @@ Then(
 
 Then(
     'the conflict mentions {string} from band B',
+    async ({ page }, otherEvent: string) => {
+        const clash = page
+            .locator('[data-conflict="overlap"]')
+            .filter({ hasText: otherEvent });
+        await expect(clash).toContainText('At the same time');
+    },
+);
+
+Then(
+    'the conflict mentions {string} from the demo band',
     async ({ page }, otherEvent: string) => {
         const clash = page
             .locator('[data-conflict="overlap"]')

@@ -376,6 +376,7 @@ const PAGE_ROUTES: Record<string, RegExp> = {
     'new event': /\/events\/new$/,
     'getting started': /\/getting-started$/,
     'expenses by musician': /\/expenses\/by-musician$/,
+    'all-bands activity': /\/fanfare\/all\/activity(\?|$)/,
     'all-bands expenses by musician': /\/fanfare\/all\/expenses\/by-musician$/,
     'all-bands expenses for one musician':
         /\/fanfare\/all\/expenses\/by-musician\//,

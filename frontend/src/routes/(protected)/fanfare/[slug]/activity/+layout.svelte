@@ -15,8 +15,7 @@ import PendingInvitations from '#lib/components/PendingInvitations.svelte';
 import ScopeHeader from '#lib/components/ScopeHeader.svelte';
 import { featureAvailable } from '#lib/features.ts';
 import type { ImminentEvent } from '#lib/imminent.ts';
-import { ALL_SCOPE } from '#lib/nav.ts';
-import { hasNoBand } from '#lib/onboarding.ts';
+import { ALL_SCOPE, inAggregate } from '#lib/nav.ts';
 import * as m from '#lib/paraglide/messages.js';
 import {
     gettingStartedCandidates,
@@ -39,10 +38,10 @@ const invitingBand = $derived(
         ? $userFanfares.find((f) => f.slug === page.params.targetId)
         : undefined,
 );
-const noBand = $derived(hasNoBand($userFanfares));
-// Leaving the last band leaves nothing to show here. The load sends such an
-// account to /start, invitations or not; this does it on the page already
-// open.
+const noBand = $derived(!$userFanfares.some(inAggregate));
+// Leaving the last band, the demo counted, leaves nothing to show here. The
+// load sends such an account to /start, invitations or not; this does it on
+// the page already open.
 $effect(() => {
     if (isAll && noBand) goto('/start', { replace: true });
 });

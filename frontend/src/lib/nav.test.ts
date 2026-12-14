@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     defaultScope,
     errorBackHref,
+    homeHref,
     inAggregate,
     scopeEntries,
     scopeHref,
@@ -142,39 +143,57 @@ describe('scopeEntries', () => {
         expect(entries.map((e) => e.scope)).toEqual(['band-a', 'band-c']);
     });
 
-    it('lists the demo band last, and not as one of my bands', () => {
+    it('lists the demo band last, as one of my bands', () => {
         const entries = scopeEntries(
             [{ slug: 'demo', role: 'BOARD', is_demo: true }, bands[0]],
             'band-a',
             '/fanfare/band-a/activity',
         );
-        expect(entries.map((e) => e.scope)).toEqual(['band-a', 'demo']);
+        expect(entries.map((e) => e.scope)).toEqual(['all', 'band-a', 'demo']);
     });
 });
 
 describe('defaultScope', () => {
     const demo = { slug: 'demo', role: 'BOARD', is_demo: true };
 
-    it('leaves the demo band out of the aggregated scope', () => {
+    it('counts the demo band in the aggregated scope', () => {
         expect(defaultScope([demo, { slug: 'band-a', role: 'MEMBER' }])).toBe(
-            'band-a',
+            'all',
         );
     });
 
-    it('never lands on the demo band', () => {
-        expect(defaultScope([demo])).toBe('all');
+    it('prefers a real band to the demo band alone', () => {
+        expect(defaultScope([demo])).toBe('demo');
         expect(defaultScope([demo, { slug: 'band-c', role: 'GUEST' }])).toBe(
             'band-c',
         );
     });
 });
 
+describe('homeHref', () => {
+    const demo = { slug: 'demo', role: 'BOARD', is_demo: true };
+
+    it('sends an account with no band of its own to the start page', () => {
+        expect(homeHref([])).toBe('/start');
+        expect(homeHref([demo])).toBe('/start');
+    });
+
+    it('opens the activity of the default scope', () => {
+        expect(homeHref([{ slug: 'band-a', role: 'MEMBER' }])).toBe(
+            '/fanfare/band-a/activity',
+        );
+        expect(homeHref([demo, { slug: 'band-a', role: 'MEMBER' }])).toBe(
+            '/fanfare/all/activity',
+        );
+    });
+});
+
 describe('inAggregate', () => {
-    it('counts the bands the user belongs to, other than the demo', () => {
+    it('counts the bands the user belongs to, the demo too', () => {
         expect(inAggregate({ slug: 'a', is_pending: false })).toBe(true);
         expect(inAggregate({ slug: 'b', is_pending: true })).toBe(false);
         expect(
             inAggregate({ slug: 'demo', is_pending: false, is_demo: true }),
-        ).toBe(false);
+        ).toBe(true);
     });
 });

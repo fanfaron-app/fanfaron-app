@@ -357,7 +357,7 @@ class MeMembershipResponse(FeatureFlagsResponse):
     cover: CoverResponse
     is_demo: bool = False
     """A demo band, full of made-up content: the account's own, to try the app.
-    It stays out of the all-bands views."""
+    It shows in the all-bands views, but not in the personal calendar feed."""
     getting_started_until: datetime | None = None
     """Until when the band's board sees the getting started card. Null for a
     band that shows none."""
@@ -1049,15 +1049,16 @@ async def list_my_announcements(
 
 
 def _in_aggregate(musician: Musician) -> bool:
-    """Whether a band shows in the all-bands views: not on its way out, and not
-    a demo band, whose made-up events and expenses must not mix with real ones."""
-    return not musician.fanfare.deletion_requested_at and not musician.fanfare.is_demo
+    """Whether a band shows in the all-bands views: one not on its way out. The
+    demo band shows too, so that a musician of one band sees what these views
+    do."""
+    return not musician.fanfare.deletion_requested_at
 
 
 async def _active_memberships(
     user: User, session: AsyncSession, section: str | None = None
 ) -> list[Musician]:
-    """Line-up memberships whose fanfare isn't pending deletion, nor a demo.
+    """Line-up memberships whose fanfare isn't pending deletion.
 
     Feeds the aggregated scope, which only aggregates the bands the user plays
     in — a guest reads their band one at a time. When a section is given, bands

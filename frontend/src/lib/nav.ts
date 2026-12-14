@@ -95,37 +95,40 @@ export interface ScopeBand {
 
 /** Whether the user plays in this band. The aggregated scope covers these only:
  *  a guest keeps full access to their band, but reads it one at a time rather
- *  than having it drown the bands they actually play in. The demo band's
- *  made-up content never mixes with real bands either. */
+ *  than having it drown the bands they actually play in. The demo band counts,
+ *  so that a musician of one band sees what the views of all bands do. */
 export function onRoster(fanfare: ScopeBand): boolean {
-    return fanfare.role !== 'GUEST' && !fanfare.is_demo;
+    return fanfare.role !== 'GUEST';
 }
 
 /** Whether a band counts in the views of all bands: a band the user belongs
- *  to, as a guest too, other than the demo. */
+ *  to, as a guest too, the demo too. */
 export function inAggregate(
     fanfare: ScopeBand & { is_pending: boolean },
 ): boolean {
-    return !fanfare.is_pending && !fanfare.is_demo;
+    return !fanfare.is_pending;
 }
 
-/** The default scope: "all" once the user plays in more than one band, that
- *  single band when they play in one, and — when they are a guest everywhere —
- *  their first band, since the aggregated scope would have nothing to show.
- *  The demo band is never the default: a user with no other band lands on the
- *  aggregated home, which leads back to it. */
+/** The default scope: "all" once the user plays in more than one band, the
+ *  demo counted, that single band when they play in one, and — when they are a
+ *  guest everywhere — their first band, since the aggregated scope would have
+ *  nothing to show. A real band, a guest one too, comes before the demo. */
 export function defaultScope(fanfares: ScopeBand[]): Scope {
     const roster = fanfares.filter(onRoster);
     if (roster.length > 1) return ALL_SCOPE;
-    if (roster.length === 1) return roster[0].slug;
-    return fanfares.find((f) => !f.is_demo)?.slug ?? ALL_SCOPE;
+    const single =
+        roster.find((f) => !f.is_demo) ??
+        fanfares.find((f) => !f.is_demo) ??
+        roster[0];
+    return single?.slug ?? ALL_SCOPE;
 }
 
 /** Landing page after auth or band creation, honoring the mono/all rule:
  *  exactly one active band → that band (so Settings stays reachable), otherwise
- *  the aggregated feed. An account with no band is sent on from there to
- *  /start, which shows its invitations. */
+ *  the aggregated feed. An account with no band of its own, the demo aside,
+ *  goes to /start, which shows its invitations and leads back to the demo. */
 export function homeHref(fanfares: ScopeBand[]): string {
+    if (!fanfares.some((f) => !f.is_demo)) return '/start';
     return sectionHref(defaultScope(fanfares), 'activity');
 }
 

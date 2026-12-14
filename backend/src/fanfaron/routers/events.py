@@ -1141,8 +1141,8 @@ async def _detect_conflicts(
     session: DbSession,
 ) -> dict[UUID, list[ConflictResponse]]:
     """Detect cross-band scheduling conflicts for a set of events. A demo
-    band's made-up dates clash with nothing, and nothing clashes with them."""
-    if not events or current.is_demo:
+    band's dates clash with real ones too, so that the demo shows clashes."""
+    if not events:
         return {}
 
     # Memberships in OTHER fanfares (exclude deleted fanfares). Guest bands
@@ -1161,9 +1161,7 @@ async def _detect_conflicts(
     other_fanfare_ids = [
         m.fanfare_id
         for m in other_musicians
-        if m.fanfare
-        and m.fanfare.deletion_requested_at is None
-        and not m.fanfare.is_demo
+        if m.fanfare and m.fanfare.deletion_requested_at is None
     ]
     if not other_fanfare_ids:
         return {}

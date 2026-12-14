@@ -17292,7 +17292,7 @@
           "is_demo": {
             "type": "boolean",
             "title": "Is Demo",
-            "description": "A demo band, full of made-up content: the account's own, to try the app.\nIt stays out of the all-bands views.",
+            "description": "A demo band, full of made-up content: the account's own, to try the app.\nIt shows in the all-bands views, but not in the personal calendar feed.",
             "default": false
           },
           "getting_started_until": {

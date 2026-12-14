@@ -5,7 +5,7 @@
 
 import { get } from 'svelte/store';
 import { JOIN_TOKEN_KEY } from '#lib/invitation.ts';
-import { homeHref, inAggregate, type ScopeBand } from '#lib/nav.ts';
+import { homeHref, type ScopeBand } from '#lib/nav.ts';
 import { takeReturnPath } from '#lib/return-path.ts';
 import { currentUser, userFanfares } from '#lib/stores/auth.ts';
 
@@ -15,7 +15,7 @@ import { currentUser, userFanfares } from '#lib/stores/auth.ts';
 export function hasNoBand(
     fanfares: (ScopeBand & { is_pending: boolean })[],
 ): boolean {
-    return !fanfares.some(inAggregate);
+    return !fanfares.some((f) => !f.is_pending && !f.is_demo);
 }
 
 /** Destination once the user is authenticated and has a name. A user with no

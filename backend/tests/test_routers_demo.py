@@ -1,4 +1,4 @@
-"""The demo band routes, and the routes that keep a demo band apart."""
+"""The demo band routes, and how the other routes treat a demo band."""
 
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, patch
@@ -335,36 +335,38 @@ async def test_the_account_lists_its_demo(test_client, fake_redis, async_session
 @pytest.mark.parametrize(
     "path", ["/api/auth/events", "/api/auth/announcements", "/api/auth/pieces"]
 )
-async def test_the_all_bands_lists_leave_the_demo_out(
+async def test_the_all_bands_lists_show_the_demo(
     test_client, fake_redis, async_session, path
 ):
-    """The all-bands lists leave the demo out."""
+    """The all-bands lists show the demo, as any band of the user."""
     user = await _signed_in(test_client, fake_redis, async_session)
-    await _demo_band(async_session, user)
+    demo = await _demo_band(async_session, user)
 
     response = await test_client.get(path)
 
     assert response.status_code == 200
     body = response.json()
-    assert (body["items"] if isinstance(body, dict) else body) == []
+    items = body["items"] if isinstance(body, dict) else body
+    assert items
+    assert {item["fanfare_slug"] for item in items} == {demo.slug}
 
 
-async def test_the_all_bands_feed_leaves_the_demo_out(
+async def test_the_all_bands_feed_shows_the_demo(
     test_client, fake_redis, async_session
 ):
-    """The all-bands feed leaves the demo out."""
+    """The all-bands feed shows the demo."""
     user = await _signed_in(test_client, fake_redis, async_session)
     await _demo_band(async_session, user)
 
     response = await test_client.get("/api/auth/activity")
 
-    assert response.json()["items"] == []
+    assert response.json()["items"]
 
 
-async def test_a_demo_event_clashes_with_nothing(
+async def test_a_demo_event_clashes_with_a_real_one(
     test_client, fake_redis, async_session
 ):
-    """A demo event clashes with nothing."""
+    """A demo event and a real one at the same time clash, both ways."""
     user = await _signed_in(test_client, fake_redis, async_session)
     real = await _real_band(async_session, user)
     demo = await _demo_band(async_session, user)
@@ -392,8 +394,14 @@ async def test_a_demo_event_clashes_with_nothing(
         f"/api/fanfare/{demo.slug}/events/{demo_event.id}"
     )
 
-    assert from_real.json()["event"]["conflicts"] == []
-    assert from_demo.json()["event"]["conflicts"] == []
+    from_real_slugs = {
+        c["fanfare_slug"] for c in from_real.json()["event"]["conflicts"]
+    }
+    from_demo_slugs = {
+        c["fanfare_slug"] for c in from_demo.json()["event"]["conflicts"]
+    }
+    assert from_real_slugs == {demo.slug}
+    assert from_demo_slugs == {real.slug}
 
 
 # --- Nobody real comes in ---------------------------------------------------

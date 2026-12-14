@@ -1,12 +1,13 @@
 <script lang="ts">
 import BandCreateForm from '#lib/components/BandCreateForm.svelte';
 import { homeHref, inAggregate } from '#lib/nav.ts';
+import { hasNoBand } from '#lib/onboarding.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { userFanfares } from '#lib/stores/auth.ts';
 
-// The demo band does not count: its owner is still founding their first band.
 const activeFanfares = $derived($userFanfares.filter(inAggregate));
-const hasActiveBands = $derived(activeFanfares.length > 0);
+// The demo band does not count: its owner is still founding their first band.
+const hasActiveBands = $derived(!hasNoBand($userFanfares));
 </script>
 
 <svelte:head>

@@ -2,7 +2,11 @@ import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { test } from '../fixtures';
 import { AS_THE_APP } from '../helpers/api';
-import { createEvent } from '../helpers/db';
+import {
+    createEvent,
+    getMusicianId,
+    setAttendanceDirectly,
+} from '../helpers/db';
 import { PAGE_ROUTE_REMAP } from '../helpers/routes';
 
 const { Given, When, Then } = createBdd(test);
@@ -52,6 +56,51 @@ Given(
     async ({ page, workerServers }, name: string) => {
         const start = new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString();
         createEvent(workerServers.dbPath, await currentDemo(page), name, start);
+    },
+);
+
+Given(
+    'I created an event {string} in the demo from {int}:{int} to {int}:{int} on {int}-{int}-{int}',
+    async (
+        { page, workerServers },
+        name: string,
+        h1: number,
+        m1: number,
+        h2: number,
+        m2: number,
+        y: number,
+        mo: number,
+        d: number,
+    ) => {
+        const at = (h: number, m: number) =>
+            new Date(Date.UTC(y, mo - 1, d, h, m)).toISOString();
+        createEvent(
+            workerServers.dbPath,
+            await currentDemo(page),
+            name,
+            at(h1, m1),
+            at(h2, m2),
+        );
+    },
+);
+
+Given(
+    'I answered present to the confirmed demo event {string}',
+    async ({ page, workerServers }, name: string) => {
+        const slug = await currentDemo(page);
+        const eventId = createEvent(
+            workerServers.dbPath,
+            slug,
+            name,
+            '2027-09-20T19:00:00Z',
+        );
+        // The board account the scenario is logged in with.
+        setAttendanceDirectly(
+            workerServers.dbPath,
+            getMusicianId(workerServers.dbPath, 'existing@example.com', slug),
+            eventId,
+            'PRESENT',
+        );
     },
 );
 
