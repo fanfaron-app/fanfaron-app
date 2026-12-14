@@ -19,7 +19,7 @@ const query = createQuery(() => ({
 // to see here: home is the band's activity.
 $effect(() => {
     if (!isBoard || query.data === null)
-        goto(`/fanfare/${slug}/activity`, { replaceState: true });
+        goto(`/fanfare/${slug}/activity`, { replace: true });
 });
 </script>
 

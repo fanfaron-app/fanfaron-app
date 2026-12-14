@@ -38,7 +38,7 @@ const billingQuery = createQuery(() => checkedBillingOptions(slug));
 $effect(() => {
     const billing = billingQuery.data;
     if (billing && (paymentUnderWay(billing) || transferAwaited(billing))) {
-        goto(subscriptionHref(slug), { replaceState: true });
+        goto(subscriptionHref(slug), { replace: true });
     }
 });
 // A year by transfer costs the yearly price, and follows the band's cover.

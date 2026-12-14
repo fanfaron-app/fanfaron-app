@@ -56,7 +56,7 @@ $effect(() => {
         subscription.status === 'pending' ||
         (subscription.cancelled_at && !subscription.cancel_refunds)
     ) {
-        goto(subscriptionHref(slug), { replaceState: true });
+        goto(subscriptionHref(slug), { replace: true });
     }
 });
 

@@ -40,7 +40,7 @@ const billingQuery = createQuery(() => checkedBillingOptions(slug));
 $effect(() => {
     const billing = billingQuery.data;
     if (billing && paymentUnderWay(billing)) {
-        goto(subscriptionHref(slug), { replaceState: true });
+        goto(subscriptionHref(slug), { replace: true });
     }
 });
 const quoteQuery = createQuery(() => quoteOptions(slug, rhythm));
