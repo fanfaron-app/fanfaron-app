@@ -1,0 +1,2 @@
+GET /api/auth/activity added the new `BOARD_DECLINED` enum value to the `items/items/type` response property for the response status `200`
+GET /api/fanfare/{slug}/activity added the new `BOARD_DECLINED` enum value to the `items/items/type` response property for the response status `200`
