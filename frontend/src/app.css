@@ -1005,9 +1005,58 @@ select.input {
     }
 }
 
+/* A menu under its button (PickerSheet), timed as Material menus are. It
+   opens by unveiling itself from the button's side in 500 ms. It closes in
+   150 ms: it shrinks to 35% of its height, then fades out at the end. The
+   clip reaches 2rem past the edges, so the shadow is never cut off. Zag sets
+   `hidden` as the menu closes: `allow-discrete` keeps it displayed until the
+   exit ends.
+   The entry is an animation, not a transition from `@starting-style`. Zag
+   places the menu a frame after it opens, so `data-side` only turns to `top`
+   then. A transition keeps the start it had on the first frame. An animation
+   reads its `var()` again, and unveils from the right side. */
+.menu-panel {
+    --menu-clip-closed: inset(-2rem -2rem 65% -2rem);
+    --menu-clip-start: inset(-2rem -2rem 100% -2rem);
+    opacity: 0;
+    pointer-events: none;
+    clip-path: var(--menu-clip-closed);
+    transition-property: clip-path, opacity, display;
+    transition-behavior: allow-discrete;
+    transition-duration: 150ms, 50ms, 150ms;
+    transition-delay: 0s, 100ms, 0s;
+    transition-timing-function: var(--md-emphasized-accelerate), linear, linear;
+}
+
+/* Opened above its button, the menu unveils itself from its bottom. */
+.menu-panel[data-side="top"] {
+    --menu-clip-closed: inset(65% -2rem -2rem -2rem);
+    --menu-clip-start: inset(100% -2rem -2rem -2rem);
+}
+
+.menu-panel[data-state="open"] {
+    opacity: 1;
+    pointer-events: auto;
+    clip-path: inset(-2rem);
+    animation:
+        menu-unveil 500ms var(--md-emphasized),
+        md-fade-in 50ms linear;
+}
+
+@keyframes menu-unveil {
+    from {
+        clip-path: var(--menu-clip-start);
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .sheet-panel,
-    .sheet-scrim {
+    .sheet-scrim,
+    .menu-panel {
         transition: none;
+    }
+
+    .menu-panel[data-state="open"] {
+        animation: none;
     }
 }

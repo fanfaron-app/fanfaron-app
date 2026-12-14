@@ -280,7 +280,7 @@ function pick(picked: T) {
 	>
 		<Portal {target}>
 			<Popover.Positioner class="z-50">
-				<Popover.Content aria-label={title} class="card flex flex-col overflow-hidden w-[max(var(--reference-width),16rem)] max-w-(--available-width) max-h-[min(28rem,var(--available-height))] border border-surface-200-800 bg-surface-50-950 shadow-lg outline-none">
+				<Popover.Content aria-label={title} class="menu-panel card flex flex-col overflow-hidden w-[max(var(--reference-width),16rem)] max-w-(--available-width) max-h-[min(28rem,var(--available-height))] border border-surface-200-800 bg-surface-50-950 shadow-lg outline-none">
 					{#if description}
 						<Popover.Description class="shrink-0 px-4 pt-3 text-xs text-surface-500">{description}</Popover.Description>
 					{/if}
