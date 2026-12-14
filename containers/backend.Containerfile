@@ -33,9 +33,14 @@ COPY scripts/generate_thumbnails.py scripts/backfill_part_sizes.py \
 RUN uv sync --frozen --no-dev
 # The translations the server reads, compiled from the catalogs in src.
 RUN pybabel -q compile
-# The commit this image is built from, which /api/health reports. Last, so the
-# image of a new commit reuses every layer above.
+# The commit this image is built from, which /api/health and the Sentry
+# release report. Last, so the image of a new commit reuses every layer above.
+# `RUN true` is a workaround for buildah: it reuses a cached `ENV X=$ARG` step
+# when only the value of the ARG changes, but it rebuilds a RUN step
+# (https://github.com/containers/buildah/issues/5501). The ENV step after a
+# rebuilt step is rebuilt too.
 ARG FANFARON_VERSION=""
+RUN true
 ENV FANFARON_VERSION=$FANFARON_VERSION
 
 EXPOSE 8000

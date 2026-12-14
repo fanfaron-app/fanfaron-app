@@ -155,7 +155,17 @@ jobs:
           podman build -f containers/backend.Containerfile \
               --cache-from "$CACHE" --cache-to "$CACHE" --cache-ttl 168h \
               --build-arg FANFARON_VERSION="$GITHUB_SHA" \
+              --label org.opencontainers.image.revision="$GITHUB_SHA" \
               -t "$IMG" backend
+          # /api/health reports this value, and the api-compat job of the CI
+          # compares the API against the commit it names. A layer taken from
+          # the cache once kept the value of an older commit.
+          version=$(podman image inspect "$IMG" --format '{{range .Config.Env}}{{println .}}{{end}}' \
+              | sed -n 's/^FANFARON_VERSION=//p')
+          if [ "$version" != "$GITHUB_SHA" ]; then
+            echo "::error::The image says it is version '$version', not $GITHUB_SHA."
+            exit 1
+          fi
           podman push "$IMG"
 
       # Same tag as the backend: the deployment refuses a version unless both

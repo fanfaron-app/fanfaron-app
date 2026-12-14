@@ -110,6 +110,7 @@ def test_init_sentry_noop_without_dsn(monkeypatch):
 def test_init_sentry_with_dsn(monkeypatch):
     monkeypatch.setattr(settings, "sentry_dsn", "https://x@o1.ingest.sentry.io/1")
     monkeypatch.setattr(settings, "sentry_environment", "production")
+    monkeypatch.setattr(settings, "fanfaron_version", "b42fe1e7")
     captured: dict = {}
     monkeypatch.setattr(
         observability.sentry_sdk, "init", lambda **kw: captured.update(kw)
@@ -117,6 +118,7 @@ def test_init_sentry_with_dsn(monkeypatch):
     init_sentry()
     assert captured["dsn"].startswith("https://")
     assert captured["environment"] == "production"
+    assert captured["release"] == "b42fe1e7"
     assert captured["send_default_pii"] is False
 
 

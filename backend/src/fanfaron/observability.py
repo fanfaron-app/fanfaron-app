@@ -216,6 +216,7 @@ def init_sentry() -> None:
     sentry_sdk.init(
         dsn=settings.sentry_dsn,
         environment=settings.sentry_environment or None,
+        release=settings.fanfaron_version or None,
         traces_sample_rate=settings.sentry_traces_sample_rate,
         send_default_pii=False,
         event_scrubber=EventScrubber(

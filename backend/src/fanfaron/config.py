@@ -43,8 +43,8 @@ class Settings(BaseSettings):
     # Log every SQL statement (the `sqlalchemy.engine` logger). Kept apart from
     # `debug`, which also drives fakeredis, mocked emails and cookie security.
     sql_echo: bool = False
-    # The commit the image was built from, which /api/health reports. Set by
-    # the Containerfile; empty outside an image.
+    # The commit the image was built from, which /api/health and the Sentry
+    # release report. Set by the Containerfile; empty outside an image.
     fanfaron_version: str = ""
     # Set by the test suite to use an in-memory Dramatiq broker.
     testing: bool = False
