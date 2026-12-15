@@ -84,6 +84,15 @@ let visible = $state(untrack(() => open));
 let built = $state(untrack(() => open));
 let wasOpen = untrack(() => open);
 
+// The height also stays what it was while open. A sheet whose height follows
+// its content, such as a list that offers a search, would otherwise change
+// height as the caller empties it, while it slides out.
+let openHeight = $state(untrack(() => height));
+$effect.pre(() => {
+    if (open) openHeight = height;
+});
+const shownHeight = $derived(open ? height : openHeight);
+
 /** A copy of a part of the sheet, with where its scrollers were scrolled. */
 interface Frozen {
     copy: HTMLElement;
@@ -213,7 +222,7 @@ closeOnBack(() => open, dismiss);
 			<Dialog.Content
 				data-edge={edge}
 				inert={!open}
-				class="sheet-panel card relative bg-surface-100-900 shadow-xl w-full {width === 'sm' ? 'medium:max-w-sm' : 'medium:max-w-md'} {edge === 'top' ? 'rounded-t-none pt-[var(--sai-top)] medium:pt-0' : 'rounded-b-none pb-[var(--sai-bottom)] medium:pb-0'} medium:rounded-lg flex flex-col {height === 'tall' ? 'h-[70vh] medium:h-[min(36rem,80vh)]' : ''} max-h-[85vh] medium:max-h-[80vh]"
+				class="sheet-panel card relative bg-surface-100-900 shadow-xl w-full {width === 'sm' ? 'medium:max-w-sm' : 'medium:max-w-md'} {edge === 'top' ? 'rounded-t-none pt-[var(--sai-top)] medium:pt-0' : 'rounded-b-none pb-[var(--sai-bottom)] medium:pb-0'} medium:rounded-lg flex flex-col {shownHeight === 'tall' ? 'h-[70vh] medium:h-[min(36rem,80vh)]' : ''} max-h-[85vh] medium:max-h-[80vh]"
 			>
 				{#if edge === 'bottom'}
 					{@render handle()}

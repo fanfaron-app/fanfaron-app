@@ -90,6 +90,17 @@ Feature: Editing event groups
       And there is no group "Bergues carnival"
 
     @board
+    Scenario: The sheet of events keeps its height as it closes
+      Given I am logged in as a board member
+      And there is a group "Dunkirk carnival" with the event "Morning parade"
+      And there are 8 upcoming events
+      And the window is compact
+      And I navigate to the page of the group "Dunkirk carnival"
+      When I click the "Edit the group" link
+      And I open the sheet of the group's events
+      Then the sheet keeps its height while it closes
+
+    @board
     Scenario: Take an event out of a group from its edit page
       Given I am logged in as a board member
       And there is a group "Dunkirk carnival" with the events "Morning parade" and "Evening concert"

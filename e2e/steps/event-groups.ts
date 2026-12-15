@@ -543,6 +543,43 @@ When(
     },
 );
 
+When("I open the sheet of the group's events", async ({ page }) => {
+    await page.getByRole('button', { name: 'Add events' }).click();
+    // The list is long enough to offer a search, which keeps the sheet tall.
+    await expect(openSheet(page).getByRole('searchbox')).toBeVisible();
+});
+
+Then('the sheet keeps its height while it closes', async ({ page }) => {
+    const sheet = openSheet(page);
+    const before = (await sheet.boundingBox())?.height ?? 0;
+    // Record the panel's height on every frame of its exit.
+    await page.evaluate(() => {
+        const panel = document.querySelector<HTMLElement>(
+            '.sheet-panel[data-state="open"]',
+        );
+        const exit = { heights: [] as number[], over: false };
+        (window as unknown as { exit: typeof exit }).exit = exit;
+        const record = () => {
+            const height = panel?.getBoundingClientRect().height ?? 0;
+            if (height === 0) {
+                exit.over = true;
+                return;
+            }
+            exit.heights.push(height);
+            requestAnimationFrame(record);
+        };
+        requestAnimationFrame(record);
+    });
+    await sheet.getByRole('button', { name: 'Done' }).click();
+    type Exit = { heights: number[]; over: boolean };
+    const exit = () =>
+        page.evaluate(() => (window as unknown as { exit: Exit }).exit);
+    await expect.poll(async () => (await exit()).over).toBe(true);
+    const { heights } = await exit();
+    expect(heights.length).toBeGreaterThan(0);
+    expect(Math.max(...heights)).toBeLessThanOrEqual(before + 1);
+});
+
 When('I take {string} out of the group', async ({ page }, name: string) => {
     await page
         .getByRole('button', { name: `Take ${name} out of the group` })
