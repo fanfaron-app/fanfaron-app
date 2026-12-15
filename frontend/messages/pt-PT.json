@@ -1108,6 +1108,7 @@
     "setlists_atPositions": "Já está no alinhamento em n.º {positions}",
     "setlists_addedAt": "Adicionado em n.º {position}",
     "setlists_tuneAdded": "{title} adicionado em n.º {position}",
+    "setlists_addingTune": "A adicionar {title}…",
     "setlists_tuneTakenBack": "{title} removido",
     "setlists_undo": "Anular",
     "setlists_eventSheet": "Alinhamentos do evento",

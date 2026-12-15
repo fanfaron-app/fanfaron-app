@@ -81,6 +81,7 @@ const count = $derived(activeFilterCount(statuses, selectedTypeIds));
 	<button
 		type="button"
 		class="btn w-full text-primary-800-200 hover:preset-tonal"
+		disabled={count === 0}
 		onclick={reset}
 	>
 		{m.events_resetFilters()}
@@ -88,7 +89,8 @@ const count = $derived(activeFilterCount(statuses, selectedTypeIds));
 {/snippet}
 
 <!-- The rows run to the sheet's edges, so each checkbox row is a full-width
-     target. A status or type cannot be the last one left out. -->
+     target. A status or type cannot be the last one left out. The reset button
+     stays when there is nothing to reset, so the sheet keeps its height. -->
 <Sheet
 	bind:open
 	title={m.events_filters()}
@@ -96,7 +98,7 @@ const count = $derived(activeFilterCount(statuses, selectedTypeIds));
 	{onclose}
 	width="sm"
 	bleed
-	footer={onReset && count > 0 ? resetButton : undefined}
+	footer={onReset ? resetButton : undefined}
 >
 	<fieldset bind:this={statusGroup} class="py-1">
 		<legend class="px-4 pt-2 pb-1 text-xs font-semibold text-surface-600-400">

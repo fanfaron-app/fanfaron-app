@@ -136,6 +136,24 @@ Feature: Setlists
       Then the sheet offers "Car Wash" as archived
 
     @board
+    Scenario: The sheet keeps its height while a search narrows the list
+      Given I am logged in as a board member
+      And the window is expanded
+      And I have a setlist "Spring Concert"
+      When I open the sheet to add tunes
+      Then the sheet keeps its height when I search for "no such tune"
+
+    @board
+    Scenario: A slow add shows that it is under way
+      Given I am logged in as a board member
+      And I have a setlist "Spring Concert"
+      And the server is slow to add tunes
+      When I open the sheet to add tunes
+      And I tap "Caravan" in the sheet
+      Then the sheet says "Adding Caravan…" while "Caravan" is being added
+      And the sheet then says "Caravan added at #1"
+
+    @board
     Scenario: Remove a tune from a setlist without deleting the piece
       Given I am logged in as a board member
       And I have a setlist "Spring Concert" with tunes "Caravan, Pata Pata"

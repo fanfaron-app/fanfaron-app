@@ -305,6 +305,47 @@ Then(
     },
 );
 
+Then(
+    'the sheet keeps its height when I search for {string}',
+    async ({ page }, text: string) => {
+        const sheet = tuneSheet(page);
+        // The library is there first, or the sheet would measure a skeleton.
+        await expect(sheetRow(page, 'Caravan').first()).toBeVisible();
+        const before = (await sheet.boundingBox())?.height;
+        await sheet.getByRole('searchbox').fill(text);
+        await expect(sheet.getByText('No results')).toBeVisible();
+        expect((await sheet.boundingBox())?.height).toBe(before);
+    },
+);
+
+Given('the server is slow to add tunes', async ({ page }) => {
+    await page.route(/\/setlists\/[^/]+\/items$/, async (route) => {
+        if (route.request().method() === 'POST') {
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+        await route.continue();
+    });
+});
+
+When('I tap {string} in the sheet', async ({ page }, title: string) => {
+    await sheetRow(page, title).first().click();
+});
+
+Then(
+    'the sheet says {string} while {string} is being added',
+    async ({ page }, text: string, title: string) => {
+        await expect(tuneSheet(page).getByRole('status')).toHaveText(text);
+        await expect(sheetRow(page, title).first()).toHaveAttribute(
+            'aria-busy',
+            'true',
+        );
+    },
+);
+
+Then('the sheet then says {string}', async ({ page }, text: string) => {
+    await expect(tuneSheet(page).getByRole('status')).toHaveText(text);
+});
+
 Then('the sheet does not offer {string}', async ({ page }, title: string) => {
     // The library is there first: an empty sheet would pass the count too.
     await expect(sheetRow(page, 'Caravan').first()).toBeVisible();

@@ -1108,6 +1108,7 @@
     "setlists_atPositions": "Déjà dans la setlist en n° {positions}",
     "setlists_addedAt": "Ajouté en n° {position}",
     "setlists_tuneAdded": "{title} ajouté en n° {position}",
+    "setlists_addingTune": "Ajout de {title}…",
     "setlists_tuneTakenBack": "{title} retiré",
     "setlists_undo": "Annuler",
     "setlists_eventSheet": "Setlists de l’événement",

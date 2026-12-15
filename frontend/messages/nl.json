@@ -1072,6 +1072,7 @@
     "setlists_atPositions": "Staat al in de setlist op nr. {positions}",
     "setlists_addedAt": "Toegevoegd op nr. {position}",
     "setlists_tuneAdded": "{title} toegevoegd op nr. {position}",
+    "setlists_addingTune": "{title} wordt toegevoegd…",
     "setlists_tuneTakenBack": "{title} weer weggehaald",
     "setlists_undo": "Ongedaan maken",
     "setlists_eventSheet": "Setlists van de activiteit",

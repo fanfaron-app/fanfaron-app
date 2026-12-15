@@ -4,6 +4,9 @@ import { createQuery } from '@tanstack/svelte-query';
 import { SvelteSet } from 'svelte/reactivity';
 import { hasNavRail } from '#lib/breakpoints.ts';
 import LoadFailure from '#lib/components/LoadFailure.svelte';
+import PendingIcon, {
+    PENDING_DELAY_MS,
+} from '#lib/components/PendingIcon.svelte';
 import Sheet from '#lib/components/Sheet.svelte';
 import SkeletonList from '#lib/components/SkeletonList.svelte';
 import * as m from '#lib/paraglide/messages.js';
@@ -93,12 +96,23 @@ const initialFocusEl = () => (hasNavRail() ? searchInput : list);
 const adding = new SvelteSet<string>();
 
 /** Add a piece at the end, and say where it went. A second tap on a piece
- *  whose add is under way is a double tap: it adds nothing. */
+ *  whose add is under way is a double tap: it adds nothing. A slow add says
+ *  it is under way, as the row's spinner does. */
 async function pick(pieceId: string, title: string) {
     if (adding.has(pieceId)) return;
     adding.add(pieceId);
-    const item = await add(pieceId).finally(() => adding.delete(pieceId));
-    if (!item) return;
+    const waiting = m.setlists_addingTune({ title });
+    const slow = setTimeout(() => {
+        status = waiting;
+    }, PENDING_DELAY_MS);
+    const item = await add(pieceId).finally(() => {
+        clearTimeout(slow);
+        adding.delete(pieceId);
+    });
+    if (!item) {
+        if (status === waiting) status = '';
+        return;
+    }
     const number =
         items.findIndex((it) => it.id === item.id) + 1 || items.length;
     lastAdded = { item, number };
@@ -171,6 +185,7 @@ async function undo() {
 				<button
 					type="button"
 					onclick={() => pick(piece.id, piece.title)}
+					aria-busy={adding.has(piece.id) || undefined}
 					class="relative row-press w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors {justAdded ? 'bg-primary-500/10 hover:bg-primary-500/20' : 'hover:bg-surface-200-800'}"
 				>
 					<span class="min-w-0 flex-1">
@@ -188,7 +203,7 @@ async function undo() {
 						<span aria-hidden="true" class="badge preset-tonal-surface shrink-0 text-xs font-semibold">{m.setlists_positions({ positions: at.join(' · ') })}</span>
 						<span class="sr-only">{m.setlists_atPositions({ positions: at.join(', ') })}</span>
 					{/if}
-					<span aria-hidden="true" class="size-8 shrink-0 rounded-full bg-primary-500/15 text-primary-800-200 flex items-center justify-center"><Plus size={18} /></span>
+					<span class="size-8 shrink-0 rounded-full bg-primary-500/15 text-primary-800-200 flex items-center justify-center"><PendingIcon pending={adding.has(piece.id)}><Plus size={18} /></PendingIcon></span>
 				</button>
 			{/each}
 		{/if}

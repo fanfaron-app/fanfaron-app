@@ -268,7 +268,8 @@ function pick(picked: T) {
 
 <!-- Both frames portal out of the band layout and carry the aria-modal and
      data-state pair that $lib/modal.ts matches to suspend swipe and
-     pull-to-refresh: the menu is modal for that reason too. -->
+     pull-to-refresh: the menu is modal for that reason too. With a search,
+     both keep one height, so they do not jump as the list narrows. -->
 {#if anchored}
 	<Popover
 		{open}
@@ -280,7 +281,7 @@ function pick(picked: T) {
 	>
 		<Portal {target}>
 			<Popover.Positioner class="z-50">
-				<Popover.Content aria-label={title} class="menu-panel card flex flex-col overflow-hidden w-[max(var(--reference-width),16rem)] max-w-(--available-width) max-h-[min(28rem,var(--available-height))] border border-surface-200-800 bg-surface-50-950 shadow-lg outline-none">
+				<Popover.Content aria-label={title} class="menu-panel card flex flex-col overflow-hidden w-[max(var(--reference-width),16rem)] max-w-(--available-width) {searchable ? 'h-[min(28rem,var(--available-height))]' : 'max-h-[min(28rem,var(--available-height))]'} border border-surface-200-800 bg-surface-50-950 shadow-lg outline-none">
 					{#if description}
 						<Popover.Description class="shrink-0 px-4 pt-3 text-xs text-surface-500">{description}</Popover.Description>
 					{/if}
@@ -292,7 +293,7 @@ function pick(picked: T) {
 		</Portal>
 	</Popover>
 {:else}
-	<Sheet bind:open {title} {description} {target} {initialFocusEl} {edge} scroll={false} bleed footer={multiple ? done : undefined}>
+	<Sheet bind:open {title} {description} {target} {initialFocusEl} {edge} height={searchable ? 'tall' : 'auto'} scroll={false} bleed footer={multiple ? done : undefined}>
 		{@render content()}
 	</Sheet>
 {/if}

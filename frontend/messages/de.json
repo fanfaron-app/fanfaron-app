@@ -1072,6 +1072,7 @@
     "setlists_atPositions": "Bereits in der Setlist an Position {positions}",
     "setlists_addedAt": "Als #{position} hinzugefügt",
     "setlists_tuneAdded": "{title} als #{position} hinzugefügt",
+    "setlists_addingTune": "{title} wird hinzugefügt…",
     "setlists_tuneTakenBack": "{title} wieder entfernt",
     "setlists_undo": "Rückgängig",
     "setlists_eventSheet": "Setlists des Termins",

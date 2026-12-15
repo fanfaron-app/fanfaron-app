@@ -1108,6 +1108,7 @@
     "setlists_atPositions": "Già nella scaletta: n. {positions}",
     "setlists_addedAt": "Aggiunto in posizione {position}",
     "setlists_tuneAdded": "{title} aggiunto in posizione {position}",
+    "setlists_addingTune": "Aggiunta di {title}…",
     "setlists_tuneTakenBack": "{title} rimosso",
     "setlists_undo": "Annulla",
     "setlists_eventSheet": "Scalette dell'evento",
