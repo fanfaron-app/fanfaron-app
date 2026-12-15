@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
-from sqlmodel import select
+from sqlmodel import select, update
 
 from fanfaron import tasks
 from fanfaron.config import settings
@@ -714,9 +714,7 @@ async def test_the_detail_follows_the_last_change(async_session):
 async def _stale(session):
     """Age every held notification well past its wait."""
     long_ago = datetime.now(UTC) - timedelta(hours=1)
-    await session.execute(
-        text("UPDATE pending_notification SET updated_at = :at"), {"at": long_ago}
-    )
+    await session.execute(update(PendingNotification).values(updated_at=long_ago))
     await session.commit()
 
 
