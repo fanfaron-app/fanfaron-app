@@ -1107,7 +1107,6 @@ async def test_cancel_invitation_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """404 when musician does not exist."""
-    from uuid import uuid4
 
     board_user = UserFactory()
     fanfare = FanfareFactory()
@@ -1334,7 +1333,6 @@ async def test_update_instrument(
 async def test_update_invalid_instrument(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
-    from uuid import uuid4
 
     board_user = UserFactory()
     target_user = UserFactory()
@@ -1389,7 +1387,6 @@ async def test_update_not_board(
 async def test_update_musician_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
-    from uuid import uuid4
 
     board_user = UserFactory()
     fanfare = FanfareFactory()
@@ -1490,7 +1487,6 @@ async def test_update_own_instrument_invalid(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """400 when instrument doesn't belong to the fanfare."""
-    from uuid import uuid4
 
     user = UserFactory()
     fanfare = FanfareFactory()
@@ -2823,32 +2819,6 @@ async def test_self_service_role_change_notifies_the_board(
         await debounced.settle(async_session)
         assert notify.await_args.args[3] == MusicianRole.MEMBER
         assert notify.await_count == 2
-
-
-@pytest.mark.asyncio
-async def test_a_role_burst_begun_before_the_deploy_carries_on(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
-):
-    """A burst begun on the old columns keeps its role before, and its old
-    check finds nothing to do. Goes with the columns."""
-    fanfare, board, member, _guest = await _band_with_guest(
-        async_session, fake_redis, test_client
-    )
-    member.role = MusicianRole.GUEST
-    member.role_before_change = MusicianRole.BOARD
-    member.role_change_id = uuid4()
-    await async_session.commit()
-
-    await _auth_client(test_client, fake_redis, board.user_id)
-    await test_client.patch(
-        f"/api/fanfare/{fanfare.slug}/musicians/{member.id}",
-        json={"role": "MEMBER"},
-    )
-
-    held = (await async_session.execute(select(PendingNotification))).scalar_one()
-    await async_session.refresh(member)
-    assert held.before == MusicianRole.BOARD
-    assert (member.role_before_change, member.role_change_id) == (None, None)
 
 
 @pytest.mark.asyncio

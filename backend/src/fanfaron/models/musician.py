@@ -30,10 +30,6 @@ class Musician(TimestampMixin, table=True):
     )
 
     role: MusicianRole = Field(default=MusicianRole.MEMBER)
-    # The role before the first change of a burst of edits, or None when no
-    # change is waiting. Kept for one release, like `Event.status_before_change`.
-    role_before_change: MusicianRole | None = Field(default=None)
-    role_change_id: UUID | None = Field(default=None)
     id: UUID = Field(default_factory=uuid7, primary_key=True)
     user_id: UUID = Field(foreign_key="user.id", index=True, ondelete="CASCADE")
     fanfare_id: UUID = Field(foreign_key="fanfare.id", index=True, ondelete="CASCADE")

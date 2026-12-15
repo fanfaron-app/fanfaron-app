@@ -36,14 +36,12 @@ from fanfaron.services.event_mentions import MentionArgs, mention_from_args
 from fanfaron.services.event_notifications import (
     run_attendance_check,
     run_event_notification_check,
-    run_event_status_check,
 )
 from fanfaron.services.held_notifications import run_held_check
 from fanfaron.services.invitations import (
     expire_invitations,
     forget_expired_identifiers,
 )
-from fanfaron.services.member_notifications import run_role_check
 from fanfaron.services.notifications import (
     notify_event_deleted,
     notify_expense_processed,
@@ -85,21 +83,6 @@ async def evaluate_event_notification_impl(event_id: str) -> None:
 evaluate_event_notification = dramatiq.actor(evaluate_event_notification_impl)
 
 
-# Kept for one release, with the columns they read: the checks queued before
-# the held notifications still run. New changes go through `schedule_held`.
-async def evaluate_event_status_impl(
-    event_id: str, change_id: str, actor_user_id: str
-) -> None:
-    """Open a session and announce an event's status once its edits settle."""
-    async with async_session() as session:
-        await run_event_status_check(
-            session, UUID(event_id), UUID(change_id), UUID(actor_user_id)
-        )
-
-
-evaluate_event_status = dramatiq.actor(evaluate_event_status_impl)
-
-
 async def evaluate_attendance_impl(
     event_id: str, musician_id: str, change_id: str, actor_user_id: str
 ) -> None:
@@ -115,27 +98,6 @@ async def evaluate_attendance_impl(
 
 
 evaluate_attendance = dramatiq.actor(evaluate_attendance_impl)
-
-
-async def evaluate_role_impl(
-    musician_id: str, change_id: str, actor_user_id: str, origin: str
-) -> None:
-    """Open a session and announce a role change once its edits settle.
-
-    `origin` is "self" when the member changed their own role, "board" when
-    the board did, even to their own seat.
-    """
-    async with async_session() as session:
-        await run_role_check(
-            session,
-            UUID(musician_id),
-            UUID(change_id),
-            UUID(actor_user_id),
-            by_self=origin == "self",
-        )
-
-
-evaluate_role = dramatiq.actor(evaluate_role_impl)
 
 
 def schedule_debounced(actor: dramatiq.Actor[..., None], *args: str) -> None:

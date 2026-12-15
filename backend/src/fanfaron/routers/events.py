@@ -2120,18 +2120,13 @@ async def update_event(
     # by then: a slip put right at once reaches nobody.
     held_status = None
     if event.confirmation_status != old_status:
-        # A burst begun before held notifications keeps its state before, and
-        # the check it queued then finds nothing to do. Goes with the columns.
-        before = event.status_before_change or old_status
-        event.status_before_change = None
-        event.status_change_id = None
         held_status = await hold_change(
             session,
             HeldTopic.EVENT_CREATED,
             HeldTopic.EVENT_STATUS,
             event.id,
             user.id,
-            before,
+            old_status,
         )
     session.add(event)
     await session.commit()

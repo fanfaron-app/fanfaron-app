@@ -354,18 +354,6 @@ def _serialize_invitation(
     )
 
 
-def _role_before(musician: Musician, old_role: MusicianRole) -> MusicianRole:
-    """The role before a burst of changes.
-
-    A burst begun before held notifications keeps its role before, and the
-    check it queued then finds nothing to do. Goes with the columns.
-    """
-    before = musician.role_before_change or old_role
-    musician.role_before_change = None
-    musician.role_change_id = None
-    return before
-
-
 async def _pending_invitations(
     session: DbSession, fanfare_id: UUID
 ) -> list[Invitation]:
@@ -571,7 +559,7 @@ async def _join_board(
         HeldTopic.MEMBER_ROLE,
         musician.id,
         user.id,
-        before=_role_before(musician, old_role),
+        before=old_role,
         detail=BY_SELF,
     )
     await session.commit()
@@ -1165,7 +1153,7 @@ async def update_own_musician(
             HeldTopic.MEMBER_ROLE,
             musician.id,
             user.id,
-            before=_role_before(musician, old_role),
+            before=old_role,
             detail=BY_SELF,
         )
     session.add(musician)
@@ -1364,7 +1352,7 @@ async def update_musician(
             HeldTopic.MEMBER_ROLE,
             target.id,
             user.id,
-            before=_role_before(target, old_role),
+            before=old_role,
             detail=BY_BOARD,
         )
     session.add(target)

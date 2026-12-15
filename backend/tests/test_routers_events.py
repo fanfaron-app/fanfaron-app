@@ -6683,36 +6683,6 @@ async def test_board_answer_notifies_only_until_the_event_is_over(
 
 
 @pytest.mark.asyncio
-async def test_a_status_burst_begun_before_the_deploy_carries_on(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
-):
-    """A burst begun on the old columns keeps its state before, and its old
-    check finds nothing to do. Goes with the columns."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
-    )
-    event = EventFactory(
-        fanfare_id=fanfare.id,
-        confirmation_status="CANCELLED",
-        status_before_change="PENDING",
-        status_change_id=uuid4(),
-        **UPCOMING,
-    )
-    async_session.add(event)
-    await async_session.commit()
-
-    await test_client.patch(
-        f"/api/fanfare/{fanfare.slug}/events/{event.id}",
-        json={"confirmation_status": "CONFIRMED"},
-    )
-
-    held = (await async_session.execute(select(PendingNotification))).scalar_one()
-    await async_session.refresh(event)
-    assert held.before == "PENDING"
-    assert (event.status_before_change, event.status_change_id) == (None, None)
-
-
-@pytest.mark.asyncio
 async def test_a_status_put_right_at_once_reaches_nobody(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
 ):
