@@ -237,7 +237,7 @@ jobs:
       - name: Install uv + enable corepack
         env:
           # renovate: datasource=github-releases depName=astral-sh/uv
-          UV_VERSION: 0.12.19
+          UV_VERSION: 0.13.15
           # renovate: datasource=npm depName=corepack
           COREPACK_VERSION: 0.37.0
         run: |
