@@ -14,6 +14,7 @@ import {
 } from '@lucide/svelte';
 import { apiUrl } from '#lib/api.ts';
 import BandAvatar from '#lib/components/BandAvatar.svelte';
+import PendingSpinner from '#lib/components/PendingSpinner.svelte';
 import ProfileHeader from '#lib/components/ProfileHeader.svelte';
 import { initial } from '#lib/initial.ts';
 import { LOCALE_NAMES } from '#lib/locales.ts';
@@ -27,6 +28,21 @@ import { getThemeMode, THEME_CHANGE, type ThemeMode } from '#lib/theme.ts';
 import { page } from '$app/state';
 
 const { children } = $props();
+
+/** Whether the logout is on its way: the row waits, and a second tap does
+ *  nothing. */
+let leaving = $state(false);
+
+/** Log out, once. */
+async function logOut() {
+    if (leaving) return;
+    leaving = true;
+    try {
+        await auth.logout();
+    } finally {
+        leaving = false;
+    }
+}
 
 // One settings menu for the whole account: the person's own settings, then one
 // line per band, which opens that band's settings. It looks the same from any
@@ -245,10 +261,11 @@ const demoActive = $derived(isCurrent('/settings/demo'));
 				</a>
 				<button
 					type="button"
-					onclick={() => auth.logout()}
+					onclick={logOut}
+					aria-busy={leaving || undefined}
 					class="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-error-600-400 hover:bg-surface-100-900 active:bg-surface-200-800 transition-colors"
 				>
-					<LogOut size={19} class="shrink-0" />
+					<span class="shrink-0"><PendingSpinner pending={leaving} size={19}><LogOut size={19} /></PendingSpinner></span>
 					<span class="flex-1 min-w-0 text-left">{m.common_logout()}</span>
 				</button>
 			</div>

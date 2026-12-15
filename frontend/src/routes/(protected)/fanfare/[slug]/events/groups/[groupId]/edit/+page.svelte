@@ -8,7 +8,11 @@ import {
     Trash2,
     X,
 } from '@lucide/svelte';
-import { createMutation, createQuery } from '@tanstack/svelte-query';
+import {
+    createMutation,
+    createQuery,
+    useMutationState,
+} from '@tanstack/svelte-query';
 import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { apiFetch } from '#lib/api.ts';
@@ -39,7 +43,12 @@ import {
     refreshEventGroups,
 } from '#lib/queries/event-groups.ts';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
-import { apiQuery, followUp, invalidateSection } from '#lib/query.ts';
+import {
+    apiQuery,
+    followUp,
+    invalidateSection,
+    queryClient,
+} from '#lib/query.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { offline } from '#lib/stores/network.ts';
 import { toaster } from '#lib/toast.ts';
@@ -282,16 +291,24 @@ const choiceGroups = $derived.by(() => {
     ];
 });
 
-/** Read the group and the lists again after its events changed. */
-function eventsChanged() {
-    refreshEventGroups();
+/** Read the group and the lists again after its events changed. Resolves
+ *  once the group is read again, which ticks the event in the sheet. */
+function eventsChanged(): Promise<void> {
+    void queryClient.invalidateQueries({ queryKey: ['eventGroups'] });
     invalidateSection('events', 'event');
+    return queryClient.invalidateQueries({ queryKey: ['eventGroup'] });
 }
 
+/** The key of the writes that add an event to the group or take it out. */
+const EVENT_CHANGE = ['group-events'];
+
+// A write stays pending until the group is read again (its onSuccess returns
+// the read), so a row's spinner hands over to its new tick with no gap.
 const addMutation = createMutation(() => ({
+    mutationKey: EVENT_CHANGE,
     mutationFn: (eventId: string) =>
         writeJson('POST', `${apiPath}/events`, { event_ids: [eventId] }),
-    onSuccess: eventsChanged,
+    onSuccess: () => eventsChanged(),
     onError: (err: Error) => {
         toaster.error({
             description: writeErrorMessage(err, m.eventGroups_addFailed),
@@ -300,17 +317,18 @@ const addMutation = createMutation(() => ({
 }));
 
 const removeMutation = createMutation(() => ({
+    mutationKey: EVENT_CHANGE,
     mutationFn: (eventId: string) =>
         writeDelete(`${apiPath}/events/${eventId}`),
     onSuccess: async (_result, eventId) => {
         // The last event out takes the group with it.
         if (groupEventIds.length === 1 && groupEventIds[0] === eventId) {
             saver.release();
-            eventsChanged();
+            void eventsChanged();
             await followUp(goto(`/fanfare/${scope}/events`, { replace: true }));
             return;
         }
-        eventsChanged();
+        await eventsChanged();
     },
     onError: (err: Error) => {
         toaster.error({
@@ -319,9 +337,15 @@ const removeMutation = createMutation(() => ({
     },
 }));
 
+/** The events on their way into the group or out of it. */
+const changingEvents = useMutationState({
+    filters: { mutationKey: EVENT_CHANGE, status: 'pending' },
+    select: (mutation) => mutation.state.variables as string,
+});
+
 /** Add an event to the group, or take it out. */
 function toggleEvent(eventId: string) {
-    if (writesBlocked()) return;
+    if (writesBlocked() || changingEvents.includes(eventId)) return;
     if (groupEventIds.includes(eventId)) removeMutation.mutate(eventId);
     else addMutation.mutate(eventId);
 }
@@ -605,6 +629,7 @@ const headerActions = $derived<HeaderAction[]>(
 		groups={choiceGroups}
 		value={groupEventIds}
 		multiple
+		pendingIds={changingEvents}
 		itemId={(choice) => choice.id}
 		itemLabel={(choice) => choice.label}
 		onpick={toggleEvent}

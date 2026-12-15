@@ -1,6 +1,6 @@
 <script lang="ts">
 import { Newspaper } from '@lucide/svelte';
-import { createQuery } from '@tanstack/svelte-query';
+import { createQuery, useMutationState } from '@tanstack/svelte-query';
 import { MediaQuery } from 'svelte/reactivity';
 import { TWO_PANES } from '#lib/breakpoints.ts';
 import ActivityFeed from '#lib/components/ActivityFeed.svelte';
@@ -15,6 +15,7 @@ import PendingInvitations from '#lib/components/PendingInvitations.svelte';
 import ScopeHeader from '#lib/components/ScopeHeader.svelte';
 import { featureAvailable } from '#lib/features.ts';
 import type { ImminentEvent } from '#lib/imminent.ts';
+import { CLOSE_GETTING_STARTED } from '#lib/mutations/getting-started.ts';
 import { ALL_SCOPE, inAggregate } from '#lib/nav.ts';
 import * as m from '#lib/paraglide/messages.js';
 import {
@@ -75,9 +76,17 @@ const gettingStarted = createQuery(() => ({
     enabled:
         !isAll && gettingStartedCandidates($userFanfares, scope).length > 0,
 }));
+// The bands whose card is being closed: it goes at once, and comes back only
+// if the server refuses.
+const closingCards = useMutationState({
+    filters: { mutationKey: CLOSE_GETTING_STARTED, status: 'pending' },
+    select: (mutation) => mutation.state.variables as string,
+});
 // A board member who closed it finds it from the navigation instead.
 const card = $derived(
-    isAll || gettingStarted.data?.closed ? null : (gettingStarted.data ?? null),
+    isAll || gettingStarted.data?.closed || closingCards.includes(scope)
+        ? null
+        : (gettingStarted.data ?? null),
 );
 // The card fills the empty detail pane when there is one, and tops the feed
 // otherwise. One of the two, so that its heading is on the page once.

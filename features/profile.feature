@@ -56,6 +56,16 @@ Feature: Profile
     When I click the "Remove avatar" button
     Then I do not see the user avatar
 
+  Scenario: Removing the avatar waits for the server
+    Given I navigate to the profile page
+    And I upload a test avatar
+    And I click the "Done" button
+    And the server holds back avatar removals
+    When I click the "Remove avatar" button
+    Then the "Remove avatar" button waits for the server
+    When the server answers
+    Then I do not see the user avatar
+
   @touch
   Scenario: Under a finger, the avatar offers to take a photo
     Given I navigate to the profile page
@@ -111,4 +121,12 @@ Feature: Profile
   Scenario: Logout redirects to login page
     Given I navigate to the profile page
     When I click the "Logout" button
+    Then I am on the "home" page
+
+  Scenario: Logout waits for the server
+    Given I navigate to the profile page
+    And the server holds back logouts
+    When I click the "Logout" button
+    Then the "Logout" button waits for the server
+    When the server answers
     Then I am on the "home" page

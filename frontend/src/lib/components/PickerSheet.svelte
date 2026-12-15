@@ -6,6 +6,7 @@ import { MediaQuery } from 'svelte/reactivity';
 import { hasNavRail, TWO_PANES } from '#lib/breakpoints.ts';
 import { closeOnBack } from '#lib/close-on-back.svelte.ts';
 import LoadFailure from '#lib/components/LoadFailure.svelte';
+import PendingSpinner from '#lib/components/PendingSpinner.svelte';
 import Sheet from '#lib/components/Sheet.svelte';
 import SkeletonList from '#lib/components/SkeletonList.svelte';
 import * as m from '#lib/paraglide/messages.js';
@@ -61,6 +62,9 @@ interface Props {
      *  screen, as wide as the button. Not for `multiple`, which keeps its
      *  Done button. */
     anchor?: () => HTMLElement | null;
+    /** With `multiple`, the rows whose change is on its way to the server.
+     *  Their tick turns into a spinner, and a tap on them does nothing. */
+    pendingIds?: readonly string[];
 }
 
 let {
@@ -83,6 +87,7 @@ let {
     loading = false,
     empty,
     anchor,
+    pendingIds = [],
 }: Props = $props();
 
 const twoPanes = new MediaQuery(TWO_PANES);
@@ -259,6 +264,7 @@ $effect.pre(() => {
 });
 
 function pick(picked: T) {
+    if (pendingIds.includes(itemId(picked))) return;
     if (!multiple) open = false;
     // As a native select: picking the chosen row again changes nothing.
     if (!multiple && itemId(picked) === value) return;
@@ -333,9 +339,11 @@ function pick(picked: T) {
 				{/if}
 				{#each group.items as option (itemId(option))}
 					{@const isChosen = chosenIds.has(itemId(option))}
+					{@const isPending = pendingIds.includes(itemId(option))}
 					<button
 						type="button"
 						onclick={() => pick(option)}
+						aria-busy={isPending || undefined}
 						aria-pressed={multiple ? isChosen : undefined}
 						aria-current={!multiple && isChosen ? 'true' : undefined}
 						class="relative row-press w-full flex items-center gap-3 px-4 {anchored ? 'min-h-12 py-2' : 'py-3'} text-left transition-colors {isChosen ? 'bg-primary-500/10 hover:bg-primary-500/20' : 'hover:bg-surface-200-800'}"
@@ -347,8 +355,12 @@ function pick(picked: T) {
 								<span class="block truncate text-sm {isChosen && !multiple ? 'font-semibold' : ''}">{itemLabel(option)}</span>
 							{/if}
 						</span>
-						{#if isChosen}
-							<Check size={16} class="shrink-0 text-primary-800-200" />
+						{#if isChosen || isPending}
+							<span class="shrink-0 text-primary-800-200">
+								<PendingSpinner pending={isPending} size={16}>
+									<Check size={16} class={isChosen ? '' : 'invisible'} />
+								</PendingSpinner>
+							</span>
 						{/if}
 					</button>
 				{/each}

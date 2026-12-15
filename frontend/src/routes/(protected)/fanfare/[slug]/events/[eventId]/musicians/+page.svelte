@@ -3,6 +3,8 @@ import { EllipsisVertical, UserPlus, UtensilsCrossed } from '@lucide/svelte';
 import {
     createMutation,
     createQuery,
+    MutationObserver,
+    useMutationState,
     useQueryClient,
 } from '@tanstack/svelte-query';
 import { untrack } from 'svelte';
@@ -20,6 +22,7 @@ import MemberAvatar from '#lib/components/MemberAvatar.svelte';
 import MemberBadge from '#lib/components/MemberBadge.svelte';
 import MemberName from '#lib/components/MemberName.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
+import PendingSpinner from '#lib/components/PendingSpinner.svelte';
 import PickerSheet from '#lib/components/PickerSheet.svelte';
 import SectionDisc from '#lib/components/SectionDisc.svelte';
 import SectionSummary from '#lib/components/SectionSummary.svelte';
@@ -47,7 +50,20 @@ import { groupedLabel } from '#lib/eventTypes.ts';
 import { showAnswer, showAnswerInEventLists } from '#lib/feed-answers.ts';
 import { instrumentKindLabel } from '#lib/instruments.ts';
 import { dietIcon, dietLabel, tallyDiets } from '#lib/logistics.ts';
-import { boardAttendanceOptions } from '#lib/mutations/attendance.ts';
+import {
+    ANSWER_KEY,
+    type AnyWrite,
+    type BoardAnswer,
+    boardAttendanceOptions,
+    boardQuickAttendanceOptions,
+    latestWrite,
+    NoAnswerError,
+    retryDetail,
+    servedStatus,
+    shownAnswerStands,
+    storedAnswer,
+} from '#lib/mutations/attendance.ts';
+import { writeJson } from '#lib/mutations/write.ts';
 import { writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import type { InstrumentOption } from '#lib/pieces.ts';
@@ -236,34 +252,154 @@ $effect(() => {
 
 const queryClient = useQueryClient();
 
-// The board's answers from the menu. The list shows them from the refetched
-// event; the page waits for them rather than pausing offline.
-const boardAnswer = createMutation(() => ({
-    ...boardAttendanceOptions(slug, eventId),
-    networkMode: 'always' as const,
-    onError: (err: Error) => {
-        toaster.error({
-            description: writeErrorMessage(err, m.matrix_updateError),
-        });
-    },
-}));
+/** The key of the board's answers from the menu and the guest picker. */
+const BOARD_ANSWER = ['board-answer'];
 
-/** Answers shown at once by the round buttons, until the refetched event
- *  has them. A refetch between two taps still holds the first answer: the
- *  second one stays shown until the server has it too. */
+// The board's answers from the menu. They wait for the network rather than
+// pausing offline. Each one stays pending until its event is read again, so
+// a spinner hands over to the new instrument or the new guest with no gap.
+// Taken when the answer is given: a swipe may show another event meanwhile.
+const boardAnswer = createMutation(() => {
+    // Taken now: the scope of all bands changes band on a swipe.
+    const forEvent = eventId;
+    const forBand = slug;
+    return {
+        ...boardAttendanceOptions(forBand, forEvent),
+        // A key per event: after a swipe, the answer on its way keeps these
+        // options instead of taking those of the event shown.
+        mutationKey: [...BOARD_ANSWER, forEvent],
+        retry: retryDetail,
+        // An instrument goes with the musician's answer as it stands when its
+        // turn comes: an answer the server refused meanwhile has gone back,
+        // and must not be sent again.
+        mutationFn: ({ musicianId, ...answer }: BoardAnswer) => {
+            const instrument = answer.alternate_instrument_id !== undefined;
+            const status = instrument
+                ? storedAnswer(
+                      (write) => isStatusWrite(write, forEvent, musicianId),
+                      qk.event(forBand, forEvent),
+                      (detail) => servedStatus(detail, musicianId),
+                  )
+                : answer.status;
+            if (!status || (instrument && status === 'NOT_ANSWERED')) {
+                return Promise.reject(new NoAnswerError());
+            }
+            return writeJson(
+                'PUT',
+                `/api/fanfare/${forBand}/events/${forEvent}/attendance/${musicianId}`,
+                { ...answer, status },
+            );
+        },
+        networkMode: 'always' as const,
+        onSuccess: () =>
+            queryClient.invalidateQueries({
+                queryKey: qk.event(forBand, forEvent),
+            }),
+        onError: (err: Error) => {
+            // The refusal of the answer already said why.
+            if (err instanceof NoAnswerError) return;
+            toaster.error({
+                description: writeErrorMessage(err, m.matrix_updateError),
+            });
+        },
+    };
+});
+
+/** A board's answer for a musician, as a write sends it. */
+interface BoardWrite {
+    eventId: string;
+    musicianId: string;
+    /** Whether it sets the instrument for the event. */
+    instrument: boolean;
+}
+
+/** What a write sends, when it is the board's answer for a musician: from
+ *  the menu, or from a round button. */
+function boardWrite(write: AnyWrite): BoardWrite | null {
+    const [kind, forEvent, musicianId] = (write.options.mutationKey ??
+        []) as string[];
+    if (kind === BOARD_ANSWER[0]) {
+        // A write is in the cache a moment before it is sent.
+        const answer = write.state.variables as BoardAnswer | undefined;
+        if (!answer) return null;
+        return {
+            eventId: forEvent,
+            musicianId: answer.musicianId,
+            instrument: answer.alternate_instrument_id !== undefined,
+        };
+    }
+    // Without a musician, it is the answer of the signed-in musician.
+    if (kind === ANSWER_KEY[0]) {
+        return {
+            eventId: forEvent,
+            musicianId: musicianId ?? data.musician.id,
+            instrument: false,
+        };
+    }
+    return null;
+}
+
+/** The board's writes and their states, to follow them as they change. */
+const boardWrites = useMutationState({
+    filters: { predicate: (write) => boardWrite(write) !== null },
+    select: (write) => ({
+        ...(boardWrite(write) as BoardWrite),
+        status: write.state.status,
+    }),
+});
+/** The board's answers on their way to this event. */
+const answersHere = $derived(
+    boardWrites.filter(
+        (answer) => answer.eventId === eventId && answer.status === 'pending',
+    ),
+);
+
+/** Whether a write is the board's answer to a musician, instrument aside. */
+function isStatusWrite(
+    write: AnyWrite,
+    forEvent: string,
+    musicianId: string,
+): boolean {
+    const answer = boardWrite(write);
+    return (
+        !!answer &&
+        !answer.instrument &&
+        answer.eventId === forEvent &&
+        answer.musicianId === musicianId
+    );
+}
+
+/** The latest answer the board gave a musician from this device. */
+function latestBoardAnswer(forEvent: string, musicianId: string) {
+    return latestWrite((write) => isStatusWrite(write, forEvent, musicianId));
+}
+
+/** Answers shown at once by the round buttons and the menu, until the
+ *  refetched event has them. A refetch between two taps still holds the
+ *  first answer: the second one stays shown until the server has it too. */
 let shownAnswers = $state<Record<string, string | null>>({});
+// Each answer shown stands as long as its latest write says so. Taps that
+// come back to the server's answer keep it shown while the earlier ones land.
+// An answer refused goes, and so does the one put back after it: that one may
+// be an earlier tap, which the server never had either.
 $effect.pre(() => {
+    // The list is updated in place: read its items to follow them. A read of
+    // the event may end an answer stored before it.
+    void boardWrites.map((write) => write.status);
+    void query.dataUpdatedAt;
+    void query.fetchStatus;
     const served = new Map(attendances.map((a) => [a.musician_id, a.status]));
-    untrack(() => {
-        const waiting = Object.entries(shownAnswers).filter(
-            ([id, status]) =>
-                (served.get(id) ?? 'NOT_ANSWERED') !==
-                (status ?? 'NOT_ANSWERED'),
-        );
-        if (waiting.length !== Object.keys(shownAnswers).length) {
-            shownAnswers = Object.fromEntries(waiting);
-        }
-    });
+    const waiting = Object.entries(shownAnswers).filter(([id, status]) =>
+        shownAnswerStands(
+            latestBoardAnswer(eventId, id),
+            status,
+            served.get(id) ?? 'NOT_ANSWERED',
+            qk.event(slug, eventId),
+        ),
+    );
+    if (waiting.length !== Object.keys(shownAnswers).length) {
+        shownAnswers = Object.fromEntries(waiting);
+    }
 });
 
 /** Show a new answer to `forEvent` at once. My own also shows in the agenda
@@ -281,12 +417,6 @@ function showStatus(
     if (att.musician_id !== data.musician.id) return;
     showAnswer(forEvent, status);
     showAnswerInEventLists(forEvent, status);
-}
-
-/** Load an event again once the board answered for it. It may no longer be
- *  the event on screen. */
-function refresh(forEvent: string) {
-    void queryClient.invalidateQueries({ queryKey: qk.event(slug, forEvent) });
 }
 
 /** A musician's answer as the list shows it. */
@@ -354,32 +484,47 @@ function openMenu(att: AttendanceItem, click: MouseEvent) {
     menuOpen = true;
 }
 
-/** Record the board's answer for a musician. */
-async function answerFor(
+/** Record the board's answer for a musician. A new answer shows at once, as
+ *  the round button's does, and the previous one comes back if the server
+ *  refuses it. A new instrument shows once the server has it. */
+function answerFor(
     att: AttendanceItem,
     status: string,
     instrumentId?: string | null,
 ) {
     if (writesBlocked()) return;
-    // Taken now: a swipe while the request runs shows another event.
-    const forEvent = eventId;
-    const stored = await boardAnswer
-        .mutateAsync({
+    if (instrumentId !== undefined) {
+        boardAnswer.mutate({
             musicianId: att.musician_id,
             status,
-            ...(instrumentId === undefined
-                ? {}
-                : { alternate_instrument_id: instrumentId }),
-        })
-        .then(() => true)
-        .catch(() => false);
-    if (!stored) return;
-    refresh(forEvent);
-    if (att.musician_id === data.musician.id) {
-        const shown = status === 'NOT_ANSWERED' ? null : status;
-        showAnswer(forEvent, shown);
-        showAnswerInEventLists(forEvent, shown);
+            alternate_instrument_id: instrumentId,
+        });
+        return;
     }
+    // An answer goes out as the round button's does: it shows at once, and
+    // the previous one comes back if the server refuses it. Taken now: a
+    // swipe while the request runs shows another event.
+    const forEvent = eventId;
+    const observer = new MutationObserver(queryClient, {
+        ...boardQuickAttendanceOptions(
+            slug,
+            forEvent,
+            att.musician_id,
+            () => shownStatus(att),
+            (shown) =>
+                showStatus(
+                    att,
+                    shown === 'NOT_ANSWERED' ? null : shown,
+                    forEvent,
+                ),
+        ),
+        networkMode: 'always',
+        meta: { invalidates: [qk.event(slug, forEvent)] },
+    });
+    observer
+        .mutate({ status })
+        .catch(() => {})
+        .finally(() => observer.reset());
 }
 
 /** Act on what the board picked in a musician's menu. */
@@ -392,7 +537,7 @@ function pickInMenu(id: string) {
         instrumentOpen = true;
         return;
     }
-    void answerFor(att, id === CLEAR ? 'NOT_ANSWERED' : id);
+    answerFor(att, id === CLEAR ? 'NOT_ANSWERED' : id);
 }
 
 /** Set the instrument a musician plays at this event, as the board. */
@@ -404,7 +549,7 @@ function pickInstrument(id: string) {
     if (!status) return;
     // The usual instrument is no alternate: it is stored as none.
     const usual = usualInstrument.get(att.musician_id) ?? null;
-    void answerFor(att, status, id === usual ? null : id);
+    answerFor(att, status, id === usual ? null : id);
 }
 
 // --- Guests -------------------------------------------------------------------
@@ -439,16 +584,24 @@ $effect.pre(() => {
     };
 });
 
+/** The event a guest is on their way onto. */
+let addingGuestTo = $state<string | null>(null);
+
 /** Bring a guest onto the event; they were asked outside the app, so the
- *  board records the answer it already got. */
+ *  board records the answer it already got. The header button waits until
+ *  the guest shows in the list. */
 async function addGuest(musicianId: string) {
-    if (writesBlocked()) return;
-    showGuestPicker = false;
     const forEvent = eventId;
-    await boardAnswer
-        .mutateAsync({ musicianId, status: 'PRESENT' })
-        .then(() => refresh(forEvent))
-        .catch(() => {});
+    if (writesBlocked() || addingGuestTo === forEvent) return;
+    showGuestPicker = false;
+    addingGuestTo = forEvent;
+    try {
+        await boardAnswer.mutateAsync({ musicianId, status: 'PRESENT' });
+    } catch {
+        // The toast says why.
+    } finally {
+        if (addingGuestTo === forEvent) addingGuestTo = null;
+    }
 }
 
 const headerActions = $derived(
@@ -462,6 +615,7 @@ const headerActions = $derived(
                   },
                   primary: true,
                   opensDialog: true,
+                  pending: addingGuestTo === eventId,
               },
           ]
         : [],
@@ -546,14 +700,18 @@ const headerActions = $derived(
 				asks={att.musician_id === data.musician.id && !isOver(event)}
 				onStatusChange={(status) => showStatus(att, status, forEvent)}
 			/>
+			{@const changing = answersHere.some((answer) => answer.instrument && answer.musicianId === att.musician_id)}
 			<button
 				type="button"
 				class="relative grid size-12 shrink-0 place-items-center rounded-full text-surface-600-400 button-press"
 				aria-label={m.events_answerMenu({ name: att.musician_name })}
 				aria-haspopup="dialog"
-				onclick={(click) => openMenu(att, click)}
+				aria-busy={changing || undefined}
+				onclick={(click) => { if (!changing) openMenu(att, click); }}
 			>
-				<EllipsisVertical size={20} aria-hidden="true" />
+				<PendingSpinner pending={changing} size={20}>
+					<EllipsisVertical size={20} aria-hidden="true" />
+				</PendingSpinner>
 			</button>
 		{:else}
 			<AttendanceCycleButton

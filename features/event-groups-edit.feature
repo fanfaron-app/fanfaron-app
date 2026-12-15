@@ -90,6 +90,20 @@ Feature: Editing event groups
       And there is no group "Bergues carnival"
 
     @board
+    Scenario: An event on its way into the group waits in the sheet
+      Given I am logged in as a board member
+      And there is a group "Dunkirk carnival" with the event "Morning parade"
+      And there is an event "Evening concert" in 4 days
+      And the server holds back new events of a group
+      And I navigate to the page of the group "Dunkirk carnival"
+      When I click the "Edit the group" link
+      And I click the "Add events" button
+      And I tick "Evening concert" in the sheet of events
+      Then the event "Evening concert" waits for the server in the sheet
+      When the server answers
+      Then the event "Evening concert" is ticked in the sheet
+
+    @board
     Scenario: The sheet of events keeps its height as it closes
       Given I am logged in as a board member
       And there is a group "Dunkirk carnival" with the event "Morning parade"

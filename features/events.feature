@@ -117,6 +117,9 @@ Feature: Events
     answers have none, and a comment already left shows as a row that a tap
     edits.
 
+    The answer shows as soon as it is tapped, before the server has it. If the
+    server refuses it, the previous answer comes back and a message says so.
+
     @board
     Scenario: Set attendance to present
       Given I am logged in as a board member
@@ -188,6 +191,68 @@ Feature: Events
       When I open the event "Absent Gig"
       And I choose "Absent" as my answer
       Then the attendance summary counts 1 absent
+
+    @board
+    Scenario: An answer shows before the server has it
+      Given I am logged in as a board member
+      And there is an event "Quick Answer Gig"
+      And the server holds back answers
+      And I navigate to the events page
+      When I open the event "Quick Answer Gig"
+      And I choose "Present" as my answer
+      Then my answer is "Present" while the server has not answered
+      When the server answers
+      Then the attendance summary counts 1 present
+
+    @board
+    Scenario: An answer the server refuses goes back
+      Given I am logged in as a board member
+      And there is an event "Refused Answer Gig"
+      And I have answered "MAYBE" to "Refused Answer Gig"
+      And the server refuses answers
+      And I navigate to the events page
+      When I open the event "Refused Answer Gig"
+      And I choose "Absent" as my answer
+      Then my answer goes back to "Maybe"
+      And I see the text "Failed to update participation"
+
+    @board
+    Scenario: An answer the server refuses is not sent again with the instrument
+      Given I am logged in as a board member
+      And there is an event "Refused Then Instrument Gig"
+      And I have answered "PRESENT" to "Refused Then Instrument Gig"
+      And the server refuses answers that keep the usual instrument
+      And I navigate to the events page
+      When I open the event "Refused Then Instrument Gig"
+      And I choose "Maybe" as my answer
+      And I select a different instrument in the instrument selector
+      Then my answer goes back to "Present"
+      When I reload the page
+      Then my answer goes back to "Present"
+
+    @board
+    Scenario: A first answer the server refuses is not sent with the instrument
+      Given I am logged in as a board member
+      And there is an event "First Refused Gig"
+      And the server refuses answers that keep the usual instrument
+      And I navigate to the events page
+      When I open the event "First Refused Gig"
+      And I choose "Present" as my answer
+      And I select a different instrument in the instrument selector
+      Then my answer goes back to none
+      When I reload the page
+      Then my answer goes back to none
+
+    @board
+    Scenario: Two answers the server refuses leave the answer as it was
+      Given I am logged in as a board member
+      And there is an event "Twice Refused Gig"
+      And the server refuses answers
+      And I navigate to the events page
+      When I open the event "Twice Refused Gig"
+      And I choose "Present" as my answer
+      And I choose "Maybe" as my answer
+      Then my answer goes back to none
 
   Rule: The top of an event leads to the calendar and the map
 
@@ -925,6 +990,14 @@ Feature: Events
       And I attach the event files "poster.png, contract.pdf, rehearsal.mp3"
       And I click the "Create event" button
       Then I am on the "event" page
+
+    @board
+    Scenario: A recording on its way to the device waits
+      Given the server holds back recordings
+      When I open the file "rehearsal.mp3"
+      Then the "rehearsal.mp3" button waits for the server
+      When the server answers
+      Then the "rehearsal.mp3" button no longer waits for the server
 
     @board
     Scenario: A picture opens in the viewer

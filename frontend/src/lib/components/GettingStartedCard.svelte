@@ -1,16 +1,15 @@
 <script lang="ts">
 import { Check, ChevronRight, Compass, X } from '@lucide/svelte';
 import { Progress } from '@skeletonlabs/skeleton-svelte';
-import { useQueryClient } from '@tanstack/svelte-query';
-import { apiFetch } from '#lib/api.ts';
+import { createMutation } from '@tanstack/svelte-query';
 import { demoBand, demoHref, tryOpenDemo } from '#lib/demo.ts';
+import { closeGettingStartedOptions } from '#lib/mutations/getting-started.ts';
 import { blockedOffline } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import type {
     GettingStarted,
     GettingStartedStep,
 } from '#lib/queries/getting-started.ts';
-import { qk } from '#lib/query.ts';
 import { userFanfares } from '#lib/stores/auth.ts';
 import { toaster } from '#lib/toast.ts';
 
@@ -24,7 +23,7 @@ interface Props {
 
 const { slug, card, place }: Props = $props();
 
-const queryClient = useQueryClient();
+const closing = createMutation(() => closeGettingStartedOptions());
 const demo = $derived(demoBand($userFanfares));
 const done = $derived(card.steps.filter((s) => s.done).length);
 let opening = $state(false);
@@ -71,21 +70,10 @@ function view(step: GettingStartedStep): {
     }
 }
 
-/** Hide the card for this board member. */
-async function close() {
+/** Hide the card for this board member, at once. */
+function close() {
     if (blockedOffline()) return;
-    const response = await apiFetch(
-        `/api/fanfare/${slug}/getting-started/close`,
-        { method: 'POST' },
-    ).catch(() => null);
-    if (!response?.ok) {
-        toaster.error({ description: m.common_connectionError() });
-        return;
-    }
-    queryClient.setQueryData<GettingStarted | null>(
-        qk.gettingStarted(slug),
-        (old) => old && { ...old, closed: true },
-    );
+    closing.mutate(slug);
 }
 
 /** Open the demo band, building it the first time. */

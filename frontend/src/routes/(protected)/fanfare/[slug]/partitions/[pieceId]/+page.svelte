@@ -29,6 +29,7 @@ import InstrumentSheet from '#lib/components/InstrumentSheet.svelte';
 import Markdown from '#lib/components/Markdown.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import PdfViewer from '#lib/components/PdfViewer.svelte';
+import PendingSpinner from '#lib/components/PendingSpinner.svelte';
 import PickerSheet from '#lib/components/PickerSheet.svelte';
 import Sheet from '#lib/components/Sheet.svelte';
 import SwipeContainer from '#lib/components/SwipeContainer.svelte';
@@ -42,6 +43,7 @@ import { ALL_SCOPE, READ_PARAM } from '#lib/nav.ts';
 import { hasFile } from '#lib/offline/files.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { locales } from '#lib/paraglide/runtime.js';
+import { Pending } from '#lib/pending.svelte.ts';
 import { pieceNeighbors } from '#lib/piece-neighbors.ts';
 import type {
     InstrumentOption,
@@ -948,12 +950,18 @@ const fileActionLabel = $derived(
     isNative ? m.partitions_open() : m.common_download(),
 );
 
+/** The files on their way to the device: the button of the part shown waits
+ *  while its own is. */
+const openingFiles = new Pending();
+
 async function handleOpen(f: OpenableFile) {
     try {
-        await openFile(apiUrl(f.filename), {
-            mimeType: f.content_type,
-            fileName: f.original_name,
-        });
+        await openingFiles.run(f.filename, () =>
+            openFile(apiUrl(f.filename), {
+                mimeType: f.content_type,
+                fileName: f.original_name,
+            }),
+        );
     } catch {
         toaster.error({ description: m.partitions_openFailed() });
     }
@@ -1271,9 +1279,10 @@ const detailActions = $derived.by(() => {
 								type="button"
 								onclick={() => handleOpen(activePart)}
 								aria-label={fileActionLabel}
+								aria-busy={openingFiles.has(activePart.filename) || undefined}
 								class="shrink-0 rounded p-2.5 pointer-coarse:p-3 text-surface-500 transition-colors hover:bg-surface-100-900"
 							>
-								<FileActionIcon size={20} />
+								<PendingSpinner pending={openingFiles.has(activePart.filename)} size={20}><FileActionIcon size={20} /></PendingSpinner>
 							</button>
 						{/if}
 					</div>

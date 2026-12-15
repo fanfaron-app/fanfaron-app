@@ -190,10 +190,11 @@ function uploadLogo(file: File) {
 }
 
 /** Remove the band logo. */
-function deleteLogo() {
+/** Take the logo away. The dropzone waits for it: the error shows below. */
+async function deleteLogo(): Promise<void> {
     if (writesBlocked() || logoBusy) return;
     error = '';
-    removeLogoMutation.mutate({ bandSlug: slug });
+    await removeLogoMutation.mutateAsync({ bandSlug: slug }).catch(() => {});
 }
 
 /** Schedule the band for deletion (30-day grace period). */
@@ -226,7 +227,7 @@ function requestDeletion() {
 				imageMaxEdge={MAX_EDGE.logo}
 				kind="logo"
 				tracker={logoUpload}
-				disabled={logoBusy}
+				disabled={logoMutation.isPending}
 				onFile={uploadLogo}
 				onRemove={deleteLogo}
 			/>

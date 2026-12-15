@@ -9,7 +9,9 @@ import {
 } from '#lib/mutations/announcements.ts';
 import {
     attendanceOptions,
+    NoAnswerError,
     quickAttendanceOptions,
+    retryDetail,
     showAnswerAtOnce,
 } from '#lib/mutations/attendance.ts';
 import { updateBandOptions } from '#lib/mutations/band.ts';
@@ -440,5 +442,15 @@ describe('showAnswerAtOnce', () => {
         const context = await options.onMutate({ status: 'PRESENT' });
         options.onSettled(undefined, null, { status: 'PRESENT' }, context);
         expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    });
+});
+
+describe('retryDetail', () => {
+    it('never retries a detail left without an answer', () => {
+        expect(retryDetail(0, new NoAnswerError())).toBe(false);
+    });
+
+    it('retries a network failure as other writes do', () => {
+        expect(retryDetail(0, new TypeError('Failed to fetch'))).toBe(true);
     });
 });

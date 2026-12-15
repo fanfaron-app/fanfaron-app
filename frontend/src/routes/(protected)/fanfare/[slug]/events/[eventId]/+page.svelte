@@ -24,7 +24,11 @@ import {
     UserCheck,
     UtensilsCrossed,
 } from '@lucide/svelte';
-import { createMutation, createQuery } from '@tanstack/svelte-query';
+import {
+    createMutation,
+    createQuery,
+    useMutationState,
+} from '@tanstack/svelte-query';
 import { tick, untrack } from 'svelte';
 import type { Attachment } from '#lib/attachments.ts';
 import AnswerCounts from '#lib/components/AnswerCounts.svelte';
@@ -82,7 +86,19 @@ import {
     tallyDiets,
 } from '#lib/logistics.ts';
 import { buildMapUrl } from '#lib/map.ts';
-import { attendanceOptions } from '#lib/mutations/attendance.ts';
+import {
+    ANSWER_KEY,
+    type AnyWrite,
+    type AttendanceAnswer,
+    attendanceOptions,
+    latestWrite,
+    NoAnswerError,
+    retryDetail,
+    servedStatus,
+    showAnswerAtOnce,
+    shownAnswerStands,
+    storedAnswer,
+} from '#lib/mutations/attendance.ts';
 import { writeJson } from '#lib/mutations/write.ts';
 import { ALL_SCOPE, setlistHref } from '#lib/nav.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
@@ -351,16 +367,108 @@ function getAlternateInstrumentId(): string | null {
     return selectedInstrumentId;
 }
 
-// My answer, with the instrument and the comment shown. The page shows it once
-// the server has it, from the refetched event.
-const answer = createMutation(() => ({
-    ...attendanceOptions(fanfareSlug, event.id),
-    // The page waits for the answer to roll a choice back. Paused while
-    // offline, it would wait until the network returns: the retries run out
-    // instead, and the choice goes back.
-    networkMode: 'always' as const,
-    onSuccess: () => reloadEvent(),
-}));
+/** Show my answer for an event at once, here and in the lists. */
+function showMyAnswer(eventId: string, status: string | null) {
+    const shown = status === 'NOT_ANSWERED' ? null : status;
+    shownAnswers = { ...shownAnswers, [eventId]: shown };
+    syncListStatus(
+        shown,
+        eventId,
+        eventId === event.id ? alternateKind() : undefined,
+    );
+}
+
+// My answer shows at once, as with the agenda's button. If the server refuses
+// it, the previous one comes back and a toast says why. Taken when the answer
+// is given: a swipe may show another event before it settles.
+const quickAnswer = createMutation(() => {
+    const forEvent = event.id;
+    return {
+        ...attendanceOptions(fanfareSlug, forEvent),
+        ...showAnswerAtOnce<unknown, AttendanceAnswer>(
+            () => myAnswerNow(forEvent) ?? null,
+            (status) => showMyAnswer(forEvent, status),
+            m.dashboard_attendanceError,
+        ),
+        // A key per event: after a swipe, the answer on its way keeps these
+        // options instead of taking those of the event shown.
+        mutationKey: [...ANSWER_KEY, forEvent],
+        // Offline, the retries run out and the answer goes back, rather than
+        // waiting paused until the network returns.
+        networkMode: 'always' as const,
+        meta: { invalidates: [qk.event(fanfareSlug, forEvent)] },
+    };
+});
+
+/** Whether a write is my answer to an event, from this page or the agenda. */
+function isMyAnswer(write: AnyWrite, forEvent: string): boolean {
+    const key = write.options.mutationKey;
+    if (key?.[0] !== ANSWER_KEY[0] || key[1] !== forEvent) return false;
+    // The board answers for its own row on the musician list and the table.
+    return key.length === 2 || key[2] === data.musician.id;
+}
+
+/** My latest answer to an event from this device. */
+function myLatestAnswer(forEvent: string) {
+    return latestWrite((write) => isMyAnswer(write, forEvent));
+}
+
+/** My answer to an event as it stands now: the one shown on the page, unless
+ *  the server refused it, or the server's. None for an event the page no
+ *  longer shows and has no answer for. */
+function myAnswerNow(forEvent: string): string | undefined {
+    if (
+        forEvent in shownAnswers &&
+        myLatestAnswer(forEvent)?.state.status !== 'error'
+    ) {
+        return shownAnswers[forEvent] ?? 'NOT_ANSWERED';
+    }
+    if (forEvent === event.id) return myCurrentStatus ?? 'NOT_ANSWERED';
+    return undefined;
+}
+
+// The instrument and the comment of my answer. The page shows them once the
+// server has them, from the refetched event. They queue behind my answer, and
+// send it as it stands when their turn comes: an answer the server refused
+// has gone back by then, and must not be sent again.
+const answer = createMutation(() => {
+    // Taken now: the scope of all bands changes band and musician on a swipe.
+    const forEvent = event.id;
+    const forBand = fanfareSlug;
+    const me = data.musician.id;
+    return {
+        ...attendanceOptions(forBand, forEvent),
+        mutationKey: ['my-answer-details', forEvent],
+        retry: retryDetail,
+        mutationFn: (details: AttendanceAnswer) => {
+            const status = storedAnswer(
+                (write) => isMyAnswer(write, forEvent),
+                qk.event(forBand, forEvent),
+                (detail) => servedStatus(detail, me),
+            );
+            if (!status || status === 'NOT_ANSWERED') {
+                return Promise.reject(new NoAnswerError());
+            }
+            return writeJson(
+                'PUT',
+                `/api/fanfare/${forBand}/events/${forEvent}/attendance`,
+                { ...details, status },
+            );
+        },
+        // The page waits for the answer to roll a choice back. Paused while
+        // offline, it would wait until the network returns: the retries run
+        // out instead, and the choice goes back.
+        networkMode: 'always' as const,
+        // After a swipe, the event the details went to is read again, not the
+        // one shown.
+        onSuccess: () =>
+            forEvent === event.id
+                ? reloadEvent()
+                : queryClient.invalidateQueries({
+                      queryKey: qk.event(forBand, forEvent),
+                  }),
+    };
+});
 
 /** Send my answer for this event. True once the server has it. */
 async function sendAnswer(status: string): Promise<boolean> {
@@ -377,12 +485,14 @@ async function sendAnswer(status: string): Promise<boolean> {
     }
 }
 
-/** Answer for this event, and show it on the list too. */
-async function setStatus(status: string) {
-    if (!(await sendAnswer(status))) return;
-    badges.refresh();
-    // Update the persistent master list's attendance dot without a rebuild.
-    syncListStatus(status, event.id, alternateKind());
+/** Answer for this event. */
+function setStatus(status: string) {
+    if (writesBlocked()) return;
+    quickAnswer.mutate({
+        status,
+        alternate_instrument_id: getAlternateInstrumentId(),
+        comment: myComment.trim() || null,
+    });
 }
 
 /** Why my comment did not reach the server, until it does. */
@@ -399,7 +509,9 @@ $effect(() => {
 
 /** Save the comment of my answer, when it changed. */
 async function saveComment() {
-    if (!myCurrentStatus || myCurrentStatus === 'NOT_ANSWERED') return;
+    // The answer shown, not the server's: an answer still on its way would be
+    // overwritten by the one this sends after it.
+    if (!myShownStatus || myShownStatus === 'NOT_ANSWERED') return;
     if ((myComment.trim() || null) === (myAttendance?.comment ?? null)) {
         commentError = null;
         return;
@@ -407,33 +519,42 @@ async function saveComment() {
     if (writesBlocked()) return;
     try {
         await answer.mutateAsync({
-            status: myCurrentStatus,
+            status: myShownStatus,
             alternate_instrument_id: getAlternateInstrumentId(),
             comment: myComment.trim() || null,
         });
         commentError = null;
     } catch (err) {
-        commentError = writeErrorMessage(err, m.autosave_notSaved);
+        // With no answer left, the comment has nowhere to go: the refusal
+        // of the answer already said why.
+        commentError =
+            err instanceof NoAnswerError
+                ? null
+                : writeErrorMessage(err, m.autosave_notSaved);
     }
 }
 
 /** Save the instrument I play at this event. True once the server has it. */
 async function saveInstrument(): Promise<boolean> {
-    if (!myCurrentStatus || myCurrentStatus === 'NOT_ANSWERED') return false;
-    return sendAnswer(myCurrentStatus);
+    if (!myShownStatus || myShownStatus === 'NOT_ANSWERED') return false;
+    return sendAnswer(myShownStatus);
 }
 
 /** Switch to another instrument, and back if the server did not take it. */
 async function pickInstrument(id: string) {
     const previous = selectedInstrumentId;
     if (id === previous) return;
+    // Taken now: a swipe may show another event once the server answers.
+    const forEvent = event.id;
     selectedInstrumentId = id;
-    if (!(await saveInstrument())) {
+    const saved = await saveInstrument();
+    if (forEvent !== event.id) return;
+    if (!saved) {
         selectedInstrumentId = previous;
         return;
     }
     // The list shows the instrument beside my answer.
-    showAnswerInEventLists(event.id, myCurrentStatus, alternateKind());
+    showAnswerInEventLists(forEvent, myShownStatus, alternateKind());
 }
 
 /** A setlist's page, as in the library, in the scope the event was opened
@@ -482,6 +603,48 @@ const myAttendance = $derived(
 );
 
 const myCurrentStatus = $derived(myAttendance?.status ?? null);
+
+/** My answers shown at once, by event, until the reloaded event has them.
+ *  A reload between two taps still holds the first answer: the second one
+ *  stays shown until the server has it too. */
+let shownAnswers = $state<Record<string, string | null>>({});
+/** My answers' writes and their states, to follow them as they change. */
+const myWrites = useMutationState({
+    filters: { mutationKey: ANSWER_KEY },
+    select: (write) => `${write.mutationId}:${write.state.status}`,
+});
+// Each answer shown stands as long as its latest write says so. Taps that come
+// back to the server's answer keep it shown while the earlier ones land. An
+// answer refused goes, and so does the one put back after it: that one may be
+// an earlier tap, which the server never had either. An event swiped away
+// keeps its answer only while it is on its way.
+$effect.pre(() => {
+    // The list is updated in place: read its items to follow them. A read of
+    // the event may end an answer stored before it.
+    void myWrites.join();
+    void query.dataUpdatedAt;
+    void query.fetchStatus;
+    const current = event.id;
+    const served = myCurrentStatus ?? 'NOT_ANSWERED';
+    const ids = Object.keys(shownAnswers);
+    const standing = ids.filter((id) =>
+        shownAnswerStands(
+            myLatestAnswer(id),
+            shownAnswers[id],
+            id === current ? served : undefined,
+            qk.event(fanfareSlug, id),
+        ),
+    );
+    if (standing.length === ids.length) return;
+    shownAnswers = Object.fromEntries(
+        standing.map((id) => [id, shownAnswers[id]]),
+    );
+});
+
+/** My answer as the page shows it: the one just given, or the server's. */
+const myShownStatus = $derived(
+    event.id in shownAnswers ? shownAnswers[event.id] : myCurrentStatus,
+);
 
 // --- The status row ---------------------------------------------------------
 
@@ -1036,9 +1199,9 @@ const musiciansHref = $derived(
 		     is one. -->
 		<div class="space-y-3">
 			<h2 class="font-semibold">{m.eventDetail_myResponse()}</h2>
-			<AttendanceChoice value={myCurrentStatus} onchange={setStatus} />
-			{#if myCurrentStatus && myCurrentStatus !== 'NOT_ANSWERED'}
-				{#if myCurrentStatus === 'PRESENT' || myCurrentStatus === 'MAYBE'}
+			<AttendanceChoice value={myShownStatus} onchange={setStatus} />
+			{#if myShownStatus && myShownStatus !== 'NOT_ANSWERED'}
+				{#if myShownStatus === 'PRESENT' || myShownStatus === 'MAYBE'}
 					<!-- The instrument I play, as a row like those at the top of the
 					     page: no label above it, the icon says what it is, and the
 					     label is read with the value. Most people always play the
@@ -1075,7 +1238,7 @@ const musiciansHref = $derived(
 						/>
 					{/if}
 				{/if}
-				{#if event.meal_provided && (myCurrentStatus === 'PRESENT' || myCurrentStatus === 'MAYBE')}
+				{#if event.meal_provided && (myShownStatus === 'PRESENT' || myShownStatus === 'MAYBE')}
 					<!-- A meal is provided: the row says so, and gives my diet,
 					     which counts in the meals. Unset, it asks for it. The diet
 					     belongs to the profile, so the menu says it holds for every

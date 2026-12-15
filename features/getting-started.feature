@@ -103,6 +103,9 @@ Feature: Getting started
     all their devices. The rest of the board still sees it. The navigation
     still leads to it.
 
+    The card goes as soon as it is closed, before the server has heard. If the
+    server refuses, the card comes back and a message says so.
+
     The card shows for 60 days after the band is created, done or not. A band
     that never takes a step, say because it never posts announcements, would
     otherwise keep it for good. A step left undone, or a section turned on
@@ -121,3 +124,19 @@ Feature: Getting started
       And I reload the page
       Then I do not see the heading "Get started"
       And the navigation leads to the getting started page of my new band
+
+    Scenario: The card goes before the server has heard
+      Given I am logged in as the board member of a new band
+      And the server holds back closing the getting started card
+      When I open the activity page of my new band
+      And I close the getting started card
+      Then the getting started card is gone while the server has not answered
+
+    Scenario: The card comes back when the server refuses to close it
+      Given I am logged in as the board member of a new band
+      And the server refuses to close the getting started card
+      When I open the activity page of my new band
+      And I close the getting started card
+      And the server answers
+      Then I see the heading "Get started"
+      And I see the text "Connection error"

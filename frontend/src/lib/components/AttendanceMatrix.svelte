@@ -45,6 +45,7 @@ import { instrumentKindLabel } from '#lib/instruments.ts';
 import { FIRST_ENDED_PAGE } from '#lib/list-sources.ts';
 import { openMemberPeek } from '#lib/member-peek.svelte.ts';
 import {
+    ANSWER_KEY,
     attendanceOptions,
     boardAttendanceOptions,
     showAnswerAtOnce,
@@ -300,6 +301,7 @@ function handleCellClick(eventId: string, musicianId: string) {
             new MutationObserver(queryClient, {
                 ...attendanceOptions(fanfareSlug, eventId),
                 ...atOnce,
+                mutationKey: [...ANSWER_KEY, eventId],
             }),
             { status },
         );
@@ -308,6 +310,7 @@ function handleCellClick(eventId: string, musicianId: string) {
             new MutationObserver(queryClient, {
                 ...boardAttendanceOptions(fanfareSlug, eventId, musicianId),
                 ...atOnce,
+                mutationKey: [...ANSWER_KEY, eventId, musicianId],
             }),
             { musicianId, status },
         );
