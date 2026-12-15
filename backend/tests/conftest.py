@@ -291,6 +291,17 @@ async def async_session(db_session_maker):
         yield session
 
 
+# The routers that hold notifications back until a change settles.
+HELD_ROUTERS = (
+    "announcements",
+    "events",
+    "expenses",
+    "musicians",
+    "pieces",
+    "setlists",
+)
+
+
 @pytest.fixture
 def debounced(monkeypatch):
     """Hold the checks a request queues for once its edits settle.
@@ -304,12 +315,15 @@ def debounced(monkeypatch):
         """Keep the check instead of sending it to the broker."""
         queued.append((actor.actor_name, args))
 
-    for module in (
-        "fanfaron.routers.events",
-        "fanfaron.routers.musicians",
-        "fanfaron.services.departure",
-    ):
+    async def capture_held(topic, subject_id, change_id) -> None:
+        """Keep the check of a held notification, as the worker would get it."""
+        args = (topic.value, str(subject_id), str(change_id))
+        queued.append(("evaluate_held_impl", args))
+
+    for module in ("fanfaron.routers.events", "fanfaron.services.departure"):
         monkeypatch.setattr(f"{module}.schedule_debounced", capture)
+    for router in HELD_ROUTERS:
+        monkeypatch.setattr(f"fanfaron.routers.{router}.schedule_held", capture_held)
 
     async def settle(session) -> None:
         """Run the checks held so far, in the given session."""
@@ -335,12 +349,5 @@ def held_at_once(monkeypatch, async_session):
         """Run the check the wait would have queued."""
         await run_held_check(async_session, topic, subject_id, change_id)
 
-    for router in (
-        "announcements",
-        "events",
-        "expenses",
-        "musicians",
-        "pieces",
-        "setlists",
-    ):
+    for router in HELD_ROUTERS:
         monkeypatch.setattr(f"fanfaron.routers.{router}.schedule_held", at_once)

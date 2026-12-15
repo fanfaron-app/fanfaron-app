@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, patch
+from unittest.mock import ANY, AsyncMock, patch
 from uuid import uuid4
 
 import pytest
@@ -10,6 +10,8 @@ from sqlmodel import select
 from fanfaron import tasks
 from fanfaron.config import settings
 from fanfaron.models import (
+    Activity,
+    ActivityType,
     ConfirmationStatus,
     ExpenseStatus,
     HeldTopic,
@@ -19,8 +21,20 @@ from fanfaron.models import (
     Setlist,
 )
 from fanfaron.services import held_notifications
-from fanfaron.services.held_notifications import hold, release, run_held_check
-from fanfaron.services.notification_kinds import PIECE_CREATED, SETLIST_CREATED
+from fanfaron.services.held_notifications import (
+    BY_BOARD,
+    BY_SELF,
+    hold,
+    hold_change,
+    release,
+    run_held_check,
+)
+from fanfaron.services.notification_kinds import (
+    PIECE_ARCHIVED,
+    PIECE_CREATED,
+    PIECE_RESTORED,
+    SETLIST_CREATED,
+)
 from tests.factories import (
     AnnouncementFactory,
     EventFactory,
@@ -48,7 +62,12 @@ async def _band(session):
 
 
 async def _held(session, topic, subject_id, actor_id, before=None):
-    """Hold a notification and commit it, as a request would."""
+    """Hold a notification and commit it, as a request would.
+
+    An event is created pending, unless the test says otherwise.
+    """
+    if topic == HeldTopic.EVENT_CREATED and before is None:
+        before = ConfirmationStatus.PENDING
     change_id = await hold(session, topic, subject_id, actor_id, before)
     await session.commit()
     return change_id
@@ -87,11 +106,7 @@ async def test_a_row_whose_check_was_lost_starts_a_new_burst(async_session):
     """A row long past its wait lost its check: its state before is stale."""
     fanfare, actor, _ = await _band(async_session)
     await _held(async_session, HeldTopic.BAND_DELETION, fanfare.id, actor.id, False)
-    long_ago = datetime.now(UTC) - timedelta(hours=1)
-    await async_session.execute(
-        text("UPDATE pending_notification SET updated_at = :at"), {"at": long_ago}
-    )
-    await async_session.commit()
+    await _stale(async_session)
 
     await _held(async_session, HeldTopic.BAND_DELETION, fanfare.id, actor.id, True)
 
@@ -250,7 +265,7 @@ async def test_a_new_piece_is_told_by_its_title(async_session):
     )
 
     notify.assert_awaited_once_with(
-        async_session, PIECE_CREATED, fanfare.id, "Zombie", actor.id
+        async_session, PIECE_CREATED, fanfare.id, "Zombie", actor.id, also_knows=None
     )
 
 
@@ -447,7 +462,7 @@ async def _undone(session, topic, fanfare, member):
             confirmation_status=ConfirmationStatus.CANCELLED,
         )
     elif topic == HeldTopic.PIECE_CREATED:
-        thing = PieceFactory(fanfare_id=fanfare.id, is_active=False)
+        thing = PieceFactory(fanfare_id=fanfare.id, title="Zombie", is_active=False)
     elif topic == HeldTopic.SETLIST_CREATED:
         thing = Setlist(fanfare_id=fanfare.id, name="Spring Concert", is_active=False)
     else:
@@ -480,3 +495,564 @@ async def test_something_undone_while_it_waits_is_not_new(async_session, topic, 
     notify = await _check(async_session, topic, thing.id, change, sender)
 
     notify.assert_not_awaited()
+
+
+async def _state_check(session, piece, sender="notify_library_change"):
+    """Run the check of the piece's held archive."""
+    [held] = [row for row in await _rows(session) if row.topic == HeldTopic.PIECE_STATE]
+    return await _check(
+        session, HeldTopic.PIECE_STATE, piece.id, held.change_id, sender
+    )
+
+
+@pytest.mark.parametrize(
+    ("before", "now", "kind"),
+    [(True, False, PIECE_ARCHIVED), (False, True, PIECE_RESTORED), (True, True, None)],
+)
+async def test_an_archive_is_told_when_it_stands(async_session, before, now, kind):
+    """A piece archived or brought back reaches the band; one put back at once
+    reaches nobody."""
+    fanfare, actor, _ = await _band(async_session)
+    piece = PieceFactory(fanfare_id=fanfare.id, title="Zombie", is_active=now)
+    async_session.add(piece)
+    await async_session.commit()
+    await _held(async_session, HeldTopic.PIECE_STATE, piece.id, actor.id, before)
+
+    notify = await _state_check(async_session, piece)
+
+    assert notify.await_args_list == (
+        [((async_session, kind, fanfare.id, "Zombie", actor.id),)] if kind else []
+    )
+
+
+async def _event_with_status(session, fanfare, actor, before, now):
+    """An upcoming event whose status went from `before` to `now`, held."""
+    event = EventFactory(
+        fanfare_id=fanfare.id,
+        start_date=datetime.now(UTC) + timedelta(days=3),
+        confirmation_status=now,
+    )
+    session.add(event)
+    await session.commit()
+    change = await _held(session, HeldTopic.EVENT_STATUS, event.id, actor.id, before)
+    return event, change
+
+
+async def _activities(session):
+    """The types of the activities in the feed."""
+    return [a.type for a in (await session.execute(select(Activity))).scalars()]
+
+
+@pytest.mark.parametrize(
+    ("now", "sender", "activity"),
+    [
+        ("CANCELLED", "notify_event_cancelled", ActivityType.EVENT_CANCELLED),
+        ("CONFIRMED", "notify_event_confirmed", ActivityType.EVENT_CONFIRMED),
+    ],
+)
+async def test_a_status_change_is_told_when_it_stands(
+    async_session, now, sender, activity
+):
+    fanfare, actor, _ = await _band(async_session)
+    event, change = await _event_with_status(
+        async_session, fanfare, actor, "PENDING", now
+    )
+
+    notify = await _check(
+        async_session, HeldTopic.EVENT_STATUS, event.id, change, sender
+    )
+
+    notify.assert_awaited_once()
+    assert await _activities(async_session) == [activity]
+
+
+async def test_a_status_put_back_at_once_reaches_nobody(async_session):
+    fanfare, actor, _ = await _band(async_session)
+    event, change = await _event_with_status(
+        async_session, fanfare, actor, "PENDING", "PENDING"
+    )
+
+    notify = await _check(
+        async_session,
+        HeldTopic.EVENT_STATUS,
+        event.id,
+        change,
+        "notify_event_cancelled",
+    )
+
+    notify.assert_not_awaited()
+    assert await _activities(async_session) == []
+
+
+async def test_a_status_change_of_an_event_gone_reaches_nobody(async_session):
+    _, actor, _ = await _band(async_session)
+    gone = uuid4()
+    change = await _held(
+        async_session, HeldTopic.EVENT_STATUS, gone, actor.id, "PENDING"
+    )
+
+    notify = await _check(
+        async_session, HeldTopic.EVENT_STATUS, gone, change, "notify_event_cancelled"
+    )
+
+    notify.assert_not_awaited()
+
+
+async def _role_change(session, member, actor, before, now, origin, **fields):
+    """A member whose role went from `before` to `now`, held."""
+    member.role = now
+    for name, value in fields.items():
+        setattr(member, name, value)
+    await session.commit()
+    change = await hold(
+        session, HeldTopic.MEMBER_ROLE, member.id, actor.id, before, origin
+    )
+    await session.commit()
+    return change
+
+
+@pytest.mark.parametrize(
+    ("origin", "sender"),
+    [
+        (BY_SELF, "notify_board_own_role_changed"),
+        (BY_BOARD, "notify_musician_role_changed"),
+    ],
+)
+async def test_the_last_change_of_a_role_says_who_hears_of_it(
+    async_session, origin, sender
+):
+    fanfare, actor, member = await _band(async_session)
+    change = await _role_change(
+        async_session, member, actor, MusicianRole.MEMBER, MusicianRole.GUEST, origin
+    )
+
+    notify = await _check(
+        async_session, HeldTopic.MEMBER_ROLE, member.id, change, sender
+    )
+
+    notify.assert_awaited_once()
+    assert await _activities(async_session) == []
+
+
+async def test_a_seat_on_the_board_goes_to_the_feed(async_session):
+    fanfare, actor, member = await _band(async_session)
+    change = await _role_change(
+        async_session, member, actor, MusicianRole.MEMBER, MusicianRole.BOARD, BY_BOARD
+    )
+
+    await _check(
+        async_session,
+        HeldTopic.MEMBER_ROLE,
+        member.id,
+        change,
+        "notify_musician_role_changed",
+    )
+
+    assert await _activities(async_session) == [ActivityType.BOARD_GRANTED]
+
+
+async def test_a_role_put_back_or_a_member_gone_reaches_nobody(async_session):
+    fanfare, actor, member = await _band(async_session)
+    change = await _role_change(
+        async_session, member, actor, MusicianRole.MEMBER, MusicianRole.MEMBER, BY_BOARD
+    )
+    put_back = await _check(
+        async_session,
+        HeldTopic.MEMBER_ROLE,
+        member.id,
+        change,
+        "notify_musician_role_changed",
+    )
+    change = await _role_change(
+        async_session,
+        member,
+        actor,
+        MusicianRole.MEMBER,
+        MusicianRole.GUEST,
+        BY_BOARD,
+        left_at=datetime.now(UTC),
+    )
+    gone = await _check(
+        async_session,
+        HeldTopic.MEMBER_ROLE,
+        member.id,
+        change,
+        "notify_musician_role_changed",
+    )
+    unknown = uuid4()
+    change = await _held(
+        async_session, HeldTopic.MEMBER_ROLE, unknown, actor.id, MusicianRole.MEMBER
+    )
+    missing = await _check(
+        async_session,
+        HeldTopic.MEMBER_ROLE,
+        unknown,
+        change,
+        "notify_musician_role_changed",
+    )
+
+    put_back.assert_not_awaited()
+    gone.assert_not_awaited()
+    missing.assert_not_awaited()
+
+
+async def test_the_detail_follows_the_last_change(async_session):
+    fanfare, actor, member = await _band(async_session)
+    await hold(
+        async_session, HeldTopic.MEMBER_ROLE, member.id, actor.id, "MEMBER", BY_SELF
+    )
+    await hold(
+        async_session, HeldTopic.MEMBER_ROLE, member.id, actor.id, "GUEST", BY_BOARD
+    )
+    await async_session.commit()
+
+    [row] = await _rows(async_session)
+    await async_session.refresh(row)
+    assert (row.before, row.detail) == ("MEMBER", BY_BOARD)
+
+
+async def _stale(session):
+    """Age every held notification well past its wait."""
+    long_ago = datetime.now(UTC) - timedelta(hours=1)
+    await session.execute(
+        text("UPDATE pending_notification SET updated_at = :at"), {"at": long_ago}
+    )
+    await session.commit()
+
+
+async def _new_event(session, fanfare, now, days=3):
+    """An event whose status is now `now`."""
+    event = EventFactory(
+        fanfare_id=fanfare.id,
+        start_date=datetime.now(UTC) + timedelta(days=days),
+        confirmation_status=now,
+    )
+    session.add(event)
+    await session.commit()
+    return event
+
+
+async def _someone(session):
+    """Another user, who changes the status of an event."""
+    user = UserFactory()
+    session.add(user)
+    await session.commit()
+    return user.id
+
+
+async def test_a_change_joins_a_creation_that_waits(async_session):
+    """The creation waits again, from the change, and keeps its author."""
+    fanfare, creator, _ = await _band(async_session)
+    canceller = await _someone(async_session)
+    event = await _new_event(async_session, fanfare, "CANCELLED")
+    first = await _held(async_session, HeldTopic.EVENT_CREATED, event.id, creator.id)
+
+    topic, change = await hold_change(
+        async_session,
+        HeldTopic.EVENT_CREATED,
+        HeldTopic.EVENT_STATUS,
+        event.id,
+        canceller,
+        "PENDING",
+    )
+    await async_session.commit()
+    stale_check = await _check(
+        async_session,
+        HeldTopic.EVENT_CREATED,
+        event.id,
+        first,
+        "notify_event_cancelled",
+    )
+
+    [row] = await _rows(async_session)
+    await async_session.refresh(row)
+    assert topic == HeldTopic.EVENT_CREATED
+    assert row.change_id == change != first
+    assert (row.actor_user_id, row.detail) == (creator.id, str(canceller))
+    stale_check.assert_not_awaited()
+
+
+async def test_a_change_after_the_creation_was_told_waits_on_its_own(async_session):
+    fanfare, actor, _ = await _band(async_session)
+    event = await _new_event(async_session, fanfare, "CONFIRMED")
+
+    topic, change = await hold_change(
+        async_session,
+        HeldTopic.EVENT_CREATED,
+        HeldTopic.EVENT_STATUS,
+        event.id,
+        actor.id,
+        "PENDING",
+    )
+    await async_session.commit()
+    notify = await _check(
+        async_session, topic, event.id, change, "notify_event_confirmed"
+    )
+
+    assert topic == HeldTopic.EVENT_STATUS
+    notify.assert_awaited_once()
+
+
+async def test_a_creation_whose_check_was_lost_is_told_with_the_next_change(
+    async_session,
+):
+    """Nobody heard of the event: it is new, and its deletion would reach only
+    who answered present."""
+    fanfare, actor, _ = await _band(async_session)
+    event = await _new_event(async_session, fanfare, "CONFIRMED")
+    event_id, actor_id = event.id, actor.id
+    await _held(async_session, HeldTopic.EVENT_CREATED, event_id, actor_id)
+    await _stale(async_session)
+    assert await release(async_session, HeldTopic.EVENT_CREATED, event_id) is True
+    await async_session.rollback()
+
+    topic, change = await hold_change(
+        async_session,
+        HeldTopic.EVENT_CREATED,
+        HeldTopic.EVENT_STATUS,
+        event_id,
+        actor_id,
+        "PENDING",
+    )
+    await async_session.commit()
+    notify = await _check(
+        async_session, topic, event_id, change, "notify_event_created"
+    )
+
+    assert topic == HeldTopic.EVENT_CREATED
+    notify.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("before", "now", "changed_by", "told", "feed"),
+    [
+        # Cancelled while it waited: only who answered present hears of it.
+        ("PENDING", "CANCELLED", "other", "cancelled", [ActivityType.EVENT_CANCELLED]),
+        # Cancelled, then put back: simply new.
+        ("PENDING", "PENDING", "other", "created", []),
+        # Confirmed while it waited: new, then confirmed to who answered.
+        ("PENDING", "CONFIRMED", "other", "confirmed", [ActivityType.EVENT_CONFIRMED]),
+        # Created confirmed: simply new.
+        ("CONFIRMED", "CONFIRMED", None, "created", []),
+        # Cancelled already, as nobody was told: no news.
+        ("CANCELLED", "CANCELLED", None, None, []),
+    ],
+)
+async def test_a_new_event_is_told_as_it_stands(
+    async_session, before, now, changed_by, told, feed
+):
+    fanfare, creator, _ = await _band(async_session)
+    other = await _someone(async_session)
+    event = await _new_event(async_session, fanfare, now)
+    change = await _held(
+        async_session, HeldTopic.EVENT_CREATED, event.id, creator.id, before
+    )
+    if changed_by:
+        _, change = await hold_change(
+            async_session,
+            HeldTopic.EVENT_CREATED,
+            HeldTopic.EVENT_STATUS,
+            event.id,
+            other,
+            before,
+        )
+        await async_session.commit()
+    status_user = other if changed_by else creator.id
+
+    with (
+        patch.object(
+            held_notifications, "notify_event_created", new_callable=AsyncMock
+        ) as created,
+        patch.object(
+            held_notifications, "notify_event_cancelled", new_callable=AsyncMock
+        ) as cancelled,
+        patch.object(
+            held_notifications, "notify_event_confirmed", new_callable=AsyncMock
+        ) as confirmed,
+    ):
+        await run_held_check(async_session, HeldTopic.EVENT_CREATED, event.id, change)
+
+    assert (confirmed.await_args.args[1:] if confirmed.await_count else None) == (
+        (event.id, ANY, status_user) if told == "confirmed" else None
+    )
+    if told is None:
+        created.assert_not_awaited()
+        cancelled.assert_not_awaited()
+    elif told == "cancelled":
+        created.assert_not_awaited()
+        _session, event_id, _mention, _fanfare, actor = cancelled.await_args.args
+        assert (event_id, actor, cancelled.await_args.kwargs) == (
+            event.id,
+            status_user,
+            {"board": False},
+        )
+    else:
+        cancelled.assert_not_awaited()
+        assert created.await_args.args[3] == creator.id
+        # Who changed its status knows of it too.
+        assert created.await_args.kwargs == {"also_knows": status_user}
+    activities = (await async_session.execute(select(Activity))).scalars().all()
+    assert [(a.type, a.actor_id) for a in activities] == [
+        (kind, status_user) for kind in feed
+    ]
+
+
+async def test_a_new_event_over_still_records_its_status(async_session):
+    """An event entered after the fact sends no push, but the feed keeps
+    the status change."""
+    fanfare, creator, _ = await _band(async_session)
+    event = await _new_event(async_session, fanfare, "CONFIRMED", days=-7)
+    change = await _held(async_session, HeldTopic.EVENT_CREATED, event.id, creator.id)
+
+    notify = await _check(
+        async_session, HeldTopic.EVENT_CREATED, event.id, change, "notify_event_created"
+    )
+
+    notify.assert_not_awaited()
+    assert await _activities(async_session) == [ActivityType.EVENT_CONFIRMED]
+
+
+async def test_an_archive_joins_a_piece_that_waits(async_session):
+    """A piece archived, then brought back, before anyone heard of it is
+    simply new."""
+    fanfare, creator, member = await _band(async_session)
+    piece = PieceFactory(fanfare_id=fanfare.id, title="Zombie", is_active=True)
+    async_session.add(piece)
+    await async_session.commit()
+    await _held(async_session, HeldTopic.PIECE_CREATED, piece.id, creator.id, True)
+    for before in (True, False):
+        topic, change = await hold_change(
+            async_session,
+            HeldTopic.PIECE_CREATED,
+            HeldTopic.PIECE_STATE,
+            piece.id,
+            member.user_id,
+            before,
+        )
+        await async_session.commit()
+
+    notify = await _check(
+        async_session, topic, piece.id, change, "notify_library_change"
+    )
+
+    assert topic == HeldTopic.PIECE_CREATED
+    assert notify.await_args.args[1:] == (
+        PIECE_CREATED,
+        fanfare.id,
+        "Zombie",
+        creator.id,
+    )
+
+
+async def test_a_change_landing_as_the_creation_commits_comes_after_it(
+    async_session, monkeypatch
+):
+    """The check reads the event before its row goes. A cancellation landing
+    just after comes later: the band hears of a new event, then of its
+    cancellation, from the cancellation's own check."""
+    fanfare, creator, _ = await _band(async_session)
+    event = await _new_event(async_session, fanfare, "PENDING")
+    change = await _held(async_session, HeldTopic.EVENT_CREATED, event.id, creator.id)
+    original = async_session.commit
+
+    async def commit_then_cancel():
+        """Commit, then let a cancellation land, once."""
+        monkeypatch.setattr(async_session, "commit", original)
+        await original()
+        await async_session.execute(
+            text("UPDATE event SET confirmation_status = 'CANCELLED' WHERE id = :id"),
+            {"id": event_id.hex},
+        )
+        await original()
+
+    monkeypatch.setattr(async_session, "commit", commit_then_cancel)
+    event_id = event.id
+    # The worker starts with an empty session.
+    async_session.expunge_all()
+
+    created = await _check(
+        async_session, HeldTopic.EVENT_CREATED, event_id, change, "notify_event_created"
+    )
+
+    created.assert_awaited_once()
+    assert await _activities(async_session) == []
+
+
+async def test_an_event_put_back_after_a_cancellation_nobody_heard_of_is_new(
+    async_session,
+):
+    """Cancelled before the band heard of it, then put back much later: the
+    band hears of a new event, from who created it."""
+    fanfare, creator, _ = await _band(async_session)
+    event = await _new_event(async_session, fanfare, "CANCELLED")
+    change = await _held(async_session, HeldTopic.EVENT_CREATED, event.id, creator.id)
+    await _check(
+        async_session,
+        HeldTopic.EVENT_CREATED,
+        event.id,
+        change,
+        "notify_event_cancelled",
+    )
+    await async_session.execute(
+        text("UPDATE event SET confirmation_status = 'PENDING' WHERE id = :id"),
+        {"id": event.id.hex},
+    )
+    await _stale(async_session)
+
+    topic, change = await hold_change(
+        async_session,
+        HeldTopic.EVENT_CREATED,
+        HeldTopic.EVENT_STATUS,
+        event.id,
+        creator.id,
+        "CANCELLED",
+    )
+    await async_session.commit()
+    async_session.expunge_all()
+    created = await _check(
+        async_session, topic, event.id, change, "notify_event_created"
+    )
+
+    assert topic == HeldTopic.EVENT_CREATED
+    created.assert_awaited_once()
+    assert await _rows(async_session) == []
+
+
+async def test_a_piece_restored_after_an_archive_nobody_heard_of_is_new(
+    async_session,
+):
+    fanfare, creator, member = await _band(async_session)
+    piece = PieceFactory(fanfare_id=fanfare.id, title="Zombie", is_active=False)
+    async_session.add(piece)
+    await async_session.commit()
+    change = await _held(
+        async_session, HeldTopic.PIECE_CREATED, piece.id, creator.id, True
+    )
+    [waiting] = await _rows(async_session)
+    quiet = await _check(
+        async_session,
+        HeldTopic.PIECE_CREATED,
+        piece.id,
+        change,
+        "notify_library_change",
+    )
+    [untold] = await _rows(async_session)
+    piece.is_active = True
+    await async_session.commit()
+
+    topic, change = await hold_change(
+        async_session,
+        HeldTopic.PIECE_CREATED,
+        HeldTopic.PIECE_STATE,
+        piece.id,
+        member.user_id,
+        False,
+    )
+    await async_session.commit()
+    told = await _check(async_session, topic, piece.id, change, "notify_library_change")
+
+    quiet.assert_not_awaited()
+    # The same row, written over in place: a restore waiting on it joins it.
+    assert (untold.id, untold.before) == (waiting.id, False)
+    assert told.await_args.args[1:] == (PIECE_CREATED, fanfare.id, "Zombie", creator.id)
+    assert told.await_args.kwargs == {"also_knows": member.user_id}

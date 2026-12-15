@@ -9,10 +9,9 @@ Feature: Push notifications
   changes — are always delivered and cannot be muted.
 
   The pieces category covers the library: a new piece, a new setlist, a piece
-  archived or back from the archives. They go to every member but the author.
-  A new piece or setlist reaches the band 30 seconds after it was made, if it
-  still stands. An archive is sent at once, unless the band has not heard of
-  the piece yet.
+  archived or back from the archives. They go to every member but the author,
+  30 seconds after the last change and only if it still stands: a piece
+  archived by mistake and put back at once reaches nobody.
 
   # Later, perhaps: wait a few minutes and send one notification for changes
   # made in a row, such as twenty pieces added one after the other.

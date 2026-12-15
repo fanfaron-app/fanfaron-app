@@ -78,6 +78,8 @@ async def evaluate_event_notification_impl(event_id: str) -> None:
 evaluate_event_notification = dramatiq.actor(evaluate_event_notification_impl)
 
 
+# Kept for one release, with the columns they read: the checks queued before
+# the held notifications still run. New changes go through `schedule_held`.
 async def evaluate_event_status_impl(
     event_id: str, change_id: str, actor_user_id: str
 ) -> None:

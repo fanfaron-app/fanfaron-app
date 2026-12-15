@@ -436,3 +436,88 @@ async def test_role_check_leaves_a_newer_change_to_its_own_check(
         )
         == newer
     )
+
+
+# The status and role checks below stay for one release, for the checks queued
+# before the held notifications. Their tests go with them.
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("days", "before", "now", "sent"),
+    [
+        (7, "PENDING", "CANCELLED", "cancelled"),
+        (7, "PENDING", "CONFIRMED", "confirmed"),
+        (7, "PENDING", "PENDING", None),
+        (7, "CONFIRMED", "PENDING", None),
+        (-7, "PENDING", "CANCELLED", None),
+    ],
+)
+async def test_a_status_check_queued_before_the_held_notifications_still_runs(
+    async_session, days, before, now, sent
+):
+    _, event, musician = await _make_event(async_session, start_offset_days=days)
+    change = uuid4()
+    event.status_before_change = before
+    event.status_change_id = change
+    event.confirmation_status = now
+    await async_session.commit()
+
+    with (
+        patch(
+            "fanfaron.services.event_notifications.notify_event_cancelled",
+            new_callable=AsyncMock,
+        ) as cancelled,
+        patch(
+            "fanfaron.services.event_notifications.notify_event_confirmed",
+            new_callable=AsyncMock,
+        ) as confirmed,
+    ):
+        await run_event_status_check(async_session, event.id, change, musician.user_id)
+
+    assert (cancelled.await_count, confirmed.await_count) == (
+        sent == "cancelled",
+        sent == "confirmed",
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("now", "by_self", "left", "sent"),
+    [
+        (MusicianRole.GUEST, True, False, "board"),
+        (MusicianRole.GUEST, False, False, "member"),
+        (MusicianRole.BOARD, False, False, "member"),
+        (MusicianRole.GUEST, False, True, None),
+        (MusicianRole.MEMBER, False, False, None),
+    ],
+)
+async def test_a_role_check_queued_before_the_held_notifications_still_runs(
+    async_session, now, by_self, left, sent
+):
+    _, _, musician = await _make_event(async_session)
+    change = uuid4()
+    musician.role_before_change = MusicianRole.MEMBER
+    musician.role_change_id = change
+    musician.role = now
+    musician.left_at = datetime.now(UTC) if left else None
+    await async_session.commit()
+
+    with (
+        patch(
+            "fanfaron.services.member_notifications.notify_board_own_role_changed",
+            new_callable=AsyncMock,
+        ) as board,
+        patch(
+            "fanfaron.services.member_notifications.notify_musician_role_changed",
+            new_callable=AsyncMock,
+        ) as member,
+    ):
+        await run_role_check(
+            async_session, musician.id, change, musician.user_id, by_self=by_self
+        )
+
+    assert (board.await_count, member.await_count) == (
+        sent == "board",
+        sent == "member",
+    )

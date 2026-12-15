@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from functools import cache
 from typing import Any
 from uuid import UUID
@@ -318,9 +318,11 @@ async def notify_musicians(
     kind: NotificationKind,
     body: Body,
     data: dict[str, str] | None = None,
-    exclude_user_id: UUID | None = None,
+    exclude_user_ids: Collection[UUID] = (),
 ) -> None:
     """Send push notifications to a list of musicians, respecting preferences.
+
+    The users excluded are those who made the change: they know of it.
 
     Each notification shows the musician's band: its name before the title, and
     its logo as the picture. It is written in the user's language. A user gets
@@ -347,7 +349,7 @@ async def notify_musicians(
         # language and time zone to write it in
         recipients: dict[UUID, tuple[Fanfare, str, ZoneInfo]] = {}
         for musician in musicians:
-            if exclude_user_id and musician.user_id == exclude_user_id:
+            if musician.user_id in exclude_user_ids:
                 continue
             # Nothing a demo band does reaches anyone's phone.
             if musician.fanfare.is_demo:
@@ -473,15 +475,20 @@ async def notify_event_created(
     fanfare_id: UUID,
     event: EventMention,
     actor_user_id: UUID,
+    also_knows: UUID | None = None,
 ) -> None:
-    """Notify all active musicians that a new event was created."""
+    """Notify all active musicians that a new event was created.
+
+    `also_knows` made a later change to it, such as putting it back: they are
+    not told either.
+    """
     musician_ids = await _get_roster_musician_ids(session, fanfare_id)
     await notify_musicians(
         session,
         musician_ids,
         EVENT_CREATED,
         event.render,
-        exclude_user_id=actor_user_id,
+        exclude_user_ids={actor_user_id, also_knows or actor_user_id},
     )
 
 
@@ -491,19 +498,25 @@ async def notify_event_cancelled(
     event: EventMention,
     fanfare_id: UUID,
     actor_user_id: UUID,
+    *,
+    board: bool = True,
 ) -> None:
-    """Notify PRESENT musicians + board that an event was cancelled."""
+    """Notify PRESENT musicians + board that an event was cancelled.
+
+    Without `board`, only the musicians who answered present: the others never
+    heard of the event.
+    """
     present_ids = await _get_attending_musician_ids(
         session, event_id, [AttendanceStatus.PRESENT]
     )
-    board_ids = await _get_board_musician_ids(session, fanfare_id)
+    board_ids = await _get_board_musician_ids(session, fanfare_id) if board else []
     all_ids = list(set(present_ids) | set(board_ids))
     await notify_musicians(
         session,
         all_ids,
         EVENT_CANCELLED,
         event.render,
-        exclude_user_id=actor_user_id,
+        exclude_user_ids=(actor_user_id,),
     )
 
 
@@ -522,7 +535,7 @@ async def notify_event_confirmed(
         attending_ids,
         EVENT_CONFIRMED,
         event.render,
-        exclude_user_id=actor_user_id,
+        exclude_user_ids=(actor_user_id,),
     )
 
 
@@ -540,7 +553,7 @@ async def notify_event_deleted(
         all_ids,
         EVENT_DELETED,
         event.render,
-        exclude_user_id=actor_user_id,
+        exclude_user_ids=(actor_user_id,),
     )
 
 
@@ -557,7 +570,7 @@ async def notify_announcement_created(
         musician_ids,
         ANNOUNCEMENT_CREATED,
         Verbatim(title_or_content),
-        exclude_user_id=actor_user_id,
+        exclude_user_ids=(actor_user_id,),
     )
 
 
@@ -567,16 +580,21 @@ async def notify_library_change(
     fanfare_id: UUID,
     name: str,
     actor_user_id: UUID,
+    also_knows: UUID | None = None,
 ) -> None:
     """Tell the band about a change to its library: a new piece or setlist, or
-    a piece archived or back from the archives. The text is its name."""
+    a piece archived or back from the archives. The text is its name.
+
+    `also_knows` made a later change to it, such as bringing a new piece back
+    from the archives: they are not told either.
+    """
     musician_ids = await _get_roster_musician_ids(session, fanfare_id)
     await notify_musicians(
         session,
         musician_ids,
         kind,
         Verbatim(name),
-        exclude_user_id=actor_user_id,
+        exclude_user_ids={actor_user_id, also_knows or actor_user_id},
     )
 
 
@@ -597,7 +615,7 @@ async def notify_deletion_requested(
         musician_ids,
         DELETION_REQUESTED,
         _DELETION_REQUESTED_BODY.bind(fanfare=fanfare_name),
-        exclude_user_id=actor_user_id,
+        exclude_user_ids=(actor_user_id,),
     )
 
 
@@ -614,7 +632,7 @@ async def notify_deletion_cancelled(
         musician_ids,
         DELETION_CANCELLED,
         _DELETION_CANCELLED_BODY.bind(fanfare=fanfare_name),
-        exclude_user_id=actor_user_id,
+        exclude_user_ids=(actor_user_id,),
     )
 
 
@@ -635,7 +653,7 @@ async def notify_board_attendance_set(
         [target_musician_id],
         ATTENDANCE_SET,
         _about_event(_ATTENDANCE_UPDATED_BODY, event),
-        exclude_user_id=actor_user_id,
+        exclude_user_ids=(actor_user_id,),
     )
 
 
@@ -705,7 +723,7 @@ async def notify_expense_submitted(
             description=expense_label(expense) or NO_CATEGORY,
             amount=Amount(expense.amount),
         ),
-        exclude_user_id=actor_user_id,
+        exclude_user_ids=(actor_user_id,),
     )
 
 
@@ -756,7 +774,7 @@ async def notify_board_own_role_changed(
         board_ids,
         LINE_UP_CHANGE,
         _SELF_ROLE_MESSAGES[new_role].bind(name=musician_name),
-        exclude_user_id=actor_user_id,
+        exclude_user_ids=(actor_user_id,),
     )
 
 
@@ -776,7 +794,7 @@ async def notify_musician_left(
         board_ids,
         MUSICIAN_LEFT,
         _MUSICIAN_LEFT_BODY.bind(name=musician_name),
-        exclude_user_id=actor_user_id,
+        exclude_user_ids=(actor_user_id,),
     )
 
 

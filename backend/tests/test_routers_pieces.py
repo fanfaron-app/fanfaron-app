@@ -13,16 +13,11 @@ from sqlmodel import select
 from fanfaron.config import settings
 from fanfaron.database import get_session
 from fanfaron.main import app
-from fanfaron.models import HeldTopic, Instrument, MusicianRole
+from fanfaron.models import HeldTopic, Instrument, MusicianRole, PendingNotification
 from fanfaron.routers import pieces
 from fanfaron.routers.dependencies import get_redis
 from fanfaron.services import held_notifications, storage
-from fanfaron.services.held_notifications import hold
-from fanfaron.services.notification_kinds import (
-    PIECE_ARCHIVED,
-    PIECE_CREATED,
-    PIECE_RESTORED,
-)
+from fanfaron.services.notification_kinds import PIECE_CREATED
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests import files
 from tests.factories import (
@@ -2285,13 +2280,12 @@ async def test_a_new_piece_is_announced_to_the_band(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("was_active", "is_active", "kind"),
-    [(True, "false", PIECE_ARCHIVED), (False, "true", PIECE_RESTORED)],
+    ("was_active", "is_active"), [(True, "false"), (False, "true")]
 )
-async def test_the_archives_reach_the_band(
-    test_client, async_session, fake_redis, was_active, is_active, kind
+async def test_the_archives_wait_before_reaching_the_band(
+    test_client, async_session, fake_redis, was_active, is_active
 ):
-    """Archiving a piece, or bringing it back, tells the band."""
+    """Archiving a piece, or bringing it back, holds the news for later."""
     fanfare, user, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -2300,14 +2294,39 @@ async def test_the_archives_reach_the_band(
         async_session, fanfare.id, "Zombie", [(None, [trumpet])], is_active=was_active
     )
 
-    with patch.object(pieces, "notify_library_change", new=AsyncMock()) as notify:
+    with patch.object(pieces, "schedule_held", new_callable=AsyncMock) as schedule:
         await test_client.patch(
             f"/api/fanfare/{fanfare.slug}/pieces/{piece.id}",
             data={"title": "Zombie", "is_active": is_active},
         )
 
-    _session, sent, fanfare_id, name, actor = notify.await_args.args
-    assert (sent, fanfare_id, name, actor) == (kind, fanfare.id, "Zombie", user.id)
+    held = (await async_session.execute(select(PendingNotification))).scalar_one()
+    assert (held.topic, held.subject_id) == (HeldTopic.PIECE_STATE, piece.id)
+    assert (held.before, held.actor_user_id) == (was_active, user.id)
+    schedule.assert_awaited_once_with(HeldTopic.PIECE_STATE, piece.id, held.change_id)
+
+
+@pytest.mark.asyncio
+async def test_an_undone_archive_keeps_the_state_before_the_first_tap(
+    test_client, async_session, fake_redis
+):
+    """Archiving then restoring at once leaves the first state for the check."""
+    fanfare, _, _ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
+    piece = await _seed_piece(async_session, fanfare.id, "Zombie", [(None, [trumpet])])
+    url = f"/api/fanfare/{fanfare.slug}/pieces/{piece.id}"
+
+    with patch.object(pieces, "schedule_held", new_callable=AsyncMock) as schedule:
+        await test_client.patch(url, data={"title": "Zombie", "is_active": "false"})
+        await test_client.patch(url, data={"title": "Zombie", "is_active": "true"})
+
+    held = (await async_session.execute(select(PendingNotification))).scalar_one()
+    await async_session.refresh(held)
+    first, last = (call.args[2] for call in schedule.await_args_list)
+    assert held.before is True
+    assert first != last == held.change_id
 
 
 @pytest.mark.asyncio
@@ -2324,31 +2343,8 @@ async def test_an_edit_that_keeps_the_piece_where_it_is_tells_nobody(
     )
     url = f"/api/fanfare/{fanfare.slug}/pieces/{piece.id}"
 
-    with patch.object(pieces, "notify_library_change", new=AsyncMock()) as notify:
+    with patch.object(pieces, "schedule_held", new_callable=AsyncMock) as schedule:
         await test_client.patch(url, data={"title": "Zombie (v2)"})
         await test_client.patch(url, data={"title": "Zombie", "is_active": "false"})
 
-    notify.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_an_archive_while_the_piece_is_new_tells_nobody(
-    test_client, async_session, fake_redis
-):
-    """While the band has not heard of a piece, archiving it is no news: its
-    creation check tells what stands."""
-    fanfare, user, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
-    )
-    trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
-    piece = await _seed_piece(async_session, fanfare.id, "Zombie", [(None, [trumpet])])
-    await hold(async_session, HeldTopic.PIECE_CREATED, piece.id, user.id)
-    await async_session.commit()
-
-    with patch.object(pieces, "notify_library_change", new=AsyncMock()) as notify:
-        await test_client.patch(
-            f"/api/fanfare/{fanfare.slug}/pieces/{piece.id}",
-            data={"title": "Zombie", "is_active": "false"},
-        )
-
-    notify.assert_not_awaited()
+    schedule.assert_not_awaited()

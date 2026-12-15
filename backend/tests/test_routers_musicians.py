@@ -1,6 +1,6 @@
 from datetime import UTC, date, datetime, timedelta
 from unittest.mock import ANY, AsyncMock, patch
-from uuid import uuid7
+from uuid import uuid4, uuid7
 
 import fakeredis.aioredis
 import pytest
@@ -25,6 +25,7 @@ from fanfaron.models import (
     InvitationOutcome,
     Musician,
     MusicianRole,
+    PendingNotification,
     Rhythm,
     Subscription,
     SubscriptionStatus,
@@ -2799,7 +2800,7 @@ async def test_self_service_role_change_notifies_the_board(
 
     await _auth_client(test_client, fake_redis, member.user_id)
     with patch(
-        "fanfaron.services.member_notifications.notify_board_own_role_changed",
+        "fanfaron.services.held_notifications.notify_board_own_role_changed",
         new_callable=AsyncMock,
     ) as notify:
         response = await test_client.patch(
@@ -2820,6 +2821,32 @@ async def test_self_service_role_change_notifies_the_board(
 
 
 @pytest.mark.asyncio
+async def test_a_role_burst_begun_before_the_deploy_carries_on(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A burst begun on the old columns keeps its role before, and its old
+    check finds nothing to do. Goes with the columns."""
+    fanfare, board, member, _guest = await _band_with_guest(
+        async_session, fake_redis, test_client
+    )
+    member.role = MusicianRole.GUEST
+    member.role_before_change = MusicianRole.BOARD
+    member.role_change_id = uuid4()
+    await async_session.commit()
+
+    await _auth_client(test_client, fake_redis, board.user_id)
+    await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/musicians/{member.id}",
+        json={"role": "MEMBER"},
+    )
+
+    held = (await async_session.execute(select(PendingNotification))).scalar_one()
+    await async_session.refresh(member)
+    assert held.before == MusicianRole.BOARD
+    assert (member.role_before_change, member.role_change_id) == (None, None)
+
+
+@pytest.mark.asyncio
 async def test_a_role_put_right_at_once_reaches_nobody(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
 ):
@@ -2831,7 +2858,7 @@ async def test_a_role_put_right_at_once_reaches_nobody(
 
     await _auth_client(test_client, fake_redis, board.user_id)
     with patch(
-        "fanfaron.services.member_notifications.notify_musician_role_changed",
+        "fanfaron.services.held_notifications.notify_musician_role_changed",
         new_callable=AsyncMock,
     ) as notify:
         for role in ("GUEST", "MEMBER"):
@@ -2845,8 +2872,8 @@ async def test_a_role_put_right_at_once_reaches_nobody(
     notify.assert_not_awaited()
     activities = (await async_session.execute(select(Activity))).scalars().all()
     assert activities == []
-    await async_session.refresh(member)
-    assert member.role_before_change is None
+    held = (await async_session.execute(select(PendingNotification))).scalars().all()
+    assert held == []
 
 
 @pytest.mark.asyncio
@@ -2863,7 +2890,7 @@ async def test_a_role_changed_twice_announces_the_last_one(
 
     await _auth_client(test_client, fake_redis, board.user_id)
     with patch(
-        "fanfaron.services.member_notifications.notify_musician_role_changed",
+        "fanfaron.services.held_notifications.notify_musician_role_changed",
         new_callable=AsyncMock,
     ) as notify:
         for role in ("MEMBER", "GUEST"):
@@ -2932,7 +2959,7 @@ async def test_self_service_without_a_role_change_stays_quiet(
 
     await _auth_client(test_client, fake_redis, member.user_id)
     with patch(
-        "fanfaron.services.member_notifications.notify_board_own_role_changed",
+        "fanfaron.services.held_notifications.notify_board_own_role_changed",
         new_callable=AsyncMock,
     ) as notify:
         response = await test_client.patch(
@@ -3312,7 +3339,7 @@ async def test_a_member_who_left_meanwhile_is_not_told_their_new_role(
     async_session.add(member)
     await async_session.commit()
     with patch(
-        "fanfaron.services.member_notifications.notify_musician_role_changed",
+        "fanfaron.services.held_notifications.notify_musician_role_changed",
         new_callable=AsyncMock,
     ) as notify:
         await debounced.settle(async_session)
@@ -3337,7 +3364,7 @@ async def test_a_board_member_stepping_down_through_the_board_route_is_recorded(
 
     await _auth_client(test_client, fake_redis, board.user_id)
     with patch(
-        "fanfaron.services.member_notifications.notify_board_own_role_changed",
+        "fanfaron.services.held_notifications.notify_board_own_role_changed",
         new_callable=AsyncMock,
     ) as line_up:
         response = await test_client.patch(
@@ -3917,7 +3944,7 @@ async def test_accepting_the_board_invitation_seats_the_member(
     instrument = member.primary_instrument_id
 
     with patch(
-        "fanfaron.services.member_notifications.notify_board_own_role_changed",
+        "fanfaron.services.held_notifications.notify_board_own_role_changed",
         new_callable=AsyncMock,
     ) as notify:
         response = await test_client.post(

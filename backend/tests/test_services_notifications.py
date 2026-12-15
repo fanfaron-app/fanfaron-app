@@ -475,7 +475,7 @@ async def test_notify_skips_musician_with_disabled_preference(
 
 @pytest.mark.asyncio
 async def test_notify_skips_actor(async_session: AsyncSession):
-    """The actor (exclude_user_id) should not receive notifications."""
+    """The actor (exclude_user_ids) should not receive notifications."""
     user = UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
@@ -498,7 +498,7 @@ async def test_notify_skips_actor(async_session: AsyncSession):
             [musician.id],
             EVENT_CREATED,
             Verbatim("Body"),
-            exclude_user_id=user.id,
+            exclude_user_ids=(user.id,),
         )
         mock_fcm.assert_not_called()
 
@@ -1689,3 +1689,36 @@ async def test_a_held_notification_reaches_a_board_member(
     _token, sent_title, sent_body = mock_fcm.call_args.args[:3]
     assert sent_title == title
     assert body is None or sent_body == body
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sender", ["event", "library"])
+async def test_a_new_thing_spares_who_brought_it_back(async_session, sender):
+    """Who created it and who brought it back both know of it."""
+    fanfare = FanfareFactory()
+    async_session.add(fanfare)
+    await async_session.commit()
+    creator, restorer = uuid4(), uuid4()
+
+    with patch(
+        "fanfaron.services.notifications.notify_musicians", new_callable=AsyncMock
+    ) as notify:
+        if sender == "event":
+            await notify_event_created(
+                async_session,
+                fanfare.id,
+                _mention(Verbatim("Gig")),
+                creator,
+                also_knows=restorer,
+            )
+        else:
+            await notify_library_change(
+                async_session,
+                PIECE_CREATED,
+                fanfare.id,
+                "Zombie",
+                creator,
+                also_knows=restorer,
+            )
+
+    assert notify.await_args.kwargs["exclude_user_ids"] == {creator, restorer}

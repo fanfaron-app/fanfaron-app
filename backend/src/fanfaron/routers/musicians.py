@@ -1,7 +1,7 @@
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Literal
-from uuid import UUID, uuid7
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, status
 from pydantic import Field, model_validator
@@ -50,7 +50,7 @@ from fanfaron.services.activity import (
 )
 from fanfaron.services.billing import pays_for
 from fanfaron.services.departure import drop_upcoming_answers, recheck_line_ups
-from fanfaron.services.held_notifications import hold
+from fanfaron.services.held_notifications import BY_BOARD, BY_SELF, hold
 from fanfaron.services.identifier import NormalizedIdentifier
 from fanfaron.services.invitations import (
     EXPIRED_SHOWN,
@@ -83,7 +83,7 @@ from fanfaron.services.visibility import (
     visible_logistics,
     visible_name,
 )
-from fanfaron.tasks import evaluate_role, schedule_debounced, schedule_held
+from fanfaron.tasks import schedule_held
 
 router = APIRouter(prefix="/api/fanfare/{slug}", tags=["musicians"])
 
@@ -357,6 +357,18 @@ def _serialize_invitation(
     )
 
 
+def _role_before(musician: Musician, old_role: MusicianRole) -> MusicianRole:
+    """The role before a burst of changes.
+
+    A burst begun before held notifications keeps its role before, and the
+    check it queued then finds nothing to do. Goes with the columns.
+    """
+    before = musician.role_before_change or old_role
+    musician.role_before_change = None
+    musician.role_change_id = None
+    return before
+
+
 async def _pending_invitations(
     session: DbSession, fanfare_id: UUID
 ) -> list[Invitation]:
@@ -467,17 +479,6 @@ async def _own_invitation(
     return invitation
 
 
-def _note_role_change(musician: Musician, old_role: MusicianRole) -> None:
-    """Record a role change for the check that announces it once edits settle.
-
-    The first change of a burst keeps the role from before it. Each change
-    stamps a new change id, so only the check queued by the last one acts.
-    """
-    if musician.role_before_change is None:
-        musician.role_before_change = old_role
-    musician.role_change_id = uuid7()
-
-
 async def _guard_line_up_change(
     session: DbSession,
     fanfare_id: UUID,
@@ -568,16 +569,17 @@ async def _join_board(
         )
     old_role = member.role
     musician = await join_band(session, invitation)
-    _note_role_change(musician, old_role)
+    held_role = await hold(
+        session,
+        HeldTopic.MEMBER_ROLE,
+        musician.id,
+        user.id,
+        before=_role_before(musician, old_role),
+        detail=BY_SELF,
+    )
     await session.commit()
     await session.refresh(musician, attribute_names=["user", "primary_instrument"])
-    schedule_debounced(
-        evaluate_role,
-        str(musician.id),
-        str(musician.role_change_id),
-        str(user.id),
-        "self",
-    )
+    await schedule_held(HeldTopic.MEMBER_ROLE, musician.id, held_role)
     return _serialize_musician(musician, viewer_is_board=True, viewer_user_id=user.id)
 
 
@@ -1160,20 +1162,21 @@ async def update_own_musician(
     # The board owns the line-up, so it hears about a member stepping off it —
     # and about them coming back, or its picture would stay stale. It hears
     # once the edits settle, and only if the role changed by then.
-    role_changed = musician.role != old_role
-    if role_changed:
-        _note_role_change(musician, old_role)
+    held_role = None
+    if musician.role != old_role:
+        held_role = await hold(
+            session,
+            HeldTopic.MEMBER_ROLE,
+            musician.id,
+            user.id,
+            before=_role_before(musician, old_role),
+            detail=BY_SELF,
+        )
     session.add(musician)
     await session.commit()
     await session.refresh(musician, attribute_names=["user", "primary_instrument"])
-    if role_changed:
-        schedule_debounced(
-            evaluate_role,
-            str(musician.id),
-            str(musician.role_change_id),
-            str(user.id),
-            "self",
-        )
+    if held_role is not None:
+        await schedule_held(HeldTopic.MEMBER_ROLE, musician.id, held_role)
 
     return _serialize_musician(
         musician, viewer_is_board=musician.is_board, viewer_user_id=user.id
@@ -1358,20 +1361,21 @@ async def update_musician(
     # promotion, demotion and status change. It goes out once the edits
     # settle, and only if the role changed by then: a wrong pick put right at
     # once reaches nobody, and leaves nothing in the feed.
-    role_changed = target.role != old_role
-    if role_changed:
-        _note_role_change(target, old_role)
+    held_role = None
+    if target.role != old_role:
+        held_role = await hold(
+            session,
+            HeldTopic.MEMBER_ROLE,
+            target.id,
+            user.id,
+            before=_role_before(target, old_role),
+            detail=BY_BOARD,
+        )
     session.add(target)
     await session.commit()
     await session.refresh(target, attribute_names=["user", "primary_instrument"])
-    if role_changed:
-        schedule_debounced(
-            evaluate_role,
-            str(target.id),
-            str(target.role_change_id),
-            str(user.id),
-            "board",
-        )
+    if held_role is not None:
+        await schedule_held(HeldTopic.MEMBER_ROLE, target.id, held_role)
     if held_invitation is not None:
         await schedule_held(HeldTopic.BOARD_INVITATION, *held_invitation)
 

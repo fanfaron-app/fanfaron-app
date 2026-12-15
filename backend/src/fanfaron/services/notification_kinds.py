@@ -235,6 +235,7 @@ PIECE_ARCHIVED = NotificationKind(
     category=NotificationCategory.PIECES,
     trigger=backoffice_text("A board member or an arranger archives a piece."),
     recipients=_ROSTER,
+    delay=_DEBOUNCED,
 )
 PIECE_RESTORED = NotificationKind(
     name="piece_restored",
@@ -245,6 +246,7 @@ PIECE_RESTORED = NotificationKind(
         "A board member or an arranger brings a piece back from the archives."
     ),
     recipients=_ROSTER,
+    delay=_DEBOUNCED,
 )
 
 KINDS: dict[str, NotificationKind] = {

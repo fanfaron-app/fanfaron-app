@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import delete
+from sqlalchemy import delete, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
@@ -28,6 +28,7 @@ from fanfaron.models import (
     ExpenseAttachment,
     Fanfare,
     Part,
+    PendingNotification,
     Piece,
     PieceAttachment,
     User,
@@ -157,6 +158,22 @@ async def delete_band_rows(session: AsyncSession, fanfare: Fanfare) -> BandFiles
     private = await _stored_files(session, fanfare.id)
     logo = fanfare.logo
 
+    # No foreign key ties a held notification to its subject. A creation
+    # nobody was told of waits as long as its event stays cancelled or its
+    # piece archived.
+    subjects = (
+        select(Event.id)
+        .where(col(Event.fanfare_id) == fanfare.id)
+        .union(select(Piece.id).where(col(Piece.fanfare_id) == fanfare.id))
+    )
+    await session.execute(
+        delete(PendingNotification).where(
+            or_(
+                col(PendingNotification.subject_id) == fanfare.id,
+                col(PendingNotification.subject_id).in_(subjects),
+            )
+        )
+    )
     # Plain SQL rather than session.delete: the ORM would first try to null the
     # fanfare_id of the rows it holds, which are NOT NULL columns. Straight to
     # the database, the cascades take the whole band down in one statement.

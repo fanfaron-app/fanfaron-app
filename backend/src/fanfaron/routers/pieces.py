@@ -51,15 +51,16 @@ from fanfaron.schemas import DocModel
 from fanfaron.services import filetype, images
 from fanfaron.services.activity import record_piece_added
 from fanfaron.services.attachments import AttachmentResponse, read_valid_files
-from fanfaron.services.held_notifications import hold, is_held
-from fanfaron.services.notification_kinds import PIECE_ARCHIVED, PIECE_RESTORED
-from fanfaron.services.notifications import notify_library_change
+from fanfaron.services.held_notifications import hold, hold_change, release
 from fanfaron.services.search import title_matches
 from fanfaron.services.storage import private_files, window_start
 from fanfaron.services.thumbnails import remove as remove_thumbnail
 from fanfaron.services.thumbnails import thumbnail_url
 from fanfaron.services.visibility import visible_avatar, visible_name
-from fanfaron.tasks import schedule_held, schedule_thumbnail
+from fanfaron.tasks import (
+    schedule_held,
+    schedule_thumbnail,
+)
 
 router = APIRouter(
     prefix="/api/fanfare/{slug}",
@@ -1064,7 +1065,9 @@ async def create_piece(
     await _save_attachments(session, piece.id, attachment_contents)
 
     record_piece_added(session, piece=piece, actor_id=user.id)
-    held = await hold(session, HeldTopic.PIECE_CREATED, piece.id, user.id)
+    held = await hold(
+        session, HeldTopic.PIECE_CREATED, piece.id, user.id, before=piece.is_active
+    )
     await session.commit()
     await schedule_held(HeldTopic.PIECE_CREATED, piece.id, held)
 
@@ -1211,8 +1214,16 @@ async def edit_piece(
         piece.title = body.title
     if not body.partial or body.composer is not None:
         piece.composer = body.composer or None
-    archived = body.is_active is not None and body.is_active != piece.is_active
-    if body.is_active is not None:
+    held_state = None
+    if body.is_active is not None and body.is_active != piece.is_active:
+        held_state = await hold_change(
+            session,
+            HeldTopic.PIECE_CREATED,
+            HeldTopic.PIECE_STATE,
+            piece.id,
+            musician.user_id,
+            piece.is_active,
+        )
         piece.is_active = body.is_active
     if body.notes is not None:
         piece.notes = body.notes.strip() or None
@@ -1229,16 +1240,9 @@ async def edit_piece(
         .execution_options(populate_existing=True)
     )
     piece = result.scalar_one()
-    # A piece the band has not heard of yet: its creation check tells what
-    # stands, and an archive is no news.
-    if archived and not await is_held(session, HeldTopic.PIECE_CREATED, piece.id):
-        await notify_library_change(
-            session,
-            PIECE_RESTORED if piece.is_active else PIECE_ARCHIVED,
-            fanfare.id,
-            piece.title,
-            musician.user_id,
-        )
+    if held_state is not None:
+        topic, change_id = held_state
+        await schedule_held(topic, piece.id, change_id)
     return _serialize_piece(piece, _can_edit(musician, piece))
 
 
@@ -1293,5 +1297,7 @@ async def delete_piece(
         remove_thumbnail(attachment.filename)
 
     await session.delete(piece)
+    await release(session, HeldTopic.PIECE_CREATED, piece.id)
+    await release(session, HeldTopic.PIECE_STATE, piece.id)
     await _drop_unused_other_instruments(session, fanfare.id)
     await session.commit()

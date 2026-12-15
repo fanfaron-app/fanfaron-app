@@ -102,7 +102,7 @@ from fanfaron.services.event_groups import (
     may_take_out_of_group,
 )
 from fanfaron.services.event_mentions import event_mention
-from fanfaron.services.held_notifications import hold, release
+from fanfaron.services.held_notifications import hold, hold_change, release
 from fanfaron.services.logos import check_logo, delete_logo_files, store_logo
 from fanfaron.services.notifications import (
     _get_board_musician_ids,
@@ -126,7 +126,6 @@ from fanfaron.services.visibility import (
 from fanfaron.tasks import (
     evaluate_attendance,
     evaluate_event_notification,
-    evaluate_event_status,
     schedule_debounced,
     schedule_held,
     schedule_thumbnail,
@@ -1612,7 +1611,13 @@ async def create_event(
         )
 
     record_event_created(session, event=event, actor_id=user.id)
-    held = await hold(session, HeldTopic.EVENT_CREATED, event.id, user.id)
+    held = await hold(
+        session,
+        HeldTopic.EVENT_CREATED,
+        event.id,
+        user.id,
+        before=event.confirmation_status,
+    )
     await session.commit()
     await session.refresh(event)
     await session.refresh(event, ["group"])
@@ -2116,23 +2121,29 @@ async def update_event(
     event.updated_at = datetime.now(UTC)
     # The status is announced once the edits settle, and only if it changed
     # by then: a slip put right at once reaches nobody.
-    status_changed = event.confirmation_status != old_status
-    if status_changed:
-        if event.status_before_change is None:
-            event.status_before_change = old_status
-        event.status_change_id = uuid7()
+    held_status = None
+    if event.confirmation_status != old_status:
+        # A burst begun before held notifications keeps its state before, and
+        # the check it queued then finds nothing to do. Goes with the columns.
+        before = event.status_before_change or old_status
+        event.status_before_change = None
+        event.status_change_id = None
+        held_status = await hold_change(
+            session,
+            HeldTopic.EVENT_CREATED,
+            HeldTopic.EVENT_STATUS,
+            event.id,
+            user.id,
+            before,
+        )
     session.add(event)
     await session.commit()
     await session.refresh(event)
     delete_group_files(dropped_files)
 
-    if status_changed:
-        schedule_debounced(
-            evaluate_event_status,
-            str(event.id),
-            str(event.status_change_id),
-            str(user.id),
-        )
+    if held_status is not None:
+        topic, change_id = held_status
+        await schedule_held(topic, event.id, change_id)
 
     groups = await groups_of(session, [event])
     return EventUpdatedResponse(

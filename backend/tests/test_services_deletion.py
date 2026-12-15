@@ -27,6 +27,7 @@ from fanfaron.models import (
     EventSetlist,
     ExpenseCategory,
     Fanfare,
+    HeldTopic,
     InvitationLink,
     InvitationOutcome,
     Invoice,
@@ -53,6 +54,7 @@ from fanfaron.services.deletion import (
     purge_due_fanfares,
     purge_fanfare,
 )
+from fanfaron.services.held_notifications import hold
 from fanfaron.services.logos import card_image_name, old_card_logo_name
 from fanfaron.services.storage import private_files, public_files
 from fanfaron.services.thumbnails import thumbnail_name
@@ -81,8 +83,7 @@ from tests.factories import (
 
 # Tables that belong to an account rather than to a band: purging a band must
 # not touch a single row of them.
-# The tables no band owns: the accounts' own, and the nightly totals. A held
-# notification waits 30 seconds at most, and its check finds the band gone.
+# The tables no band owns: the accounts' own, and the nightly totals.
 FREE_OF_BANDS = {
     "user",
     "otp_code",
@@ -90,7 +91,6 @@ FREE_OF_BANDS = {
     "client_version",
     "daily_usage",
     "price",
-    "pending_notification",
 }
 # Accounting records and proof of the contract, kept ten years: the purge only
 # cuts their link to the band.
@@ -232,6 +232,9 @@ async def _populate(session: AsyncSession, user: User, name: str) -> Band:
             ),
         ]
     )
+    await session.commit()
+    # A cancelled event nobody was told of keeps its creation.
+    await hold(session, HeldTopic.EVENT_CREATED, event.id, user.id, "CANCELLED")
     await session.commit()
 
     terms = TermsAcceptance(

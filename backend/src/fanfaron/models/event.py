@@ -59,6 +59,8 @@ class Event(TimestampMixin, ShareCodeMixin, table=True):
     # The status before the first change of a burst of edits, or None when no
     # change is waiting. The debounced worker notifies only if the status that
     # stands at the end differs from it, so a slip put right is never sent.
+    # Kept for one release, for the checks queued before held notifications:
+    # new changes go to `PendingNotification`.
     status_before_change: str | None = Field(default=None)
     # The last change of that burst: only the check it queued acts, so the
     # burst settles from its last change, and on behalf of its author.

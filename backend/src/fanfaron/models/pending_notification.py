@@ -13,8 +13,11 @@ class HeldTopic(StrEnum):
     share one row: an undo there cancels the change before it."""
 
     EVENT_CREATED = "event_created"
+    EVENT_STATUS = "event_status"
+    MEMBER_ROLE = "member_role"
     ANNOUNCEMENT_CREATED = "announcement_created"
     PIECE_CREATED = "piece_created"
+    PIECE_STATE = "piece_state"
     SETLIST_CREATED = "setlist_created"
     EXPENSE_SUBMITTED = "expense_submitted"
     BOARD_INVITATION = "board_invitation"
@@ -39,6 +42,9 @@ class PendingNotification(TimestampMixin, table=True):
     # The event, piece, invitation or band the change is about.
     subject_id: UUID
     before: Any = Field(default=None, sa_type=JSON, nullable=True)
+    # What the last change says of itself, such as who changed a role: the
+    # member or the board.
+    detail: Any = Field(default=None, sa_type=JSON, nullable=True)
     change_id: UUID
     # Who made the last change: they are not told about it.
     actor_user_id: UUID
