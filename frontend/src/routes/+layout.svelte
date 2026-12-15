@@ -12,6 +12,7 @@ import MaintenanceScreen from '#lib/components/MaintenanceScreen.svelte';
 import OutdatedScreen from '#lib/components/OutdatedScreen.svelte';
 import PullToRefresh from '#lib/components/PullToRefresh.svelte';
 import { linkManifest } from '#lib/manifest-link.ts';
+import { setupNotificationTaps } from '#lib/notification-taps.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { queryClient } from '#lib/query.ts';
@@ -60,6 +61,7 @@ onMount(() => {
     setupKeyboardListeners();
     setupNetworkListener(setConnected);
     setupAppLinks();
+    setupNotificationTaps();
     registerServiceWorker();
     const stopProbe = startReachabilityProbe({ onRecovery: revalidate });
     const stopTheme = followOtherTabsTheme();

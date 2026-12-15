@@ -312,17 +312,26 @@ def recipient_timezone(user: User) -> ZoneInfo:
     return ZoneInfo(settings.default_user_timezone)
 
 
+def notification_data(band: Fanfare, page: str | None) -> dict[str, str] | None:
+    """What a notification carries for the app: the page of the band a tap
+    opens, when it has one."""
+    return {"link": f"/fanfare/{band.slug}/{page}"} if page else None
+
+
 async def notify_musicians(
     session: AsyncSession,
     musician_ids: list[UUID],
     kind: NotificationKind,
     body: Body,
-    data: dict[str, str] | None = None,
+    page: str | None = None,
     exclude_user_ids: Collection[UUID] = (),
 ) -> None:
     """Send push notifications to a list of musicians, respecting preferences.
 
     The users excluded are those who made the change: they know of it.
+
+    `page` is where a tap leads, within the band, such as "events/<id>" (see
+    `notification_data`). Without it, a tap opens the app.
 
     Each notification shows the musician's band: its name before the title, and
     its logo as the picture. It is written in the user's language. A user gets
@@ -376,20 +385,21 @@ async def notify_musicians(
 
         stale_subscription_ids: list[UUID] = []
 
-        # Texts and logo, built once per band, language and time zone rather
-        # than once per device
+        # Texts, logo and link, built once per band, language and time zone
+        # rather than once per device
         shown = {
             (band.id, locale, tz): (
                 f"{band.name} · {kind.title.render(locale)}",
                 render_body(body, locale, tz),
                 _band_logo(band),
+                notification_data(band, page),
             )
             for band, locale, tz in recipients.values()
         }
 
         for sub in subscriptions:
             band, locale, tz = recipients[sub.user_id]
-            band_title, text, logo = shown[band.id, locale, tz]
+            band_title, text, logo, data = shown[band.id, locale, tz]
             if sub.transport == PushTransport.FCM:
                 success = await send_fcm(sub.token, band_title, text, data, image=logo)
             else:
@@ -473,6 +483,7 @@ async def _get_board_musician_ids(
 async def notify_event_created(
     session: AsyncSession,
     fanfare_id: UUID,
+    event_id: UUID,
     event: EventMention,
     actor_user_id: UUID,
     also_knows: UUID | None = None,
@@ -488,6 +499,7 @@ async def notify_event_created(
         musician_ids,
         EVENT_CREATED,
         event.render,
+        page=f"events/{event_id}",
         exclude_user_ids={actor_user_id, also_knows or actor_user_id},
     )
 
@@ -516,6 +528,7 @@ async def notify_event_cancelled(
         all_ids,
         EVENT_CANCELLED,
         event.render,
+        page=f"events/{event_id}",
         exclude_user_ids=(actor_user_id,),
     )
 
@@ -535,6 +548,7 @@ async def notify_event_confirmed(
         attending_ids,
         EVENT_CONFIRMED,
         event.render,
+        page=f"events/{event_id}",
         exclude_user_ids=(actor_user_id,),
     )
 
@@ -563,6 +577,7 @@ async def notify_event_deleted(
 async def notify_announcement_created(
     session: AsyncSession,
     fanfare_id: UUID,
+    announcement_id: UUID,
     title_or_content: str,
     actor_user_id: UUID,
 ) -> None:
@@ -573,6 +588,7 @@ async def notify_announcement_created(
         musician_ids,
         ANNOUNCEMENT_CREATED,
         Verbatim(title_or_content),
+        page=f"announcements/{announcement_id}",
         exclude_user_ids=(actor_user_id,),
     )
 
@@ -581,12 +597,14 @@ async def notify_library_change(
     session: AsyncSession,
     kind: NotificationKind,
     fanfare_id: UUID,
+    page: str,
     name: str,
     actor_user_id: UUID,
     also_knows: UUID | None = None,
 ) -> None:
     """Tell the band about a change to its library: a new piece or setlist, or
-    a piece archived or back from the archives. The text is its name.
+    a piece archived or back from the archives. The text is its name, and a
+    tap opens its `page`.
 
     `also_knows` made a later change to it, such as bringing a new piece back
     from the archives: they are not told either.
@@ -597,6 +615,7 @@ async def notify_library_change(
         musician_ids,
         kind,
         Verbatim(name),
+        page=page,
         exclude_user_ids={actor_user_id, also_knows or actor_user_id},
     )
 
@@ -647,6 +666,7 @@ _ATTENDANCE_UPDATED_BODY = Msg(
 async def notify_board_attendance_set(
     session: AsyncSession,
     target_musician_id: UUID,
+    event_id: UUID,
     event: EventMention,
     actor_user_id: UUID,
 ) -> None:
@@ -656,6 +676,7 @@ async def notify_board_attendance_set(
         [target_musician_id],
         ATTENDANCE_SET,
         _about_event(_ATTENDANCE_UPDATED_BODY, event),
+        page=f"events/{event_id}",
         exclude_user_ids=(actor_user_id,),
     )
 
@@ -726,6 +747,7 @@ async def notify_expense_submitted(
             description=expense_label(expense) or NO_CATEGORY,
             amount=Amount(expense.amount),
         ),
+        page=f"expenses/{expense.id}",
         exclude_user_ids=(actor_user_id,),
     )
 
@@ -753,12 +775,20 @@ async def notify_expense_processed(
     much in all (see `settlement`)."""
     settled = _EXPENSES_SETTLED_BODY.bind(count=count, total=Amount(total))
     body = _with_note(settled, plain_excerpt(note, 120)) if note else settled
+    # A board member's own claims are in the board's list, under their name.
+    musician = await session.get(Musician, musician_id)
+    page = (
+        f"expenses/by-musician/{musician_id}"
+        if musician is not None and musician.is_board
+        else "expenses"
+    )
 
     await notify_musicians(
         session,
         [musician_id],
         EXPENSES_SETTLED,
         body,
+        page=page,
     )
 
 

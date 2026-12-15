@@ -1,6 +1,7 @@
 import revisions from 'virtual:immutable-revisions';
 import { CacheFirst, ExpirationPlugin, NetworkOnly, Serwist } from 'serwist';
 import { EMOJI_DATA } from '#lib/emoji-data.ts';
+import { NOTIFICATION_TAP, notificationLink } from '#lib/notification-link.ts';
 import pdfWorkerUrl from '#lib/pdf.worker.ts?worker&url';
 import { version } from '$app/env';
 import { assets, immutable, prerendered } from '$app/manifest';
@@ -197,17 +198,36 @@ self.addEventListener('push', (event) => {
             // Android shows this in the status bar and keeps only its alpha
             // channel. It is the same picture as the native app's status icon.
             badge: asset('badge-96.png'),
+            data: { link: notificationLink(data.link) },
         }),
     );
 });
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    // The root, not a section: it is the one route that resolves the identity
-    // before deciding where to send you, so it lands somewhere sensible whether
-    // the session is still valid or not. The worker this replaces opened
-    // `/dashboard`, which is not a route at all.
-    event.waitUntil(self.clients.openWindow(SHELL));
+    event.waitUntil(
+        openFromNotification(notificationLink(event.notification.data?.link)),
+    );
 });
+
+/** Bring the app forward on the page a notification is about. An open window
+ *  goes there without a reload. Otherwise a new window opens on it. */
+async function openFromNotification(link: string | null): Promise<void> {
+    const windows = await self.clients.matchAll({
+        type: 'window',
+        includeUncontrolled: true,
+    });
+    const open = windows.find((client) => client.focused) ?? windows[0];
+    if (!open) {
+        // Without a page, the root: it is the one route that resolves the
+        // identity before deciding where to send you, so it lands somewhere
+        // sensible whether the session is still valid or not. A band page
+        // does the same through its own layout.
+        await self.clients.openWindow(link ?? SHELL);
+        return;
+    }
+    if (link) open.postMessage({ type: NOTIFICATION_TAP, link });
+    await open.focus();
+}
 
 serwist.addEventListeners();

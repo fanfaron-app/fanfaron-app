@@ -268,6 +268,7 @@ async def _send_event_created(session: AsyncSession, held: PendingNotification) 
         notify_event_created,
         session,
         event.fanfare_id,
+        event.id,
         mention,
         held.actor_user_id,
         also_knows=status_user_id,
@@ -378,6 +379,7 @@ async def _send_announcement_created(
         notify_announcement_created,
         session,
         announcement.fanfare_id,
+        announcement.id,
         announcement.title or plain_excerpt(announcement.content),
         held.actor_user_id,
     )
@@ -400,6 +402,7 @@ async def _send_piece_created(session: AsyncSession, held: PendingNotification) 
         session,
         PIECE_CREATED,
         piece.fanfare_id,
+        f"partitions/{piece.id}",
         piece.title,
         held.actor_user_id,
         also_knows=restored_by,
@@ -416,6 +419,7 @@ async def _send_piece_state(session: AsyncSession, held: PendingNotification) ->
         session,
         PIECE_RESTORED if piece.is_active else PIECE_ARCHIVED,
         piece.fanfare_id,
+        f"partitions/{piece.id}",
         piece.title,
         held.actor_user_id,
     )
@@ -433,6 +437,7 @@ async def _send_setlist_created(
         session,
         SETLIST_CREATED,
         setlist.fanfare_id,
+        f"partitions/setlists/{setlist.id}",
         setlist.name,
         held.actor_user_id,
     )

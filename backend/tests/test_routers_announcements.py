@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4, uuid7
+from uuid import UUID, uuid4, uuid7
 
 import fakeredis.aioredis
 import pytest
@@ -179,7 +179,7 @@ async def test_create_announcement_pushes_plain_text(
             data={"title": title, "content": content},
         )
     assert response.status_code == 201
-    assert notify.call_args.args[2] == pushed
+    assert notify.call_args.args[2:4] == (UUID(response.json()["id"]), pushed)
 
 
 @pytest.mark.asyncio

@@ -1153,13 +1153,26 @@ async def test_a_new_setlist_is_announced_to_the_band(
         held_notifications, "notify_library_change", new=AsyncMock()
     ) as notify:
         sid = await _create_setlist(test_client, fanfare.slug, "Spring Concert")
-        await test_client.post(
+        copy = await test_client.post(
             f"/api/fanfare/{fanfare.slug}/setlists/{sid}/duplicate",
             json={"name": "Summer Concert"},
         )
 
     sent = [call.args[1:] for call in notify.await_args_list]
+    copy_id = copy.json()["id"]
     assert sent == [
-        (SETLIST_CREATED, fanfare.id, "Spring Concert", user.id),
-        (SETLIST_CREATED, fanfare.id, "Summer Concert", user.id),
+        (
+            SETLIST_CREATED,
+            fanfare.id,
+            f"partitions/setlists/{sid}",
+            "Spring Concert",
+            user.id,
+        ),
+        (
+            SETLIST_CREATED,
+            fanfare.id,
+            f"partitions/setlists/{copy_id}",
+            "Summer Concert",
+            user.id,
+        ),
     ]

@@ -2263,16 +2263,18 @@ async def test_a_new_piece_is_announced_to_the_band(
     with patch.object(
         held_notifications, "notify_library_change", new=AsyncMock()
     ) as notify:
-        await test_client.post(
+        response = await test_client.post(
             f"/api/fanfare/{fanfare.slug}/pieces",
             data={"title": "Zombie", "parts_meta": _meta([trumpet.id])},
             files=[_pdf("Zombie.pdf")],
         )
 
-    _session, kind, fanfare_id, name, actor = notify.await_args.args
-    assert (kind, fanfare_id, name, actor) == (
+    _session, kind, fanfare_id, page, name, actor = notify.await_args.args
+    piece_id = response.json()["id"]
+    assert (kind, fanfare_id, page, name, actor) == (
         PIECE_CREATED,
         fanfare.id,
+        f"partitions/{piece_id}",
         "Zombie",
         user.id,
     )

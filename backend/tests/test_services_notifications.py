@@ -2,7 +2,7 @@ import json
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import uuid4, uuid7
+from uuid import UUID, uuid4, uuid7
 from zoneinfo import ZoneInfo
 
 import httpx2
@@ -34,6 +34,7 @@ from fanfaron.services.notifications import (
     _get_roster_musician_ids,
     _load_fcm_credentials,
     notify_announcement_created,
+    notify_board_attendance_set,
     notify_board_invitation,
     notify_board_own_role_changed,
     notify_cover_ending,
@@ -774,12 +775,20 @@ async def test_notify_event_created_sends_to_active_musicians(
         "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
     ) as mock_fcm:
         mock_fcm.return_value = True
+        event_id = uuid7()
         await notify_event_created(
-            async_session, fanfare.id, _mention(Verbatim("Concert")), user1.id
+            async_session,
+            fanfare.id,
+            event_id,
+            _mention(Verbatim("Concert")),
+            user1.id,
         )
         # user1 is excluded (actor), only user2 gets notified
         assert mock_fcm.call_count == 1
         assert mock_fcm.call_args[0][0] == "t2"
+        assert mock_fcm.call_args[0][3] == {
+            "link": f"/fanfare/{fanfare.slug}/events/{event_id}"
+        }
 
 
 @pytest.mark.asyncio
@@ -941,10 +950,14 @@ async def test_notify_announcement_created(async_session: AsyncSession):
         "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
     ) as mock_fcm:
         mock_fcm.return_value = True
+        announcement_id = uuid7()
         await notify_announcement_created(
-            async_session, fanfare.id, "Big news!", uuid7()
+            async_session, fanfare.id, announcement_id, "Big news!", uuid7()
         )
         mock_fcm.assert_called_once()
+        assert mock_fcm.call_args[0][3] == {
+            "link": f"/fanfare/{fanfare.slug}/announcements/{announcement_id}"
+        }
 
 
 @pytest.mark.asyncio
@@ -971,6 +984,8 @@ async def test_notify_deletion_requested(async_session: AsyncSession):
             async_session, fanfare.id, fanfare.name, uuid7()
         )
         mock_fcm.assert_called_once()
+        # Nothing of its own to open: a tap opens the app.
+        assert mock_fcm.call_args[0][3] is None
 
 
 @pytest.mark.asyncio
@@ -1459,6 +1474,7 @@ async def test_notify_writes_in_the_language_of_each_user(
         await notify_event_created(
             async_session,
             fanfare.id,
+            uuid7(),
             _mention(Msg("Rehearsal")),
             uuid7(),
         )
@@ -1481,6 +1497,10 @@ async def test_notify_writes_in_the_language_of_each_user(
     }
 
 
+# A session that finds no musician.
+_NO_MUSICIAN = SimpleNamespace(get=AsyncMock(return_value=None))
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("amounts", "body"),
@@ -1497,7 +1517,7 @@ async def test_notify_expense_processed_counts_the_claims(amounts, body):
     with patch(
         "fanfaron.services.notifications.notify_musicians", new_callable=AsyncMock
     ) as mock_notify:
-        await notify_expense_processed(MagicMock(), uuid7(), *settlement(expenses))  # type: ignore[arg-type]
+        await notify_expense_processed(_NO_MUSICIAN, uuid7(), *settlement(expenses))  # type: ignore[arg-type]
 
     assert mock_notify.call_args.args[2].title.render("fr") == "Défraiements traités"
     assert mock_notify.call_args.args[3].render("fr") == body
@@ -1510,10 +1530,37 @@ async def test_notify_expense_processed_carries_the_note_of_one_claim():
     with patch(
         "fanfaron.services.notifications.notify_musicians", new_callable=AsyncMock
     ) as mock_notify:
-        await notify_expense_processed(MagicMock(), uuid7(), *settlement(expenses))  # type: ignore[arg-type]
+        await notify_expense_processed(_NO_MUSICIAN, uuid7(), *settlement(expenses))  # type: ignore[arg-type]
 
     assert mock_notify.call_args.args[3]("fr", ZoneInfo("Europe/Paris")) == (
         "1 défraiement traité — 0,00\u00a0€ · No receipt"
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", [MusicianRole.MEMBER, MusicianRole.BOARD])
+async def test_settled_claims_open_the_claims_of_the_musician(
+    async_session: AsyncSession, role
+):
+    """A member's claims are their expenses page. A board member's are in the
+    board's list, under their name."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, role=role)
+    async_session.add(musician)
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.notify_musicians", new_callable=AsyncMock
+    ) as notify:
+        await notify_expense_processed(async_session, musician.id, 1, 500, None)
+
+    assert notify.await_args.kwargs["page"] == (
+        f"expenses/by-musician/{musician.id}"
+        if role == MusicianRole.BOARD
+        else "expenses"
     )
 
 
@@ -1602,7 +1649,7 @@ async def test_notify_dates_an_event_in_the_time_zone_of_each_user(
         ) as mock_fcm,
     ):
         mock_fcm.return_value = True
-        await notify_event_created(async_session, fanfare.id, late, uuid7())
+        await notify_event_created(async_session, fanfare.id, uuid7(), late, uuid7())
 
     sent = {call.args[0]: call.args[2] for call in mock_fcm.call_args_list}
     assert sent == {
@@ -1644,12 +1691,18 @@ async def test_a_library_change_reaches_the_line_up_but_its_author(
     ) as mock_fcm:
         mock_fcm.return_value = True
         await notify_library_change(
-            async_session, PIECE_CREATED, fanfare.id, "Zombie", author.user_id
+            async_session,
+            PIECE_CREATED,
+            fanfare.id,
+            "partitions/zombie",
+            "Zombie",
+            author.user_id,
         )
 
     mock_fcm.assert_called_once()
-    token, title, body = mock_fcm.call_args.args[:3]
+    token, title, body, data = mock_fcm.call_args.args[:4]
     assert (token, title, body) == ("tok-0", "Brass · New piece", "Zombie")
+    assert data == {"link": f"/fanfare/{fanfare.slug}/partitions/zombie"}
 
 
 @pytest.mark.asyncio
@@ -1726,6 +1779,7 @@ async def test_a_new_thing_spares_who_brought_it_back(async_session, sender):
             await notify_event_created(
                 async_session,
                 fanfare.id,
+                uuid7(),
                 _mention(Verbatim("Gig")),
                 creator,
                 also_knows=restorer,
@@ -1735,9 +1789,59 @@ async def test_a_new_thing_spares_who_brought_it_back(async_session, sender):
                 async_session,
                 PIECE_CREATED,
                 fanfare.id,
+                "partitions/zombie",
                 "Zombie",
                 creator,
                 also_knows=restorer,
             )
 
     assert notify.await_args.kwargs["exclude_user_ids"] == {creator, restorer}
+
+
+SUBJECT = UUID("01a27a40-0000-7000-8000-000000000001")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("send", "page"),
+    [
+        (
+            lambda session, fanfare: notify_event_cancelled(
+                session, SUBJECT, _mention(Verbatim("Gig")), fanfare.id, uuid7()
+            ),
+            f"events/{SUBJECT}",
+        ),
+        (
+            lambda session, _fanfare: notify_event_confirmed(
+                session, SUBJECT, _mention(Verbatim("Gig")), uuid7()
+            ),
+            f"events/{SUBJECT}",
+        ),
+        (
+            lambda session, _fanfare: notify_board_attendance_set(
+                session, uuid7(), SUBJECT, _mention(Verbatim("Gig")), uuid7()
+            ),
+            f"events/{SUBJECT}",
+        ),
+        (
+            lambda session, fanfare: notify_expense_submitted(
+                session, fanfare.id, ExpenseFactory(id=SUBJECT), uuid7()
+            ),
+            f"expenses/{SUBJECT}",
+        ),
+    ],
+)
+async def test_a_tap_opens_the_page_of_the_change(
+    async_session: AsyncSession, send, page
+):
+    """A notification about one thing opens its page."""
+    fanfare = FanfareFactory()
+    async_session.add(fanfare)
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.notify_musicians", new_callable=AsyncMock
+    ) as notify:
+        await send(async_session, fanfare)
+
+    assert notify.await_args.kwargs["page"] == page

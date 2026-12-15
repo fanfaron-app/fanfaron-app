@@ -902,6 +902,7 @@ async def _tell_ready(
         musician_ids,
         BAND_EXPORT_READY,
         EXPORT_READY_PUSH.bind(band=fanfare.name),
+        page="settings/exports",
     )
 
 

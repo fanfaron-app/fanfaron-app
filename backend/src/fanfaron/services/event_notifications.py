@@ -174,5 +174,5 @@ async def run_attendance_check(
     ):
         return
     await notify_board_attendance_set(
-        session, musician_id, event_mention(event), actor_user_id
+        session, musician_id, event.id, event_mention(event), actor_user_id
     )
