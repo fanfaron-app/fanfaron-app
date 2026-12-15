@@ -519,6 +519,7 @@
     "events_uploadError": "Could not upload the file",
     "events_failedToReorderAttachments": "Couldn't reorder attachments",
     "events_failedToDeleteAttachment": "Couldn't delete the attachment",
+    "events_failedToDelete": "Couldn't delete the event",
     "events_removeAttachmentConfirm": "Remove this attachment?",
     "events_noResponse": "No response",
     "events_untitled": "Untitled event",

@@ -519,6 +519,7 @@
     "events_uploadError": "Kon het bestand niet uploaden",
     "events_failedToReorderAttachments": "Kon de volgorde van de bijlagen niet wijzigen",
     "events_failedToDeleteAttachment": "Kon de bijlage niet verwijderen",
+    "events_failedToDelete": "Kon de activiteit niet verwijderen",
     "events_removeAttachmentConfirm": "Deze bijlage weghalen?",
     "events_noResponse": "Geen antwoord",
     "events_untitled": "Activiteit zonder titel",

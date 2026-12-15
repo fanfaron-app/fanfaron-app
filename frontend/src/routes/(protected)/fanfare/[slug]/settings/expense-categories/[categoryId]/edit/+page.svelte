@@ -94,10 +94,18 @@ const deleteCategory = createMutation(() => ({
     },
     meta: { invalidates: writeInvalidates },
     onSuccess: () => goto(listHref),
-    onError: (err: Error) => {
-        error = writeErrorMessage(err, m.expenseCategories_failedToDelete);
-    },
 }));
+
+/** Delete the category and go back to the list. Resolves to why it failed,
+ *  for the dialog. */
+async function handleDelete(): Promise<string | undefined> {
+    if (writesBlocked()) return;
+    try {
+        await deleteCategory.mutateAsync();
+    } catch (err) {
+        return writeErrorMessage(err, m.expenseCategories_failedToDelete);
+    }
+}
 
 // One write at a time: a save and a delete in flight together would race.
 const busy = $derived(updateCategory.isPending || deleteCategory.isPending);
@@ -153,7 +161,5 @@ function handleSubmit(e: SubmitEvent) {
 	bind:open={deleteConfirmOpen}
 	description={m.expenseCategories_deleteConfirm({ name: category?.name ?? '' })}
 	confirmLabel={m.common_delete()}
-	onConfirm={() => {
-		if (!writesBlocked()) deleteCategory.mutate();
-	}}
+	onConfirm={handleDelete}
 />

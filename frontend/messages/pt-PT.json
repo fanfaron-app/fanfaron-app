@@ -543,6 +543,7 @@
     "events_uploadError": "Não foi possível enviar o ficheiro",
     "events_failedToReorderAttachments": "Não foi possível reordenar os anexos",
     "events_failedToDeleteAttachment": "Não foi possível eliminar o anexo",
+    "events_failedToDelete": "Não foi possível eliminar o evento",
     "events_removeAttachmentConfirm": "Remover este anexo?",
     "events_noResponse": "Sem resposta",
     "events_untitled": "Evento sem título",

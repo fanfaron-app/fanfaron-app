@@ -23,6 +23,9 @@ export interface HeaderAction {
     badge?: number;
     /** Opens a dialog: announced so. */
     opensDialog?: boolean;
+    /** Its action is under way: the icon turns into a spinner once the wait
+     *  shows, and a second tap does nothing. */
+    pending?: boolean;
 }
 
 /**

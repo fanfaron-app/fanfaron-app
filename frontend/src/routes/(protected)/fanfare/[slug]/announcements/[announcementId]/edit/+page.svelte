@@ -73,27 +73,27 @@ const headerActions: HeaderAction[] = $derived(
         : [],
 );
 
-// The delete starts from the header, so a failure shows in a toast rather
+// The delete starts from the header: a failure shows in its dialog rather
 // than under the form.
-const deleteAnnouncement = createMutation(() => ({
-    ...deleteAnnouncementOptions(
+const deleteAnnouncement = createMutation(() =>
+    deleteAnnouncementOptions(
         page.params.slug as string,
         page.params.announcementId as string,
         () => goto(`/fanfare/${page.params.slug}/announcements`),
     ),
-    onError: (err: Error) => {
-        toaster.error({
-            description: writeErrorMessage(err, m.announcements_failedToDelete),
-        });
-    },
-}));
+);
 
-/** Delete the announcement and go back to the list. */
-function handleDelete() {
+/** Delete the announcement and go back to the list. Resolves to why it
+ *  failed, for the dialog. */
+async function handleDelete(): Promise<string | undefined> {
     if (writesBlocked()) return;
     // Not while a save is under way: it would land on a deleted announcement.
     if (deleteAnnouncement.isPending || updateAnnouncement.isPending) return;
-    deleteAnnouncement.mutate();
+    try {
+        await deleteAnnouncement.mutateAsync();
+    } catch (err) {
+        return writeErrorMessage(err, m.announcements_failedToDelete);
+    }
 }
 
 const maxFileSize = $derived(

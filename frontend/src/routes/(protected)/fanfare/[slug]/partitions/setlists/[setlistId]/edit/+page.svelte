@@ -255,15 +255,24 @@ const saver = new AutoSaver({ prepare, pending: () => pending });
 // --- Duplicate and delete ---
 let confirmDelete = $state(false);
 let deleting = false;
-const headerActions: HeaderAction[] = [
+/** A copy is being made or opened: a second tap must not make another. */
+let duplicating = $state(false);
+const headerActions: HeaderAction[] = $derived([
     {
         icon: Copy,
         label: m.setlists_duplicate(),
+        pending: duplicating,
         // Tapping here leaves the name field, which starts saving it: the copy
         // waits for that save and takes the name the server then holds.
         onclick: async () => {
-            await saver.save();
-            await duplicateSetlist({ isAll, slug, setlistId, name });
+            if (duplicating) return;
+            duplicating = true;
+            try {
+                await saver.save();
+                await duplicateSetlist({ isAll, slug, setlistId, name });
+            } finally {
+                duplicating = false;
+            }
         },
     },
     {
@@ -273,28 +282,30 @@ const headerActions: HeaderAction[] = [
             confirmDelete = true;
         },
     },
-];
+]);
 // The tunes read from the setlist lose their place in it.
 const deleteMutation = createMutation(() => ({
     mutationFn: () => writeDelete(setlistPath()),
     meta: { invalidates: [['setlists'], ['setlist'], ['piece']] },
     onSuccess: () => followUp(goto(listHref)),
-    onError: (err: Error) => {
+    onError: () => {
         deleting = false;
         saver.reclaim();
-        toaster.error({
-            description: writeErrorMessage(err, m.setlists_failedToDelete),
-        });
     },
 }));
 
-/** Delete the setlist and go back to the list. */
-function doDelete() {
+/** Delete the setlist and go back to the list. Resolves to why it failed, for
+ *  the dialog. */
+async function doDelete(): Promise<string | undefined> {
     if (writesBlocked() || deleting) return;
     deleting = true;
     // A name not yet saved would hold the page: it is about to go.
     saver.release();
-    deleteMutation.mutate();
+    try {
+        await deleteMutation.mutateAsync();
+    } catch (err) {
+        return writeErrorMessage(err, m.setlists_failedToDelete);
+    }
 }
 </script>
 

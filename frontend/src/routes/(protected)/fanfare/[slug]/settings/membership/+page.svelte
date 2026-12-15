@@ -82,9 +82,6 @@ const roleMutation = createMutation(() => ({
     ...updateMusicianOptions(slug, 'me'),
     meta: { invalidates: ownInvalidates },
     onSuccess: () => followUp(refreshMembership()),
-    onError: (err: Error) => {
-        error = writeErrorMessage(err, m.musicians_failedToUpdate);
-    },
 }));
 
 const leaveBoardMutation = createMutation(() => ({
@@ -94,9 +91,6 @@ const leaveBoardMutation = createMutation(() => ({
         followUp(
             refreshMembership().then(() => goto(`/fanfare/${slug}/events`)),
         ),
-    onError: (err: Error) => {
-        error = writeErrorMessage(err, m.musicians_failedToUpdate);
-    },
 }));
 
 const leaveMutation = createMutation(() => ({
@@ -113,30 +107,56 @@ const leaveMutation = createMutation(() => ({
                     ),
                 ),
         ),
-    onError: (err: Error) => {
-        error = writeErrorMessage(err, m.musicians_failedToLeave);
-    },
 }));
 
 /** Step off the band's line-up, or come back to it. */
 function setOwnRole(role: 'MEMBER' | 'GUEST') {
     if (blockedOffline()) return;
     error = '';
-    roleMutation.mutate({ role });
+    roleMutation.mutate(
+        { role },
+        {
+            onError: (err: Error) => {
+                error = writeErrorMessage(err, m.musicians_failedToUpdate);
+            },
+        },
+    );
 }
 
-/** Leave the band; return to the home feed afterwards. */
-function leaveBand() {
+/** Step off the line-up from the board, as confirmed. Resolves to why it
+ *  failed, for the dialog. */
+async function becomeGuestFromBoard(): Promise<string | undefined> {
     if (blockedOffline()) return;
     error = '';
-    leaveMutation.mutate();
+    try {
+        await roleMutation.mutateAsync({ role: 'GUEST' });
+    } catch (err) {
+        return writeErrorMessage(err, m.musicians_failedToUpdate);
+    }
 }
 
-/** Step down from the board while staying a member. */
-function leaveBoard() {
+/** Leave the band; return to the home feed afterwards. Resolves to why it
+ *  failed, for the dialog. */
+async function leaveBand(): Promise<string | undefined> {
     if (blockedOffline()) return;
     error = '';
-    leaveBoardMutation.mutate({ role: 'MEMBER' });
+    try {
+        await leaveMutation.mutateAsync();
+    } catch (err) {
+        return writeErrorMessage(err, m.musicians_failedToLeave);
+    }
+}
+
+/** Step down from the board while staying a member. Resolves to why it
+ *  failed, for the dialog. */
+async function leaveBoard(): Promise<string | undefined> {
+    if (blockedOffline()) return;
+    error = '';
+    try {
+        await leaveBoardMutation.mutateAsync({ role: 'MEMBER' });
+    } catch (err) {
+        return writeErrorMessage(err, m.musicians_failedToUpdate);
+    }
 }
 </script>
 
@@ -255,5 +275,5 @@ function leaveBoard() {
 	description={m.bandPreferences_leaveBoardConfirm()}
 	confirmLabel={m.musicians_becomeGuest()}
 	confirmClass="btn preset-filled-warning-500"
-	onConfirm={() => setOwnRole('GUEST')}
+	onConfirm={becomeGuestFromBoard}
 />

@@ -425,6 +425,49 @@ When(
     },
 );
 
+Given('the server is slow to refuse deleting setlists', async ({ page }) => {
+    await page.route(/\/setlists\/[^/]+$/, async (route) => {
+        if (route.request().method() !== 'DELETE') return route.continue();
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await route.fulfill({ status: 500, json: {} });
+    });
+});
+
+When(
+    'I confirm deleting the setlist {string}',
+    async ({ page, workerServers }, name: string) => {
+        const setlistId = getSetlistId(workerServers.dbPath, fanfareSlug, name);
+        await page.goto(
+            `/fanfare/${fanfareSlug}/partitions/setlists/${setlistId}/edit`,
+        );
+        await page
+            .getByRole('button', { name: 'Delete setlist' })
+            .filter({ visible: true })
+            .first()
+            .click();
+        await page
+            .getByRole('alertdialog')
+            .getByRole('button', { name: 'Delete setlist' })
+            .click();
+    },
+);
+
+Then('the dialog waits for the server', async ({ page }) => {
+    const dialog = page.getByRole('alertdialog');
+    await expect(
+        dialog.getByRole('button', { name: 'Delete setlist' }),
+    ).toHaveAttribute('aria-busy', 'true');
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+});
+
+Then('the dialog then says {string}', async ({ page }, text: string) => {
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog.getByRole('alert')).toHaveText(text);
+    await expect(
+        dialog.getByRole('button', { name: 'Delete setlist' }),
+    ).not.toHaveAttribute('aria-busy');
+});
+
 // --- Events ---
 
 /** Go straight to an event's page, without passing through the list.

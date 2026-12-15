@@ -170,25 +170,25 @@ const headerActions: HeaderAction[] = $derived(
         : [],
 );
 
-// The delete starts from the header, so a failure shows in a toast rather
+// The delete starts from the header: a failure shows in its dialog rather
 // than under the form.
-const deleteExpense = createMutation(() => ({
-    ...deleteExpenseOptions(fanfareSlug, expenseId, () =>
+const deleteExpense = createMutation(() =>
+    deleteExpenseOptions(fanfareSlug, expenseId, () =>
         goto(`/fanfare/${fanfareSlug}/expenses`),
     ),
-    onError: (err: Error) => {
-        toaster.error({
-            description: writeErrorMessage(err, m.expenses_failedToDelete),
-        });
-    },
-}));
+);
 
-/** Delete the claim and go back to the list. */
-function handleDelete() {
+/** Delete the claim and go back to the list. Resolves to why it failed, for
+ *  the dialog. */
+async function handleDelete(): Promise<string | undefined> {
     if (writesBlocked()) return;
     // Not while a save is under way: it would land on a deleted claim.
     if (deleteExpense.isPending || updateExpense.isPending) return;
-    deleteExpense.mutate();
+    try {
+        await deleteExpense.mutateAsync();
+    } catch (err) {
+        return writeErrorMessage(err, m.expenses_failedToDelete);
+    }
 }
 </script>
 

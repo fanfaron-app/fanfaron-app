@@ -351,14 +351,6 @@ const deleteFileMutation = createMutation(() => ({
     mutationFn: (attachmentId: string) =>
         writeDelete(`${apiPath}/attachments/${attachmentId}`),
     onSuccess: () => refreshEventGroups(),
-    onError: (err: Error) => {
-        toaster.error({
-            description: writeErrorMessage(
-                err,
-                m.events_failedToDeleteAttachment,
-            ),
-        });
-    },
 }));
 
 /** Send the files picked or dropped. */
@@ -369,10 +361,15 @@ function uploadFiles(files: File[]) {
     uploadMutation.mutate(form);
 }
 
-/** Delete the file the dialog asked about. */
-async function confirmFileDelete() {
+/** Delete the file the dialog asked about. Resolves to why it failed, for the
+ *  dialog. */
+async function confirmFileDelete(): Promise<string | undefined> {
     if (writesBlocked() || !fileToDelete) return;
-    await deleteFileMutation.mutateAsync(fileToDelete).catch(() => {});
+    try {
+        await deleteFileMutation.mutateAsync(fileToDelete);
+    } catch (err) {
+        return writeErrorMessage(err, m.events_failedToDeleteAttachment);
+    }
     fileToDelete = null;
 }
 
@@ -385,19 +382,19 @@ const deleteMutation = createMutation(() => ({
         eventsChanged();
         await followUp(goto(`/fanfare/${scope}/events`, { replace: true }));
     },
-    onError: (err: Error) => {
-        saver.reclaim();
-        toaster.error({
-            description: writeErrorMessage(err, m.eventGroups_deleteFailed),
-        });
-    },
+    onError: () => saver.reclaim(),
 }));
 
-/** Delete the group and go back to the agenda. */
-function deleteGroup() {
+/** Delete the group and go back to the agenda. Resolves to why it failed, for
+ *  the dialog. */
+async function deleteGroup(): Promise<string | undefined> {
     if (writesBlocked() || deleteMutation.isPending) return;
     saver.release();
-    deleteMutation.mutate();
+    try {
+        await deleteMutation.mutateAsync();
+    } catch (err) {
+        return writeErrorMessage(err, m.eventGroups_deleteFailed);
+    }
 }
 
 // Whoever edits the group may delete it: its organizers as the board.

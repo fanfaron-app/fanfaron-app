@@ -543,6 +543,7 @@
     "events_uploadError": "Impossibile caricare il file",
     "events_failedToReorderAttachments": "Impossibile riordinare gli allegati",
     "events_failedToDeleteAttachment": "Impossibile eliminare l'allegato",
+    "events_failedToDelete": "Impossibile eliminare l'evento",
     "events_removeAttachmentConfirm": "Rimuovere questo allegato?",
     "events_noResponse": "Nessuna risposta",
     "events_untitled": "Evento senza titolo",

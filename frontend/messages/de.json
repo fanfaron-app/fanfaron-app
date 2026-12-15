@@ -519,6 +519,7 @@
     "events_uploadError": "Die Datei konnte nicht hochgeladen werden",
     "events_failedToReorderAttachments": "Anhänge konnten nicht umsortiert werden",
     "events_failedToDeleteAttachment": "Anhang konnte nicht gelöscht werden",
+    "events_failedToDelete": "Termin konnte nicht gelöscht werden",
     "events_removeAttachmentConfirm": "Diesen Anhang entfernen?",
     "events_noResponse": "Keine Antwort",
     "events_untitled": "Termin ohne Titel",

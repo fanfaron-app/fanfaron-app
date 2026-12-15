@@ -4,9 +4,9 @@ import { createQuery } from '@tanstack/svelte-query';
 import { SvelteSet } from 'svelte/reactivity';
 import { hasNavRail } from '#lib/breakpoints.ts';
 import LoadFailure from '#lib/components/LoadFailure.svelte';
-import PendingIcon, {
+import PendingSpinner, {
     PENDING_DELAY_MS,
-} from '#lib/components/PendingIcon.svelte';
+} from '#lib/components/PendingSpinner.svelte';
 import Sheet from '#lib/components/Sheet.svelte';
 import SkeletonList from '#lib/components/SkeletonList.svelte';
 import * as m from '#lib/paraglide/messages.js';
@@ -203,7 +203,7 @@ async function undo() {
 						<span aria-hidden="true" class="badge preset-tonal-surface shrink-0 text-xs font-semibold">{m.setlists_positions({ positions: at.join(' · ') })}</span>
 						<span class="sr-only">{m.setlists_atPositions({ positions: at.join(', ') })}</span>
 					{/if}
-					<span class="size-8 shrink-0 rounded-full bg-primary-500/15 text-primary-800-200 flex items-center justify-center"><PendingIcon pending={adding.has(piece.id)}><Plus size={18} /></PendingIcon></span>
+					<span class="size-8 shrink-0 rounded-full bg-primary-500/15 text-primary-800-200 flex items-center justify-center"><PendingSpinner pending={adding.has(piece.id)}><Plus size={18} /></PendingSpinner></span>
 				</button>
 			{/each}
 		{/if}

@@ -801,20 +801,20 @@ const deleteMutation = createMutation(() => ({
         return followUp(goto(`/fanfare/${page.params.slug}/partitions`));
     },
     // Not deleted: the page stays, guarded again.
-    onError: (err: Error) => {
-        saver.reclaim();
-        toaster.error({
-            description: writeErrorMessage(err, m.partitions_failedToDelete),
-        });
-    },
+    onError: () => saver.reclaim(),
 }));
 
-/** Delete the piece and go back to the list. */
-function handleDelete() {
+/** Delete the piece and go back to the list. Resolves to why it failed, for
+ *  the dialog. */
+async function handleDelete(): Promise<string | undefined> {
     if (writesBlocked()) return;
     if (deleteMutation.isPending) return;
     saver.release();
-    deleteMutation.mutate();
+    try {
+        await deleteMutation.mutateAsync();
+    } catch (err) {
+        return writeErrorMessage(err, m.partitions_failedToDelete);
+    }
 }
 </script>
 

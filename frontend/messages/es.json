@@ -543,6 +543,7 @@
     "events_uploadError": "No se ha podido subir el archivo",
     "events_failedToReorderAttachments": "No se han podido reordenar los archivos adjuntos",
     "events_failedToDeleteAttachment": "No se ha podido eliminar el archivo adjunto",
+    "events_failedToDelete": "No se ha podido eliminar el evento",
     "events_removeAttachmentConfirm": "¿Quitar este archivo adjunto?",
     "events_noResponse": "Sin respuesta",
     "events_untitled": "Evento sin título",

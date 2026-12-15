@@ -125,14 +125,17 @@ $effect(() => {
 
 /** Cut the current link and show its replacement. The old link goes away
  *  at once: it is about to stop working and must not be shared. */
-function resetInviteLink() {
+/** Replace the link with a new one. The dialog waits for it. A failure closes
+ *  it all the same: the old link may be gone already, so the page says so in
+ *  place of the link. */
+async function resetInviteLink(): Promise<void> {
     if (writesBlocked()) return;
     if (resetLinkMutation.isPending) return;
     linkError = '';
     inviteLink = '';
     expiresLabel = '';
     copied = false;
-    resetLinkMutation.mutate(slug);
+    await resetLinkMutation.mutateAsync(slug).catch(() => {});
 }
 
 let linkText: HTMLElement | undefined = $state();

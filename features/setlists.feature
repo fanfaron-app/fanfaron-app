@@ -57,6 +57,15 @@ Feature: Setlists
       And the piece "Caravan" is still in the library
 
     @board
+    Scenario: A delete the server refuses keeps the dialog open with the reason
+      Given I am logged in as a board member
+      And I have a setlist "Spring Concert"
+      And the server is slow to refuse deleting setlists
+      When I confirm deleting the setlist "Spring Concert"
+      Then the dialog waits for the server
+      And the dialog then says "Couldn't delete the setlist"
+
+    @board
     Scenario: Duplicate a setlist
       Given I am logged in as a board member
       And I have a setlist "Spring Concert" with tunes "Caravan, Pata Pata"

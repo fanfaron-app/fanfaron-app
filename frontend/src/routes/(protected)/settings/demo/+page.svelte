@@ -174,18 +174,20 @@ function toggleSecond({ checked }: { checked: boolean }) {
 	{/if}
 </div>
 
+<!-- These dialogs close at once: building or deleting a demo takes a while,
+     and the page shows its progress. -->
 <ConfirmDialog
 	bind:open={confirmOff}
 	description={m.demo_deactivateConfirm()}
 	confirmLabel={m.demo_deactivate()}
-	onConfirm={() => run(turnOff, 'deleting', 'demo')}
+	onConfirm={() => { void run(turnOff, 'deleting', 'demo'); }}
 	onCancel={() => (switchKey += 1)}
 />
 <ConfirmDialog
 	bind:open={confirmSecondOff}
 	description={m.demo_secondDeactivateConfirm()}
 	confirmLabel={m.demo_deactivate()}
-	onConfirm={() => run(deleteSecondDemo, 'deleting', 'second')}
+	onConfirm={() => { void run(deleteSecondDemo, 'deleting', 'second'); }}
 	onCancel={() => (switchKey += 1)}
 />
 <ConfirmDialog
@@ -193,5 +195,5 @@ function toggleSecond({ checked }: { checked: boolean }) {
 	description={m.demo_startOverConfirm()}
 	confirmLabel={m.demo_startOver()}
 	confirmClass="btn preset-filled-primary-500"
-	onConfirm={() => run(resetDemo, 'building', 'demo')}
+	onConfirm={() => { void run(resetDemo, 'building', 'demo'); }}
 />

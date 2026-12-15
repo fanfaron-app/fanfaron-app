@@ -543,6 +543,7 @@
     "events_uploadError": "Impossible d’envoyer le fichier",
     "events_failedToReorderAttachments": "Impossible de réorganiser les pièces jointes",
     "events_failedToDeleteAttachment": "Impossible de supprimer la pièce jointe",
+    "events_failedToDelete": "Impossible de supprimer l’événement",
     "events_removeAttachmentConfirm": "Retirer cette pièce jointe ?",
     "events_noResponse": "Sans réponse",
     "events_untitled": "Événement sans titre",

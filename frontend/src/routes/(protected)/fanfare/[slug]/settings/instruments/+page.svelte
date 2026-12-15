@@ -85,18 +85,21 @@ const deleteMutation = createMutation(() => ({
             (old) => (old ?? []).filter((i) => i.id !== vars.instrumentId),
         );
     },
-    onError: (err: Error) => {
-        error = writeErrorMessage(err, m.instruments_failedToDelete);
-    },
 }));
 
-/** Delete an instrument from the band, once confirmed. */
-function deleteInstrument(instrumentId: string) {
-    if (writesBlocked()) return;
-    deleteMutation.mutate({
-        slug: page.params.slug as string,
-        instrumentId,
-    });
+/** Delete the instrument picked, once confirmed. Resolves to why it failed,
+ *  for the dialog. */
+async function deleteInstrument(): Promise<string | undefined> {
+    if (writesBlocked() || !deleteTarget) return;
+    try {
+        await deleteMutation.mutateAsync({
+            slug: page.params.slug as string,
+            instrumentId: deleteTarget.id,
+        });
+    } catch (err) {
+        return writeErrorMessage(err, m.instruments_failedToDelete);
+    }
+    deleteTarget = null;
 }
 
 // Snapshot the pre-drag order (taken on the first consider) so a rejected
@@ -258,5 +261,5 @@ function handleDndFinalize(e: CustomEvent<{ items: InstrumentItem[] }>) {
 	bind:open={deleteConfirmOpen}
 	description={deleteTarget ? m.instruments_deleteConfirm({ name: deleteTarget.name }) : ''}
 	confirmLabel={m.common_delete()}
-	onConfirm={() => { if (deleteTarget) deleteInstrument(deleteTarget.id); deleteTarget = null; }}
+	onConfirm={deleteInstrument}
 />
