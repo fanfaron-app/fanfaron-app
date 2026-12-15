@@ -37,6 +37,7 @@ from fanfaron.config import settings  # noqa: E402
 from fanfaron.main import app  # noqa: E402
 from fanfaron.services import mollie as mollie_mod  # noqa: E402
 from fanfaron.services import storage as storage_mod  # noqa: E402
+from fanfaron.services.held_notifications import run_held_check  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -324,3 +325,22 @@ def debounced(monkeypatch):
             await getattr(tasks, name)(*args)
 
     return SimpleNamespace(queued=queued, settle=settle)
+
+
+@pytest.fixture
+def held_at_once(monkeypatch, async_session):
+    """Send held notifications at once, as if their wait were over."""
+
+    async def at_once(topic, subject_id, change_id):
+        """Run the check the wait would have queued."""
+        await run_held_check(async_session, topic, subject_id, change_id)
+
+    for router in (
+        "announcements",
+        "events",
+        "expenses",
+        "musicians",
+        "pieces",
+        "setlists",
+    ):
+        monkeypatch.setattr(f"fanfaron.routers.{router}.schedule_held", at_once)

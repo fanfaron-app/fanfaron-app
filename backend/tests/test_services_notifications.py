@@ -34,14 +34,17 @@ from fanfaron.services.notifications import (
     _get_roster_musician_ids,
     _load_fcm_credentials,
     notify_announcement_created,
+    notify_board_invitation,
     notify_board_own_role_changed,
     notify_cover_ending,
+    notify_deletion_cancelled,
     notify_deletion_requested,
     notify_event_cancelled,
     notify_event_confirmed,
     notify_event_created,
     notify_event_deleted,
     notify_expense_processed,
+    notify_expense_submitted,
     notify_library_change,
     notify_musician_left,
     notify_musician_role_changed,
@@ -53,6 +56,7 @@ from fanfaron.services.notifications import (
 from tests.factories import (
     AttendanceFactory,
     EventFactory,
+    ExpenseFactory,
     FanfareFactory,
     InvitationFactory,
     MusicianFactory,
@@ -1627,3 +1631,61 @@ async def test_a_library_change_reaches_the_line_up_but_its_author(
     mock_fcm.assert_called_once()
     token, title, body = mock_fcm.call_args.args[:3]
     assert (token, title, body) == ("tok-0", "Brass · New piece", "Zombie")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("send", "title", "body"),
+    [
+        (
+            lambda session, fanfare, _musician: notify_deletion_cancelled(
+                session, fanfare.id, fanfare.name, uuid7()
+            ),
+            "Brass · Deletion cancelled",
+            "Brass deletion has been cancelled",
+        ),
+        (
+            lambda session, _fanfare, musician: notify_board_invitation(
+                session, musician.id, "Alice"
+            ),
+            "Brass · Board invitation",
+            "Alice invites you to join the board",
+        ),
+        (
+            lambda session, fanfare, _musician: notify_expense_submitted(
+                session,
+                fanfare.id,
+                ExpenseFactory(amount=5000, category=None),
+                uuid7(),
+            ),
+            "Brass · New expense claim",
+            None,
+        ),
+    ],
+)
+async def test_a_held_notification_reaches_a_board_member(
+    async_session: AsyncSession, send, title, body
+):
+    """Each notification held back while its change settles reaches the board."""
+    user = UserFactory(locale="en")
+    fanfare = FanfareFactory(name="Brass")
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+    musician = MusicianFactory(
+        user_id=user.id, fanfare_id=fanfare.id, role=MusicianRole.BOARD
+    )
+    async_session.add_all(
+        [musician, PushSubscriptionFactory(user_id=user.id, token="tok-held")]
+    )
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await send(async_session, fanfare, musician)
+
+    mock_fcm.assert_called_once()
+    _token, sent_title, sent_body = mock_fcm.call_args.args[:3]
+    assert sent_title == title
+    assert body is None or sent_body == body

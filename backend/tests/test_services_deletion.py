@@ -81,7 +81,8 @@ from tests.factories import (
 
 # Tables that belong to an account rather than to a band: purging a band must
 # not touch a single row of them.
-# The tables no band owns: the accounts' own, and the nightly totals.
+# The tables no band owns: the accounts' own, and the nightly totals. A held
+# notification waits 30 seconds at most, and its check finds the band gone.
 FREE_OF_BANDS = {
     "user",
     "otp_code",
@@ -89,6 +90,7 @@ FREE_OF_BANDS = {
     "client_version",
     "daily_usage",
     "price",
+    "pending_notification",
 }
 # Accounting records and proof of the contract, kept ten years: the purge only
 # cuts their link to the band.

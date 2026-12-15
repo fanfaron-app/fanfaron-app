@@ -1366,7 +1366,7 @@ async def test_the_attendance_table_names_the_groups_and_keeps_them_whole(
 
 
 async def test_the_push_for_a_new_event_names_its_group(
-    test_client, async_session, fake_redis
+    test_client, async_session, fake_redis, held_at_once
 ):
     """A push says "Dunkirk carnival · Parade": "Parade" alone says little."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
@@ -1375,7 +1375,8 @@ async def test_the_push_for_a_new_event_names_its_group(
     start = datetime.now(UTC) + timedelta(days=3)
 
     with patch(
-        "fanfaron.routers.events.notify_event_created", new_callable=AsyncMock
+        "fanfaron.services.held_notifications.notify_event_created",
+        new_callable=AsyncMock,
     ) as notify:
         response = await test_client.post(
             f"/api/fanfare/{fanfare.slug}/events",

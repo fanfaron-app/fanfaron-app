@@ -10,8 +10,8 @@ from sqlmodel import select
 from fanfaron.database import get_session
 from fanfaron.main import app
 from fanfaron.models import EventType, MusicianRole, Piece, Setlist
-from fanfaron.routers import setlists
 from fanfaron.routers.dependencies import get_redis
+from fanfaron.services import held_notifications
 from fanfaron.services.notification_kinds import SETLIST_CREATED
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests.factories import (
@@ -1141,7 +1141,7 @@ async def test_read_setlist_other_fanfare_falls_back(
 
 @pytest.mark.asyncio
 async def test_a_new_setlist_is_announced_to_the_band(
-    test_client, async_session, fake_redis
+    test_client, async_session, fake_redis, held_at_once
 ):
     """A setlist created or copied tells the band, but not the board member
     who made it."""
@@ -1149,7 +1149,9 @@ async def test_a_new_setlist_is_announced_to_the_band(
         async_session, fake_redis, test_client, is_board=True
     )
 
-    with patch.object(setlists, "notify_library_change", new=AsyncMock()) as notify:
+    with patch.object(
+        held_notifications, "notify_library_change", new=AsyncMock()
+    ) as notify:
         sid = await _create_setlist(test_client, fanfare.slug, "Spring Concert")
         await test_client.post(
             f"/api/fanfare/{fanfare.slug}/setlists/{sid}/duplicate",

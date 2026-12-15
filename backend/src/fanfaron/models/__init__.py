@@ -81,6 +81,7 @@ from fanfaron.models.notification_preference import (
 )
 from fanfaron.models.otp import OTPCode
 from fanfaron.models.part import Part, PartInstrumentLink
+from fanfaron.models.pending_notification import HeldTopic, PendingNotification
 from fanfaron.models.piece import (
     Piece,
     PieceArranger,
@@ -134,6 +135,7 @@ __all__ = [
     "Fanfare",
     "GarmentCut",
     "GarmentSize",
+    "HeldTopic",
     "Instrument",
     "InstrumentKind",
     "Invitation",
@@ -151,6 +153,7 @@ __all__ = [
     "MusicianRole",
     "NotificationPreference",
     "NotificationPreferenceRead",
+    "PendingNotification",
     "OTPCode",
     "OTPPurpose",
     "Part",

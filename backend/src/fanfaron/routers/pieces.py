@@ -28,6 +28,7 @@ from sqlmodel.sql.expression import SelectOfScalar
 
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
+    HeldTopic,
     Instrument,
     InstrumentKind,
     Musician,
@@ -50,18 +51,15 @@ from fanfaron.schemas import DocModel
 from fanfaron.services import filetype, images
 from fanfaron.services.activity import record_piece_added
 from fanfaron.services.attachments import AttachmentResponse, read_valid_files
-from fanfaron.services.notification_kinds import (
-    PIECE_ARCHIVED,
-    PIECE_CREATED,
-    PIECE_RESTORED,
-)
+from fanfaron.services.held_notifications import hold, is_held
+from fanfaron.services.notification_kinds import PIECE_ARCHIVED, PIECE_RESTORED
 from fanfaron.services.notifications import notify_library_change
 from fanfaron.services.search import title_matches
 from fanfaron.services.storage import private_files, window_start
 from fanfaron.services.thumbnails import remove as remove_thumbnail
 from fanfaron.services.thumbnails import thumbnail_url
 from fanfaron.services.visibility import visible_avatar, visible_name
-from fanfaron.tasks import schedule_thumbnail
+from fanfaron.tasks import schedule_held, schedule_thumbnail
 
 router = APIRouter(
     prefix="/api/fanfare/{slug}",
@@ -1066,13 +1064,12 @@ async def create_piece(
     await _save_attachments(session, piece.id, attachment_contents)
 
     record_piece_added(session, piece=piece, actor_id=user.id)
+    held = await hold(session, HeldTopic.PIECE_CREATED, piece.id, user.id)
     await session.commit()
+    await schedule_held(HeldTopic.PIECE_CREATED, piece.id, held)
 
     result = await session.execute(_piece_query().where(Piece.id == piece.id))
     piece = result.scalar_one()
-    await notify_library_change(
-        session, PIECE_CREATED, fanfare.id, piece.title, user.id
-    )
     return _serialize_piece(piece, _can_edit(musician, piece))
 
 
@@ -1232,7 +1229,9 @@ async def edit_piece(
         .execution_options(populate_existing=True)
     )
     piece = result.scalar_one()
-    if archived:
+    # A piece the band has not heard of yet: its creation check tells what
+    # stands, and an archive is no news.
+    if archived and not await is_held(session, HeldTopic.PIECE_CREATED, piece.id):
         await notify_library_change(
             session,
             PIECE_RESTORED if piece.is_active else PIECE_ARCHIVED,

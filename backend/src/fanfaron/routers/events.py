@@ -34,6 +34,7 @@ from fanfaron.models import (
     EventType,
     Expense,
     Fanfare,
+    HeldTopic,
     Instrument,
     Musician,
     Pupitre,
@@ -101,12 +102,10 @@ from fanfaron.services.event_groups import (
     may_take_out_of_group,
 )
 from fanfaron.services.event_mentions import event_mention
+from fanfaron.services.held_notifications import hold, release
 from fanfaron.services.logos import check_logo, delete_logo_files, store_logo
 from fanfaron.services.notifications import (
     _get_board_musician_ids,
-    notify_deletion_cancelled,
-    notify_deletion_requested,
-    notify_event_created,
     notify_event_deleted,
     recipient_locale,
 )
@@ -129,6 +128,7 @@ from fanfaron.tasks import (
     evaluate_event_notification,
     evaluate_event_status,
     schedule_debounced,
+    schedule_held,
     schedule_thumbnail,
 )
 
@@ -1612,14 +1612,11 @@ async def create_event(
         )
 
     record_event_created(session, event=event, actor_id=user.id)
+    held = await hold(session, HeldTopic.EVENT_CREATED, event.id, user.id)
     await session.commit()
     await session.refresh(event)
     await session.refresh(event, ["group"])
-
-    # Nobody needs a push for an event that is already over, such as one
-    # entered after the fact.
-    if not event.has_ended():
-        await notify_event_created(session, fanfare.id, event_mention(event), user.id)
+    await schedule_held(HeldTopic.EVENT_CREATED, event.id, held)
 
     return EventCreatedResponse(
         id=event.id,
@@ -2205,6 +2202,7 @@ async def delete_event(
     )
     await session.delete(event)
     group_files = await drop_empty_groups(session, [event.group_id])
+    unannounced = await release(session, HeldTopic.EVENT_CREATED, event.id)
     await session.commit()
 
     # Files after the commit: an object left in a bucket costs storage, a row
@@ -2214,9 +2212,15 @@ async def delete_event(
         remove_thumbnail(filename)
     delete_group_files(group_files)
 
+    # Before the band heard of it, only the musicians who answered present
+    # know the event: they alone hear of its deletion.
     if not ended:
         await notify_event_deleted(
-            session, present_musician_ids, board_musician_ids, mention, user.id
+            session,
+            present_musician_ids,
+            [] if unannounced else board_musician_ids,
+            mention,
+            user.id,
         )
 
 
@@ -2739,10 +2743,13 @@ async def request_deletion(
     # No payment after this. The period paid stays covered, in case the
     # board cancels the deletion.
     await end_for_band_deletion(session, fanfare, now)
+    held = await hold(
+        session, HeldTopic.BAND_DELETION, fanfare.id, user.id, before=False
+    )
     await session.commit()
     await session.refresh(fanfare)
 
-    await notify_deletion_requested(session, fanfare.id, fanfare.name, user.id)
+    await schedule_held(HeldTopic.BAND_DELETION, fanfare.id, held)
     await billing_notices.follow(session, now)
 
     return DeletionScheduledResponse(
@@ -2781,8 +2788,11 @@ async def cancel_deletion(
     await session.flush()
     # The payments stopped with the deletion request: they go on again.
     await resume_for_band_restored(session, fanfare, now)
+    held = await hold(
+        session, HeldTopic.BAND_DELETION, fanfare.id, user.id, before=True
+    )
     await session.commit()
 
-    await notify_deletion_cancelled(session, fanfare.id, fanfare.name, user.id)
+    await schedule_held(HeldTopic.BAND_DELETION, fanfare.id, held)
 
     return DeletionCancelledResponse(status="deletion cancelled")

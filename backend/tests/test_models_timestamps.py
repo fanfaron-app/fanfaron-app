@@ -34,6 +34,7 @@ MUTATED = {
     "musician",
     "notificationpreference",
     "part",
+    "pending_notification",
     "invoice",
     "payment",
     "piece",

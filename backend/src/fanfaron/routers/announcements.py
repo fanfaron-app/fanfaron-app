@@ -17,6 +17,7 @@ from fanfaron.models import (
     Announcement,
     AnnouncementAttachment,
     AnnouncementReadReceipt,
+    HeldTopic,
     Musician,
 )
 from fanfaron.routers.dependencies import (
@@ -34,7 +35,6 @@ from fanfaron.routers.dependencies import (
 from fanfaron.schemas import DocModel
 from fanfaron.services import filetype, images
 from fanfaron.services.activity import (
-    plain_excerpt,
     record_announcement_published,
 )
 from fanfaron.services.attachments import (
@@ -44,12 +44,12 @@ from fanfaron.services.attachments import (
     read_valid_files,
     serialize_attachment,
 )
-from fanfaron.services.notifications import notify_announcement_created
+from fanfaron.services.held_notifications import hold
 from fanfaron.services.roster import has_left
 from fanfaron.services.storage import private_files
 from fanfaron.services.thumbnails import remove as remove_thumbnail
 from fanfaron.services.visibility import visible_identity, visible_name
-from fanfaron.tasks import schedule_thumbnail
+from fanfaron.tasks import schedule_held, schedule_thumbnail
 
 router = APIRouter(
     prefix="/api/fanfare/{slug}",
@@ -450,18 +450,12 @@ async def create_announcement(
         announcement=announcement,
         actor_id=user.id,
     )
+    held = await hold(session, HeldTopic.ANNOUNCEMENT_CREATED, announcement.id, user.id)
     await session.commit()
+    await schedule_held(HeldTopic.ANNOUNCEMENT_CREATED, announcement.id, held)
 
     result = await session.execute(_announcement_stmt(announcement.id))
     announcement = result.scalar_one()
-
-    # The title is plain text; only the content is Markdown.
-    await notify_announcement_created(
-        session,
-        fanfare.id,
-        announcement.title or plain_excerpt(announcement.content),
-        user.id,
-    )
 
     return _serialize_announcement(
         announcement, viewer_is_board=musician.is_board, viewer_user_id=user.id

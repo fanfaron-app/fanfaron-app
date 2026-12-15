@@ -49,6 +49,10 @@ _BOARD = backoffice_text("Board of the band")
 _DEBOUNCED = backoffice_text(
     "30 seconds after the last change, and only if the change still stands"
 )
+_HELD_NEW = backoffice_text("30 seconds after it is created, unless deleted by then")
+_HELD_INVITATION = backoffice_text(
+    "30 seconds after it is sent, unless withdrawn by then"
+)
 
 EVENT_CREATED = NotificationKind(
     name="event_created",
@@ -57,6 +61,7 @@ EVENT_CREATED = NotificationKind(
     category=NotificationCategory.EVENTS,
     trigger=backoffice_text("Someone creates an event."),
     recipients=_ROSTER,
+    delay=_HELD_NEW,
 )
 EVENT_CANCELLED = NotificationKind(
     name="event_cancelled",
@@ -91,6 +96,7 @@ ANNOUNCEMENT_CREATED = NotificationKind(
     category=NotificationCategory.ANNOUNCEMENTS,
     trigger=backoffice_text("Someone posts an announcement."),
     recipients=_ROSTER,
+    delay=_HELD_NEW,
 )
 DELETION_REQUESTED = NotificationKind(
     name="deletion_requested",
@@ -99,6 +105,7 @@ DELETION_REQUESTED = NotificationKind(
     category=NotificationCategory.MANAGEMENT,
     trigger=backoffice_text("A board member asks to delete the band."),
     recipients=_ROSTER,
+    delay=_DEBOUNCED,
 )
 DELETION_CANCELLED = NotificationKind(
     name="deletion_cancelled",
@@ -107,6 +114,7 @@ DELETION_CANCELLED = NotificationKind(
     category=NotificationCategory.MANAGEMENT,
     trigger=backoffice_text("A board member cancels the deletion of the band."),
     recipients=_ROSTER,
+    delay=_DEBOUNCED,
 )
 ATTENDANCE_SET = NotificationKind(
     name="attendance_set",
@@ -135,6 +143,7 @@ BOARD_INVITATION = NotificationKind(
     category=NotificationCategory.PERSONAL,
     trigger=backoffice_text("A board member invites a member onto the board."),
     recipients=backoffice_text("That member"),
+    delay=_HELD_INVITATION,
 )
 EXPENSE_SUBMITTED = NotificationKind(
     name="expense_submitted",
@@ -143,6 +152,7 @@ EXPENSE_SUBMITTED = NotificationKind(
     category=NotificationCategory.EXPENSES,
     trigger=backoffice_text("A musician submits an expense claim."),
     recipients=_BOARD,
+    delay=_HELD_NEW,
 )
 EXPENSES_SETTLED = NotificationKind(
     name="expenses_settled",
@@ -207,6 +217,7 @@ PIECE_CREATED = NotificationKind(
     category=NotificationCategory.PIECES,
     trigger=backoffice_text("Someone adds a piece to the library."),
     recipients=_ROSTER,
+    delay=_HELD_NEW,
 )
 SETLIST_CREATED = NotificationKind(
     name="setlist_created",
@@ -215,6 +226,7 @@ SETLIST_CREATED = NotificationKind(
     category=NotificationCategory.PIECES,
     trigger=backoffice_text("A board member creates or copies a setlist."),
     recipients=_ROSTER,
+    delay=_HELD_NEW,
 )
 PIECE_ARCHIVED = NotificationKind(
     name="piece_archived",

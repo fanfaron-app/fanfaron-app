@@ -126,6 +126,12 @@ msgstr "12 mois"
 msgid "3 months"
 msgstr "3 mois"
 
+msgid "30 seconds after it is created, unless deleted by then"
+msgstr "30 secondes après la création, sauf suppression entre-temps"
+
+msgid "30 seconds after it is sent, unless withdrawn by then"
+msgstr "30 secondes après l’envoi, sauf retrait entre-temps"
+
 msgid "30 seconds after the last change, and only if the change still stands"
 msgstr "30 secondes après la dernière modification, et seulement si elle tient toujours"
 

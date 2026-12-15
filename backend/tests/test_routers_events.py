@@ -25,6 +25,7 @@ from fanfaron.models import (
     EventOrganizer,
     EventType,
     MusicianRole,
+    PendingNotification,
     Rhythm,
     Subscription,
     SubscriptionStatus,
@@ -6576,7 +6577,12 @@ STARTED = {"start_date": NOW - timedelta(hours=1)}
     [(UPCOMING, True), (ONGOING, True), (STARTED, True), (OVER, False)],
 )
 async def test_create_event_notifies_only_until_it_is_over(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, dates, notified
+    test_client: AsyncClient,
+    async_session: AsyncSession,
+    fake_redis,
+    held_at_once,
+    dates,
+    notified,
 ):
     """Creating an event that is already over sends no push."""
     fanfare, _, _ = await _setup_member(
@@ -6584,7 +6590,8 @@ async def test_create_event_notifies_only_until_it_is_over(
     )
 
     with patch(
-        "fanfaron.routers.events.notify_event_created", new_callable=AsyncMock
+        "fanfaron.services.held_notifications.notify_event_created",
+        new_callable=AsyncMock,
     ) as notify:
         response = await test_client.post(
             f"/api/fanfare/{fanfare.slug}/events",
@@ -6947,6 +6954,44 @@ async def test_delete_event_notifies_only_until_it_is_over(
 
     assert response.status_code == 204
     assert notify.called is notified
+
+
+@pytest.mark.asyncio
+async def test_an_event_deleted_while_its_creation_waits_reaches_only_who_answered(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """An event deleted before the band heard of it is news only to the
+    musicians who answered present: the board and the others hear nothing."""
+    fanfare, _, _ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    start = (UPCOMING["start_date"]).isoformat()
+    created = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/events", json={"name": "Gig", "start_date": start}
+    )
+    present_user = UserFactory()
+    async_session.add(present_user)
+    await async_session.flush()
+    present = MusicianFactory(fanfare_id=fanfare.id, user_id=present_user.id)
+    async_session.add(present)
+    await async_session.flush()
+    async_session.add(
+        AttendanceFactory(event_id=UUID(created.json()["id"]), musician_id=present.id)
+    )
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.routers.events.notify_event_deleted", new_callable=AsyncMock
+    ) as notify:
+        response = await test_client.delete(
+            f"/api/fanfare/{fanfare.slug}/events/{created.json()['id']}"
+        )
+
+    assert response.status_code == 204
+    _session, present_ids, board_ids, _mention, _actor = notify.await_args.args
+    assert (present_ids, board_ids) == ([present.id], [])
+    held = (await async_session.execute(select(PendingNotification))).scalars().all()
+    assert held == []
 
 
 # --- All-day events ---

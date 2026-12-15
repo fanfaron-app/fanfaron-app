@@ -160,6 +160,7 @@ async def test_create_announcement_pushes_plain_text(
     test_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
+    held_at_once,
     title,
     content,
     pushed,
@@ -170,7 +171,7 @@ async def test_create_announcement_pushes_plain_text(
     )
 
     with patch(
-        "fanfaron.routers.announcements.notify_announcement_created",
+        "fanfaron.services.held_notifications.notify_announcement_created",
         new_callable=AsyncMock,
     ) as notify:
         response = await test_client.post(

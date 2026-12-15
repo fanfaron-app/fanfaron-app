@@ -15,6 +15,7 @@ from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Event,
     EventSetlist,
+    HeldTopic,
     Musician,
     Piece,
     Setlist,
@@ -30,8 +31,8 @@ from fanfaron.routers.dependencies import (
     require_feature,
 )
 from fanfaron.schemas import DocModel
-from fanfaron.services.notification_kinds import SETLIST_CREATED
-from fanfaron.services.notifications import notify_library_change
+from fanfaron.services.held_notifications import hold
+from fanfaron.tasks import schedule_held
 
 router = APIRouter(
     prefix="/api/fanfare/{slug}",
@@ -300,12 +301,11 @@ async def create_setlist(
 
     setlist = Setlist(fanfare_id=fanfare.id, name=body.name)
     session.add(setlist)
+    held = await hold(session, HeldTopic.SETLIST_CREATED, setlist.id, musician.user_id)
     await session.commit()
+    await schedule_held(HeldTopic.SETLIST_CREATED, setlist.id, held)
 
     setlist = await _get_setlist_or_404(session, fanfare.id, setlist.id)
-    await notify_library_change(
-        session, SETLIST_CREATED, fanfare.id, setlist.name, musician.user_id
-    )
     return _serialize_setlist_detail(setlist)
 
 
@@ -378,12 +378,11 @@ async def duplicate_setlist(
         SetlistItem(setlist_id=copy.id, piece_id=item.piece_id, position=item.position)
         for item in source.items
     )
+    held = await hold(session, HeldTopic.SETLIST_CREATED, copy.id, musician.user_id)
     await session.commit()
+    await schedule_held(HeldTopic.SETLIST_CREATED, copy.id, held)
 
     copy = await _get_setlist_or_404(session, fanfare.id, copy.id)
-    await notify_library_change(
-        session, SETLIST_CREATED, fanfare.id, copy.name, musician.user_id
-    )
     return _serialize_setlist_detail(copy)
 
 

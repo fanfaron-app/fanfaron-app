@@ -21,6 +21,7 @@ from redis.asyncio import Redis
 from fanfaron.config import settings
 from fanfaron.database import async_session
 from fanfaron.i18n import check_catalogs
+from fanfaron.models import HeldTopic
 from fanfaron.observability import configure_logging, init_sentry
 from fanfaron.services import thumbnails
 from fanfaron.services.activity import purge_old_activities, record_held_events
@@ -35,6 +36,7 @@ from fanfaron.services.event_notifications import (
     run_event_notification_check,
     run_event_status_check,
 )
+from fanfaron.services.held_notifications import run_held_check
 from fanfaron.services.invitations import (
     expire_invitations,
     forget_expired_identifiers,
@@ -138,6 +140,40 @@ def schedule_debounced(actor: dramatiq.Actor[..., None], *args: str) -> None:
         )
     except Exception:
         logger.warning("Failed to enqueue %s%s", actor.actor_name, args, exc_info=True)
+
+
+async def evaluate_held_impl(topic: str, subject_id: str, change_id: str) -> None:
+    """Open a session and send a held notification once its change settles."""
+    async with async_session() as session:
+        await run_held_check(
+            session, HeldTopic(topic), UUID(subject_id), UUID(change_id)
+        )
+
+
+evaluate_held = dramatiq.actor(evaluate_held_impl)
+
+
+async def schedule_held(topic: HeldTopic, subject_id: UUID, change_id: UUID) -> None:
+    """Queue the check of a held notification, once the change is committed.
+
+    If the broker cannot take it, the check runs at once: the notification
+    goes out without waiting rather than not at all. It opens its own session,
+    so a rollback there leaves the request's objects alone.
+    """
+    try:
+        evaluate_held.send_with_options(
+            args=(topic.value, str(subject_id), str(change_id)),
+            delay=settings.event_notification_debounce_seconds * 1000,
+        )
+    except Exception:
+        logger.warning(
+            "Failed to enqueue the held %s of %s, sending it now",
+            topic,
+            subject_id,
+            exc_info=True,
+        )
+        async with async_session() as session:
+            await run_held_check(session, topic, subject_id, change_id)
 
 
 def generate_thumbnail_impl(filename: str) -> None:

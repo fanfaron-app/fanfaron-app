@@ -1,5 +1,5 @@
 from datetime import UTC, date, datetime, timedelta
-from unittest.mock import AsyncMock, patch
+from unittest.mock import ANY, AsyncMock, patch
 from uuid import uuid7
 
 import fakeredis.aioredis
@@ -19,6 +19,7 @@ from fanfaron.models import (
     Diet,
     GarmentCut,
     GarmentSize,
+    HeldTopic,
     Invitation,
     InvitationKind,
     InvitationOutcome,
@@ -1176,7 +1177,7 @@ async def test_board_role_invites_the_member(
 
     await _auth_client(test_client, fake_redis, board_user.id)
     with patch(
-        "fanfaron.routers.musicians.notify_board_invitation", new_callable=AsyncMock
+        "fanfaron.routers.musicians.schedule_held", new_callable=AsyncMock
     ) as notify:
         response = await test_client.patch(
             f"/api/fanfare/{fanfare.slug}/musicians/{target.id}",
@@ -1194,9 +1195,9 @@ async def test_board_role_invites_the_member(
     assert body["role"] == "MEMBER"
     assert body["board_invitation"]["invited_by_name"] == board_user.name
     assert again.json()["board_invitation"]["id"] == body["board_invitation"]["id"]
-    notify.assert_awaited_once()
-    assert notify.await_args.args[1:] == (target.id, board_user.name)
     invitation = (await async_session.execute(select(Invitation))).scalar_one()
+    notify.assert_awaited_once()
+    assert notify.await_args.args == (HeldTopic.BOARD_INVITATION, invitation.id, ANY)
     assert invitation.kind == InvitationKind.BOARD
     assert invitation.role == MusicianRole.BOARD
     assert invitation.musician_id == target.id
@@ -3823,9 +3824,7 @@ async def _invited_onto_board(session, fake_redis, client):
     is left signed in as that member."""
     fanfare, board, member, guest = await _band_with_guest(session, fake_redis, client)
     await _auth_client(client, fake_redis, board.user_id)
-    with patch(
-        "fanfaron.routers.musicians.notify_board_invitation", new_callable=AsyncMock
-    ):
+    with patch("fanfaron.routers.musicians.schedule_held", new_callable=AsyncMock):
         response = await client.patch(
             f"/api/fanfare/{fanfare.slug}/musicians/{member.id}",
             json={"role": "BOARD"},
@@ -4054,9 +4053,7 @@ async def test_a_guest_loses_the_board_invitation(
     await test_client.patch(
         f"/api/fanfare/{fanfare.slug}/musicians/{member.id}", json={"role": "MEMBER"}
     )
-    with patch(
-        "fanfaron.routers.musicians.notify_board_invitation", new_callable=AsyncMock
-    ):
+    with patch("fanfaron.routers.musicians.schedule_held", new_callable=AsyncMock):
         await test_client.patch(
             f"/api/fanfare/{fanfare.slug}/musicians/{member.id}", json={"role": "BOARD"}
         )

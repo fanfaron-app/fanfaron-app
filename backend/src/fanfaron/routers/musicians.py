@@ -17,6 +17,7 @@ from fanfaron.models import (
     Fanfare,
     GarmentCut,
     GarmentSize,
+    HeldTopic,
     Instrument,
     Invitation,
     InvitationKind,
@@ -49,6 +50,7 @@ from fanfaron.services.activity import (
 )
 from fanfaron.services.billing import pays_for
 from fanfaron.services.departure import drop_upcoming_answers, recheck_line_ups
+from fanfaron.services.held_notifications import hold
 from fanfaron.services.identifier import NormalizedIdentifier
 from fanfaron.services.invitations import (
     EXPIRED_SHOWN,
@@ -66,7 +68,6 @@ from fanfaron.services.invitations import (
     withdraw_board_invitation,
 )
 from fanfaron.services.notifications import (
-    notify_board_invitation,
     notify_musician_left,
 )
 from fanfaron.services.roster import (
@@ -82,7 +83,7 @@ from fanfaron.services.visibility import (
     visible_logistics,
     visible_name,
 )
-from fanfaron.tasks import evaluate_role, schedule_debounced
+from fanfaron.tasks import evaluate_role, schedule_debounced, schedule_held
 
 router = APIRouter(prefix="/api/fanfare/{slug}", tags=["musicians"])
 
@@ -1342,9 +1343,14 @@ async def update_musician(
     for field, value in update_data.items():
         setattr(target, field, value)
 
-    invited = False
+    held_invitation = None
     if invite_onto_board:
-        _invitation, invited = await invite_to_board(session, target, user)
+        invitation, invited = await invite_to_board(session, target, user)
+        if invited:
+            held_invitation = (
+                invitation.id,
+                await hold(session, HeldTopic.BOARD_INVITATION, invitation.id, user.id),
+            )
     elif target.role == MusicianRole.GUEST:
         await withdraw_board_invitation(session, target)
 
@@ -1366,8 +1372,8 @@ async def update_musician(
             str(user.id),
             "board",
         )
-    if invited:
-        await notify_board_invitation(session, target.id, display_name(user))
+    if held_invitation is not None:
+        await schedule_held(HeldTopic.BOARD_INVITATION, *held_invitation)
 
     to_board = await _board_invitations(session, fanfare.id, target.id)
     return _serialize_musician(

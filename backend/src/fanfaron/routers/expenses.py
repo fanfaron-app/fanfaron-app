@@ -19,6 +19,7 @@ from fanfaron.models import (
     ExpenseCategory,
     ExpenseStatus,
     Fanfare,
+    HeldTopic,
     Musician,
     User,
 )
@@ -59,13 +60,14 @@ from fanfaron.services.expense_sums import (
     reimbursed_total,
     with_category,
 )
+from fanfaron.services.held_notifications import hold
 from fanfaron.services.notifications import (
     notify_expense_processed,
-    notify_expense_submitted,
 )
 from fanfaron.services.roster import has_left
 from fanfaron.services.storage import private_files
 from fanfaron.services.visibility import display_name, visible_avatar, visible_name
+from fanfaron.tasks import schedule_held
 
 router = APIRouter(
     prefix="/api/fanfare/{slug}",
@@ -859,13 +861,13 @@ async def create_expense(
         fanfare_id=fanfare.id,
         actor_id=user.id,
     )
+    held = await hold(session, HeldTopic.EXPENSE_SUBMITTED, expense.id, user.id)
     await session.commit()
+    await schedule_held(HeldTopic.EXPENSE_SUBMITTED, expense.id, held)
 
     # Reload with relationships
     result = await session.execute(_expense_query().where(Expense.id == expense.id))
     expense = result.scalar_one()
-
-    await notify_expense_submitted(session, fanfare.id, expense, user.id)
 
     return _serialize_expense(expense)
 
