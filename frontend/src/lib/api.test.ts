@@ -274,3 +274,29 @@ describe('apiFetch for a version the API no longer serves', () => {
         expect(setClientOutdated).not.toHaveBeenCalled();
     });
 });
+
+describe('siteUrl', () => {
+    beforeEach(() => {
+        vi.stubGlobal('window', { location: { origin: 'https://localhost' } });
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.unstubAllEnvs();
+        vi.resetModules();
+    });
+
+    it('uses the address of the page on the web', async () => {
+        vi.stubEnv('VITE_API_URL', '');
+        vi.resetModules();
+        const { siteUrl } = await import('#lib/api.ts');
+        expect(siteUrl('/join/abc')).toBe('https://localhost/join/abc');
+    });
+
+    it('uses the address of the server in the app built for the phone', async () => {
+        vi.stubEnv('VITE_API_URL', 'https://fanfaron.app');
+        vi.resetModules();
+        const { siteUrl } = await import('#lib/api.ts');
+        expect(siteUrl('/join/abc')).toBe('https://fanfaron.app/join/abc');
+    });
+});

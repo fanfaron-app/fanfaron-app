@@ -25,6 +25,13 @@ export function apiUrl(path: string): string {
     return `${API_BASE}${path}`;
 }
 
+/** The public address of a page of the app, for links shared outside it. The
+ *  app built for the phone runs on a local address, so the address of the
+ *  server is used there. */
+export function siteUrl(path: string): string {
+    return `${API_BASE || window.location.origin}${path}`;
+}
+
 /** Callback called on 401 response. Set by auth store. `leave` is false when
  *  the caller asked to stay on its page. */
 let onUnauthorized: ((leave: boolean) => void) | null = null;

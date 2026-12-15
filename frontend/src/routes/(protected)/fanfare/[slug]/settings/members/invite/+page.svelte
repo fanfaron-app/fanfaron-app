@@ -2,6 +2,7 @@
 import { Check, Crown, RefreshCw, UserX } from '@lucide/svelte';
 import { createMutation } from '@tanstack/svelte-query';
 import { untrack } from 'svelte';
+import { siteUrl } from '#lib/api.ts';
 import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 import EmptyState from '#lib/components/EmptyState.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
@@ -49,7 +50,7 @@ interface InviteLink {
 
 /** Show an invite link and when it expires. */
 function showLink(link: InviteLink) {
-    inviteLink = `${window.location.origin}/join/${link.token}`;
+    inviteLink = siteUrl(`/join/${link.token}`);
     const date = new Date(link.expires_at).toLocaleDateString(displayLocale(), {
         day: 'numeric',
         month: 'long',

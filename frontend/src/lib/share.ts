@@ -4,7 +4,7 @@
  */
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
-import { API_BASE } from '#lib/api.ts';
+import { siteUrl } from '#lib/api.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { toaster } from '#lib/toast.ts';
 
@@ -40,12 +40,12 @@ const SECTIONS: Record<ShareKind, string> = {
 };
 
 /** The short link to a thing, or the full address of its page when the code
- *  is not known. The app built for the phone runs on a local address, so the
- *  address of the server is used. */
+ *  is not known. */
 export function shareUrl(target: ShareTarget): string {
-    const origin = API_BASE || window.location.origin;
-    if (target.code) return `${origin}/${LETTERS[target.kind]}/${target.code}`;
-    return `${origin}/fanfare/${target.slug}/${SECTIONS[target.kind]}/${target.id}`;
+    if (target.code) return siteUrl(`/${LETTERS[target.kind]}/${target.code}`);
+    return siteUrl(
+        `/fanfare/${target.slug}/${SECTIONS[target.kind]}/${target.id}`,
+    );
 }
 
 // Firefox for Android never settles the promise of navigator.share(): its
