@@ -8,12 +8,14 @@ next.
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from typing import TypedDict
 from zoneinfo import ZoneInfo
 
 from fanfaron.formatting import day_text
 from fanfaron.i18n import Localized, Msg
 from fanfaron.models.event import Event
-from fanfaron.models.event_type import event_title, grouped_title
+from fanfaron.models.event_type import event_title, grouped_title, in_group, title_of
+from fanfaron.models.labels import loaded
 
 # TRANSLATORS: {label} is an event's name or type, such as "Rehearsal",
 # after the name of its group when it has one, such as "Dunkirk carnival ·
@@ -61,4 +63,37 @@ def event_mention(event: Event, *, grouped: bool = True) -> EventMention:
         label=grouped_title(event) if grouped else event_title(event),
         start=event.start_date,
         all_day=event.all_day,
+    )
+
+
+class MentionArgs(TypedDict):
+    """An event mention as plain values, for a task that runs once the event
+    may be gone."""
+
+    name: str | None
+    event_type: str | None
+    group: str | None
+    start: str
+    all_day: bool
+
+
+def mention_args(event: Event) -> MentionArgs:
+    """What a task needs to refer to this event, after its group's name when
+    the group is loaded."""
+    group = loaded(event, "group")
+    return MentionArgs(
+        name=event.name,
+        event_type=event.event_type,
+        group=group.name if group else None,
+        start=event.start_date.isoformat(),
+        all_day=event.all_day,
+    )
+
+
+def mention_from_args(args: MentionArgs) -> EventMention:
+    """The mention a task was given, written in each reader's language."""
+    return EventMention(
+        label=in_group(args["group"], title_of(args["name"], args["event_type"])),
+        start=datetime.fromisoformat(args["start"]),
+        all_day=args["all_day"],
     )

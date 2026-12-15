@@ -42,13 +42,19 @@ def event_type_label(value: EventType, locale: str) -> str:
     return EVENT_TYPE_LABELS[value].render(locale)
 
 
+def title_of(name: str | None, event_type: str | None) -> Localized:
+    """What an event with this name and type is called: its name, else its
+    type, else a generic label."""
+    if name and name.strip():
+        return Verbatim(name)
+    if event_type:
+        return EVENT_TYPE_LABELS[EventType(event_type)]
+    return EVENT_UNTITLED_LABEL
+
+
 def event_title(event: "Event") -> Localized:
     """What an event is called: its name, else its type, else a generic label."""
-    if event.name and event.name.strip():
-        return Verbatim(event.name)
-    if event.event_type:
-        return EVENT_TYPE_LABELS[EventType(event.event_type)]
-    return EVENT_UNTITLED_LABEL
+    return title_of(event.name, event.event_type)
 
 
 def event_label(event: "Event", locale: str) -> str:
@@ -73,9 +79,12 @@ def grouped_title(event: "Event") -> Localized:
     """What an event is called where it shows alone, out of its group: after
     its group's name, when it has a group. The group must be loaded."""
     group = loaded(event, "group")
-    if group is None:
-        return event_title(event)
-    return _InGroup(group.name, event_title(event))
+    return in_group(group.name if group else None, event_title(event))
+
+
+def in_group(group: str | None, label: Localized) -> Localized:
+    """An event's label after the name of its group, when it has one."""
+    return label if group is None else _InGroup(group, label)
 
 
 def grouped_label(event: "Event", locale: str) -> str:

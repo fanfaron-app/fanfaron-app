@@ -541,13 +541,16 @@ async def notify_event_confirmed(
 
 async def notify_event_deleted(
     session: AsyncSession,
+    fanfare_id: UUID,
     present_musician_ids: list[UUID],
-    board_musician_ids: list[UUID],
     event: EventMention,
     actor_user_id: UUID,
+    board: bool = True,
 ) -> None:
-    """Notify PRESENT musicians + board that an event was deleted."""
-    all_ids = list(set(present_musician_ids) | set(board_musician_ids))
+    """Notify PRESENT musicians that an event was deleted, and the board with
+    `board`."""
+    board_ids = await _get_board_musician_ids(session, fanfare_id) if board else []
+    all_ids = list(set(present_musician_ids) | set(board_ids))
     await notify_musicians(
         session,
         all_ids,
@@ -727,20 +730,28 @@ async def notify_expense_submitted(
     )
 
 
-async def notify_expense_processed(
-    session: AsyncSession,
-    musician_id: UUID,
-    expenses: list[Expense],
-) -> None:
-    """Notify a musician that the board settled their expenses, and for how much.
+def settlement(expenses: list[Expense]) -> tuple[int, int, str | None]:
+    """How many claims of one musician the board settled, for how much in all,
+    and the note to send with them.
 
-    A single claim also carries the board's note: it is often why the amount
-    is what it is.
+    A single claim carries the board's note: it is often why the amount is
+    what it is.
     """
     count = len(expenses)
     total = sum(e.reimbursed_amount or 0 for e in expenses)
+    return count, total, expenses[0].board_note if count == 1 else None
+
+
+async def notify_expense_processed(
+    session: AsyncSession,
+    musician_id: UUID,
+    count: int,
+    total: int,
+    note: str | None,
+) -> None:
+    """Notify a musician that the board settled `count` claims, and for how
+    much in all (see `settlement`)."""
     settled = _EXPENSES_SETTLED_BODY.bind(count=count, total=Amount(total))
-    note = expenses[0].board_note if count == 1 else None
     body = _with_note(settled, plain_excerpt(note, 120)) if note else settled
 
     await notify_musicians(

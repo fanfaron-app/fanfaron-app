@@ -61,13 +61,11 @@ from fanfaron.services.expense_sums import (
     with_category,
 )
 from fanfaron.services.held_notifications import hold
-from fanfaron.services.notifications import (
-    notify_expense_processed,
-)
+from fanfaron.services.notifications import settlement
 from fanfaron.services.roster import has_left
 from fanfaron.services.storage import private_files
 from fanfaron.services.visibility import display_name, visible_avatar, visible_name
-from fanfaron.tasks import schedule_held
+from fanfaron.tasks import schedule_held, send_expenses_settled
 
 router = APIRouter(
     prefix="/api/fanfare/{slug}",
@@ -1119,6 +1117,6 @@ async def _settle(
         musicians_to_notify.setdefault(expense.musician_id, []).append(expense)
 
     for musician_id, musician_expenses in musicians_to_notify.items():
-        await notify_expense_processed(session, musician_id, musician_expenses)
+        await send_expenses_settled(musician_id, *settlement(musician_expenses))
 
     return ExpenseBatchResponse(items=[_serialize_expense(e) for e in expenses])

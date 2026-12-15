@@ -51,6 +51,7 @@ from fanfaron.services.notifications import (
     notify_musicians,
     send_fcm,
     send_web_push,
+    settlement,
     validate_web_push_token,
 )
 from tests.factories import (
@@ -883,23 +884,25 @@ async def test_notify_event_confirmed_sends_to_present_and_maybe(
 
 
 @pytest.mark.asyncio
-async def test_notify_event_deleted(async_session: AsyncSession):
-    """notify_event_deleted sends to present + board."""
-    user = UserFactory()
+@pytest.mark.parametrize(("board", "tokens"), [(True, {"tp", "tb"}), (False, {"tp"})])
+async def test_notify_event_deleted(async_session: AsyncSession, board, tokens):
+    """notify_event_deleted sends to who answered present, and to the board
+    unless the band never heard of the event."""
+    present_user, board_user = UserFactory(), UserFactory()
     fanfare = FanfareFactory()
-    async_session.add_all([user, fanfare])
-    await async_session.commit()
-
-    m = MusicianFactory(
-        role=MusicianRole.BOARD,
-        user_id=user.id,
-        fanfare_id=fanfare.id,
+    async_session.add_all([present_user, board_user, fanfare])
+    await async_session.flush()
+    present = MusicianFactory(user_id=present_user.id, fanfare_id=fanfare.id)
+    async_session.add_all(
+        [
+            present,
+            MusicianFactory(
+                role=MusicianRole.BOARD, user_id=board_user.id, fanfare_id=fanfare.id
+            ),
+            PushSubscriptionFactory(user_id=present_user.id, token="tp"),
+            PushSubscriptionFactory(user_id=board_user.id, token="tb"),
+        ]
     )
-    async_session.add(m)
-    await async_session.commit()
-
-    sub = PushSubscriptionFactory(user_id=user.id, token="tdel")
-    async_session.add(sub)
     await async_session.commit()
 
     with patch(
@@ -907,9 +910,15 @@ async def test_notify_event_deleted(async_session: AsyncSession):
     ) as mock_fcm:
         mock_fcm.return_value = True
         await notify_event_deleted(
-            async_session, [m.id], [m.id], _mention(Verbatim("Concert")), uuid7()
+            async_session,
+            fanfare.id,
+            [present.id],
+            _mention(Verbatim("Concert")),
+            uuid7(),
+            board=board,
         )
-        mock_fcm.assert_called_once()
+
+    assert {call.args[0] for call in mock_fcm.call_args_list} == tokens
 
 
 @pytest.mark.asyncio
@@ -1488,7 +1497,7 @@ async def test_notify_expense_processed_counts_the_claims(amounts, body):
     with patch(
         "fanfaron.services.notifications.notify_musicians", new_callable=AsyncMock
     ) as mock_notify:
-        await notify_expense_processed(MagicMock(), uuid7(), expenses)  # type: ignore[arg-type]
+        await notify_expense_processed(MagicMock(), uuid7(), *settlement(expenses))  # type: ignore[arg-type]
 
     assert mock_notify.call_args.args[2].title.render("fr") == "Défraiements traités"
     assert mock_notify.call_args.args[3].render("fr") == body
@@ -1501,11 +1510,21 @@ async def test_notify_expense_processed_carries_the_note_of_one_claim():
     with patch(
         "fanfaron.services.notifications.notify_musicians", new_callable=AsyncMock
     ) as mock_notify:
-        await notify_expense_processed(MagicMock(), uuid7(), expenses)  # type: ignore[arg-type]
+        await notify_expense_processed(MagicMock(), uuid7(), *settlement(expenses))  # type: ignore[arg-type]
 
     assert mock_notify.call_args.args[3]("fr", ZoneInfo("Europe/Paris")) == (
         "1 défraiement traité — 0,00\u00a0€ · No receipt"
     )
+
+
+def test_several_claims_settled_leave_the_notes_out():
+    """The notes of several claims do not fit one notification."""
+    expenses = [
+        SimpleNamespace(reimbursed_amount=500, board_note="Train"),
+        SimpleNamespace(reimbursed_amount=700, board_note="Hotel"),
+    ]
+
+    assert settlement(expenses) == (2, 1200, None)  # type: ignore[arg-type]
 
 
 @pytest.mark.asyncio

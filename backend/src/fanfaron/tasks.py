@@ -7,6 +7,7 @@ is unit-tested directly.
 """
 
 import logging
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -31,6 +32,7 @@ from fanfaron.services.billing import run_billing
 from fanfaron.services.cover_reminders import run_cover_reminders
 from fanfaron.services.deletion import purge_due_fanfares
 from fanfaron.services.demo import purge_stale_demos
+from fanfaron.services.event_mentions import MentionArgs, mention_from_args
 from fanfaron.services.event_notifications import (
     run_attendance_check,
     run_event_notification_check,
@@ -42,6 +44,11 @@ from fanfaron.services.invitations import (
     forget_expired_identifiers,
 )
 from fanfaron.services.member_notifications import run_role_check
+from fanfaron.services.notifications import (
+    notify_event_deleted,
+    notify_expense_processed,
+    notify_musician_left,
+)
 from fanfaron.services.otp import purge_expired_otps
 
 logger = logging.getLogger(__name__)
@@ -155,27 +162,140 @@ async def evaluate_held_impl(topic: str, subject_id: str, change_id: str) -> Non
 evaluate_held = dramatiq.actor(evaluate_held_impl)
 
 
-async def schedule_held(topic: HeldTopic, subject_id: UUID, change_id: UUID) -> None:
-    """Queue the check of a held notification, once the change is committed.
+async def _queue(
+    actor: dramatiq.Actor[..., None],
+    impl: Callable[..., Awaitable[None]],
+    *args: str | int | bool | list[str] | MentionArgs | None,
+    delay: int | None = None,
+) -> None:
+    """Queue a notification once the change is committed.
 
-    If the broker cannot take it, the check runs at once: the notification
-    goes out without waiting rather than not at all. It opens its own session,
-    so a rollback there leaves the request's objects alone.
+    If the broker cannot take it, `impl` runs at once: the notification goes
+    out now rather than not at all. It opens its own session, so a rollback
+    there leaves the request's objects alone.
     """
     try:
-        evaluate_held.send_with_options(
-            args=(topic.value, str(subject_id), str(change_id)),
-            delay=settings.event_notification_debounce_seconds * 1000,
-        )
+        actor.send_with_options(args=args, delay=delay)
     except Exception:
         logger.warning(
-            "Failed to enqueue the held %s of %s, sending it now",
-            topic,
-            subject_id,
-            exc_info=True,
+            "Failed to enqueue %s, sending it now", actor.actor_name, exc_info=True
         )
-        async with async_session() as session:
-            await run_held_check(session, topic, subject_id, change_id)
+        await impl(*args)
+
+
+async def schedule_held(topic: HeldTopic, subject_id: UUID, change_id: UUID) -> None:
+    """Queue the check of a held notification, for once its wait is over."""
+    await _queue(
+        evaluate_held,
+        evaluate_held_impl,
+        topic.value,
+        str(subject_id),
+        str(change_id),
+        delay=settings.event_notification_debounce_seconds * 1000,
+    )
+
+
+async def _send_soon(
+    actor: dramatiq.Actor[..., None],
+    impl: Callable[..., Awaitable[None]],
+    *args: str | int | bool | list[str] | MentionArgs | None,
+) -> None:
+    """Queue a notification that cannot be undone, to go out at once but
+    after the request."""
+    await _queue(actor, impl, *args)
+
+
+async def send_expenses_settled_impl(
+    musician_id: str, count: int, total: int, note: str | None
+) -> None:
+    """Tell a musician the board settled their claims."""
+    async with async_session() as session:
+        await notify_expense_processed(session, UUID(musician_id), count, total, note)
+
+
+send_expenses_settled_task = dramatiq.actor(send_expenses_settled_impl)
+
+
+async def send_expenses_settled(
+    musician_id: UUID, count: int, total: int, note: str | None
+) -> None:
+    """Tell a musician, after the request, that the board settled their
+    claims."""
+    await _send_soon(
+        send_expenses_settled_task,
+        send_expenses_settled_impl,
+        str(musician_id),
+        count,
+        total,
+        note,
+    )
+
+
+async def send_musician_left_impl(
+    fanfare_id: str, name: str, actor_user_id: str
+) -> None:
+    """Tell the board a musician left the band."""
+    async with async_session() as session:
+        await notify_musician_left(session, UUID(fanfare_id), name, UUID(actor_user_id))
+
+
+send_musician_left_task = dramatiq.actor(send_musician_left_impl)
+
+
+async def send_musician_left(fanfare_id: UUID, name: str, actor_user_id: UUID) -> None:
+    """Tell the board, after the request, that a musician left the band."""
+    await _send_soon(
+        send_musician_left_task,
+        send_musician_left_impl,
+        str(fanfare_id),
+        name,
+        str(actor_user_id),
+    )
+
+
+async def send_event_deleted_impl(
+    fanfare_id: str,
+    present_musician_ids: list[str],
+    mention: MentionArgs,
+    actor_user_id: str,
+    board: bool,
+) -> None:
+    """Tell who answered present, and the board with `board`, that an event
+    was deleted."""
+    async with async_session() as session:
+        await notify_event_deleted(
+            session,
+            UUID(fanfare_id),
+            [UUID(musician_id) for musician_id in present_musician_ids],
+            mention_from_args(mention),
+            UUID(actor_user_id),
+            board=board,
+        )
+
+
+send_event_deleted_task = dramatiq.actor(send_event_deleted_impl)
+
+
+async def send_event_deleted(
+    fanfare_id: UUID,
+    present_musician_ids: list[UUID],
+    mention: MentionArgs,
+    actor_user_id: UUID,
+    *,
+    board: bool,
+) -> None:
+    """Tell who answered present, and the board with `board`, after the
+    request, that an event was deleted. The event is gone by then: the
+    mention carries what the text needs."""
+    await _send_soon(
+        send_event_deleted_task,
+        send_event_deleted_impl,
+        str(fanfare_id),
+        [str(musician_id) for musician_id in present_musician_ids],
+        mention,
+        str(actor_user_id),
+        board,
+    )
 
 
 def generate_thumbnail_impl(filename: str) -> None:

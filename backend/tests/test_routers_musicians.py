@@ -34,6 +34,7 @@ from fanfaron.models import (
 from fanfaron.routers.dependencies import get_redis
 from fanfaron.services.invitations import send_invitation
 from fanfaron.services.session import SESSION_COOKIE, create_session
+from fanfaron.services.visibility import display_name
 from tests.factories import (
     AttendanceFactory,
     EventFactory,
@@ -1974,10 +1975,14 @@ async def test_leave_band(
     await async_session.commit()
 
     await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/leave")
+    with patch(
+        "fanfaron.routers.musicians.send_musician_left", new_callable=AsyncMock
+    ) as send:
+        response = await test_client.post(f"/api/fanfare/{fanfare.slug}/leave")
 
     assert response.status_code == 200
     assert response.json()["success"] is True
+    send.assert_awaited_once_with(fanfare.id, display_name(user), user.id)
 
     from sqlmodel import select
 
@@ -3010,15 +3015,20 @@ async def test_board_removes_a_musician(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The band gets a way to take somebody off its roster."""
-    fanfare, _board, (target, _spare) = await _band_with(
+    fanfare, board, (target, _spare) = await _band_with(
         async_session, fake_redis, test_client, members=2
     )
+    target_user = await async_session.get(User, target.user_id)
 
-    response = await test_client.delete(
-        f"/api/fanfare/{fanfare.slug}/musicians/{target.id}"
-    )
+    with patch(
+        "fanfaron.routers.musicians.send_musician_left", new_callable=AsyncMock
+    ) as send:
+        response = await test_client.delete(
+            f"/api/fanfare/{fanfare.slug}/musicians/{target.id}"
+        )
 
     assert response.status_code == 200
+    send.assert_awaited_once_with(fanfare.id, display_name(target_user), board.user_id)
     await async_session.refresh(target)
     assert target.left_at is not None
     assert target.role == MusicianRole.MEMBER

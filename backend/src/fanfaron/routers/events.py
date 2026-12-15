@@ -101,14 +101,10 @@ from fanfaron.services.event_groups import (
     may_put_in_group,
     may_take_out_of_group,
 )
-from fanfaron.services.event_mentions import event_mention
+from fanfaron.services.event_mentions import event_mention, mention_args
 from fanfaron.services.held_notifications import hold, hold_change, release
 from fanfaron.services.logos import check_logo, delete_logo_files, store_logo
-from fanfaron.services.notifications import (
-    _get_board_musician_ids,
-    notify_event_deleted,
-    recipient_locale,
-)
+from fanfaron.services.notifications import recipient_locale
 from fanfaron.services.playability import (
     PlayabilityResponse,
     compute_playability,
@@ -129,6 +125,7 @@ from fanfaron.tasks import (
     schedule_debounced,
     schedule_held,
     schedule_thumbnail,
+    send_event_deleted,
 )
 
 # Events-section endpoints are gated by the band's events toggle.
@@ -2200,8 +2197,8 @@ async def delete_event(
     present_musician_ids = [
         a.musician_id for a in event.attendances if a.status == AttendanceStatus.PRESENT
     ]
-    board_musician_ids = await _get_board_musician_ids(session, fanfare.id)
     mention = event_mention(event)
+    told = mention_args(event)
     ended = event.has_ended()
 
     # The claims outlive the event, so the money paid back stays in the
@@ -2226,12 +2223,8 @@ async def delete_event(
     # Before the band heard of it, only the musicians who answered present
     # know the event: they alone hear of its deletion.
     if not ended:
-        await notify_event_deleted(
-            session,
-            present_musician_ids,
-            [] if unannounced else board_musician_ids,
-            mention,
-            user.id,
+        await send_event_deleted(
+            fanfare.id, present_musician_ids, told, user.id, board=not unannounced
         )
 
 

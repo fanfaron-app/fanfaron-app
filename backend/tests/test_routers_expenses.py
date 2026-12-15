@@ -1,6 +1,7 @@
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4, uuid7
 from zipfile import ZipFile
 
@@ -987,16 +988,20 @@ async def test_batch_reimburse_with_a_note(
     async_session.add_all([e1, e2])
     await async_session.commit()
 
-    response = await test_client.post(
-        f"/api/fanfare/{fanfare.slug}/expenses/reimburse",
-        json={
-            "items": [
-                {"id": str(e1.id), "reimbursed_amount": 0, "note": " No receipt "},
-                {"id": str(e2.id), "reimbursed_amount": 2000, "note": "  "},
-            ]
-        },
-    )
+    with patch(
+        "fanfaron.routers.expenses.send_expenses_settled", new_callable=AsyncMock
+    ) as send:
+        response = await test_client.post(
+            f"/api/fanfare/{fanfare.slug}/expenses/reimburse",
+            json={
+                "items": [
+                    {"id": str(e1.id), "reimbursed_amount": 0, "note": " No receipt "},
+                    {"id": str(e2.id), "reimbursed_amount": 2000, "note": "  "},
+                ]
+            },
+        )
     assert response.status_code == 200
+    send.assert_awaited_once_with(musician.id, 2, 2000, None)
     by_id = {i["id"]: i for i in response.json()["items"]}
     assert by_id[str(e1.id)]["status"] == "REIMBURSED"
     assert by_id[str(e1.id)]["reimbursed_amount"] == 0

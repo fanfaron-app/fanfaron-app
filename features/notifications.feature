@@ -9,9 +9,43 @@ Feature: Push notifications
   changes — are always delivered and cannot be muted.
 
   The pieces category covers the library: a new piece, a new setlist, a piece
-  archived or back from the archives. They go to every member but the author,
-  30 seconds after the last change and only if it still stands: a piece
-  archived by mistake and put back at once reaches nobody.
+  archived or back from the archives. They go to every member but the author.
+
+  A change that can be undone at once waits 30 seconds before it reaches the
+  band. When the time is up, the notification describes what stands then. A
+  change undone in the meantime reaches nobody: an announcement, a piece or an
+  event deleted right after it was made, a board invitation withdrawn, a
+  deletion of the band cancelled. A typo fixed in the meantime never shows,
+  and a setlist copied then renamed is announced by its new name.
+
+  Changes that wait:
+  - an event created, cancelled or confirmed;
+  - a musician's answer changed by the board;
+  - a role changed, and an invitation onto the board;
+  - a line-up that no longer covers a desk;
+  - the deletion of the band asked for, or cancelled;
+  - an announcement posted;
+  - a piece added, archived or brought back;
+  - a setlist created or copied;
+  - an expense claim submitted.
+
+  For something new, the wait starts when it is created. Editing it does not
+  restart the wait. A status change on a new event, or the archiving of a new
+  piece, made while its creation waits starts the wait again. The band then
+  hears of it once, as it stands. An event confirmed while its creation waits
+  reaches the band as new, and the musicians who answered present or maybe
+  also hear it is confirmed.
+
+  An event cancelled or deleted before the band heard of it reaches only the
+  musicians who already answered present: they alone know it. An event
+  cancelled, or a piece archived, before the band heard of it stays untold:
+  brought back later, it reaches the band as new.
+
+  Changes that cannot be undone are sent at once: an expense claim reimbursed,
+  a musician who leaves or is removed, an event deleted after the band heard of
+  it. Whatever the timing, the author never waits for the notifications to go
+  out: the app answers first and sends them after. If the app cannot hold a
+  notification back, it sends it at once instead of dropping it.
 
   # Later, perhaps: wait a few minutes and send one notification for changes
   # made in a row, such as twenty pieces added one after the other.

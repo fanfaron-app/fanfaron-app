@@ -67,9 +67,6 @@ from fanfaron.services.invitations import (
     pending_invitation,
     withdraw_board_invitation,
 )
-from fanfaron.services.notifications import (
-    notify_musician_left,
-)
 from fanfaron.services.roster import (
     board_clauses,
     has_band_access,
@@ -83,7 +80,7 @@ from fanfaron.services.visibility import (
     visible_logistics,
     visible_name,
 )
-from fanfaron.tasks import schedule_held
+from fanfaron.tasks import schedule_held, send_musician_left
 
 router = APIRouter(prefix="/api/fanfare/{slug}", tags=["musicians"])
 
@@ -643,8 +640,7 @@ async def leave_band(
     if feature_available(fanfare, "playability"):
         recheck_line_ups(dropped)
 
-    musician_name = display_name(user)
-    await notify_musician_left(session, fanfare.id, musician_name, user.id)
+    await send_musician_left(fanfare.id, display_name(user), user.id)
 
     return SuccessResponse(success=True)
 
@@ -1258,7 +1254,7 @@ async def remove_musician(
         recheck_line_ups(dropped)
 
     await session.refresh(target, attribute_names=["user"])
-    await notify_musician_left(session, fanfare.id, visible_name(target), user.id)
+    await send_musician_left(fanfare.id, visible_name(target), user.id)
 
     return SuccessResponse(success=True)
 

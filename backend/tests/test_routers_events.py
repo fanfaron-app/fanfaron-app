@@ -6976,7 +6976,7 @@ async def test_delete_event_notifies_only_until_it_is_over(
     await async_session.commit()
 
     with patch(
-        "fanfaron.routers.events.notify_event_deleted", new_callable=AsyncMock
+        "fanfaron.routers.events.send_event_deleted", new_callable=AsyncMock
     ) as notify:
         response = await test_client.delete(
             f"/api/fanfare/{fanfare.slug}/events/{event.id}"
@@ -6984,6 +6984,10 @@ async def test_delete_event_notifies_only_until_it_is_over(
 
     assert response.status_code == 204
     assert notify.called is notified
+    if notified:
+        _fanfare_id, _present, mention, _actor = notify.await_args.args
+        assert mention["name"] == "Gig"
+        assert notify.await_args.kwargs == {"board": True}
 
 
 @pytest.mark.asyncio
@@ -7011,15 +7015,16 @@ async def test_an_event_deleted_while_its_creation_waits_reaches_only_who_answer
     await async_session.commit()
 
     with patch(
-        "fanfaron.routers.events.notify_event_deleted", new_callable=AsyncMock
+        "fanfaron.routers.events.send_event_deleted", new_callable=AsyncMock
     ) as notify:
         response = await test_client.delete(
             f"/api/fanfare/{fanfare.slug}/events/{created.json()['id']}"
         )
 
     assert response.status_code == 204
-    _session, present_ids, board_ids, _mention, _actor = notify.await_args.args
-    assert (present_ids, board_ids) == ([present.id], [])
+    _fanfare_id, present_ids, _mention, _actor = notify.await_args.args
+    assert present_ids == [present.id]
+    assert notify.await_args.kwargs == {"board": False}
     held = (await async_session.execute(select(PendingNotification))).scalars().all()
     assert held == []
 
