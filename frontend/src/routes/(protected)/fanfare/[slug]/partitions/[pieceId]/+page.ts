@@ -1,13 +1,18 @@
-import { error, redirect } from '@sveltejs/kit';
-import { ALL_SCOPE } from '#lib/nav.ts';
-import { ApiError, ensureDetail, qk } from '#lib/query.ts';
+import { ALL_SCOPE, READ_PARAM } from '#lib/nav.ts';
+import { qk, startDetail } from '#lib/query.ts';
+import { navigating } from '$app/state';
 
+/** Open the piece at once: the page reads it from the cache, or shows a
+ *  skeleton until it lands. Going back, wait for it: see startDetail. The
+ *  reader waits too: it opens over the piece, so it needs the piece first. */
 export async function load({
     params,
     url,
+    untrack,
 }: {
     params: { slug: string; pieceId: string };
     url: URL;
+    untrack: <T>(fn: () => T) => T;
 }) {
     // In "all" scope the real band comes from ?f; otherwise it's the slug.
     const scopeSlug =
@@ -22,28 +27,12 @@ export async function load({
         variant = `?setlist=${encodeURIComponent(setlistParam)}&pos=${encodeURIComponent(pos)}`;
     }
     const path = `/api/fanfare/${scopeSlug}/pieces/${params.pieceId}${variant}`;
-
     const queryKey = qk.piece(scopeSlug ?? '', params.pieceId, variant);
-    // A piece opened before shows at once, from the cache, and the page shows
-    // the refreshed copy when it lands. Only one never opened waits.
-    const piece = await ensureDetail(queryKey, path).catch((e: unknown) => {
-        if (e instanceof ApiError) {
-            throw redirect(302, `/fanfare/${params.slug}/partitions`);
-        }
-        throw error(503, 'offline');
-    });
 
-    return {
-        queryKey,
-        path,
-        piece,
-        previousId: piece.previous_id as string | null,
-        nextId: piece.next_id as string | null,
-        setlist: (piece.setlist ?? null) as {
-            id: string;
-            name: string;
-            position: number;
-            size: number;
-        } | null,
-    };
+    // Read untracked: opening or closing the reader must not run this again.
+    const reading = untrack(() => url.searchParams.has(READ_PARAM));
+    await startDetail(queryKey, path, {
+        wait: reading || navigating.type === 'popstate',
+    });
+    return { queryKey, path, pieceId: params.pieceId };
 }

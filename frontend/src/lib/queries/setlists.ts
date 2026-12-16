@@ -48,10 +48,13 @@ export interface SetlistItem {
     position: number;
 }
 
-/** The parts of a setlist's detail that its tunes need. */
+/** The parts of a setlist's detail that its pages need. */
 export interface SetlistTunes {
     id: string;
     name: string;
+    /** The code of its short link. Absent from a copy cached before the API
+     *  sent it. */
+    share_code?: string;
     items: SetlistItem[];
 }
 

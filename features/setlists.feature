@@ -437,7 +437,8 @@ Feature: Setlists
 
     @member
     Scenario: Leaving the reader opened on a tune, back leaves the tune
-      Given I am logged in as a member
+      Given the window is compact
+      And I am logged in as a member
       And I have a setlist "Spring Concert" with tunes "Caravan, Pata Pata"
       When I open the tune "Caravan" from the setlist "Spring Concert"
       And I view the part full-screen

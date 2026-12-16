@@ -55,6 +55,30 @@ export interface PieceDetail {
     updated_at: string;
 }
 
+/** A piece as its page fetches it: the piece, its neighbours in the order it
+ *  was opened in, and the setlist it is read in, if any. */
+export interface PieceDetailResponse extends PieceDetail {
+    previous_id: string | null;
+    next_id: string | null;
+    setlist?: SetlistContext | null;
+}
+
+/** The props of the piece page: the band context of its load, and the piece.
+ *  Without `neighbors`, the page offers no previous or next piece. */
+export function pieceDetailData<C extends object>(
+    context: C,
+    piece: PieceDetailResponse,
+    neighbors = true,
+) {
+    return {
+        ...context,
+        piece,
+        setlist: piece.setlist ?? null,
+        previousId: neighbors ? piece.previous_id : null,
+        nextId: neighbors ? piece.next_id : null,
+    };
+}
+
 /** Pack the credits for the multipart form field the API reads them from.
  *
  * A member is sent as an id and nothing else: their name and avatar shown in

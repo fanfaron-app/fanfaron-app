@@ -83,13 +83,19 @@ export function prefetchList<T>(
 
 /** An item of the lists cached under `prefix`, found by its id: what a list
  *  row already knows of a detail, for its page to show while the rest loads.
- *  Undefined when no cached list holds it. Entries of another shape under the
- *  same prefix, such as a probe that is not paged, are skipped. */
+ *  Undefined when no cached list holds it. Paged lists come first. A plain
+ *  array, such as the setlists or every piece of a band, is the fallback.
+ *  Entries of another shape under the same prefix are skipped. */
 export function findListItem<T extends { id: string }>(
     prefix: QueryKey,
     id: string,
 ): T | undefined {
+    let fromArray: T | undefined;
     for (const [, data] of queryClient.getQueriesData({ queryKey: prefix })) {
+        if (Array.isArray(data)) {
+            fromArray ??= (data as T[]).find((item) => item?.id === id);
+            continue;
+        }
         const pages = (data as Partial<InfiniteData<InfinitePage<T>>>)?.pages;
         if (!Array.isArray(pages)) continue;
         for (const page of pages) {
@@ -97,5 +103,5 @@ export function findListItem<T extends { id: string }>(
             if (found) return found;
         }
     }
-    return undefined;
+    return fromArray;
 }

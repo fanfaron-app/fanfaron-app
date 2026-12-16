@@ -14,7 +14,7 @@ import PartitionMaster from '#lib/components/PartitionMaster.svelte';
 import ScopeHeader from '#lib/components/ScopeHeader.svelte';
 import SwipeContainer from '#lib/components/SwipeContainer.svelte';
 import { cachedDetail } from '#lib/detail-query.svelte.ts';
-import { tunesLength, tunesLine } from '#lib/duration.ts';
+import { setlistLength, tunesLength, tunesLine } from '#lib/duration.ts';
 import { featureAvailable } from '#lib/features.ts';
 import {
     type ListItem,
@@ -22,12 +22,15 @@ import {
     neighborItemHref,
     neighborOrFallback,
 } from '#lib/list-neighbors.svelte.ts';
+import { findListItem } from '#lib/list-query.ts';
 import { pieceFilter, pieceListSource } from '#lib/list-sources.ts';
 import { ALL_SCOPE, inAggregate, setlistHref } from '#lib/nav.ts';
 import { reconcile } from '#lib/offline/library.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { providePieceNeighbors } from '#lib/piece-neighbors.ts';
-import { setlistOptions } from '#lib/queries/setlists.ts';
+import type { SetlistContext } from '#lib/pieces.ts';
+import { type SetlistSummary, setlistOptions } from '#lib/queries/setlists.ts';
+import { loadDetail } from '#lib/query.ts';
 import { shareThing } from '#lib/share.ts';
 import { userFanfares } from '#lib/stores/auth.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
@@ -86,12 +89,6 @@ const slug = $derived(data.fanfare?.slug);
 // not the search: its words were for the other list. The layout is mounted
 // again between a band and all of them, so the reset happens on leaving the
 // section, once the next page has replaced this one.
-const openPieceArchived = $derived(
-    (page.data as { piece?: { is_active?: boolean } }).piece?.is_active ===
-        false,
-);
-// An archived piece opened from elsewhere shows the archives beside it.
-if (untrack(() => openPieceArchived)) pieceSearch.showArchived = true;
 
 /** Where the current navigation goes: a scope of this section, or null. */
 let nextScope: string | null = null;
@@ -103,8 +100,9 @@ afterNavigate(({ from }) => {
     // Coming from elsewhere is a new visit, even if the last one did not end
     // here: a band switch that ended on an error page keeps the archives.
     if (from && !SECTION_PATH.test(from.url.pathname)) {
-        pieceSearch.reset(untrack(() => openPieceArchived));
+        pieceSearch.reset();
         setlistSearch.reset();
+        untrack(checkArchived);
     }
 });
 onDestroy(() => {
@@ -179,45 +177,84 @@ const masterMode = $derived(
           ? 'setlists'
           : 'pieces',
 );
+// The piece shown or edited, read off its cache entry, which the refresh
+// updates: its neighbours, whether it is archived, and the setlist it is read
+// in. Undefined until it lands.
+const shown = cachedDetail<{
+    previous_id: string | null;
+    next_id: string | null;
+    is_active: boolean;
+    setlist?: SetlistContext | null;
+}>(() =>
+    'pieceId' in page.params
+        ? (page.data as { queryKey?: QueryKey }).queryKey
+        : undefined,
+);
+// An archived piece opened from elsewhere shows the archives beside it, once
+// it is known to be archived: from its row in a list, or from the piece itself
+// once it lands. Another piece opened meanwhile ends the check.
+let archiveCheck = $state<string | null>(null);
+/** Look whether the piece opened on a new visit is archived. */
+function checkArchived() {
+    archiveCheck = page.params.pieceId ?? null;
+}
+untrack(checkArchived);
+$effect(() => {
+    const id = archiveCheck;
+    if (!id) return;
+    if (page.params.pieceId !== id) {
+        archiveCheck = null;
+        return;
+    }
+    const active =
+        findListItem<{ id: string; is_active: boolean }>(['pieces'], id)
+            ?.is_active ?? shown.data?.is_active;
+    if (active === undefined) return;
+    archiveCheck = null;
+    if (!active) pieceSearch.showArchived = true;
+});
+
+// Told to the list beside the piece, which shows the archives for it. A piece
+// not loaded yet counts as active.
+const currentPieceArchived = $derived(shown.data?.is_active === false);
+
 const readingSetlistId = $derived(setlistParam ?? page.params.setlistId ?? '');
 // While a setlist is open, its identity (name, back link, edit action) lives in
-// the master pane header, not in the tune list below it.
-// `page.data` is the union of every route's; only the setlist routes carry
-// this, and the three shapes below are the three routes that do — a detailed
-// setlist, one being edited, and the context a tune is read in.
-type SetlistContext = {
-    setlist?: {
-        name?: string;
-        share_code?: string;
-        tune_count?: number;
-        size?: number;
-        items?: unknown[];
-    };
-};
-const readingSetlistName = $derived(
-    (page.data as SetlistContext).setlist?.name ?? '',
-);
-// Tune count comes from the detailed setlist (consultation/edit) or the piece's
-// setlist context (reading a tune).
-const readingSetlistCount = $derived.by(() => {
-    const setlist = (page.data as SetlistContext).setlist;
-    return setlist?.tune_count ?? setlist?.size ?? setlist?.items?.length ?? 0;
-});
-// How long the setlist lasts, from the tunes the reading list shows: the same
-// cache entry, so this costs no request of its own.
+// the master pane header, not in the tune list below it. It comes from the
+// setlist's tunes: the same cache entry as the setlist pages, and the reading
+// list beside them. Until they land, from the list of setlists, or from the
+// context a tune is read in.
 const readingTunes = createQuery(() => ({
     ...setlistOptions(slug ?? '', readingSetlistId),
     enabled: !!slug && !!readingSetlistId,
 }));
-const readingLength = $derived(tunesLength(readingTunes.data?.items ?? []));
-// The count from the same tunes as the total once they are loaded, so the two
-// always agree.
-const readingSubtitle = $derived(
-    tunesLine(
-        readingTunes.data?.items.length ?? readingSetlistCount,
-        readingLength,
-    ),
+const readingSeed = $derived(
+    masterMode === 'reading'
+        ? findListItem<SetlistSummary>(['setlists'], readingSetlistId)
+        : undefined,
 );
+const readingContext = $derived(
+    readingInSetlist ? shown.data?.setlist : undefined,
+);
+const readingSetlistName = $derived(
+    readingTunes.data?.name ?? readingSeed?.name ?? readingContext?.name ?? '',
+);
+const readingSetlistCount = $derived(
+    readingTunes.data?.items.length ??
+        readingSeed?.tune_count ??
+        readingContext?.size ??
+        0,
+);
+// How long the setlist lasts, from the tunes once they are loaded, so the
+// count and the total always agree.
+const readingLength = $derived(
+    readingTunes.data
+        ? tunesLength(readingTunes.data.items)
+        : readingSeed
+          ? setlistLength(readingSeed)
+          : null,
+);
+const readingSubtitle = $derived(tunesLine(readingSetlistCount, readingLength));
 const readingListHref = $derived(
     isAll
         ? '/fanfare/all/partitions/setlists'
@@ -244,8 +281,10 @@ const readingActions: HeaderAction[] = $derived([
                           slug,
                           kind: 'setlist',
                           id: readingSetlistId,
-                          code: (page.data as SetlistContext).setlist
-                              ?.share_code,
+                          code:
+                              readingTunes.data?.share_code ??
+                              readingSeed?.share_code ??
+                              readingContext?.share_code,
                           title: readingSetlistName,
                           text: m.setlists_tuneCount({
                               count: readingSetlistCount,
@@ -318,8 +357,9 @@ $effect.pre(() => {
     shownMode = mode;
     if (mode !== 'pieces') return;
     untrack(() => {
-        pieceSearch.reset(openPieceArchived);
+        pieceSearch.reset();
         setlistSearch.reset();
+        checkArchived();
     });
 });
 
@@ -344,32 +384,11 @@ const masterSearch = $derived(
           : null,
 );
 
-// Same union, narrowed by isPieceDetail just as above.
-type NeighborIds = { previousId?: string | null; nextId?: string | null };
-// The load may have served a cached copy (ensureDetail), and its neighbours
-// with it: read them off the cache entry, which the refresh updates, rather
-// than off the load's data, which keeps the copy's. A null there means no
-// neighbour; only a missing entry falls back to the load.
-const shown = cachedDetail<{
-    previous_id: string | null;
-    next_id: string | null;
-}>(() =>
-    isPieceDetail ? (page.data as { queryKey?: QueryKey }).queryKey : undefined,
-);
+// A null there means no neighbour, as does a piece not loaded yet.
 const previousId = $derived(
-    !isPieceDetail
-        ? null
-        : shown.data
-          ? shown.data.previous_id
-          : ((page.data as NeighborIds).previousId ?? null),
+    isPieceDetail ? (shown.data?.previous_id ?? null) : null,
 );
-const nextId = $derived(
-    !isPieceDetail
-        ? null
-        : shown.data
-          ? shown.data.next_id
-          : ((page.data as NeighborIds).nextId ?? null),
-);
+const nextId = $derived(isPieceDetail ? (shown.data?.next_id ?? null) : null);
 
 // In the library, the neighbours of the list beside the piece, with its search
 // and its archives: in the aggregated view, a swipe goes on to the next
@@ -426,14 +445,18 @@ type PreviewData = ComponentProps<typeof PieceDetailPage>['data'];
 let prevPageData: PreviewData | null = $state(null);
 let nextPageData: PreviewData | null = $state(null);
 
-/** Load a neighbor for its swipe preview. The preview mounts as soon as its
- *  data lands, so the data waits for the view transition to end: mounting
- *  it during the animation drops frames. Each preview then mounts in a task
- *  of its own. Otherwise both mount in the frame that ends the transition,
- *  and that frame grows long. */
+/** Load a neighbor for its swipe preview. The piece page opens before its
+ *  piece (startDetail): the preview waits for the piece, and none shows for
+ *  a piece that is gone or out of reach, as for a load that failed. The
+ *  preview mounts as soon as its data lands, so the data waits for the view
+ *  transition to end: mounting it during the animation drops frames. Each
+ *  preview then mounts in a task of its own. Otherwise both mount in the
+ *  frame that ends the transition, and that frame grows long. */
 async function loadPreview(href: string): Promise<PreviewData | null> {
     const result = await preloadData(href);
     if (result.type !== 'loaded' || result.status !== 200) return null;
+    const { queryKey, path: apiPath } = result.data as PreviewData;
+    if (!(await loadDetail(queryKey, apiPath))) return null;
     await transitionSettled();
     await new Promise((resolve) => setTimeout(resolve));
     return result.data as PreviewData;
@@ -504,6 +527,7 @@ let committedSide = $state<'previous' | 'next' | null>(null);
 					showSetlists={showSetlistsTab}
 					{readingSetlistId}
 					{readingPos}
+					{currentPieceArchived}
 				/>
 			</div>
 		</div>
@@ -577,6 +601,7 @@ let committedSide = $state<'previous' | 'next' | null>(null);
 				showSetlists={showSetlistsTab}
 				{readingSetlistId}
 				{readingPos}
+				{currentPieceArchived}
 			/>
 		</div>
 	</div>

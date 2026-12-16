@@ -22,7 +22,7 @@ const backHref = $derived(`/fanfare/${page.params.slug}/activity`);
 {:else if data.kind === 'expense'}
 	<ExpenseDetailPage {data} {backHref} />
 {:else if data.kind === 'piece'}
-	<PieceDetailPage {data} {backHref} />
+	<PieceDetailPage {data} {backHref} neighbors={false} />
 {:else if data.kind === 'announcement'}
 	<AnnouncementPage {data} {backHref} />
 {:else if data.kind === 'invitation'}

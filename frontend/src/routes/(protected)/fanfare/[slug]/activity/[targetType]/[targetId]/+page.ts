@@ -76,17 +76,18 @@ export async function load({
     }
 
     if (targetType === 'piece') {
+        // Same key as the partitions route: the piece page opens at once and
+        // shows a skeleton until it lands, or leaves when it is gone.
         const queryKey = qk.piece(scope, targetId);
         const path = `/api/fanfare/${scopeSlug}/pieces/${targetId}`;
-        const piece = await fetchOr(queryKey, path, true);
+        await startDetail(queryKey, path, {
+            wait: navigating.type === 'popstate',
+        });
         return {
             kind: 'piece' as const,
             queryKey,
             path,
-            piece,
-            previousId: null,
-            nextId: null,
-            setlist: piece.setlist ?? null,
+            pieceId: targetId,
         };
     }
 

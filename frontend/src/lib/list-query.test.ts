@@ -63,7 +63,7 @@ it('finds an item of a cached list by its id', () => {
     expect(findListItem(['pieces'], 'b')).toBe(undefined);
 });
 
-it('skips the entries that are not paged lists', () => {
+it('prefers a paged list to a plain array', () => {
     // The "is this section empty" probe shares the prefix.
     queryClient.clear();
     queryClient.setQueryData(['events', 'probe'], [{ id: 'b' }]);
@@ -73,4 +73,17 @@ it('skips the entries that are not paged lists', () => {
         pageParams: [null],
     });
     expect(findListItem(['events'], 'b')).toEqual({ id: 'b', name: 'Parade' });
+});
+
+it('finds an item of a cached plain array', () => {
+    queryClient.clear();
+    queryClient.setQueryData(
+        ['setlists', 'band'],
+        [{ id: 'a', name: 'Summer' }, null, { id: 'b', name: 'Parade' }],
+    );
+    expect(findListItem(['setlists'], 'b')).toEqual({
+        id: 'b',
+        name: 'Parade',
+    });
+    expect(findListItem(['setlists'], 'c')).toBe(undefined);
 });
