@@ -1,18 +1,28 @@
 import { Capacitor } from '@capacitor/core';
+import { hashKey } from '@tanstack/svelte-query';
 import { get, writable } from 'svelte/store';
 import { apiFetch, apiUrl } from '#lib/api.ts';
 import { getConnectionType } from '#lib/capacitor-network.ts';
-import { activeParam } from '#lib/list-sources.ts';
+import { warmList } from '#lib/list-query.ts';
+import { activeParam, fetchPiecePage } from '#lib/list-sources.ts';
 import { PDF_ASSET_URLS } from '#lib/pdf.ts';
-import { fetchPieceIndex } from '#lib/queries/pieces.ts';
+import { pieceIndexOptions } from '#lib/queries/pieces.ts';
+import { apiQuery, qk, warmQuery } from '#lib/query.ts';
 import { offline } from '#lib/stores/network.ts';
-import { cachedPaths } from './cache';
-import { clearKeepAll, keepAllKeys, keyOf, syncKeepAll } from './files';
+import {
+    clearKeepAll,
+    keepAllKeys,
+    keyOf,
+    openKeepAll,
+    syncKeepAll,
+} from './files';
+import { getKeepAll, setKeepAll } from './keep-all';
+import { hasKeptList, persistedHashes } from './persister';
 
-const PREF_PREFIX = 'keepAllOffline:';
 const INSTRUMENTS_PREFIX = 'offlineInstruments:';
 const INACTIVE_PREFIX = 'offlineKeepInactive:';
 const INACTIVE_SEEN_PREFIX = 'offlineInactiveSeen:';
+const LISTS_SEEN_PREFIX = 'offlineListsSeen:';
 
 type SyncState = 'idle' | 'syncing' | 'blocked' | 'error';
 
@@ -54,6 +64,8 @@ interface ManifestFile {
 interface ManifestPiece {
     id: string;
     is_active: boolean;
+    /** Absent from a manifest cached before the field existed. */
+    updated_at?: string;
     files: ManifestFile[];
 }
 
@@ -71,19 +83,6 @@ function takePending(): QueuedSync | null {
     const queued = pending;
     pending = null;
     return queued;
-}
-
-/** Whether the keep-all preference is on for a fanfare. */
-export async function getKeepAll(slug: string): Promise<boolean> {
-    const { Preferences } = await import('@capacitor/preferences');
-    const { value } = await Preferences.get({ key: PREF_PREFIX + slug });
-    return value === '1';
-}
-
-async function setPref(slug: string, on: boolean): Promise<void> {
-    const { Preferences } = await import('@capacitor/preferences');
-    if (on) await Preferences.set({ key: PREF_PREFIX + slug, value: '1' });
-    else await Preferences.remove({ key: PREF_PREFIX + slug });
 }
 
 /**
@@ -155,6 +154,51 @@ async function setInactiveSeen(slug: string, ids: string[]): Promise<void> {
     });
 }
 
+/** The version of the piece lists that the last warm saved, or null. */
+async function getListsSeen(slug: string): Promise<string | null> {
+    const { Preferences } = await import('@capacitor/preferences');
+    const { value } = await Preferences.get({ key: LISTS_SEEN_PREFIX + slug });
+    return value;
+}
+
+async function setListsSeen(slug: string, version: string): Promise<void> {
+    const { Preferences } = await import('@capacitor/preferences');
+    await Preferences.set({ key: LISTS_SEEN_PREFIX + slug, value: version });
+}
+
+/** Whether the device holds the piece lists of a band, as the last warm
+ *  saved them. `saved` is the persistedHashes of this pass. */
+async function listsKept(slug: string, saved: Set<string>): Promise<boolean> {
+    for (const filter of ['active', 'archived', 'all'] as const) {
+        if (!saved.has(hashKey(qk.pieceIndex(slug, filter)))) return false;
+        if (!activeParam(filter)) continue;
+        if (!(await hasKeptList(qk.pieces(slug, '', filter)))) return false;
+    }
+    return true;
+}
+
+/** A fingerprint of what the piece lists show: it changes when a piece is
+ *  added, deleted, edited, archived or brought back. */
+export async function listsVersion(manifest: ManifestPiece[]): Promise<string> {
+    const text = manifest
+        .map((p) => `${p.id}:${p.updated_at ?? ''}:${p.is_active}`)
+        .sort()
+        .join(',');
+    try {
+        const digest = await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode(text),
+        );
+        return Array.from(new Uint8Array(digest), (b) =>
+            b.toString(16).padStart(2, '0'),
+        ).join('');
+    } catch {
+        // No SubtleCrypto outside a secure context, as on a dev server
+        // reached by its LAN address.
+        return text;
+    }
+}
+
 /**
  * Forget everything this device kept for a fanfare: the pick, the switch, the
  * files. Both ways of ending up here go through it — the musician who unticks
@@ -166,10 +210,11 @@ async function setInactiveSeen(slug: string, ids: string[]): Promise<void> {
  */
 async function dropLibrary(slug: string): Promise<void> {
     await setInstrumentsPref(slug, []);
-    await setPref(slug, false);
+    await setKeepAll(slug, false);
     await setKeepInactivePref(slug, false);
     const { Preferences } = await import('@capacitor/preferences');
     await Preferences.remove({ key: INACTIVE_SEEN_PREFIX + slug });
+    await Preferences.remove({ key: LISTS_SEEN_PREFIX + slug });
     libraryOffline.set({
         slug,
         enabled: false,
@@ -240,53 +285,58 @@ async function fetchManifest(
     }
 }
 
-/** The detail request the piece page issues — also its offline cache key. */
+/** The detail request the piece page issues. */
 function detailPath(slug: string, id: string): string {
     return `/api/fanfare/${slug}/pieces/${id}`;
 }
 
-/** Warm a piece's detail cache so it renders offline even if never opened. */
+/** The query of a piece's detail, as the piece page loads it. */
+function detailOptions(slug: string, id: string) {
+    return {
+        queryKey: qk.piece(slug, id),
+        queryFn: () => apiQuery(detailPath(slug, id)),
+    };
+}
+
+/** Save a piece's detail on the device, so it opens offline even if never
+ *  opened. */
 async function warmDetail(slug: string, id: string): Promise<void> {
     try {
-        await apiFetch(detailPath(slug, id));
+        await warmQuery(detailOptions(slug, id));
     } catch {
         // Best-effort: metadata warming must never abort the file sync.
     }
 }
 
 /**
- * Warm the piece list caches (master pane pages and the fullscreen switcher)
- * so the library is browsable offline. Uses the exact request URLs the UI
- * issues so the cache keys line up.
+ * Save the lists of pieces on the device, so the library is browsable
+ * offline: the indexes of the reader (the switcher, the sheet that adds tunes
+ * to a setlist) and every page of the lists of the master pane. With the
+ * queries the UI runs, so that it restores them. `version` is the
+ * listsVersion of the manifest.
  */
-async function warmList(slug: string): Promise<void> {
-    // The reader's lists: the active pieces, the archived ones, and every
-    // piece for the sheet that adds tunes to a setlist.
+async function warmPieceLists(slug: string, version: string): Promise<void> {
+    let complete = true;
     for (const filter of ['active', 'archived', 'all'] as const) {
         try {
-            await fetchPieceIndex(slug, filter);
+            await warmQuery(pieceIndexOptions(slug, filter));
         } catch {
-            // Best-effort. The pages below are warmed even when this fails.
+            // The lists below are warmed even when this fails.
+            complete = false;
         }
         // The list shows the active pieces or the archives. Every piece
         // only shows in a search, which needs the network.
-        const active = activeParam(filter);
-        if (!active) continue;
+        if (!activeParam(filter)) continue;
         try {
-            let cursor: string | null = null;
-            for (let guard = 0; guard < 100; guard++) {
-                const url = cursor
-                    ? `/api/fanfare/${slug}/pieces?limit=20&active=${active}&cursor=${encodeURIComponent(cursor)}`
-                    : `/api/fanfare/${slug}/pieces?limit=20&active=${active}`;
-                const res = await apiFetch(url);
-                if (!res.ok) break;
-                cursor = (await res.json()).next_cursor;
-                if (!cursor) break;
-            }
+            await warmList(qk.pieces(slug, '', filter), (token) =>
+                fetchPiecePage(slug, '', filter, token),
+            );
         } catch {
-            // Best-effort.
+            complete = false;
         }
     }
+    // Once all saved, the next passes skip them until a piece changes.
+    if (complete) await setListsSeen(slug, version);
 }
 
 /**
@@ -362,20 +412,17 @@ async function warmRenderer(): Promise<void> {
 /**
  * One sync pass: read the pick, fetch the manifest, warm the metadata of the
  * pieces that need it and the renderer's own assets, then bring the files in
- * line. Returns false when it gave up — on mobile data, or with an unreachable
- * manifest — so no follow-up pass is attempted against the same wall.
+ * line. On mobile data, unless `force`, only the metadata: the files wait for
+ * Wi-Fi, but the pieces open offline meanwhile.
  */
-async function runPass(
-    slug: string,
-    opts: { force?: boolean },
-): Promise<boolean> {
-    if (!opts.force && (await getConnectionType()) === 'cellular') {
+async function runPass(slug: string, opts: { force?: boolean }): Promise<void> {
+    const blocked = !opts.force && (await getConnectionType()) === 'cellular';
+    if (blocked) {
         libraryOffline.update((s) => ({
             ...s,
             enabled: true,
             state: 'blocked',
         }));
-        return false;
     }
 
     const instruments = await getOfflineInstruments(slug);
@@ -387,23 +434,30 @@ async function runPass(
     // no longer see. So this is where a kept library dies with what allowed it.
     if ('revoked' in result) {
         await dropLibrary(slug);
-        return false;
+        return;
     }
     if ('failed' in result) {
-        libraryOffline.update((s) => ({
-            ...s,
-            enabled: true,
-            state: 'error',
-        }));
-        return false;
+        // Blocked stays blocked: the files would wait for Wi-Fi anyway.
+        if (!blocked) {
+            libraryOffline.update((s) => ({
+                ...s,
+                enabled: true,
+                state: 'error',
+            }));
+        }
+        return;
     }
+    // The library may have been turned off while the manifest came: its set
+    // must not come back.
+    if (!(await getKeepAll(slug))) return;
+    await openKeepAll(slug);
 
     // Every piece keeps its metadata, so an inactive one still opens and says
     // its parts are not here. Only its files stay off the device.
     const keepInactive = await getKeepInactive(slug);
     // A piece set aside or brought back moves no file, so nothing below would
-    // notice it: the cached lists and its cached detail would keep its old
-    // state offline. The ids seen last time tell which pieces flipped.
+    // notice it: its saved detail would keep its old state offline. The ids
+    // seen last time tell which pieces flipped.
     const inactive = result.pieces.filter((p) => !p.is_active).map((p) => p.id);
     const seen = await getInactiveSeen(slug);
     const flipped = new Set(
@@ -422,24 +476,38 @@ async function runPass(
     // re-warming the whole library and re-listing it on each pass.
     const prior = new Set(await keepAllKeys(slug));
     const desired = manifest.flatMap((p) => p.files.map((f) => apiUrl(f.url)));
-    const desiredKeys = new Set(desired.map(keyOf));
     const bytes = manifest.reduce(
         (sum, p) => sum + p.files.reduce((s, f) => s + f.size, 0),
         0,
     );
 
-    // A piece needs its metadata warmed when we have never cached its detail
-    // — which an instrument filter makes common, since a piece with no part
-    // for our desk carries no file to key off — or when it holds a file we
-    // don't have yet (new piece, or edited piece whose files changed).
-    const cached = await cachedPaths();
+    // A piece needs its metadata warmed when its detail is not saved — which
+    // an instrument filter makes common, since a piece with no part for our
+    // desk carries no file to key off — or when it flipped. With the files, also when it
+    // holds a file we don't have yet (new piece, or edited piece whose files
+    // changed). Not on mobile data: no file comes then, and every piece would
+    // be warmed again on each pass until Wi-Fi.
+    const saved = await persistedHashes();
     const toWarm = manifest.filter(
         (p) =>
-            !cached.has(detailPath(slug, p.id)) ||
+            !saved.has(hashKey(qk.piece(slug, p.id))) ||
             flipped.has(p.id) ||
-            p.files.some((f) => !prior.has(keyOf(apiUrl(f.url)))),
+            (!blocked && p.files.some((f) => !prior.has(keyOf(apiUrl(f.url))))),
     );
-    const removed = [...prior].some((k) => !desiredKeys.has(k));
+    // The lists are saved again only when a piece changed since the last
+    // time they were, on mobile data too.
+    // Their copies too: a sign-out, or a new shape of the API, drops them.
+    const version = await listsVersion(result.pieces);
+    const listsStale =
+        (await getListsSeen(slug)) !== version ||
+        !(await listsKept(slug, saved));
+
+    if (blocked) {
+        if (listsStale) await warmPieceLists(slug, version);
+        for (const p of toWarm) await warmDetail(slug, p.id);
+        await setInactiveSeen(slug, inactive);
+        return;
+    }
 
     // Only the picked instruments get a progress: a part shared with one that
     // is not picked must not light up that one's row. A manifest cached before
@@ -471,13 +539,7 @@ async function runPass(
         perInstrument,
     });
 
-    // A device synced before the archives had their own list lacks it.
-    const archivesCold = !cached.has(
-        `/api/fanfare/${slug}/pieces?limit=20&active=false`,
-    );
-    if (toWarm.length || removed || seen === null || archivesCold) {
-        await warmList(slug);
-    }
+    if (listsStale) await warmPieceLists(slug, version);
     for (const p of toWarm) await warmDetail(slug, p.id);
     await setInactiveSeen(slug, inactive);
     await warmRenderer();
@@ -499,17 +561,16 @@ async function runPass(
         },
     );
 
-    // A pass that lost a few files still ran to the end, so a queued one is
-    // free to follow: what is left undone is what the next pass picks up, and
-    // `hasFile` keeps it from re-fetching everything that did land.
+    // A pass that lost a few files still ran to the end: what is left undone
+    // is what the next pass picks up, and `hasFile` keeps it from re-fetching
+    // everything that did land.
     libraryOffline.update((s) => ({ ...s, state: 'idle', failed }));
-    return true;
 }
 
 /**
  * Bring the local library in line with the server. No-op when the preference is
- * off or the device is offline. On cellular it stays blocked unless `force`,
- * so automatic syncs never spend mobile data.
+ * off or the device is offline. On cellular the files stay blocked unless
+ * `force`, so automatic syncs spend mobile data only on the metadata.
  *
  * A call landing on a running sync is queued rather than dropped: ticking an
  * instrument mid-download would otherwise leave a chip ticked over files that
@@ -532,13 +593,13 @@ export async function reconcile(
     try {
         let next: QueuedSync | null = { slug, force: opts.force === true };
         while (next) {
-            const completed = await runPass(next.slug, { force: next.force });
+            await runPass(next.slug, { force: next.force });
             const queued = takePending();
+            // Even after a pass that gave up on the files: a piece edited
+            // meanwhile must reach the metadata kept offline. Little is
+            // fetched again when nothing else changed.
             next =
-                completed &&
-                queued &&
-                !get(offline) &&
-                (await getKeepAll(queued.slug))
+                queued && !get(offline) && (await getKeepAll(queued.slug))
                     ? queued
                     : null;
         }
@@ -598,7 +659,7 @@ export async function setOfflineInstruments(
         await dropLibrary(slug);
         return;
     }
-    await setPref(slug, true);
+    await setKeepAll(slug, true);
     requestPersistentStorage();
     libraryOffline.update((s) => ({ ...s, slug, enabled: true, instruments }));
     await reconcile(slug, opts);

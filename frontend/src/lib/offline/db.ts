@@ -37,11 +37,13 @@ interface FanfareDB extends DBSchema {
     /** The libraries kept offline, keyed by `keepAllSetKey`. */
     offlineSets: { key: string; value: OfflineSet };
     /** The queries TanStack Query saved, keyed by `<userId>:<persister key>`.
-     *  Indexed by the time of their data, for the eviction of the oldest. */
+     *  Indexed by the time of their data, for the eviction of the oldest, and
+     *  by their buster, to tell the copies a restore still accepts. `kept`
+     *  marks every page of a list kept offline. */
     queries: {
         key: string;
-        value: PersistedQuery;
-        indexes: { dataUpdatedAt: number };
+        value: PersistedQuery & { kept?: true };
+        indexes: { dataUpdatedAt: number; buster: string };
     };
 }
 
@@ -59,7 +61,7 @@ export function parseKeepAllSetKey(
 }
 
 const DB_NAME = 'fanfaron-offline';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 let dbPromise: Promise<IDBPDatabase<FanfareDB>> | null = null;
 
@@ -114,6 +116,11 @@ function open(): Promise<IDBPDatabase<FanfareDB>> {
                         'dataUpdatedAt',
                         'state.dataUpdatedAt',
                     );
+                }
+                if (oldVersion < 5) {
+                    transaction
+                        .objectStore('queries')
+                        .createIndex('buster', 'buster');
                 }
             },
             // Another tab, still on an older version of the app, keeps the

@@ -346,6 +346,10 @@ class ManifestPieceResponse(DocModel):
     is_active: bool
     """An app keeps the parts of archived pieces only when asked to."""
 
+    updated_at: datetime
+    """Moves with any change to the piece, so an app knows to refresh the
+    piece list it keeps offline."""
+
     files: list["ManifestFileResponse"]
 
 
@@ -754,6 +758,11 @@ def _names_this_entity(if_none_match: str, etag: str) -> bool:
     return "*" in offered or etag in {c.removeprefix("W/") for c in offered}
 
 
+# Raise it when the manifest gains a field: a copy cached without it is then
+# not revalidated with a 304.
+_MANIFEST_SHAPE = "2"
+
+
 async def _manifest_validator(
     session: AsyncSession, fanfare_id: UUID, instruments: list[UUID] | None
 ) -> str:
@@ -802,7 +811,12 @@ async def _manifest_validator(
     # arriving with a request it was not made for.
     desks = ",".join(sorted(str(i) for i in instruments)) if instruments else "all"
     material = "|".join(
-        [*(str(value) for value in row), str(window_start(time.time())), desks]
+        [
+            *(str(value) for value in row),
+            str(window_start(time.time())),
+            desks,
+            _MANIFEST_SHAPE,
+        ]
     )
     return hashlib.sha256(material.encode()).hexdigest()[:32]
 
@@ -865,6 +879,7 @@ async def pieces_manifest(
             ManifestPieceResponse(
                 id=piece.id,
                 is_active=piece.is_active,
+                updated_at=piece.updated_at,
                 files=[_manifest_file(part) for part in piece.parts if keep(part)],
             )
             for piece in pieces

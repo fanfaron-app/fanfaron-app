@@ -3,9 +3,16 @@ import {
     experimental_createQueryPersister,
     type PersistedQuery,
 } from '@tanstack/query-persist-client-core';
-import type { Query, QueryCache, QueryState } from '@tanstack/svelte-query';
-import { getDb } from './db';
+import {
+    hashKey,
+    type Query,
+    type QueryCache,
+    type QueryKey,
+    type QueryState,
+} from '@tanstack/svelte-query';
+import { getDb, parseKeepAllSetKey } from './db';
 import { getCacheIdentity, isCurrentOwner, requestOwner } from './identity';
+import { getKeepAll } from './keep-all';
 
 /** Raise it when a query function changes the shape of what it returns: the
  *  copies saved before are then dropped. */
@@ -15,11 +22,28 @@ const QUERY_SHAPES = '1';
  *  whose query functions or API answered in another shape. */
 export const PERSIST_BUSTER = `${QUERY_SHAPES}:${__API_SCHEMA__}`;
 
+/** The same for the queries a library kept offline needs, from the shape of
+ *  their answers only: a change elsewhere in the API keeps the library. */
+export const KEPT_BUSTER = `${QUERY_SHAPES}:${__KEPT_API_SCHEMA__}`;
+
+/** The families of queries a library kept offline needs: the band, the
+ *  lists of its pieces and each piece. */
+const KEPT_FAMILIES = new Set(['fanfare', 'pieces', 'piece']);
+
+/** The buster a copy of a query is saved with. */
+function busterFor(queryKey: readonly unknown[]): string {
+    return KEPT_FAMILIES.has(String(queryKey[0]))
+        ? KEPT_BUSTER
+        : PERSIST_BUSTER;
+}
+
 /** The prefix of the persister's storage keys, its default. */
 const PREFIX = 'tanstack-query';
 
-/** What the store holds under a key. Null is a save that was given up. */
-type Stored = PersistedQuery | null;
+/** What the store holds under a key. `kept` marks every page of a list kept
+ *  offline (saveList). `yieldsToKept` asks not to replace such a copy: it is
+ *  never stored. Null is a save that was given up. */
+type Stored = (PersistedQuery & { kept?: true; yieldsToKept?: true }) | null;
 
 /** IndexedDB is absent during build/prerender; persisting is a no-op there. */
 function available(): boolean {
@@ -34,6 +58,45 @@ let forgetting: Promise<void> = Promise.resolve();
  *  before a deletion of its key is dropped: it holds the copy forgotten. */
 let deletions = 0;
 const deletedAt = new Map<string, number>();
+
+/** Save a copy under the current user. It is dropped when its key was
+ *  forgotten after `begun`, a count of the deletions: it predates them.
+ *  Resolves to whether the copy was written. */
+async function put(
+    key: string,
+    value: Stored,
+    begun: number,
+): Promise<boolean> {
+    if (!value || !available()) return false;
+    // The user is taken now: a sign-out while the database opens drops the
+    // save.
+    const owner = requestOwner();
+    let written = false;
+    try {
+        const sender = await owner;
+        if (!sender) return false;
+        const db = await getDb();
+        if (!isCurrentOwner(sender)) return false;
+        if ((deletedAt.get(key) ?? 0) > begun) return false;
+        const { yieldsToKept, ...stored } = value;
+        const tx = db.transaction('queries', 'readwrite');
+        // Read and written in one transaction: a copy of every page saved
+        // meanwhile is never replaced.
+        const current = yieldsToKept
+            ? await tx.store.get(`${sender.id}:${key}`)
+            : undefined;
+        if (!current?.kept || current.buster !== stored.buster) {
+            await tx.store.put(stored, `${sender.id}:${key}`);
+            written = true;
+        }
+        await tx.done;
+    } catch {
+        // Quota or clone failures must never break a live query.
+        return false;
+    }
+    void trimQueries();
+    return written;
+}
 
 /** The storage of the persister: the `queries` store, under the user. */
 const storage: AsyncStorage<Stored> = {
@@ -51,21 +114,7 @@ const storage: AsyncStorage<Stored> = {
         }
     },
     async setItem(key, value) {
-        if (!value || !available()) return;
-        // The user is taken now: a sign-out while the database opens drops
-        // the save.
-        const owner = requestOwner();
-        const begun = deletions;
-        try {
-            const sender = await owner;
-            if (!sender) return;
-            const db = await getDb();
-            if (!isCurrentOwner(sender)) return;
-            if ((deletedAt.get(key) ?? 0) > begun) return;
-            await db.put('queries', value, `${sender.id}:${key}`);
-        } catch {
-            // Quota or clone failures must never break a live query.
-        }
+        await put(key, value, deletions);
     },
     async removeItem(key) {
         if (!available()) return;
@@ -87,6 +136,223 @@ export function forgetPersisted(queryHash: string): Promise<void> {
     const done = forgetting.then(() => storage.removeItem(key));
     forgetting = done;
     return done;
+}
+
+/** The store keys of the current user's copies start with this. */
+function userPrefix(): string {
+    return `${getCacheIdentity()}:${PREFIX}-`;
+}
+
+/** The query key a query hash was made from, or null. */
+function keyOf(queryHash: string): unknown[] | null {
+    try {
+        const key: unknown = JSON.parse(queryHash);
+        return Array.isArray(key) ? key : null;
+    } catch {
+        return null;
+    }
+}
+
+/** The hashes of the queries saved for the current user, that a restore
+ *  would show: not those saved for another API schema. One read per buster
+ *  for them all: the library sync checks hundreds of pieces at once. */
+export async function persistedHashes(): Promise<Set<string>> {
+    if (!available()) return new Set();
+    try {
+        await forgetting;
+        const db = await getDb();
+        const prefix = userPrefix();
+        const hashes = new Set<string>();
+        for (const buster of new Set([PERSIST_BUSTER, KEPT_BUSTER])) {
+            const keys = await db.getAllKeysFromIndex(
+                'queries',
+                'buster',
+                buster,
+            );
+            for (const key of keys) {
+                if (!key.startsWith(prefix)) continue;
+                const hash = key.slice(prefix.length);
+                const queryKey = keyOf(hash);
+                if (queryKey && busterFor(queryKey) === buster)
+                    hashes.add(hash);
+            }
+        }
+        return hashes;
+    } catch {
+        return new Set();
+    }
+}
+
+/** Whether a query is saved for the current user, in a copy that a restore
+ *  would show. */
+export async function hasPersisted(queryHash: string): Promise<boolean> {
+    if (!available()) return false;
+    try {
+        await forgetting;
+        const db = await getDb();
+        const stored = await db.get('queries', `${userPrefix()}${queryHash}`);
+        return !!stored && stored.buster === busterFor(stored.queryKey);
+    } catch {
+        return false;
+    }
+}
+
+/** The mark to pass to saveList, taken before its pages are fetched. */
+export function persistMark(): number {
+    return deletions;
+}
+
+/** Save every page of a list kept offline. The persister does not replace
+ *  this copy: the screen holds only the pages scrolled to. `since` is a
+ *  persistMark taken before the fetch: a copy forgotten since is not saved.
+ *  Resolves to whether it was saved. */
+export function saveList(
+    queryKey: QueryKey,
+    data: { pages: unknown[]; pageParams: unknown[] },
+    since: number,
+): Promise<boolean> {
+    const queryHash = hashKey(queryKey);
+    return put(
+        `${PREFIX}-${queryHash}`,
+        {
+            buster: busterFor(queryKey),
+            queryHash,
+            queryKey,
+            state: {
+                data,
+                dataUpdatedAt: Date.now(),
+                errorUpdatedAt: 0,
+            } as QueryState,
+            kept: true,
+        },
+        since,
+    );
+}
+
+/** The stored copy of every page of a list kept offline, if a restore would
+ *  show it. */
+async function keptCopy(queryKey: QueryKey): Promise<Stored | undefined> {
+    await forgetting;
+    const db = await getDb();
+    const stored = await db.get(
+        'queries',
+        `${userPrefix()}${hashKey(queryKey)}`,
+    );
+    if (!stored?.kept || stored.buster !== busterFor(stored.queryKey)) {
+        return undefined;
+    }
+    return stored;
+}
+
+/** Whether every page of a list kept offline is saved. */
+export async function hasKeptList(queryKey: QueryKey): Promise<boolean> {
+    if (!available()) return false;
+    try {
+        return (await keptCopy(queryKey)) !== undefined;
+    } catch {
+        return false;
+    }
+}
+
+/** The page of a saved list that `pageParam` loads, if the copy holds it. */
+export async function savedPage(
+    queryKey: QueryKey,
+    pageParam: unknown,
+): Promise<unknown> {
+    if (!available()) return undefined;
+    try {
+        const stored = await keptCopy(queryKey);
+        const { pages, pageParams } = (stored?.state.data ?? {}) as {
+            pages?: unknown[];
+            pageParams?: unknown[];
+        };
+        const index = pageParams?.indexOf(pageParam) ?? -1;
+        return index < 0 ? undefined : pages?.[index];
+    } catch {
+        return undefined;
+    }
+}
+
+/** Past this many saved queries, the oldest go, down to the target. The
+ *  queries a library kept offline needs do not count, and never go. */
+export const QUERY_CACHE_CAP = 1500;
+export const QUERY_CACHE_TARGET = 1200;
+
+/** The number of saved queries after the last trim. Above the cap, the kept
+ *  queries can hold the number up for good. So the next trim waits for
+ *  TRIM_STEP more saves: reading every key on each save would cost too much. */
+let lastTotal = 0;
+export const TRIM_STEP = 50;
+
+let trimming: Promise<void> | null = null;
+
+/** Whether a store key is a query a library kept offline needs. `kept`
+ *  holds `<user>:<slug>` for each library kept. */
+function isKept(storeKey: string, kept: Set<string>): boolean {
+    const user = storeKey.slice(0, storeKey.indexOf(':'));
+    const hash = storeKey.slice(user.length + 1 + PREFIX.length + 1);
+    try {
+        const [family, slug] = JSON.parse(hash) as unknown[];
+        return (
+            typeof family === 'string' &&
+            KEPT_FAMILIES.has(family) &&
+            kept.has(`${user}:${String(slug)}`)
+        );
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Delete the oldest saved queries once there are more than the cap. A query
+ * is saved again each time the server answers it, so the oldest are those
+ * not loaded for the longest time.
+ */
+export function trimQueries(): Promise<void> {
+    trimming ??= trim().finally(() => {
+        trimming = null;
+    });
+    return trimming;
+}
+
+/** The work of trimQueries, one at a time. */
+async function trim(): Promise<void> {
+    try {
+        const db = await getDb();
+        // A cheap check first: under the cap, the keys need not be read.
+        const total = await db.count('queries');
+        // Fewer than last time: the store was cleared, or copies forgotten.
+        if (total < lastTotal) lastTotal = 0;
+        if (total <= QUERY_CACHE_CAP || total < lastTotal + TRIM_STEP) return;
+        const tx = db.transaction(['queries', 'offlineSets'], 'readwrite');
+        const sets = await tx.objectStore('offlineSets').getAllKeys();
+        const kept = new Set(
+            sets
+                .map(parseKeepAllSetKey)
+                .filter((set) => set !== null)
+                .map((set) => `${set.user}:${set.slug}`),
+        );
+        const queries = tx.objectStore('queries');
+        const keys = await queries.getAllKeys();
+        let count = keys.filter((key) => !isKept(key, kept)).length;
+        let left = keys.length;
+        if (count > QUERY_CACHE_CAP) {
+            let cursor = await queries.index('dataUpdatedAt').openKeyCursor();
+            while (cursor && count > QUERY_CACHE_TARGET) {
+                const key = cursor.primaryKey;
+                if (!isKept(key, kept)) {
+                    await queries.delete(key);
+                    count--;
+                    left--;
+                }
+                cursor = await cursor.continue();
+            }
+        }
+        await tx.done;
+        lastTotal = left;
+    } catch {
+        // Best-effort: eviction must never break a live query.
+    }
 }
 
 /** Whether a query is a search of the piece list. There would be one copy
@@ -143,9 +409,23 @@ export function restoredFromDevice(queryHash: string): boolean {
     return restored.has(queryHash);
 }
 
+/** Whether a query is a list of pieces kept offline: those of a band whose
+ *  library is kept, without a search. saveList saves every page of them. */
+async function isKeptList(queryKey: QueryKey): Promise<boolean> {
+    const [family, slug, search] = queryKey;
+    if (family !== 'pieces' || search !== '' || typeof slug !== 'string') {
+        return false;
+    }
+    try {
+        return await getKeepAll(slug);
+    } catch {
+        return false;
+    }
+}
+
 /** The first page of a list loaded page by page, or the data unchanged.
  *  Restored, a list then refreshes one page, as on a first visit, rather
- *  than every page it held. */
+ *  than every page it held. Its next pages load as usual. */
 function firstPage(data: unknown): unknown {
     const pages = (data as { pages?: unknown })?.pages;
     const pageParams = (data as { pageParams?: unknown })?.pageParams;
@@ -171,12 +451,22 @@ export function createQueryPersister(queryCache: () => QueryCache) {
         // persisterFn below refreshes every restored copy itself.
         refetchOnRestore: false,
         filters: { predicate: persistable },
-        serialize(persisted) {
-            const live = queryCache().get(persisted.queryHash);
-            if (live?.state !== persisted.state) return null;
+        async serialize(persisted) {
+            const key = `${PREFIX}-${persisted.queryHash}`;
+            const begun = deletions;
+            const current = () =>
+                queryCache().get(persisted.queryHash)?.state ===
+                    persisted.state && (deletedAt.get(key) ?? 0) <= begun;
+            if (!current()) return null;
+            // Its copy of every page stays. Before the first, the page on
+            // screen is saved: the list is not left out until then.
+            const kept = await isKeptList(persisted.queryKey);
+            // A newer answer, or a deletion, came meanwhile.
+            if (!current()) return null;
             const { data, dataUpdatedAt, errorUpdatedAt } = persisted.state;
             return {
-                buster: persisted.buster,
+                ...(kept && { yieldsToKept: true as const }),
+                buster: busterFor(persisted.queryKey),
                 queryHash: persisted.queryHash,
                 queryKey: persisted.queryKey,
                 // Only what a restore reads.
@@ -187,7 +477,20 @@ export function createQueryPersister(queryCache: () => QueryCache) {
                 } as QueryState,
             };
         },
-        deserialize: (stored) => stored as PersistedQuery,
+        // A list kept offline restores its first page too. Offline, its
+        // next pages come from the copy (savedPage).
+        deserialize: (stored) => {
+            const query = stored as PersistedQuery;
+            return {
+                ...query,
+                // TanStack compares the copy to one buster, PERSIST_BUSTER.
+                buster:
+                    query.buster === busterFor(query.queryKey)
+                        ? PERSIST_BUSTER
+                        : 'busted',
+                state: { ...query.state, data: firstPage(query.state.data) },
+            };
+        },
     });
     /**
      * The persister's own, which also refreshes every restored copy and marks

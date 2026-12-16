@@ -1,5 +1,6 @@
 <script lang="ts">
 import { ListMusic, ListPlus, Pencil, Share2 } from '@lucide/svelte';
+import type { QueryKey } from '@tanstack/svelte-query';
 import { hasTwoPanes } from '#lib/breakpoints.ts';
 import EmptyState from '#lib/components/EmptyState.svelte';
 import Fab from '#lib/components/Fab.svelte';
@@ -16,6 +17,7 @@ import {
 import { readableNow } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import type { SetlistItem, SetlistTunes } from '#lib/queries/setlists.ts';
+import { qk } from '#lib/query.ts';
 import { shareThing } from '#lib/share.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { beforeNavigate, goto } from '$app/navigation';
@@ -52,10 +54,10 @@ const listHref: string = $derived(
 );
 
 const editHref = $derived(setlistHref({ isAll, slug, setlistId, edit: true }));
-/** The API path the tune's own load fetches, setlist context included. */
-function tunePath(item: SetlistItem, index: number): string {
+/** The query of the tune's own load, setlist context included. */
+function tuneKey(item: SetlistItem, index: number): QueryKey {
     const context = `?setlist=${encodeURIComponent(setlistId)}&pos=${encodeURIComponent(index)}`;
-    return `/api/fanfare/${slug}/pieces/${item.piece_id}${context}`;
+    return qk.piece(slug, item.piece_id, context);
 }
 
 /** Where a tune of the setlist opens: its piece, or full-screen with `read`. */
@@ -100,11 +102,7 @@ beforeNavigate(() => {
 async function resolvePane(run: { left: boolean }) {
     // Same rule as the preselect below: go only where the page can be drawn.
     // Offline, an uncached first tune leaves the setlist on screen instead.
-    if (
-        play &&
-        items.length > 0 &&
-        (await readableNow(tunePath(items[0], 0)))
-    ) {
+    if (play && items.length > 0 && (await readableNow(tuneKey(items[0], 0)))) {
         if (run.left) return;
         goto(tuneHref(items[0], 0, true), { replace: true });
         return;
@@ -116,7 +114,7 @@ async function resolvePane(run: { left: boolean }) {
     // Same rule as the library: preselect only what the pane can draw. The
     // path carries the setlist context, because that is the URL the tune's load
     // fetches and therefore the one that would have been cached.
-    if (items.length > 0 && (await readableNow(tunePath(items[0], 0)))) {
+    if (items.length > 0 && (await readableNow(tuneKey(items[0], 0)))) {
         if (run.left) return;
         goto(tuneHref(items[0], 0), { replace: true });
         return;

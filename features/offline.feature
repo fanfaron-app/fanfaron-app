@@ -150,6 +150,32 @@ Feature: Offline access
       Then I can read the piece's parts
 
     @member
+    Scenario: Open a never-opened piece after launching the app again offline
+      Given I am logged in as a member
+      And I have added the piece "Pata Pata"
+      And I navigate to the offline settings page
+      And I keep the "Trombone" parts offline
+      And I navigate to the sheet music page
+      And the app is kept on this device
+      When I go offline
+      And I launch the app again
+      And I open the piece "Pata Pata"
+      Then I can read the piece's parts
+
+    @member
+    Scenario: Scroll the whole piece list after launching the app again offline
+      Given I am logged in as a member
+      And the band has 25 more pieces
+      And I navigate to the offline settings page
+      And I keep the "Trombone" parts offline
+      And I navigate to the sheet music page
+      And the app is kept on this device
+      When I go offline
+      And I launch the app again
+      And I scroll the piece list down to "Zydeco 25"
+      Then I see the piece "Zydeco 25" in the list
+
+    @member
     Scenario: Parts for the instruments I left out are not downloaded
       Given I am logged in as a member
       And I navigate to the offline settings page

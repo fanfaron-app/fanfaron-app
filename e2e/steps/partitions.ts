@@ -35,6 +35,45 @@ Given(
 );
 
 Given(
+    'the band has {int} more pieces',
+    async ({ workerServers }, count: number) => {
+        // Titled to come last: the list is sorted by title.
+        for (let i = 1; i <= count; i++) {
+            const title = `Zydeco ${String(i).padStart(2, '0')}`;
+            seedMemberPiece(workerServers.dbPath, fanfareSlug, title);
+        }
+    },
+);
+
+When(
+    'I scroll the piece list down to {string}',
+    async ({ page }, title: string) => {
+        const rows = page.locator('li[id^="piece-list-"]');
+        const target = rows.filter({ hasText: title });
+        // Each scroll to the last row loads the next page.
+        await expect
+            .poll(async () => {
+                await rows.last().scrollIntoViewIfNeeded();
+                return target.count();
+            })
+            .toBeGreaterThan(0);
+        await target.first().scrollIntoViewIfNeeded();
+    },
+);
+
+Then(
+    'I see the piece {string} in the list',
+    async ({ page }, title: string) => {
+        await expect(
+            page
+                .locator('li[id^="piece-list-"]')
+                .filter({ hasText: title })
+                .first(),
+        ).toBeVisible();
+    },
+);
+
+Given(
     'the piece {string} is arranged by the member {string}',
     async ({ workerServers }, title: string, userName: string) => {
         seedPieceArrangerMember(

@@ -1,12 +1,19 @@
 import { type InfiniteData, onlineManager } from '@tanstack/svelte-query';
-import { afterEach, expect, it } from 'vitest';
-import { findListItem, narrowedRows } from './list-query';
+import { afterEach, expect, it, vi } from 'vitest';
+import { findListItem, narrowedRows, warmList } from './list-query';
+import { saveList } from './offline/persister';
 import { queryClient } from './query';
+
+vi.mock('./offline/persister', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./offline/persister')>()),
+    saveList: vi.fn(async () => true),
+}));
 
 type Page = { items: number[] };
 
 afterEach(() => {
     onlineManager.setOnline(true);
+    vi.mocked(saveList).mockClear();
 });
 
 /** Rows kept for the same list only, with the odd numbers left out. */
@@ -105,4 +112,56 @@ it('finds a row by another key', () => {
     const byEvent = (row: { event_id: string | null }) => row.event_id;
     expect(findListItem(['expenses'], 'e', byEvent)).toEqual({ event_id: 'e' });
     expect(findListItem(['expenses'], 'x', byEvent)).toBe(undefined);
+});
+
+it('loads every page of a list from the server, then saves it', async () => {
+    const queryKey = ['pieces', 'warm', '', 'active'];
+    await warmList<number>(queryKey, async (token) => {
+        const page = Number(token ?? 0);
+        return { items: [page], next: page < 2 ? page + 1 : null };
+    });
+    expect(saveList).toHaveBeenCalledWith(
+        queryKey,
+        {
+            pages: [
+                { items: [0], next: 1 },
+                { items: [1], next: 2 },
+                { items: [2], next: null },
+            ],
+            pageParams: [null, 1, 2],
+        },
+        expect.any(Number),
+    );
+    // The list on screen is left as it is.
+    expect(queryClient.getQueryData(queryKey)).toBe(undefined);
+});
+
+it('saves nothing when a cursor comes twice', async () => {
+    await expect(
+        warmList<number>(['pieces', 'loop', '', 'active'], async (token) => ({
+            items: [Number(token ?? 0)],
+            next: 1,
+        })),
+    ).rejects.toThrow('twice');
+    expect(saveList).not.toHaveBeenCalled();
+});
+
+it('rejects when the list could not be saved', async () => {
+    vi.mocked(saveList).mockResolvedValueOnce(false);
+    await expect(
+        warmList<number>(['pieces', 'full', '', 'active'], async () => ({
+            items: [0],
+            next: null,
+        })),
+    ).rejects.toThrow('not saved');
+});
+
+it('saves nothing when a page fails', async () => {
+    await expect(
+        warmList<number>(['pieces', 'cut', '', 'active'], async (token) => {
+            if (token) throw new TypeError('offline');
+            return { items: [0], next: 1 };
+        }),
+    ).rejects.toThrow('offline');
+    expect(saveList).not.toHaveBeenCalled();
 });

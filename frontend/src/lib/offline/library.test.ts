@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countByInstrument, manifestOutcome } from './library';
+import { countByInstrument, listsVersion, manifestOutcome } from './library';
 
 describe('manifestOutcome', () => {
     it('reads a refusal as access that is gone', () => {
@@ -50,5 +50,29 @@ describe('countByInstrument', () => {
             (url) => url === 'a',
         );
         expect(counts.trumpet).toEqual({ done: 1, total: 2 });
+    });
+});
+
+describe('listsVersion', () => {
+    const piece = (id: string, updated_at: string, is_active = true) => ({
+        id,
+        updated_at,
+        is_active,
+        files: [],
+    });
+
+    it('ignores the order of the pieces', async () => {
+        expect(await listsVersion([piece('a', '1'), piece('b', '1')])).toBe(
+            await listsVersion([piece('b', '1'), piece('a', '1')]),
+        );
+    });
+
+    it('changes when a piece is added, edited or archived', async () => {
+        const before = await listsVersion([piece('a', '1')]);
+        expect(await listsVersion([piece('a', '1'), piece('b', '1')])).not.toBe(
+            before,
+        );
+        expect(await listsVersion([piece('a', '2')])).not.toBe(before);
+        expect(await listsVersion([piece('a', '1', false)])).not.toBe(before);
     });
 });

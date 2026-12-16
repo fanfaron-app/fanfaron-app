@@ -5,6 +5,7 @@ import {
     type QueryKey,
 } from '@tanstack/svelte-query';
 import type { InfinitePage } from '#lib/components/InfiniteList.svelte';
+import { persistMark, saveList } from '#lib/offline/persister.ts';
 import { queryClient } from '#lib/query.ts';
 
 type Token = string | number | null;
@@ -71,6 +72,35 @@ export function prefetchInfinite<
         return Promise.resolve();
     }
     return queryClient.prefetchInfiniteQuery(options);
+}
+
+/** The most pages warmList loads: 2,000 rows of 20. */
+const MAX_WARM_PAGES = 100;
+
+/** Load every page of a list from the server and save it on the device, for
+ *  the library kept offline. The list on screen is left as it is. Rejects
+ *  when the server cannot be reached, or the list could not be saved. */
+export async function warmList<T>(
+    queryKey: QueryKey,
+    fetchPage: (token: Token) => Promise<InfinitePage<T>>,
+): Promise<void> {
+    const since = persistMark();
+    const pages: InfinitePage<T>[] = [];
+    const pageParams: Token[] = [];
+    let token: Token = null;
+    do {
+        const page = await fetchPage(token);
+        pages.push(page);
+        pageParams.push(token);
+        token = page.next;
+        // Pages of two versions of the list, mixed: they would repeat rows.
+        if (token !== null && pageParams.includes(token)) {
+            throw new Error('A cursor came twice');
+        }
+    } while (token !== null && pages.length < MAX_WARM_PAGES);
+    if (!(await saveList(queryKey, { pages, pageParams }, since))) {
+        throw new Error('The list was not saved');
+    }
 }
 
 /** Start loading the first page of a list from a load function. */

@@ -6,24 +6,91 @@ import {
     QueryObserver,
 } from '@tanstack/svelte-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { keepAllSetKey } from './db';
 import { setCacheIdentity } from './identity';
 import {
     createQueryPersister,
     forgetPersisted,
+    hasKeptList,
+    hasPersisted,
+    KEPT_BUSTER,
     PERSIST_BUSTER,
+    persistedHashes,
+    persistMark,
+    QUERY_CACHE_CAP,
+    QUERY_CACHE_TARGET,
     restoredFromDevice,
+    savedPage,
+    saveList,
+    TRIM_STEP,
+    trimQueries,
 } from './persister';
 
 /** The `queries` store of the fake database. */
 const saved = new Map<string, PersistedQuery>();
+/** The keys of the `offlineSets` store: the libraries kept offline. */
+let sets: string[] = [];
+
+/** The keys of the saved queries. */
+function savedKeys(): string[] {
+    return [...saved.keys()];
+}
+
+/** A key cursor over `keys`, from position `i`, as idb gives one. */
+function keyCursor(keys: string[], i: number) {
+    if (i >= keys.length) return null;
+    return {
+        primaryKey: keys[i],
+        continue: async () => keyCursor(keys, i + 1),
+    };
+}
+
+/** The two stores a trim reads, in one transaction. */
+const stores = {
+    offlineSets: { getAllKeys: async () => sets },
+    queries: {
+        getAllKeys: async () => savedKeys(),
+        index: () => ({
+            openKeyCursor: async () =>
+                keyCursor(
+                    savedKeys().sort(
+                        (a, b) =>
+                            (saved.get(a)?.state.dataUpdatedAt ?? 0) -
+                            (saved.get(b)?.state.dataUpdatedAt ?? 0),
+                    ),
+                    0,
+                ),
+        }),
+        delete: async (key: string) => {
+            saved.delete(key);
+        },
+        get: async (key: string) => saved.get(key),
+        put: async (value: PersistedQuery, key: string) => {
+            saved.set(key, value);
+        },
+    },
+};
 const db = {
     get: async (_store: string, key: string) => saved.get(key),
+    getKey: async (_store: string, key: string) =>
+        saved.has(key) ? key : undefined,
+    getAllKeysFromIndex: async (
+        _store: string,
+        _index: string,
+        buster: string,
+    ) => savedKeys().filter((key) => saved.get(key)?.buster === buster),
+    count: async () => saved.size,
     put: async (_store: string, value: PersistedQuery, key: string) => {
         saved.set(key, value);
     },
     delete: async (_store: string, key: string) => {
         saved.delete(key);
     },
+    transaction: () => ({
+        objectStore: (name: keyof typeof stores) => stores[name],
+        store: stores.queries,
+        done: Promise.resolve(),
+    }),
 };
 vi.mock('./db', async (importOriginal) => ({
     ...(await importOriginal<typeof import('./db')>()),
@@ -43,6 +110,17 @@ vi.mock('./identity', async (importOriginal) => {
     };
 });
 vi.stubGlobal('indexedDB', {});
+
+/** The bands whose library is kept on this device, and what the check of
+ *  the preference waits for. */
+const keptBands = new Set<string>();
+let keepChecked: Promise<void> = Promise.resolve();
+vi.mock('./keep-all', () => ({
+    getKeepAll: async (slug: string) => {
+        await keepChecked;
+        return keptBands.has(slug);
+    },
+}));
 
 /** A query client that saves its queries, as the app's does. */
 function client(): QueryClient {
@@ -66,23 +144,45 @@ function storeKey(user: string, queryKey: unknown[]): string {
     return `${user}:tanstack-query-${hashKey(queryKey)}`;
 }
 
+/** The buster this build saves a query with. */
+function busterOf(queryKey: unknown[]): string {
+    return ['fanfare', 'pieces', 'piece'].includes(String(queryKey[0]))
+        ? KEPT_BUSTER
+        : PERSIST_BUSTER;
+}
+
 /** Save `data` for `queryKey`, as an earlier session would have. */
-function save(queryKey: unknown[], data: unknown, age = 3 * 86_400_000) {
-    saved.set(storeKey('ann', queryKey), {
-        buster: PERSIST_BUSTER,
+function save(
+    queryKey: unknown[],
+    data: unknown,
+    age = 3 * 86_400_000,
+    user = 'ann',
+) {
+    saved.set(storeKey(user, queryKey), {
+        buster: busterOf(queryKey),
         queryHash: hashKey(queryKey),
         queryKey,
         state: { data, dataUpdatedAt: Date.now() - age },
     } as unknown as PersistedQuery);
 }
 
+/** Three pages of a list, as the library sync saves them. */
+const allPages = {
+    pages: [{ page: 0 }, { page: 1 }, { page: 2 }],
+    pageParams: [null, 'c1', 'c2'],
+};
+
 /** Wait for the saves and the refreshes the persister schedules. */
 function settle(): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, 20));
 }
 
-beforeEach(() => {
+beforeEach(async () => {
     saved.clear();
+    sets = [];
+    keptBands.clear();
+    // Also forgets the number of queries after the last trim.
+    await trimQueries();
     setCacheIdentity('ann');
 });
 
@@ -300,4 +400,230 @@ it('never writes back a copy forgotten while it was being saved', async () => {
     checked = Promise.resolve();
     await settle();
     expect(saved.has(storeKey('ann', ['events']))).toBe(false);
+});
+
+/** Load every page of a list of three pages, as the master pane does. */
+async function loadPages(queryClient: QueryClient, queryKey: unknown[]) {
+    const observer = new InfiniteQueryObserver(queryClient, {
+        queryKey,
+        queryFn: async ({ pageParam }) => ({ page: pageParam }),
+        initialPageParam: 0,
+        getNextPageParam: (last: { page: number }) =>
+            last.page < 2 ? last.page + 1 : undefined,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    await settle();
+    await observer.fetchNextPage();
+    await observer.fetchNextPage();
+    await settle();
+    unsubscribe();
+}
+
+it('saves the first page of a kept list until every page is saved', async () => {
+    keptBands.add('brass');
+    await loadPages(client(), ['pieces', 'brass', '', 'active']);
+    expect(await hasKeptList(['pieces', 'brass', '', 'active'])).toBe(false);
+    expect(
+        saved.get(storeKey('ann', ['pieces', 'brass', '', 'active']))?.state
+            .data,
+    ).toEqual({ pages: [{ page: 0 }], pageParams: [0] });
+});
+
+it('never replaces the copy of every page with the pages on screen', async () => {
+    keptBands.add('brass');
+    const queryKey = ['pieces', 'brass', '', 'active'];
+    await saveList(queryKey, allPages, persistMark());
+    // Restores the first page, then saves the answer of the server.
+    await client().fetchInfiniteQuery({
+        queryKey,
+        queryFn: async () => ({ page: 9 }),
+        initialPageParam: null as string | null,
+        getNextPageParam: () => undefined,
+    });
+    await settle();
+    expect(saved.get(storeKey('ann', queryKey))?.state.data).toEqual(allPages);
+});
+
+it('saves the first page of the piece list of another band', async () => {
+    keptBands.add('brass');
+    await loadPages(client(), ['pieces', 'drums', '', 'active']);
+    expect(
+        saved.get(storeKey('ann', ['pieces', 'drums', '', 'active']))?.state
+            .data,
+    ).toEqual({ pages: [{ page: 0 }], pageParams: [0] });
+});
+
+it('never saves a list forgotten while its band was checked', async () => {
+    const queryKey = ['pieces', 'drums', '', 'active'];
+    let check: () => void = () => {};
+    keepChecked = new Promise((resolve) => (check = resolve));
+    await client().query({ queryKey, queryFn: async () => ['march'] });
+    await settle();
+    await forgetPersisted(hashKey(queryKey));
+    check();
+    keepChecked = Promise.resolve();
+    await settle();
+    expect(saved.has(storeKey('ann', queryKey))).toBe(false);
+});
+
+it('saves every page of a list kept offline, and restores the first', async () => {
+    const queryKey = ['pieces', 'brass', '', 'active'];
+    expect(await saveList(queryKey, allPages, persistMark())).toBe(true);
+    expect(saved.get(storeKey('ann', queryKey))?.state.data).toEqual(allPages);
+    expect(await hasKeptList(queryKey)).toBe(true);
+    const data = await client().fetchInfiniteQuery({
+        queryKey,
+        queryFn: () => new Promise<{ page: number }>(() => {}),
+        initialPageParam: null as string | null,
+        getNextPageParam: () => undefined,
+    });
+    expect(data).toEqual({ pages: [{ page: 0 }], pageParams: [null] });
+});
+
+it('never saves a list forgotten after its pages were asked for', async () => {
+    const queryKey = ['pieces', 'brass', '', 'active'];
+    const since = persistMark();
+    await forgetPersisted(hashKey(queryKey));
+    expect(await saveList(queryKey, allPages, since)).toBe(false);
+    expect(saved.has(storeKey('ann', queryKey))).toBe(false);
+});
+
+it('finds the page of a saved list that a cursor loads', async () => {
+    const queryKey = ['pieces', 'brass', '', 'active'];
+    await saveList(queryKey, allPages, persistMark());
+    expect(await savedPage(queryKey, 'c2')).toEqual({ page: 2 });
+    expect(await savedPage(queryKey, 'c9')).toBe(undefined);
+    expect(await savedPage(['pieces', 'drums', '', 'active'], 'c1')).toBe(
+        undefined,
+    );
+    setCacheIdentity('bob');
+    expect(await savedPage(queryKey, 'c2')).toBe(undefined);
+});
+
+it('finds no page in a list saved for another API schema', async () => {
+    const queryKey = ['pieces', 'brass', '', 'active'];
+    save(queryKey, allPages);
+    const stored = saved.get(storeKey('ann', queryKey));
+    if (stored) stored.buster = 'old';
+    expect(await savedPage(queryKey, 'c2')).toBe(undefined);
+});
+
+it('lists the queries saved for the current user only', async () => {
+    save(['piece', 'brass', '1', ''], { title: 'March' });
+    save(['piece', 'brass', '2', ''], { title: 'Waltz' }, 0, 'bob');
+    expect(await persistedHashes()).toEqual(
+        new Set([hashKey(['piece', 'brass', '1', ''])]),
+    );
+    expect(await hasPersisted(hashKey(['piece', 'brass', '1', '']))).toBe(true);
+    expect(await hasPersisted(hashKey(['piece', 'brass', '2', '']))).toBe(
+        false,
+    );
+});
+
+it("keeps a kept library's queries when only the rest of the API changes", async () => {
+    // Saved by a build whose API differs elsewhere.
+    save(['piece', 'brass', '1', ''], { title: 'March' });
+    save(['events', 'brass'], ['old']);
+    const events = saved.get(storeKey('ann', ['events', 'brass']));
+    if (events) events.buster = 'other';
+    expect(await persistedHashes()).toEqual(
+        new Set([hashKey(['piece', 'brass', '1', ''])]),
+    );
+    const queryClient = client();
+    expect(
+        await queryClient.query({
+            queryKey: ['piece', 'brass', '1', ''],
+            queryFn: () => new Promise(() => {}),
+        }),
+    ).toEqual({ title: 'March' });
+    expect(
+        await queryClient.query({
+            queryKey: ['events', 'brass'],
+            queryFn: async () => ['new'],
+        }),
+    ).toEqual(['new']);
+});
+
+it("drops a kept library's query saved with the buster of the whole API", async () => {
+    save(['piece', 'brass', '1', ''], { title: 'March' });
+    const entry = saved.get(storeKey('ann', ['piece', 'brass', '1', '']));
+    if (entry) entry.buster = PERSIST_BUSTER;
+    expect(await persistedHashes()).toEqual(new Set());
+    expect(await hasPersisted(hashKey(['piece', 'brass', '1', '']))).toBe(
+        false,
+    );
+    const data = await client().query({
+        queryKey: ['piece', 'brass', '1', ''],
+        queryFn: async () => ({ title: 'Waltz' }),
+    });
+    expect(data).toEqual({ title: 'Waltz' });
+});
+
+it('does not list a query saved for another API schema', async () => {
+    // A restore drops it: the library must load it again.
+    save(['piece', 'brass', '1', ''], { title: 'March' });
+    const entry = saved.get(storeKey('ann', ['piece', 'brass', '1', '']));
+    if (entry) entry.buster = 'other';
+    expect(await persistedHashes()).toEqual(new Set());
+    expect(await hasPersisted(hashKey(['piece', 'brass', '1', '']))).toBe(
+        false,
+    );
+});
+
+/** Save `count` events of a band, the first one the oldest. */
+function saveEvents(count: number, from = 0) {
+    for (let i = from; i < from + count; i++) {
+        save(['event', 'brass', String(i)], {}, 1_000_000 - i);
+    }
+}
+
+it('keeps every query up to the cap', async () => {
+    saveEvents(QUERY_CACHE_CAP);
+    await trimQueries();
+    expect(saved.size).toBe(QUERY_CACHE_CAP);
+});
+
+it('drops the oldest queries past the cap, down to the target', async () => {
+    saveEvents(QUERY_CACHE_CAP + 1);
+    await trimQueries();
+    expect(saved.size).toBe(QUERY_CACHE_TARGET);
+    expect(saved.has(storeKey('ann', ['event', 'brass', '0']))).toBe(false);
+    expect(
+        saved.has(storeKey('ann', ['event', 'brass', String(QUERY_CACHE_CAP)])),
+    ).toBe(true);
+});
+
+it('spares what a library kept offline needs', async () => {
+    sets = [keepAllSetKey('ann', 'brass')];
+    // The oldest of all.
+    save(['fanfare', 'brass'], {}, 2_000_000);
+    save(['pieces', 'brass', '', 'active'], {}, 2_000_000);
+    save(['piece', 'brass', '1', ''], {}, 2_000_000);
+    // The same band, for another user who does not keep it.
+    save(['piece', 'brass', '1', ''], {}, 2_000_000, 'bob');
+    saveEvents(QUERY_CACHE_CAP);
+    await trimQueries();
+    expect(saved.has(storeKey('ann', ['fanfare', 'brass']))).toBe(true);
+    expect(saved.has(storeKey('ann', ['pieces', 'brass', '', 'active']))).toBe(
+        true,
+    );
+    expect(saved.has(storeKey('ann', ['piece', 'brass', '1', '']))).toBe(true);
+    expect(saved.has(storeKey('bob', ['piece', 'brass', '1', '']))).toBe(false);
+    expect(saved.size).toBe(QUERY_CACHE_TARGET + 3);
+});
+
+it('waits for more saves before trimming again over kept queries', async () => {
+    sets = [keepAllSetKey('ann', 'brass')];
+    for (let i = 0; i < QUERY_CACHE_CAP + 1; i++) {
+        save(['piece', 'brass', String(i), ''], {});
+    }
+    await trimQueries();
+    saveEvents(TRIM_STEP - 1);
+    const read = vi.spyOn(stores.queries, 'getAllKeys');
+    await trimQueries();
+    expect(read).not.toHaveBeenCalled();
+    saveEvents(1, TRIM_STEP - 1);
+    await trimQueries();
+    expect(read).toHaveBeenCalledOnce();
+    read.mockRestore();
 });

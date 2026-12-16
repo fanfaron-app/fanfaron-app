@@ -317,6 +317,7 @@ async def test_pieces_manifest(test_client, async_session, fake_redis):
     assert len(listed) == 1
     assert listed[0]["url"] == created["parts"][0]["filename"]
     assert pieces[0]["is_active"] is True
+    assert pieces[0]["updated_at"] == created["updated_at"]
     # The exact length, not merely a positive one: the size is recorded at
     # upload now rather than measured on demand, and a column filled with any
     # constant whatsoever would satisfy `> 0`.

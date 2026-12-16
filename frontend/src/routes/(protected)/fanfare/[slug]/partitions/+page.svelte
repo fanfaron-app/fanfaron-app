@@ -8,6 +8,7 @@ import PageHeader from '#lib/components/PageHeader.svelte';
 import PaneCreate from '#lib/components/PaneCreate.svelte';
 import { readableNow } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { qk } from '#lib/query.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { pieceSearch } from '#lib/stores/pieceSearch.svelte.ts';
 import { beforeNavigate, goto } from '$app/navigation';
@@ -77,9 +78,7 @@ async function resolvePane(run: { left: boolean }) {
                 // No piece of the list. The library is empty only if it holds
                 // no piece of the other kind either.
                 libraryEmpty = !(await hasAnyPiece());
-            } else if (
-                await readableNow(`/api/fanfare/${slug}/pieces/${firstId}`)
-            ) {
+            } else if (await readableNow(qk.piece(slug, firstId))) {
                 // A tap made during the fetches wins: this navigation would
                 // cancel it, or undo it once done.
                 if (run.left) return;

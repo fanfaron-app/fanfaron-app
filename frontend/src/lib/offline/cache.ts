@@ -146,43 +146,6 @@ export async function readResponse(
     }
 }
 
-/**
- * Whether this path has a cached copy for the current user.
- *
- * Reads the key rather than the record: the callers only want to know whether
- * opening something would work, and a manifest body is not free to deserialise.
- */
-export async function hasCached(path: string): Promise<boolean> {
-    if (!available()) return false;
-    try {
-        const db = await getDb();
-        return (await db.getKey('responses', nsKey(path))) !== undefined;
-    } catch {
-        return false;
-    }
-}
-
-/**
- * Every path cached for the current user. One read for the whole set: the
- * library sync tests hundreds of pieces at once and a get() apiece would be
- * hundreds of transactions.
- */
-export async function cachedPaths(): Promise<Set<string>> {
-    if (!available()) return new Set();
-    try {
-        const db = await getDb();
-        const prefix = `${getCacheIdentity()}:`;
-        const keys = (await db.getAllKeys('responses')) as string[];
-        return new Set(
-            keys
-                .filter((k) => k.startsWith(prefix))
-                .map((k) => k.slice(prefix.length)),
-        );
-    } catch {
-        return new Set();
-    }
-}
-
 /** Wipe all cached data (on logout / account switch). */
 export async function clearCache(): Promise<void> {
     lastTotal = 0;

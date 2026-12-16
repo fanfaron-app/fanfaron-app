@@ -57,6 +57,7 @@
 //   - A load that reads a query once checks the copy in the background and
 //     reruns when it changed, as the band context does (fanfare-context.ts).
 import {
+    type FetchQueryOptions,
     hashKey,
     MutationCache,
     notifyManager,
@@ -326,6 +327,19 @@ export function fetchDetail(
         queryFn: () => apiQuery(path),
         persister: undefined,
     });
+}
+
+/** Load a query from the server, never from the copy on the device, even a
+ *  fresh one. For the library kept offline, which loads what changed. */
+export const FROM_SERVER = { persister: undefined, staleTime: 0 } as const;
+
+/** Load a query from the server and save it on the device, for the library
+ *  kept offline. Rejects when the server cannot be reached. */
+export async function warmQuery<T, TKey extends QueryKey>(
+    options: FetchQueryOptions<T, Error, T, TKey>,
+): Promise<void> {
+    await queryClient.fetchQuery({ ...options, ...FROM_SERVER });
+    await persister.persistQueryByKey(options.queryKey, queryClient);
 }
 
 /** Like fetchDetail, but serves a cached detail of any age at once and

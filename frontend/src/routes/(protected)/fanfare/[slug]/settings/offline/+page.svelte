@@ -7,8 +7,8 @@ import InstrumentCheckList from '#lib/components/InstrumentCheckList.svelte';
 import InstrumentCheckRow from '#lib/components/InstrumentCheckRow.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import { formatBytes } from '#lib/format.ts';
+import { getKeepAll } from '#lib/offline/keep-all.ts';
 import {
-    getKeepAll,
     getKeepInactive,
     getOfflineInstruments,
     initLibrary,

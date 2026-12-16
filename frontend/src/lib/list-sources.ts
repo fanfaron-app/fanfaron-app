@@ -14,6 +14,7 @@ import { apiFetch } from '#lib/api.ts';
 import type { InfinitePage } from '#lib/components/InfiniteList.svelte';
 import { EVENT_TYPES } from '#lib/eventTypes.ts';
 import { ALL_SCOPE } from '#lib/nav.ts';
+import { savedPage } from '#lib/offline/persister.ts';
 import { ApiError, qk } from '#lib/query.ts';
 import { offline } from '#lib/stores/network.ts';
 
@@ -235,26 +236,48 @@ export function activeParam(filter: PieceFilter): string | null {
     return filter === 'all' ? null : String(filter === 'active');
 }
 
+/** Fetch one page of the pieces of a band, or of every band, that a filter
+ *  keeps, matching a search. */
+export function fetchPiecePage<T = ListItem>(
+    scope: string,
+    search: string,
+    filter: PieceFilter,
+    token: string | number | null,
+): Promise<InfinitePage<T>> {
+    const base =
+        scope === ALL_SCOPE
+            ? '/api/auth/pieces'
+            : `/api/fanfare/${scope}/pieces`;
+    let url = `${base}?limit=20`;
+    const active = activeParam(filter);
+    if (active) url += `&active=${active}`;
+    if (search) url += `&search=${encodeURIComponent(search)}`;
+    if (token) url += `&cursor=${encodeURIComponent(String(token))}`;
+    return fetchPage<T>(url);
+}
+
 /** The pieces of a band, or of every band, that a filter keeps, matching a
- *  search. */
+ *  search. When the server cannot be reached, a next page comes from the
+ *  copy of the library kept offline, if it holds it. */
 export function pieceListSource<T = ListItem>(
     scope: string,
     search: string,
     filter: PieceFilter,
 ): ListSource<T> {
+    const queryKey = qk.pieces(scope, search, filter);
     return {
-        queryKey: qk.pieces(scope, search, filter),
-        queryFn(token) {
-            const base =
-                scope === ALL_SCOPE
-                    ? '/api/auth/pieces'
-                    : `/api/fanfare/${scope}/pieces`;
-            let url = `${base}?limit=20`;
-            const active = activeParam(filter);
-            if (active) url += `&active=${active}`;
-            if (search) url += `&search=${encodeURIComponent(search)}`;
-            if (token) url += `&cursor=${encodeURIComponent(String(token))}`;
-            return fetchPage<T>(url);
+        queryKey,
+        async queryFn(token) {
+            try {
+                return await fetchPiecePage<T>(scope, search, filter, token);
+            } catch (error) {
+                // A refusal is the server's answer. The first page is
+                // restored by the persister, which tells it is a copy.
+                if (token === null || error instanceof ApiError) throw error;
+                const page = await savedPage(queryKey, token);
+                if (!page) throw error;
+                return page as InfinitePage<T>;
+            }
         },
     };
 }
