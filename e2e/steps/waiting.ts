@@ -108,6 +108,23 @@ Then(
     },
 );
 
+Given('the server holds back the event lists', async ({ page }) => {
+    // The list shows first: holding its first load would leave nothing to keep.
+    await expect(page.locator('li[id^="event-list-"]').first()).toBeVisible();
+    await holdRequests(page, /\/api\/fanfare\/[^/]+\/events\?/, 'GET');
+});
+
+Then(
+    'the list shows {string} and not {string} while the server has not answered',
+    async ({ page }, shown: string, hidden: string) => {
+        const rows = page.locator('li[id^="event-list-"]');
+        await expect(rows.filter({ hasText: shown })).toBeVisible();
+        await expect(rows.filter({ hasText: hidden })).toHaveCount(0);
+        // Not by role: the filters sheet hides the page from the tree.
+        await expect(page.locator('[role="progressbar"]')).toBeVisible();
+    },
+);
+
 When('the server answers', async ({ page }) => {
     releaseRequests(page);
 });

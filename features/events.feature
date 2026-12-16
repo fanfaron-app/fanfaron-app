@@ -670,6 +670,19 @@ Feature: Events
       When I switch to the list view
       Then the status filter includes "Cancelled" in the URL
 
+    @board
+    Scenario: New filters keep the rows shown while the list loads
+      Given there is an event "Lone Rehearsal"
+      And there is a busking event "Street Busking" in 7 days
+      And I am logged in as a board member
+      And I navigate to the events page
+      And the server holds back the event lists
+      When I open the filters
+      And I toggle the "Rehearsal" checkbox
+      Then the list shows "Street Busking" and not "Lone Rehearsal" while the server has not answered
+      When the server answers
+      Then I see the text "Street Busking"
+
   Rule: Each band keeps its event filters on the device
 
     The status and type filters picked for a band hold from one visit to the

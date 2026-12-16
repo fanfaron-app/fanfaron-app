@@ -228,6 +228,19 @@ Given(
 );
 
 Given(
+    'there is a busking event {string} in {int} days',
+    async ({ workerServers }, name: string, days: number) => {
+        const id = createEvent(
+            workerServers.dbPath,
+            fanfareSlug,
+            name,
+            storedDate(new Date(daysFromNow(days))),
+        );
+        setEventType(workerServers.dbPath, id, 'BUSKING');
+    },
+);
+
+Given(
     'there are {int} upcoming events',
     async ({ workerServers }, count: number) => {
         for (let i = 1; i <= count; i++) {

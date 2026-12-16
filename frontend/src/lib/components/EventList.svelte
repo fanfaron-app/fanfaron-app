@@ -27,6 +27,8 @@ import AttendanceAnswer from '#lib/components/AttendanceAnswer.svelte';
 import AttendanceCycleButton from '#lib/components/AttendanceCycleButton.svelte';
 import BandAvatar from '#lib/components/BandAvatar.svelte';
 import EventStatusTag from '#lib/components/EventStatusTag.svelte';
+import type { InfinitePage } from '#lib/components/InfiniteList.svelte';
+import LinearProgress from '#lib/components/LinearProgress.svelte';
 import LoadFailure from '#lib/components/LoadFailure.svelte';
 import NoEvents from '#lib/components/NoEvents.svelte';
 import OngoingChip from '#lib/components/OngoingChip.svelte';
@@ -34,6 +36,7 @@ import TodayChip from '#lib/components/TodayChip.svelte';
 import TodayMark from '#lib/components/TodayMark.svelte';
 import { clashBands, clashState, groupClashes } from '#lib/conflict-groups.ts';
 import { foldDuration } from '#lib/fold-motion.ts';
+import { passesFilters } from '#lib/event-filters.ts';
 import {
     answerCounts,
     awaitingMyAnswer,
@@ -52,7 +55,7 @@ import {
 import { eventLabel, eventRefLabel, shownType } from '#lib/eventTypes.ts';
 import { showAnswerInEventLists } from '#lib/feed-answers.ts';
 import { formatDate, formatEventDay } from '#lib/format.ts';
-import { listQueryOptions } from '#lib/list-query.ts';
+import { listQueryOptions, narrowedRows } from '#lib/list-query.ts';
 import { eventListSource } from '#lib/list-sources.ts';
 import { revealWhenLoaded } from '#lib/load-reveal.svelte.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -142,14 +145,40 @@ const upcomingSource = $derived(
     eventListSource<EventListItem>(scope, { filter: 'upcoming', ...filters }),
 );
 
-/** The infinite query of a side of the agenda. */
-function sideQuery(source: () => typeof endedSource) {
-    return createInfiniteQuery(() =>
-        listQueryOptions(source().queryKey, source().queryFn),
-    );
+/** The infinite query of a side of the agenda. New filters keep the rows
+ *  shown, minus those they leave out, until their own rows come. */
+function sideQuery(
+    side: 'ended' | 'upcoming',
+    source: () => typeof endedSource,
+) {
+    return createInfiniteQuery(() => ({
+        ...listQueryOptions(source().queryKey, source().queryFn),
+        placeholderData: narrowedRows<
+            InfinitePage<EventListItem>,
+            string | number | null
+        >(
+            (key) =>
+                key[1] === scope &&
+                (key[2] as { filter?: string } | null)?.filter === side,
+            (page) => ({
+                ...page,
+                items: page.items.filter((event) =>
+                    passesFilters(event, {
+                        statuses: filterStatuses,
+                        typeIds: filterTypeIds,
+                    }),
+                ),
+            }),
+            (page) => page.items.length,
+        ),
+    }));
 }
-const ended = sideQuery(() => endedSource);
-const upcoming = sideQuery(() => upcomingSource);
+const ended = sideQuery('ended', () => endedSource);
+const upcoming = sideQuery('upcoming', () => upcomingSource);
+/** Rows of the old filters show while those of the new ones load. */
+const refreshing = $derived(
+    ended.isPlaceholderData || upcoming.isPlaceholderData,
+);
 
 const sides = $derived(
     agendaSides(
@@ -644,13 +673,17 @@ function answer(status: string | null): string | null {
 				{:else if isOver(event)}
 					<AttendanceAnswer status={myStatus} instrumentKind={event.my_alternate_instrument_kind} />
 				{:else}
-					<AttendanceCycleButton
-						currentStatus={myStatus}
-						fanfareSlug={aggregated ? (event.fanfare_slug ?? '') : fanfareSlug}
-						eventId={event.id}
-						alternateKind={event.my_alternate_instrument_kind}
-						onStatusChange={(status) => setItemStatus(event.id, status)}
-					/>
+					<!-- Not while the rows of old filters show: an answer given
+					     there would not show until the new rows come. -->
+					<span class="contents" inert={refreshing}>
+						<AttendanceCycleButton
+							currentStatus={myStatus}
+							fanfareSlug={aggregated ? (event.fanfare_slug ?? '') : fanfareSlug}
+							eventId={event.id}
+							alternateKind={event.my_alternate_instrument_kind}
+							onStatusChange={(status) => setItemStatus(event.id, status)}
+						/>
+					</span>
 				{/if}
 			</div>
 		</div>
@@ -699,7 +732,14 @@ function answer(status: string | null): string | null {
 
 <!-- One list from the past to the future. The events over are above the Today
      mark, the others below it, and it opens just under the mark. -->
-<div bind:this={listEl} data-agenda-list data-agenda-fade={agenda.fade} class="[overflow-anchor:none]" {@attach agenda.followScroll}>
+<div bind:this={listEl} data-agenda-list data-agenda-fade={agenda.fade} aria-busy={refreshing || undefined} class="[overflow-anchor:none]" {@attach agenda.followScroll}>
+	{#if refreshing}
+		<!-- Where the month headings stick, with no height of its own: the rows
+		     do not move as it comes and goes. -->
+		<div class="sticky z-30 h-0 top-[calc(var(--header-height)-1px)] expanded:-top-3">
+			<div class="absolute inset-x-0 top-0"><LinearProgress /></div>
+		</div>
+	{/if}
 	{#if loading}
 		<!-- The month heading of the first rows. Loaded, the agenda scrolls to
 		     them, and the heading sticks to the top of the list, above its

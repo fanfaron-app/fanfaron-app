@@ -28,6 +28,19 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     return a.length === b.length && b.every((value) => a.includes(value));
 }
 
+/** Whether an event passes the filters, as the API reads them: every type
+ *  ticked, or none, is no type filter. */
+export function passesFilters(
+    event: { confirmation_status: string; event_type: string | null },
+    { statuses, typeIds }: EventFilterChoice,
+): boolean {
+    if (!statuses.includes(event.confirmation_status)) return false;
+    const byType = typeIds.length > 0 && typeIds.length < EVENT_TYPES.length;
+    return (
+        !byType || (!!event.event_type && typeIds.includes(event.event_type))
+    );
+}
+
 /** The filters every band starts with: confirmed and pending, every type. */
 export function defaultFilters(): EventFilterChoice {
     return { statuses: [...DEFAULT_STATUSES], typeIds: [...EVENT_TYPES] };

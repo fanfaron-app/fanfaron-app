@@ -176,7 +176,9 @@ async function undo() {
 	</div>
 	<div bind:this={list} tabindex="-1" role="group" aria-label={m.setlists_addTo({ name })} class="flex-1 overflow-y-auto pt-2 pb-2 focus:outline-none">
 		{#if library.isPending}
-			<div class="px-4"><SkeletonList count={6} lines={2} /></div>
+			<!-- Enough rows to fill the sheet: it does not grow when the
+			     library comes. -->
+			<div class="px-4"><SkeletonList count={12} lines={2} /></div>
 		{:else if shown.length === 0}
 			<p class="text-surface-500 text-sm py-8 text-center">{m.common_noResults()}</p>
 		{:else}
