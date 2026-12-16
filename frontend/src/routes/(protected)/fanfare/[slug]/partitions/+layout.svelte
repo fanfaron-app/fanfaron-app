@@ -214,9 +214,11 @@ $effect(() => {
     if (!active) pieceSearch.showArchived = true;
 });
 
-// Told to the list beside the piece, which shows the archives for it. A piece
-// not loaded yet counts as active.
-const currentPieceArchived = $derived(shown.data?.is_active === false);
+// Told to the list beside the piece, which shows the archives for it.
+// Undefined while the piece loads, or loads again after an edit.
+const currentPieceArchived = $derived(
+    shown.data ? shown.data.is_active === false : undefined,
+);
 
 const readingSetlistId = $derived(setlistParam ?? page.params.setlistId ?? '');
 // While a setlist is open, its identity (name, back link, edit action) lives in

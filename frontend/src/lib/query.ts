@@ -51,6 +51,7 @@ import {
     onlineManager,
     QueryClient,
     type QueryKey,
+    skipToken,
 } from '@tanstack/svelte-query';
 import { apiFetch } from '#lib/api.ts';
 import { apiErrorMessage, WriteError } from '#lib/errors.ts';
@@ -298,8 +299,9 @@ export function ensureDetail(
  * wrong, and the page must show the write (back from the edit page) and the
  * neighbours it moved (see invalidateSection). Not a copy on screen, which
  * stays until its refresh lands: the network coming back invalidates every
- * entry and reruns the loads. Offline, apiFetch still serves its own copy
- * from the device.
+ * entry and reruns the loads. A layout that only reads the entry
+ * (cachedDetail) does not keep it: it never loads it. Offline, apiFetch still
+ * serves its own copy from the device.
  *
  * `wait` holds the load until the page has its data, when it has no copy:
  * going back, the scroll position is restored on the page, not on a short
@@ -311,9 +313,12 @@ export async function startDetail(
     { wait = false }: { wait?: boolean } = {},
 ): Promise<void> {
     const query = queryClient.getQueryCache().find({ queryKey, exact: true });
+    const shown = query?.observers.some(
+        (observer) => observer.options.queryFn !== skipToken,
+    );
     if (
         query?.state.isInvalidated &&
-        query.getObserversCount() === 0 &&
+        !shown &&
         query.state.fetchStatus === 'idle'
     ) {
         void queryClient.resetQueries({ queryKey, exact: true });

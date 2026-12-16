@@ -1,13 +1,7 @@
-import { error, redirect } from '@sveltejs/kit';
+import { redirect } from '@sveltejs/kit';
 import { get } from 'svelte/store';
 import { ALL_SCOPE } from '#lib/nav.ts';
-import {
-    ApiError,
-    ensureDetail,
-    fetchDetail,
-    qk,
-    startDetail,
-} from '#lib/query.ts';
+import { qk, startDetail } from '#lib/query.ts';
 import { auth, userFanfares } from '#lib/stores/auth.ts';
 import { navigating } from '$app/state';
 
@@ -29,22 +23,6 @@ export async function load({
     const back = `/fanfare/${params.slug}/activity`;
     const { targetType, targetId } = params;
 
-    /** The detail, or a redirect to the feed when the server refuses it.
-     *  `cached` serves a cached copy at once, as the section route does. */
-    async function fetchOr(
-        queryKey: readonly unknown[],
-        path: string,
-        cached = false,
-        // biome-ignore lint/suspicious/noExplicitAny: mirrors the previous loader shape
-    ): Promise<any> {
-        try {
-            return await (cached ? ensureDetail : fetchDetail)(queryKey, path);
-        } catch (e) {
-            if (e instanceof ApiError) throw redirect(302, back);
-            throw error(503, 'offline');
-        }
-    }
-
     if (targetType === 'event') {
         // Same key as the events route: the event page opens at once and
         // shows a skeleton until it lands, or leaves when it is gone.
@@ -62,16 +40,18 @@ export async function load({
     }
 
     if (targetType === 'expense') {
+        // Same key as the expenses route: the claim page opens at once and
+        // shows what the list knew until it lands, or leaves when it is gone.
         const queryKey = qk.expense(scope, targetId);
         const path = `/api/fanfare/${scopeSlug}/expenses/${targetId}`;
-        const expense = await fetchOr(queryKey, path, true);
+        await startDetail(queryKey, path, {
+            wait: navigating.type === 'popstate',
+        });
         return {
             kind: 'expense' as const,
             queryKey,
             path,
-            expense,
-            previousId: null,
-            nextId: null,
+            expenseId: targetId,
         };
     }
 
@@ -92,15 +72,17 @@ export async function load({
     }
 
     if (targetType === 'announcement') {
+        // Same key as the announcements route, which it opens the same way.
         const queryKey = qk.announcement(scope, targetId);
         const path = `/api/fanfare/${scopeSlug}/announcements/${targetId}`;
-        const announcement = await fetchOr(queryKey, path, true);
+        await startDetail(queryKey, path, {
+            wait: navigating.type === 'popstate',
+        });
         return {
             kind: 'announcement' as const,
             queryKey,
             path,
-            announcement,
-            neighbors: Promise.resolve({ previous: null, next: null }),
+            announcementId: targetId,
         };
     }
 

@@ -28,7 +28,8 @@ interface Props {
     fanfareSlug: string;
     compact?: boolean;
     currentPieceId?: string;
-    /** The open piece is archived: the list shows the archives so it is there. */
+    /** The open piece is archived: the list shows the archives so it is there.
+     *  Undefined while the piece loads: the list keeps what it shows. */
     currentPieceArchived?: boolean;
     /** Aggregated "all bands" mode: fetch /api/auth/pieces and show the fanfare
      *  name, linking each item to its own band. */
@@ -43,7 +44,7 @@ const {
     fanfareSlug,
     compact = false,
     currentPieceId,
-    currentPieceArchived = false,
+    currentPieceArchived,
     aggregated = false,
     ownsSearch = true,
 }: Props = $props();
@@ -65,8 +66,10 @@ $effect(() => {
         followed = open;
         return;
     }
+    // A piece that loads says nothing yet.
+    if (open.archived === undefined) return;
     if (open.id === followed.id && open.archived === followed.archived) return;
-    const sameId = open.id === followed.id;
+    const sameId = open.id === followed.id && followed.archived !== undefined;
     followed = open;
     untrack(() => {
         if (open.archived) pieceSearch.showArchived = true;

@@ -472,15 +472,15 @@ async function loadPreview(path: string): Promise<Preview | null> {
     return { path, kind, data: result.data } as Preview;
 }
 
+// The preview of the page beside, or none until it loads: never the page
+// that was beside the one before, nor an event that is gone. A slower answer
+// for a page no longer beside the list is dropped.
 $effect(() => {
     const path = previousPath;
-    if (!path) {
-        previousPreviewData = null;
-        return;
-    }
+    previousPreviewData = null;
+    if (!path) return;
     void loadPreview(path).then((loaded) => {
-        // A slower answer for a page no longer beside the list is dropped.
-        if (loaded && loaded.path === untrack(() => previousPath)) {
+        if (path === untrack(() => previousPath)) {
             previousPreviewData = loaded;
         }
     });
@@ -488,14 +488,10 @@ $effect(() => {
 
 $effect(() => {
     const path = nextPath;
-    if (!path) {
-        nextPreviewData = null;
-        return;
-    }
+    nextPreviewData = null;
+    if (!path) return;
     void loadPreview(path).then((loaded) => {
-        if (loaded && loaded.path === untrack(() => nextPath)) {
-            nextPreviewData = loaded;
-        }
+        if (path === untrack(() => nextPath)) nextPreviewData = loaded;
     });
 });
 

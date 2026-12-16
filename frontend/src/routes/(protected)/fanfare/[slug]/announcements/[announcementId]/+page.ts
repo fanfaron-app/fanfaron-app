@@ -1,7 +1,7 @@
-import { error, redirect } from '@sveltejs/kit';
 import { apiFetch } from '#lib/api.ts';
 import { ALL_SCOPE } from '#lib/nav.ts';
-import { ApiError, ensureDetail, qk } from '#lib/query.ts';
+import { qk, startDetail } from '#lib/query.ts';
+import { navigating } from '$app/state';
 
 async function fetchNeighbor(
     slug: string | null,
@@ -20,6 +20,9 @@ async function fetchNeighbor(
     }
 }
 
+/** Open the announcement at once: the page reads it from the cache, or shows
+ *  what the list knew until it lands. Going back, wait for it: see
+ *  startDetail. */
 export async function load({
     params,
     url,
@@ -33,18 +36,9 @@ export async function load({
 
     const queryKey = qk.announcement(scopeSlug ?? '', params.announcementId);
     const path = `/api/fanfare/${scopeSlug}/announcements/${params.announcementId}`;
-    let announcement: unknown;
-    try {
-        // A detail opened before shows at once, from the cache, and the page
-        // shows the refreshed copy when it lands. Only one never opened waits
-        // for the network.
-        announcement = await ensureDetail(queryKey, path);
-    } catch (e) {
-        if (e instanceof ApiError) {
-            throw redirect(302, `/fanfare/${params.slug}/announcements`);
-        }
-        throw error(503, 'offline');
-    }
+    await startDetail(queryKey, path, {
+        wait: navigating.type === 'popstate',
+    });
 
     // Streamed: resolves after page render, no blocking
     const neighbors = Promise.all([
@@ -52,5 +46,10 @@ export async function load({
         fetchNeighbor(scopeSlug, params.announcementId, 'older'),
     ]).then(([previous, next]) => ({ previous, next }));
 
-    return { queryKey, path, announcement, neighbors };
+    return {
+        queryKey,
+        path,
+        announcementId: params.announcementId,
+        neighbors,
+    };
 }

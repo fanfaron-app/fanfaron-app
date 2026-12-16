@@ -3,6 +3,7 @@ import {
     MutationObserver,
     notifyManager,
     QueryObserver,
+    skipToken,
 } from '@tanstack/svelte-query';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '#lib/api.ts';
@@ -273,6 +274,23 @@ describe('startDetail', () => {
         vi.mocked(apiFetch).mockReturnValueOnce(new Promise(() => {}));
         startDetail(key, path);
         expect(queryClient.getQueryData(key)).toEqual({ name: 'Shown' });
+        unsubscribe();
+        await queryClient.cancelQueries({ queryKey: key });
+    });
+
+    it('drops a copy a layout only reads', async () => {
+        // Back from the edit page, the section layout still reads the entry
+        // for the neighbours: the old copy must not show for that.
+        queryClient.setQueryData(key, { name: 'Before edit' });
+        const reader = new QueryObserver(queryClient, {
+            queryKey: key,
+            queryFn: skipToken,
+        });
+        const unsubscribe = reader.subscribe(() => {});
+        await queryClient.invalidateQueries({ queryKey: key });
+        vi.mocked(apiFetch).mockReturnValueOnce(new Promise(() => {}));
+        startDetail(key, path);
+        expect(queryClient.getQueryData(key)).toBeUndefined();
         unsubscribe();
         await queryClient.cancelQueries({ queryKey: key });
     });

@@ -521,13 +521,19 @@ $effect(() => {
     // In the reader, the neighbours are read at their reader address: the
     // preload must be of that address to serve the navigation.
     const href = viewerOpen ? readerPreviousHref : previousHref;
+    // A late answer for the piece beside before is dropped. A piece that is
+    // gone clears the preview, as in the partitions layout.
     if (preview || !href) {
         prevData = null;
         return;
     }
+    let current = true;
     loadNeighbor(href).then((d) => {
-        if (d) prevData = d;
+        if (current) prevData = d;
     });
+    return () => {
+        current = false;
+    };
 });
 
 $effect(() => {
@@ -536,9 +542,13 @@ $effect(() => {
         nextData = null;
         return;
     }
+    let current = true;
     loadNeighbor(href).then((d) => {
-        if (d) nextData = d;
+        if (current) nextData = d;
     });
+    return () => {
+        current = false;
+    };
 });
 
 // The part URL of a preloaded neighbor, mirroring this detail's own instrument

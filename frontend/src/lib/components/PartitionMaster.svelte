@@ -28,7 +28,8 @@ interface Props {
     aggregated?: boolean;
     readingSetlistId?: string;
     readingPos?: number;
-    /** The piece open beside the list is known to be archived. */
+    /** The piece open beside the list is archived. Undefined while it
+     *  loads. */
     currentPieceArchived?: boolean;
 }
 
@@ -39,7 +40,7 @@ const {
     aggregated = false,
     readingSetlistId = '',
     readingPos,
-    currentPieceArchived = false,
+    currentPieceArchived,
 }: Props = $props();
 
 // The open tab lives in the path, so switching one is a navigation — which is

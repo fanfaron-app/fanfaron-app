@@ -127,6 +127,18 @@ export function formatTime(iso: string): string {
     });
 }
 
+/** Format an ISO date with its year and time (e.g. "July 5, 2026 at 10:30 AM"):
+ *  when something was posted or filed. */
+export function formatDateTime(iso: string): string {
+    return new Intl.DateTimeFormat(displayLocale(), {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    }).format(new Date(iso));
+}
+
 /** Format an ISO date in full, with the time (e.g. "Saturday, November 7, 2026 at 2:32 PM"). */
 export function formatFullDateTime(iso: string): string {
     return new Date(iso).toLocaleString(displayLocale(), {

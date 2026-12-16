@@ -87,3 +87,22 @@ it('finds an item of a cached plain array', () => {
     });
     expect(findListItem(['setlists'], 'c')).toBe(undefined);
 });
+
+it('finds an item of a cached list of one page', () => {
+    queryClient.clear();
+    queryClient.setQueryData(['expenses', 'band', 'one'], {
+        items: [{ id: 'a', amount: 1200 }],
+    });
+    expect(findListItem(['expenses'], 'a')).toEqual({ id: 'a', amount: 1200 });
+});
+
+it('finds a row by another key', () => {
+    queryClient.clear();
+    queryClient.setQueryData(['expenses', 'band', 'by-event'], {
+        pages: [{ items: [{ event_id: null }, { event_id: 'e' }], next: null }],
+        pageParams: [0],
+    });
+    const byEvent = (row: { event_id: string | null }) => row.event_id;
+    expect(findListItem(['expenses'], 'e', byEvent)).toEqual({ event_id: 'e' });
+    expect(findListItem(['expenses'], 'x', byEvent)).toBe(undefined);
+});

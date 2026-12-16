@@ -26,7 +26,7 @@ import {
 import { expenseListFilters, expenseListSource } from '#lib/list-sources.ts';
 import { ALL_SCOPE, inAggregate } from '#lib/nav.ts';
 import * as m from '#lib/paraglide/messages.js';
-import { qk } from '#lib/query.ts';
+import { loadDetail, qk } from '#lib/query.ts';
 import { userFanfares } from '#lib/stores/auth.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { preloadData } from '$app/navigation';
@@ -85,13 +85,8 @@ const neighborParams = $derived.by(() => {
     p.delete('f');
     return p;
 });
-// `page.data` is the union of every route's; only the claim route's load
-// carries these, which is what isClaimRoute already establishes.
-type NeighborIds = { previousId?: string | null; nextId?: string | null };
-// The load may have served a cached copy (ensureDetail), and its neighbours
-// with it: read them off the cache entry, which the refresh updates, rather
-// than off the load's data, which keeps the copy's. A null there means no
-// neighbour; only a missing entry falls back to the load.
+// The claim's neighbours, read off its cache entry, which a refresh updates.
+// A null there means no neighbour.
 const shown = cachedDetail<{
     previous_id: string | null;
     next_id: string | null;
@@ -99,19 +94,9 @@ const shown = cachedDetail<{
     isClaimRoute ? (page.data as { queryKey?: QueryKey }).queryKey : undefined,
 );
 const previousId = $derived(
-    !isClaimRoute
-        ? null
-        : shown.data
-          ? shown.data.previous_id
-          : ((page.data as NeighborIds).previousId ?? null),
+    isClaimRoute ? (shown.data?.previous_id ?? null) : null,
 );
-const nextId = $derived(
-    !isClaimRoute
-        ? null
-        : shown.data
-          ? shown.data.next_id
-          : ((page.data as NeighborIds).nextId ?? null),
-);
+const nextId = $derived(isClaimRoute ? (shown.data?.next_id ?? null) : null);
 // The board's master shows the musicians and the events, a member's their
 // claims. One value decides it, for the master and for the swipe below.
 const boardMaster = $derived(
@@ -185,28 +170,43 @@ type PreviewData = ComponentProps<typeof ExpenseDetailPage>['data'];
 let prevPageData: PreviewData | null = $state(null);
 let nextPageData: PreviewData | null = $state(null);
 
+/** Load the page a swipe would show, as a preview. The claim page opens
+ *  before its data (startDetail): its preview waits for it. None shows for
+ *  one that is gone, as for a load that failed. */
+async function loadPreview(href: string): Promise<PreviewData | null> {
+    const result = await preloadData(href);
+    if (result.type !== 'loaded' || result.status !== 200) return null;
+    const data = result.data as PreviewData;
+    return (await loadDetail(data.queryKey, data.path)) ? data : null;
+}
+
+// The preview of the page beside, or none until it loads: never the page
+// that was beside the one before. A slower answer for a page no longer
+// beside is dropped.
 $effect(() => {
-    if (previousHref) {
-        preloadData(previousHref).then((result) => {
-            if (result.type === 'loaded' && result.status === 200) {
-                prevPageData = result.data as PreviewData;
-            }
-        });
-    } else {
-        prevPageData = null;
-    }
+    const href = previousHref;
+    prevPageData = null;
+    if (!href) return;
+    let current = true;
+    void loadPreview(href).then((loaded) => {
+        if (current) prevPageData = loaded;
+    });
+    return () => {
+        current = false;
+    };
 });
 
 $effect(() => {
-    if (nextHref) {
-        preloadData(nextHref).then((result) => {
-            if (result.type === 'loaded' && result.status === 200) {
-                nextPageData = result.data as PreviewData;
-            }
-        });
-    } else {
-        nextPageData = null;
-    }
+    const href = nextHref;
+    nextPageData = null;
+    if (!href) return;
+    let current = true;
+    void loadPreview(href).then((loaded) => {
+        if (current) nextPageData = loaded;
+    });
+    return () => {
+        current = false;
+    };
 });
 
 // Handed to the previews so the committed one declares the header while it

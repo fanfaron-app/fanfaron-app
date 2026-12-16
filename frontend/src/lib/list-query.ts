@@ -84,24 +84,33 @@ export function prefetchList<T>(
 /** An item of the lists cached under `prefix`, found by its id: what a list
  *  row already knows of a detail, for its page to show while the rest loads.
  *  Undefined when no cached list holds it. Paged lists come first. A plain
- *  array, such as the setlists or every piece of a band, is the fallback.
- *  Entries of another shape under the same prefix are skipped. */
-export function findListItem<T extends { id: string }>(
+ *  array, such as the setlists, or a list of one page, such as the claims of
+ *  one musician, is the fallback. Entries of another shape under the same
+ *  prefix are skipped. `key` reads the id of a row that has no `id`, such as
+ *  a directory row by event. */
+export function findListItem<T>(
     prefix: QueryKey,
     id: string,
+    key: (item: T) => unknown = (item) => (item as { id?: unknown }).id,
 ): T | undefined {
-    let fromArray: T | undefined;
+    const matches = (item: T | null | undefined) =>
+        item != null && key(item) === id;
+    let fallback: T | undefined;
     for (const [, data] of queryClient.getQueriesData({ queryKey: prefix })) {
         if (Array.isArray(data)) {
-            fromArray ??= (data as T[]).find((item) => item?.id === id);
+            fallback ??= (data as T[]).find(matches);
             continue;
         }
         const pages = (data as Partial<InfiniteData<InfinitePage<T>>>)?.pages;
-        if (!Array.isArray(pages)) continue;
+        if (!Array.isArray(pages)) {
+            const items = (data as { items?: unknown } | undefined)?.items;
+            if (Array.isArray(items)) fallback ??= (items as T[]).find(matches);
+            continue;
+        }
         for (const page of pages) {
-            const found = page?.items?.find((item) => item.id === id);
+            const found = page?.items?.find(matches);
             if (found) return found;
         }
     }
-    return fromArray;
+    return fallback;
 }
