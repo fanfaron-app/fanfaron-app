@@ -48,10 +48,12 @@ export async function load({
         let roster: { id: string; user_name: string }[] | null = null;
         try {
             // A fresh copy: a musician added a moment ago is not in the
-            // cached one, and would be sent back to the directory.
+            // cached one, and would be sent back to the directory. Not the
+            // one saved on the device either.
             roster = await queryClient.fetchQuery({
                 ...musiciansOptions(scopeSlug ?? ''),
                 staleTime: 0,
+                persister: undefined,
             });
         } catch {
             // The header goes without a name.

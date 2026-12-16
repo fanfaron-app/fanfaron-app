@@ -1,13 +1,12 @@
-import { error, redirect } from '@sveltejs/kit';
+import { redirect } from '@sveltejs/kit';
 import { get } from 'svelte/store';
 import {
     fanfareContextDep,
-    loadFanfareContext,
+    loadBand,
     prefetchFanfareContexts,
 } from '#lib/fanfare-context.ts';
 import { featureAvailable } from '#lib/features.ts';
 import { ALL_SCOPE, SECTIONS } from '#lib/nav.ts';
-import { ApiError } from '#lib/query.ts';
 import { userFanfares } from '#lib/stores/auth.ts';
 import { page } from '$app/state';
 
@@ -16,19 +15,6 @@ function sectionFromPath(url: URL): string | null {
     const parts = url.pathname.split('/');
     if (parts[3] === 'partitions' && parts[4] === 'setlists') return 'setlists';
     return parts[3] ?? null;
-}
-
-/** The context of a band. A server error sends the user home, as a band they
- *  cannot open does; an unreachable server shows the offline error. */
-async function loadFanfare(slug: string, refresh: boolean) {
-    try {
-        return await loadFanfareContext(slug, refresh);
-    } catch (err) {
-        if (err instanceof ApiError) {
-            throw redirect(302, '/fanfare/all/activity');
-        }
-        throw error(503, 'offline');
-    }
 }
 
 /** The band shown by the page, or none in the aggregated scope without a
@@ -87,17 +73,17 @@ export async function load({
             };
         }
         depends(fanfareContextDep(f));
-        return loadFanfare(f, refresh);
+        return loadBand(f, refresh);
     }
 
     depends(fanfareContextDep(params.slug));
-    let result = await loadFanfare(params.slug, refresh);
+    let result = await loadBand(params.slug, refresh);
     // A section disabled for this band has no page; send direct hits home.
     // The cached context may predate the section being turned on, so ask the
     // server before sending anyone away.
     const section = sectionFromPath(url);
     if (section && !featureAvailable(result.fanfare, section) && !refresh) {
-        result = await loadFanfare(params.slug, true);
+        result = await loadBand(params.slug, true);
     }
     if (section && !featureAvailable(result.fanfare, section)) {
         throw redirect(302, `/fanfare/${params.slug}/activity`);

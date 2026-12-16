@@ -2,9 +2,11 @@ import {
     type CreateQueryResult,
     createQuery,
     type DefinedCreateQueryResult,
+    hashKey,
     type QueryKey,
     skipToken,
 } from '@tanstack/svelte-query';
+import { forgetPersisted } from '#lib/offline/persister.ts';
 import { ApiError, apiQuery, queryClient } from '#lib/query.ts';
 import { goto } from '$app/navigation';
 
@@ -37,7 +39,8 @@ interface DetailSource<T> {
  * A detail load may show a cached copy while it is refreshed in the background
  * (ensureDetail). When the refresh answers 404 or 403, the page leaves for its
  * list, as the load does when it has no copy, and the copy is forgotten so it
- * is not served again, even if the navigation is cut short. Not while a
+ * is not served again, even if the navigation is cut short: in memory and on
+ * the device. Not while a
  * request is in flight: an older error must not bounce a reader whose refresh
  * may still succeed. A server fault keeps the copy on screen.
  *
@@ -60,8 +63,10 @@ export function leaveWhenGone(
         if (!(err instanceof ApiError)) return;
         if (err.status !== 403 && err.status !== 404) return;
         leftFor = item;
-        const forget = () =>
+        const forget = () => {
             queryClient.removeQueries({ queryKey, exact: true });
+            void forgetPersisted(hashKey(queryKey));
+        };
         goto(href, { replace: true }).then(forget, forget);
     });
 }

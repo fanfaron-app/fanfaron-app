@@ -35,6 +35,20 @@ Feature: Offline access
 
   Rule: Content seen online stays readable offline
 
+    A network that stalls, as a phone's does on its way out of coverage, sends
+    no error: the requests just never come back. So what was seen last time
+    shows at once on launch, and the server's answer replaces it when it comes.
+
+    @board
+    Scenario: Reopen the app on a network that stalls
+      Given I am logged in as a board member
+      And there is an event "Summer Gig"
+      And I navigate to the events page
+      And I see the text "Summer Gig"
+      When the network stalls
+      And I launch the app again
+      Then I see the text "Summer Gig" at once
+
     @member
     Scenario: Read a cached piece offline
       Given I am logged in as a member

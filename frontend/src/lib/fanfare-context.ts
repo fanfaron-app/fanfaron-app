@@ -1,5 +1,8 @@
-import { isCancelledError } from '@tanstack/svelte-query';
-import { ApiError, apiQuery, qk, queryClient } from '#lib/query.ts';
+import { error, redirect } from '@sveltejs/kit';
+import type { PersistedQuery } from '@tanstack/query-persist-client-core';
+import { hashKey, isCancelledError } from '@tanstack/svelte-query';
+import { forgetPersisted } from '#lib/offline/persister.ts';
+import { ApiError, apiQuery, persister, qk, queryClient } from '#lib/query.ts';
 import { invalidate } from '$app/navigation';
 
 /** Statuses by which the server says the user has no access to the band. */
@@ -49,9 +52,31 @@ function contextQuery(slug: string) {
     };
 }
 
-/** Forget the context of a band. */
+/** Forget the context of a band, also the copy saved on the device. */
 function forget(slug: string): void {
     queryClient.removeQueries({ queryKey: qk.fanfare(slug), exact: true });
+    void forgetPersisted(hashKey(qk.fanfare(slug)));
+}
+
+/** The context of a band saved on the device, put back in the cache with
+ *  its age. Undefined when none is saved. */
+async function restoreSaved(slug: string): Promise<FanfareContext | undefined> {
+    const key = qk.fanfare(slug);
+    // The persister hands the saved entry, with its age, to the callback a
+    // moment after it returns the data.
+    const entry = await new Promise<PersistedQuery | undefined>((resolve) => {
+        void persister.retrieveQuery(hashKey(key), resolve).then((data) => {
+            if (data === undefined) resolve(undefined);
+        });
+    });
+    // Another load may have filled the cache meanwhile: its copy wins.
+    const current = queryClient.getQueryData<FanfareContext>(key);
+    if (current !== undefined || entry === undefined) return current;
+    return queryClient.setQueryData<FanfareContext>(
+        key,
+        entry.state.data as FanfareContext,
+        { updatedAt: entry.state.dataUpdatedAt },
+    );
 }
 
 /** Check a cached context against the server without holding the navigation.
@@ -98,8 +123,23 @@ export async function loadFanfareContext(
         revalidate(slug, cached);
         return cached;
     }
+    // A cold start: the copy saved on the device, checked the same way. The
+    // layout reads it once: the check reruns it when the copy was out of date.
+    if (!cached && !refresh) {
+        const saved = await restoreSaved(slug);
+        if (saved) {
+            revalidate(slug, saved);
+            return saved;
+        }
+    }
+    // A refresh with nothing in memory never takes the saved copy either:
+    // the caller reads the answer of the server right after.
+    const options =
+        refresh && !cached
+            ? { ...contextQuery(slug), persister: undefined }
+            : contextQuery(slug);
     try {
-        return await queryClient.fetchQuery(contextQuery(slug));
+        return await queryClient.fetchQuery(options);
     } catch (err) {
         // A write that changed the context cancels the read in flight, whose
         // answer predates it. Ask again.
@@ -111,6 +151,23 @@ export async function loadFanfareContext(
         // Unreachable server: the copy in memory beats an error screen.
         if (cached) return cached;
         throw err;
+    }
+}
+
+/** The context of a band, for a load. A server error sends the user home, as
+ *  a band they cannot open does; an unreachable server shows the offline
+ *  error. */
+export async function loadBand(
+    slug: string,
+    refresh: boolean,
+): Promise<FanfareContext> {
+    try {
+        return await loadFanfareContext(slug, refresh);
+    } catch (err) {
+        if (err instanceof ApiError) {
+            throw redirect(302, '/fanfare/all/activity');
+        }
+        throw error(503, 'offline');
     }
 }
 

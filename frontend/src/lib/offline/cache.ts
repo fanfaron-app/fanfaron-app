@@ -194,6 +194,7 @@ export async function clearCache(): Promise<void> {
             db.clear('blobs'),
             db.clear('blobMeta'),
             db.clear('offlineSets'),
+            db.clear('queries'),
         ]);
     } catch {
         // ignore

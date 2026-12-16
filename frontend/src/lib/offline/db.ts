@@ -1,3 +1,4 @@
+import type { PersistedQuery } from '@tanstack/query-persist-client-core';
 import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 import { cacheIdentityKnown } from './identity';
 
@@ -35,6 +36,13 @@ interface FanfareDB extends DBSchema {
     blobMeta: { key: string; value: BlobMeta };
     /** The libraries kept offline, keyed by `keepAllSetKey`. */
     offlineSets: { key: string; value: OfflineSet };
+    /** The queries TanStack Query saved, keyed by `<userId>:<persister key>`.
+     *  Indexed by the time of their data, for the eviction of the oldest. */
+    queries: {
+        key: string;
+        value: PersistedQuery;
+        indexes: { dataUpdatedAt: number };
+    };
 }
 
 /** The key of the offline set that keeps a band's whole library. */
@@ -51,7 +59,7 @@ export function parseKeepAllSetKey(
 }
 
 const DB_NAME = 'fanfaron-offline';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 let dbPromise: Promise<IDBPDatabase<FanfareDB>> | null = null;
 
@@ -100,6 +108,12 @@ function open(): Promise<IDBPDatabase<FanfareDB>> {
                     transaction
                         .objectStore('responses')
                         .createIndex('cachedAt', 'cachedAt');
+                }
+                if (oldVersion < 4) {
+                    db.createObjectStore('queries').createIndex(
+                        'dataUpdatedAt',
+                        'state.dataUpdatedAt',
+                    );
                 }
             },
             // Another tab, still on an older version of the app, keeps the

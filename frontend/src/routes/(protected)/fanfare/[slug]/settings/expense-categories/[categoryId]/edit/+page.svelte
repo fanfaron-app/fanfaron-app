@@ -13,7 +13,7 @@ import { featureAvailable } from '#lib/features.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { expenseCategoriesOptions } from '#lib/queries/expense-categories.ts';
-import { qk } from '#lib/query.ts';
+import { qk, serverData } from '#lib/query.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
@@ -44,11 +44,16 @@ const category = $derived(
     categoriesQuery.data?.find((c) => c.id === page.params.categoryId),
 );
 
+// What the server holds: never a copy saved on the device days ago.
+const confirmed = $derived(
+    serverData(categoriesQuery, expenseCategoriesOptions(slug).queryKey),
+);
+
 // Seed the form once. A plain (non-reactive) flag rather than $state: a later
 // refetch must not overwrite what the board member is typing.
 let seeded = false;
 $effect(() => {
-    const items = categoriesQuery.data;
+    const items = confirmed;
     if (!items || seeded) return;
     seeded = true;
     const found = items.find((c) => c.id === page.params.categoryId);
@@ -126,7 +131,7 @@ function handleSubmit(e: SubmitEvent) {
 <PageHeader title={category?.name ?? m.settings_expenseCategories()} backHref={listHref} />
 
 <section class="space-y-6">
-	{#if categoriesQuery.isPending}
+	{#if categoriesQuery.isPending || (categoriesQuery.data && !confirmed)}
 		<SkeletonList count={2} lines={1} />
 	{:else if categoriesQuery.isError && !categoriesQuery.data}
 		<LoadFailure retry={() => categoriesQuery.refetch()} />

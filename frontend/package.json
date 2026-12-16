@@ -39,6 +39,7 @@
         "@capawesome-team/capacitor-file-opener": "^8.1.1",
         "@ebarooni/capacitor-calendar": "^9.0.0",
         "@sentry/sveltekit": "^11.25.0",
+        "@tanstack/query-persist-client-core": "5.108.7",
         "@tanstack/svelte-query": "^6.4.10",
         "dompurify": "^3.5.1",
         "emoji-picker-element": "^1.30.0",

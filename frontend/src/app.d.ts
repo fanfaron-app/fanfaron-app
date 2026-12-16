@@ -1,5 +1,6 @@
 declare global {
     const __APP_VERSION__: string;
+    const __API_SCHEMA__: string;
     const __PDFJS_VERSION__: string;
     const __PDFJS_ASSETS__: string[];
     namespace App {

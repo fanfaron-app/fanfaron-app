@@ -113,6 +113,20 @@ Then('the app is running', async ({ page }) => {
     ).toBeVisible();
 });
 
+When('the network stalls', async ({ page }) => {
+    // The requests leave and nothing comes back, with no error: what a phone
+    // does on its way out of coverage. They hang until the page closes.
+    await page.route('**/api/**', () => {});
+});
+
+Then('I see the text {string} at once', async ({ page }, text: string) => {
+    // Well before the 15 s a request with no answer waits before giving up
+    // (DEADLINE_DEFAULT in frontend/src/lib/api.ts).
+    await expect(
+        page.getByText(text).filter({ visible: true }).first(),
+    ).toBeVisible({ timeout: 5_000 });
+});
+
 Given('the server stops answering', async ({ page }) => {
     // Every API call fails while the browser still reports a network: the case
     // no OS event ever announces, a server down or a link that drops packets.

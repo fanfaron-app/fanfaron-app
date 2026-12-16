@@ -48,6 +48,7 @@ import {
     followUp,
     invalidateSection,
     queryClient,
+    serverData,
 } from '#lib/query.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { offline } from '#lib/stores/network.ts';
@@ -75,6 +76,10 @@ const groupQuery = createQuery(() => ({
     staleTime: 0,
 }));
 const group = $derived(groupQuery.data);
+// What the server holds: never a copy saved on the device days ago.
+const confirmed = $derived(
+    serverData(groupQuery, eventGroupOptions(slug, groupId).queryKey),
+);
 const canManage = $derived(group?.can_manage ?? false);
 
 // Nothing here would save for a reader who does not edit the group.
@@ -103,8 +108,9 @@ function current(): Record<string, unknown> {
 /** What the server holds, as last sent; null until the group has loaded. */
 let saved = $state.raw<Record<string, unknown> | null>(null);
 
-// Fill the form once, from the first copy of the group.
+// Fill the form once, from the first copy the server confirmed.
 $effect(() => {
+    const group = confirmed;
     if (!group || saved) return;
     untrack(() => {
         name = group.name;

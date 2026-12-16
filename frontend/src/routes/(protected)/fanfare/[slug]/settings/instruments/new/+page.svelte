@@ -11,7 +11,7 @@ import { INSTRUMENT_KINDS, instrumentKindLabel } from '#lib/instruments.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { instrumentsOptions } from '#lib/queries/instruments.ts';
-import { qk } from '#lib/query.ts';
+import { qk, serverData } from '#lib/query.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
@@ -40,9 +40,18 @@ let availableKinds = $derived(
 // kind just created must not be swapped for the next one before the page
 // leaves. `kind` is read through untrack so this effect depends on the fetched
 // kinds only.
+// Never from a copy saved on the device, which may lack the kinds added since.
 let seeded = false;
+const confirmed = $derived(
+    serverData(
+        instrumentsQuery,
+        instrumentsOptions(page.params.slug as string).queryKey,
+    ),
+);
 $effect(() => {
-    if (instrumentsQuery.isPending || seeded) return;
+    const waiting =
+        instrumentsQuery.isPending || (!!instrumentsQuery.data && !confirmed);
+    if (waiting || seeded) return;
     const kinds = activeKinds;
     seeded = true;
     untrack(() => {

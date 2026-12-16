@@ -45,7 +45,19 @@
 //   2. An $effect that seeds something the user also edits (a form field, a
 //      combobox's narrowed list) must seed ONCE, guarded by a plain `let`, or a
 //      background refetch overwrites what they are typing.
+//
+// Queries are saved on the device (offline/persister.ts). A query with no data
+// in memory shows its saved copy at once, and refreshes it from the server. A
+// screen that watches the query shows the refresh when it lands. Code that
+// reads the data once does not: it keeps a copy that may be days old. So:
+//   - A form seeded once never starts from a saved copy: it would send the old
+//     values back and undo the changes made since. It waits for the server:
+//     its load uses fetchDetail, its page reads the query through serverData,
+//     or its load asks the server for the band context (settings/identity).
+//   - A load that reads a query once checks the copy in the background and
+//     reruns when it changed, as the band context does (fanfare-context.ts).
 import {
+    hashKey,
     MutationCache,
     notifyManager,
     onlineManager,
@@ -56,10 +68,20 @@ import {
 import { apiFetch } from '#lib/api.ts';
 import { apiErrorMessage, WriteError } from '#lib/errors.ts';
 import type { PieceFilter } from '#lib/list-sources.ts';
+import {
+    createQueryPersister,
+    forgetPersisted,
+    restoredFromDevice,
+} from '#lib/offline/persister.ts';
 import { offline } from '#lib/stores/network.ts';
 
 declare module '@tanstack/svelte-query' {
     interface Register {
+        queryMeta: {
+            /** False keeps the query off the device, such as the
+             *  suggestions shown while typing. */
+            persist?: boolean;
+        };
         mutationMeta: {
             /** Queries a write makes stale. Once it succeeds they are marked
              *  stale before the mutation's own onSuccess runs; the ones on
@@ -120,6 +142,11 @@ function retryDelay(failureCount: number): number {
     return Math.min(500 * 2 ** failureCount, 4_000);
 }
 
+/** Saves the queries on the device (see the top of this file). */
+export const persister = createQueryPersister(() =>
+    queryClient.getQueryCache(),
+);
+
 export const queryClient = new QueryClient({
     // One place turns what a write declares in `meta.invalidates` into
     // invalidations, so a screen states what it changes rather than how to
@@ -169,6 +196,7 @@ export const queryClient = new QueryClient({
             // the app becoming active (capacitor-app.ts).
             refetchOnWindowFocus: true,
             refetchOnReconnect: true,
+            persister: persister.persisterFn,
         },
         mutations: {
             // Writes keep the pause, where it is the point rather than a trap:
@@ -249,10 +277,41 @@ export async function apiQuery<T>(path: string): Promise<T> {
     return res.json() as Promise<T>;
 }
 
+/** What serverData reads of a query. */
+interface ServerDataQuery<T> {
+    readonly data: T | undefined;
+    readonly isFetching: boolean;
+    readonly isError: boolean;
+}
+
+/**
+ * The data of a query, for a form seeded from it once. Undefined while the
+ * data is a copy restored from the device that the server has not confirmed:
+ * the form would send the old values back. Once the refresh has failed, as
+ * offline, the copy.
+ *
+ * Read it in an effect or a derived: it reruns when the refresh ends.
+ */
+export function serverData<T>(
+    query: ServerDataQuery<T>,
+    queryKey: QueryKey,
+): T | undefined {
+    // Every field is read, so that the caller reruns when any changes.
+    const { data, isFetching, isError } = query;
+    if (data === undefined || !restoredFromDevice(hashKey(queryKey))) {
+        return data;
+    }
+    return isError && !isFetching ? data : undefined;
+}
+
 /** fetchQuery helper for load functions: serves the cache while fresh (so a
  * repeat hover-preload no longer refetches) and throws ApiError on a non-ok
  * status so the load can redirect vs error(503). Returns the untyped shape, so
  * a +page.svelte can keep consuming `data.x` before it moves to createQuery.
+ *
+ * Never the copy saved on the device: the edit pages seed their form from it
+ * once, and saving a form seeded from an old copy would undo the changes made
+ * since.
  *
  * Every awaited fetch in a load belongs here rather than in a fetchQuery of its
  * own, so that one place keeps the query options — `retryQuery` above is what
@@ -262,7 +321,11 @@ export function fetchDetail(
     path: string,
     // biome-ignore lint/suspicious/noExplicitAny: mirrors the previous response.json() shape during migration
 ): Promise<any> {
-    return queryClient.fetchQuery({ queryKey, queryFn: () => apiQuery(path) });
+    return queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => apiQuery(path),
+        persister: undefined,
+    });
 }
 
 /** Like fetchDetail, but serves a cached detail of any age at once and
@@ -322,6 +385,8 @@ export async function startDetail(
         query.state.fetchStatus === 'idle'
     ) {
         void queryClient.resetQueries({ queryKey, exact: true });
+        // Nor the copy saved on the device, which predates the write too.
+        void forgetPersisted(query.queryHash);
     }
     // The page shows the failure, from its own query: nothing to do here.
     const loaded = loadDetail(queryKey, path);

@@ -59,6 +59,7 @@ The project follows these conventions:
 - Describe each feature in a Gherkin file: implemented features in `features/`, planned ones in `features/planned/`. Write the steps in `e2e/steps/`.
 - Read the documentation of a library, for the installed version, before using an API that the project does not use yet.
 - Ask in an issue before adding a library.
+- TanStack Query saves the queries on the device. A query with no data in memory first shows the saved copy, which can be days old. Never seed a form once from query data: pass `persister: undefined` to its query, as `fetchDetail` does, or wait for a copy from the server. The header of `frontend/src/lib/query.ts` gives the details.
 
 ## Translations
 

@@ -1,5 +1,6 @@
 import {
     focusManager,
+    hashKey,
     MutationObserver,
     notifyManager,
     QueryObserver,
@@ -7,20 +8,28 @@ import {
 } from '@tanstack/svelte-query';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '#lib/api.ts';
+import { forgetPersisted, restoredFromDevice } from '#lib/offline/persister.ts';
 import {
     ApiError,
     apiQuery,
     ensureDetail,
+    fetchDetail,
     followUp,
     loadDetail,
     qk,
     queryClient,
     queryErrorMessage,
     retryQuery,
+    serverData,
     startDetail,
 } from './query';
 
 vi.mock('#lib/api.ts', () => ({ apiFetch: vi.fn() }));
+vi.mock('#lib/offline/persister.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('#lib/offline/persister.ts')>()),
+    forgetPersisted: vi.fn(async () => {}),
+    restoredFromDevice: vi.fn(() => false),
+}));
 
 describe('retryQuery', () => {
     it('never retries what the server has already settled', () => {
@@ -213,6 +222,48 @@ describe('ensureDetail', () => {
     });
 });
 
+describe('fetchDetail', () => {
+    it('never takes the copy saved on the device', async () => {
+        // An edit page seeds its form from it once: an old copy would undo,
+        // once saved, the changes made since.
+        const key = qk.expense('brass', 'x1');
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(JSON.stringify({ amount: 54 })),
+        );
+        expect(
+            await fetchDetail(key, '/api/fanfare/brass/expenses/x1'),
+        ).toEqual({ amount: 54 });
+        const query = queryClient.getQueryCache().find({ queryKey: key });
+        expect(query?.options.persister).toBeUndefined();
+    });
+});
+
+describe('serverData', () => {
+    const key = qk.instruments('brass');
+
+    it('hands over what the server answered', () => {
+        const query = { data: ['tuba'], isFetching: false, isError: false };
+        expect(serverData(query, key)).toEqual(['tuba']);
+    });
+
+    it('waits while the data is a copy restored from the device', () => {
+        vi.mocked(restoredFromDevice).mockReturnValue(true);
+        const idle = { data: ['tuba'], isFetching: false, isError: false };
+        const refreshing = { ...idle, isFetching: true };
+        expect(serverData(idle, key)).toBeUndefined();
+        expect(serverData(refreshing, key)).toBeUndefined();
+        expect(restoredFromDevice).toHaveBeenCalledWith(hashKey(key));
+        vi.mocked(restoredFromDevice).mockReturnValue(false);
+    });
+
+    it('hands over the copy once the refresh failed, as offline', () => {
+        vi.mocked(restoredFromDevice).mockReturnValue(true);
+        const failed = { data: ['tuba'], isFetching: false, isError: true };
+        expect(serverData(failed, key)).toEqual(['tuba']);
+        vi.mocked(restoredFromDevice).mockReturnValue(false);
+    });
+});
+
 describe('startDetail', () => {
     const key = qk.event('brass', 'e2');
     const path = '/api/fanfare/brass/events/e2';
@@ -226,7 +277,8 @@ describe('startDetail', () => {
             }),
         );
         startDetail(key, path);
-        expect(apiFetch).toHaveBeenLastCalledWith(path);
+        // After a look for a copy saved on the device.
+        await vi.waitFor(() => expect(apiFetch).toHaveBeenLastCalledWith(path));
         expect(queryClient.getQueryData(key)).toBeUndefined();
         answer(new Response(JSON.stringify({ name: 'Fresh' })));
         await vi.waitFor(() =>
@@ -250,6 +302,8 @@ describe('startDetail', () => {
         vi.mocked(apiFetch).mockReturnValueOnce(new Promise(() => {}));
         startDetail(key, path);
         expect(queryClient.getQueryData(key)).toBeUndefined();
+        // Nor the copy on the device, which predates the write too.
+        expect(forgetPersisted).toHaveBeenCalledWith(hashKey(key));
         await queryClient.cancelQueries({ queryKey: key });
     });
 

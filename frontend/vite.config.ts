@@ -18,6 +18,14 @@ import { defineConfig } from 'vitest/config';
 
 const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'));
 
+// The API this build talks to, as a short hash of its description. The copies
+// of queries saved on the device by a build for another API are dropped: their
+// shape may lack what this one reads (offline/persister.ts).
+const API_SCHEMA = createHash('sha256')
+    .update(readFileSync('../backend/openapi.json'))
+    .digest('hex')
+    .slice(0, 12);
+
 // pdf.js ships its fonts, colour profiles and codecs under fixed names —
 // `openjpeg.wasm`, `LiberationSans-Regular.ttf` — whose *contents* change with
 // every pdfjs-dist release. Unversioned like that, nothing downstream can cache
@@ -202,6 +210,7 @@ function sourceMapUpload(): PluginOption {
 export default defineConfig(({ mode }) => ({
     define: {
         __APP_VERSION__: JSON.stringify(pkg.version),
+        __API_SCHEMA__: JSON.stringify(API_SCHEMA),
         // Read by `#lib/pdf.ts`, so the URLs it hands pdf.js and the directory
         // the copy below writes can never drift apart.
         __PDFJS_VERSION__: JSON.stringify(PDFJS_VERSION),
