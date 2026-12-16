@@ -110,9 +110,11 @@ import type {
 } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { untrack } from 'svelte';
 import { browser } from '$app/env';
+import LinearProgress from '#lib/components/LinearProgress.svelte';
 import { getBytes } from '#lib/offline/files.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { loadPdfjs, PDF_ASSETS } from '#lib/pdf.ts';
+import { downloadedShare, pdfProgress } from '#lib/pdf-progress.ts';
 import { covers, detailRegion, MIN_ZOOM, type Region } from '#lib/zoom.ts';
 
 interface Props {
@@ -163,6 +165,9 @@ let container: HTMLDivElement | undefined = $state();
 let detailLayer: HTMLDivElement | undefined = $state();
 let loading = $state(true);
 let failed = $state(false);
+// How far the document being loaded is from being on screen, from 0 to 1.
+// Undefined while the download size is unknown: the bar is indeterminate then.
+let progress: number | undefined = $state();
 // Pages stay on screen across a re-render of the same document at another
 // width, so a resize never blanks the sheet being read.
 let hasPages = $state(false);
@@ -294,7 +299,7 @@ function openDetailDocument(src: string) {
             return pdfjs.getDocument(
                 bytes
                     ? { data: bytes, ...PDF_ASSETS }
-                    : { url: src, ...PDF_ASSETS },
+                    : { url: src, disableRange: true, ...PDF_ASSETS },
             );
         })();
     }
@@ -498,6 +503,7 @@ async function renderPdf(el: HTMLDivElement, width: number) {
 
     loading = true;
     failed = false;
+    progress = undefined;
     // Each document starts a worker of its own. The worker only stops when the
     // loading task is destroyed. The task is destroyed rather than the
     // document, so that the worker also stops when loading fails.
@@ -509,13 +515,31 @@ async function renderPdf(el: HTMLDivElement, width: number) {
         // to the network URL. Fresh bytes each render — the buffer is transferred
         // to the worker and detached, so it must never be reused.
         const bytes = await getBytes(src);
+        // One request for the whole file. With ranges, pdf.js asks for parts
+        // of the file while the full download goes on, so the same bytes come
+        // twice over a slow link. Production never sees it: the file comes
+        // from another origin that does not expose Accept-Ranges.
         loadingTask = pdfjs.getDocument(
             bytes
                 ? { data: bytes, ...PDF_ASSETS }
-                : { url: src, ...PDF_ASSETS },
+                : { url: src, disableRange: true, ...PDF_ASSETS },
         );
+        let opened = false;
+        loadingTask.onProgress = ({
+            loaded,
+            total,
+        }: {
+            loaded: number;
+            total: number;
+        }) => {
+            // A late report must not move the bar back once the document is open.
+            if (token !== renderToken || opened) return;
+            progress = pdfProgress(downloadedShare(loaded, total), 0, 1);
+        };
         const doc = await loadingTask.promise;
         if (token !== renderToken) return;
+        opened = true;
+        progress = pdfProgress(1, 0, doc.numPages);
 
         const dpr = window.devicePixelRatio || 1;
         const ceiling = canvasPixelCeiling();
@@ -554,6 +578,7 @@ async function renderPdf(el: HTMLDivElement, width: number) {
                     scale !== 1 ? [scale, 0, 0, scale, 0, 0] : undefined,
             }).promise;
             if (token !== renderToken) return;
+            progress = pdfProgress(1, n, doc.numPages);
         }
         showPages(el, canvases, src, target);
         loading = false;
@@ -624,7 +649,10 @@ $effect(() => {
 {#if failed}
 	<p class="text-sm text-error-600-400 py-4 px-3">{m.partitions_pdfError()}</p>
 {:else if loading && !hasPages}
-	<div class="animate-pulse w-full bg-surface-200-800 aspect-[1/1.414] {flush ? '' : 'rounded-lg'}"></div>
+	<div class="relative overflow-hidden {flush ? '' : 'rounded-lg'}">
+		<div class="animate-pulse w-full bg-surface-200-800 aspect-[1/1.414]"></div>
+		<div class="absolute inset-x-0 top-0"><LinearProgress value={progress} /></div>
+	</div>
 {/if}
 <!-- No gutter between pages when flush: they are ruled apart instead, so a
      sheet running over two pages reads as one continuous thing.
