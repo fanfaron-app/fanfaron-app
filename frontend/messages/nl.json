@@ -357,6 +357,7 @@
     "events_statusFilter": "Filter op status",
     "events_eventTypeFilter": "Soort activiteit",
     "events_resetFilters": "Filters wissen",
+    "events_showConflicts": "Agendaconflicten tonen",
     "eventType_contract": "Optreden",
     "eventType_busking": "Straatmuziek",
     "eventType_volunteer": "Vrijwilligerswerk",

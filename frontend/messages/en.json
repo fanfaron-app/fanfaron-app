@@ -357,6 +357,7 @@
     "events_statusFilter": "Status filter",
     "events_eventTypeFilter": "Event type",
     "events_resetFilters": "Reset filters",
+    "events_showConflicts": "Show schedule clashes",
     "eventType_contract": "Contract",
     "eventType_busking": "Busking",
     "eventType_volunteer": "Volunteer",

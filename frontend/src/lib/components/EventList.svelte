@@ -106,6 +106,8 @@ interface Props {
     currentEventId?: string;
     filterStatuses: string[];
     filterTypeIds: string[];
+    /** Whether the rows show their clashes with the other bands. */
+    showConflicts?: boolean;
     /** Aggregated "all bands" mode: fetch /api/auth/events, show a fanfare
      *  name on each item and link it to its own band. */
     aggregated?: boolean;
@@ -124,6 +126,7 @@ let {
     currentEventId,
     filterStatuses,
     filterTypeIds,
+    showConflicts = true,
     aggregated = false,
     onResetFilters,
     pane,
@@ -196,12 +199,13 @@ function shownDay(event: EventListItem): string {
 
 /** The months as shown. The events of a group show as one block. With all
  *  the bands, both events of a clash are in the list: they are shown once,
- *  together. */
+ *  together, unless the clashes are hidden. */
 const shownMonths = $derived(
     gatherGroups(months).map((group) => ({
         ...group,
-        entries: aggregated
-            ? groupClashes(group.entries, shownDay)
+        entries:
+            aggregated && showConflicts
+                ? groupClashes(group.entries, shownDay)
             : group.entries,
     })),
 );
@@ -538,8 +542,11 @@ function setItemStatus(eventId: string, status: string | null) {
 
 // A conflict stops being a real clash once I'm marked absent to the other
 // event, so a row is only emphasized while at least one conflict remains active.
+// Hidden clashes emphasize nothing.
 function hasActiveConflict(event: EventListItem): boolean {
-    return event.conflicts.some((c) => c.my_status !== 'ABSENT');
+    return (
+        showConflicts && event.conflicts.some((c) => c.my_status !== 'ABSENT')
+    );
 }
 
 /** The row's second line: when, what kind, which band, where. */
@@ -614,7 +621,7 @@ function answer(status: string | null): string | null {
 	{@const myStatus = event.my_status}
 	{@const day = listDay(event)}
 	{@const cancelled = event.confirmation_status === 'CANCELLED'}
-	{@const boxes = clash ? event.conflicts.filter((conflict) => !clash.has(conflict.event_id)) : event.conflicts}
+	{@const boxes = !showConflicts ? [] : clash ? event.conflicts.filter((conflict) => !clash.has(conflict.event_id)) : event.conflicts}
 	<li
 		id="event-list-{event.id}"
 		data-agenda-row

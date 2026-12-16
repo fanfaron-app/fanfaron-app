@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     activeFilterCount,
+    conflictsShown,
     DEFAULT_STATUSES,
     defaultFilters,
     filtersHideEvents,
     passesFilters,
+    rememberConflicts,
     rememberedFilters,
     rememberFilters,
     startingFilters,
@@ -196,5 +198,33 @@ describe('passesFilters', () => {
         const none = { statuses: [...DEFAULT_STATUSES], typeIds: [] };
         expect(passesFilters(untyped, every)).toBe(true);
         expect(passesFilters(untyped, none)).toBe(true);
+    });
+});
+
+describe('clashes shown per band', () => {
+    it('shows them by default', () => {
+        expect(conflictsShown('turbo')).toBe(true);
+    });
+
+    it('keeps them hidden in the band they were hidden in', () => {
+        rememberConflicts('turbo', false);
+        expect(conflictsShown('turbo')).toBe(false);
+        expect(conflictsShown('beat')).toBe(true);
+    });
+
+    it('keeps nothing once they show again', () => {
+        rememberConflicts('turbo', false);
+        rememberConflicts('turbo', true);
+        expect(localStorage.length).toBe(0);
+        expect(conflictsShown('turbo')).toBe(true);
+    });
+
+    it('shows them when the storage is blocked', () => {
+        vi.stubGlobal('localStorage', {
+            getItem: () => {
+                throw new Error('blocked');
+            },
+        });
+        expect(conflictsShown('turbo')).toBe(true);
     });
 });

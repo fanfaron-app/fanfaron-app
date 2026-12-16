@@ -136,6 +136,29 @@ export function rememberFilters(
     }
 }
 
+const CONFLICTS_PREFIX = 'event-conflicts:';
+
+/** Whether the list shows the clashes with the other bands in a scope. It
+ *  does unless the user hid them there. */
+export function conflictsShown(scope: string): boolean {
+    try {
+        return localStorage.getItem(CONFLICTS_PREFIX + scope) !== 'hidden';
+    } catch {
+        return true;
+    }
+}
+
+/** Keep whether the list shows the clashes in a scope. Showing them is the
+ *  default, so only hiding them is kept. */
+export function rememberConflicts(scope: string, shown: boolean): void {
+    try {
+        if (shown) localStorage.removeItem(CONFLICTS_PREFIX + scope);
+        else localStorage.setItem(CONFLICTS_PREFIX + scope, 'hidden');
+    } catch {
+        // Storage blocked: the choice holds for this visit only.
+    }
+}
+
 /** The filters a page opens with: the link's when it carries some, else the
  *  ones kept for the scope, else the defaults. */
 export function startingFilters(

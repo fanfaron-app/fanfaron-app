@@ -357,6 +357,7 @@
     "events_statusFilter": "Statusfilter",
     "events_eventTypeFilter": "Terminart",
     "events_resetFilters": "Filter zurücksetzen",
+    "events_showConflicts": "Terminkonflikte anzeigen",
     "eventType_contract": "Engagement",
     "eventType_busking": "Straßenmusik",
     "eventType_volunteer": "Ehrenamt",

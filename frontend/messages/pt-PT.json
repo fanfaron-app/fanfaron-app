@@ -381,6 +381,7 @@
     "events_statusFilter": "Filtro de estado",
     "events_eventTypeFilter": "Tipo de evento",
     "events_resetFilters": "Repor os filtros",
+    "events_showConflicts": "Mostrar conflitos de agenda",
     "eventType_contract": "Atuação paga",
     "eventType_busking": "Música de rua",
     "eventType_volunteer": "Voluntariado",

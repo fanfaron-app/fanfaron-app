@@ -21,8 +21,10 @@ import SwipeContainer from '#lib/components/SwipeContainer.svelte';
 import { cachedDetail } from '#lib/detail-query.svelte.ts';
 import {
     activeFilterCount,
+    conflictsShown,
     defaultFilters,
     filterScope,
+    rememberConflicts,
     rememberedFilters,
     rememberFilters,
     startingFilters,
@@ -141,6 +143,18 @@ const seed = $derived.by(() => {
 // Derived, so a new seed shows in the same render; set by the user in between.
 let filterStatuses: string[] = $derived(seed.statuses);
 let filterTypeIds: string[] = $derived(seed.typeIds);
+
+// With several bands, the list shows the clashes between them, and the user
+// may hide them. Kept apart from the filters: the table writes the filters
+// and knows nothing of the clashes.
+const manyBands = $derived(activeFanfares.length > 1);
+let showConflicts = $derived(conflictsShown(scope));
+
+/** Show or hide the clashes, and keep the choice for this band. */
+function setShowConflicts(shown: boolean) {
+    showConflicts = shown;
+    rememberConflicts(scope, shown);
+}
 
 /** The lists of the agenda as it opens on today, with the filters. */
 function todayKeys(): QueryKey[] {
@@ -538,6 +552,8 @@ let bandPane: HTMLElement | undefined = $state();
 		eventTypes={eventTypeOptions()}
 		selectedTypeIds={filterTypeIds}
 		onTypeIdsChange={setTypeIds}
+		{showConflicts}
+		onShowConflictsChange={manyBands ? setShowConflicts : undefined}
 		onReset={resetFilters}
 		onclose={async () => {
 			await overlaysSettled();
@@ -554,6 +570,7 @@ let bandPane: HTMLElement | undefined = $state();
 		currentEventId={page.params.eventId}
 		{filterStatuses}
 		{filterTypeIds}
+		showConflicts={!manyBands || showConflicts}
 		onResetFilters={resetFilters}
 		{pane}
 		bind:through
