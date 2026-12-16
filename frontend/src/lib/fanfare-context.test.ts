@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '#lib/api.ts';
 import { invalidate } from '$app/navigation';
-import { fanfareContextDep, loadFanfareContext } from './fanfare-context';
+import {
+    fanfareContextDep,
+    loadFanfareContext,
+    prefetchFanfareContexts,
+} from './fanfare-context';
 import { ApiError, qk, queryClient } from './query';
 
 vi.mock('$app/navigation', () => ({ invalidate: vi.fn(async () => {}) }));
@@ -183,5 +187,41 @@ describe('loadFanfareContext', () => {
         await expect(loadFanfareContext(SLUG, false)).rejects.toBeInstanceOf(
             TypeError,
         );
+    });
+});
+
+describe('prefetchFanfareContexts', () => {
+    it('loads the context of a band not yet cached', async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce(answer('Brass'));
+        prefetchFanfareContexts([SLUG]);
+        await settle();
+        expect(cachedName()).toBe('Brass');
+    });
+
+    it('leaves a cached context alone', async () => {
+        await visit('Cached');
+        await settle();
+        vi.mocked(apiFetch).mockClear();
+        prefetchFanfareContexts([SLUG]);
+        expect(apiFetch).not.toHaveBeenCalled();
+    });
+
+    it('lets the first visit wait for the request in flight', async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce(answer('Brass'));
+        prefetchFanfareContexts([SLUG]);
+        const context = await loadFanfareContext(SLUG, false);
+        expect(context.fanfare.name).toBe('Brass');
+        expect(apiFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a failure to the load of the band', async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(null, { status: 403 }),
+        );
+        prefetchFanfareContexts([SLUG]);
+        await settle();
+        vi.mocked(apiFetch).mockResolvedValueOnce(answer('Joined'));
+        const context = await loadFanfareContext(SLUG, false);
+        expect(context.fanfare.name).toBe('Joined');
     });
 });

@@ -1,6 +1,7 @@
 import { type InfiniteData, onlineManager } from '@tanstack/svelte-query';
 import { afterEach, expect, it } from 'vitest';
-import { narrowedRows } from './list-query';
+import { findListItem, narrowedRows } from './list-query';
+import { queryClient } from './query';
 
 type Page = { items: number[] };
 
@@ -47,4 +48,29 @@ it('keeps nothing offline, where the new rows cannot load', () => {
     expect(placeholder(previous, { queryKey: ['events', 'band'] })).toBe(
         undefined,
     );
+});
+
+it('finds an item of a cached list by its id', () => {
+    queryClient.setQueryData(['events', 'band', 'upcoming'], {
+        pages: [
+            { items: [{ id: 'a' }], next: 'x' },
+            { items: [{ id: 'b', name: 'Parade' }], next: null },
+        ],
+        pageParams: [null, 'x'],
+    });
+    expect(findListItem(['events'], 'b')).toEqual({ id: 'b', name: 'Parade' });
+    expect(findListItem(['events'], 'c')).toBe(undefined);
+    expect(findListItem(['pieces'], 'b')).toBe(undefined);
+});
+
+it('skips the entries that are not paged lists', () => {
+    // The "is this section empty" probe shares the prefix.
+    queryClient.clear();
+    queryClient.setQueryData(['events', 'probe'], [{ id: 'b' }]);
+    queryClient.setQueryData(['events', 'none'], null);
+    queryClient.setQueryData(['events', 'band'], {
+        pages: [{ items: [{ id: 'b', name: 'Parade' }], next: null }],
+        pageParams: [null],
+    });
+    expect(findListItem(['events'], 'b')).toEqual({ id: 'b', name: 'Parade' });
 });

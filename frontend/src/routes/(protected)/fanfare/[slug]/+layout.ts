@@ -1,8 +1,14 @@
 import { error, redirect } from '@sveltejs/kit';
-import { fanfareContextDep, loadFanfareContext } from '#lib/fanfare-context.ts';
+import { get } from 'svelte/store';
+import {
+    fanfareContextDep,
+    loadFanfareContext,
+    prefetchFanfareContexts,
+} from '#lib/fanfare-context.ts';
 import { featureAvailable } from '#lib/features.ts';
 import { ALL_SCOPE, SECTIONS } from '#lib/nav.ts';
 import { ApiError } from '#lib/query.ts';
+import { userFanfares } from '#lib/stores/auth.ts';
 import { page } from '$app/state';
 
 /** The toggleable section a URL targets (setlists live under partitions). */
@@ -32,11 +38,13 @@ export async function load({
     url,
     depends,
     untrack,
+    parent,
 }: {
     params: { slug: string };
     url: URL;
     depends: (...deps: `${string}:${string}`[]) => void;
     untrack: <T>(fn: () => T) => T;
+    parent: () => Promise<unknown>;
 }) {
     // A rerun on the page already shown is a refresh: refreshAll, or the
     // network coming back. A navigation or a preload targets another URL.
@@ -55,6 +63,20 @@ export async function load({
         if (section && !(SECTIONS as readonly string[]).includes(section)) {
             throw redirect(302, '/fanfare/all/activity');
         }
+        // A row of the aggregated lists opens a page of its band: its
+        // context is ready by then. Not a band the user has yet to join.
+        // After the parent load, which fetches the bands on a start, but
+        // without holding this one.
+        // Nothing to load when the parent redirects, to the sign-in.
+        void parent().then(
+            () =>
+                prefetchFanfareContexts(
+                    get(userFanfares)
+                        .filter((band) => !band.is_pending)
+                        .map((band) => band.slug),
+                ),
+            () => {},
+        );
         const f = url.searchParams.get('f');
         if (!f) {
             return {

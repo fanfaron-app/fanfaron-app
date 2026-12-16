@@ -11,10 +11,12 @@ import {
     apiQuery,
     ensureDetail,
     followUp,
+    loadDetail,
     qk,
     queryClient,
     queryErrorMessage,
     retryQuery,
+    startDetail,
 } from './query';
 
 vi.mock('#lib/api.ts', () => ({ apiFetch: vi.fn() }));
@@ -207,6 +209,117 @@ describe('ensureDetail', () => {
         vi.mocked(apiFetch).mockClear();
         expect(await ensureDetail(key, path)).toEqual({ name: 'Recent' });
         expect(apiFetch).not.toHaveBeenCalled();
+    });
+});
+
+describe('startDetail', () => {
+    const key = qk.event('brass', 'e2');
+    const path = '/api/fanfare/brass/events/e2';
+
+    it('starts loading an uncached detail without waiting for it', async () => {
+        queryClient.removeQueries({ queryKey: key });
+        let answer: (response: Response) => void = () => {};
+        vi.mocked(apiFetch).mockReturnValueOnce(
+            new Promise((resolve) => {
+                answer = resolve;
+            }),
+        );
+        startDetail(key, path);
+        expect(apiFetch).toHaveBeenLastCalledWith(path);
+        expect(queryClient.getQueryData(key)).toBeUndefined();
+        answer(new Response(JSON.stringify({ name: 'Fresh' })));
+        await vi.waitFor(() =>
+            expect(queryClient.getQueryData(key)).toEqual({ name: 'Fresh' }),
+        );
+    });
+
+    it('keeps a stale copy while it refreshes it', async () => {
+        queryClient.setQueryData(key, { name: 'Old' }, { updatedAt: 0 });
+        vi.mocked(apiFetch).mockReturnValueOnce(new Promise(() => {}));
+        startDetail(key, path);
+        expect(apiFetch).toHaveBeenLastCalledWith(path);
+        expect(queryClient.getQueryData(key)).toEqual({ name: 'Old' });
+        await queryClient.cancelQueries({ queryKey: key });
+    });
+
+    it('drops a copy a write invalidated', async () => {
+        // Back from the edit page: the old copy must not show.
+        queryClient.setQueryData(key, { name: 'Before edit' });
+        await queryClient.invalidateQueries({ queryKey: key });
+        vi.mocked(apiFetch).mockReturnValueOnce(new Promise(() => {}));
+        startDetail(key, path);
+        expect(queryClient.getQueryData(key)).toBeUndefined();
+        await queryClient.cancelQueries({ queryKey: key });
+    });
+
+    it('does not refresh a copy that is still fresh', () => {
+        queryClient.setQueryData(key, { name: 'Recent' });
+        vi.mocked(apiFetch).mockClear();
+        startDetail(key, path);
+        expect(apiFetch).not.toHaveBeenCalled();
+    });
+
+    it('keeps a copy on screen while it refreshes it', async () => {
+        // The network coming back invalidates every entry and reruns the
+        // loads: the page shown must not turn into a skeleton.
+        queryClient.setQueryData(key, { name: 'Shown' });
+        const observer = new QueryObserver(queryClient, {
+            queryKey: key,
+            queryFn: () => new Promise(() => {}),
+            enabled: false,
+        });
+        const unsubscribe = observer.subscribe(() => {});
+        await queryClient.invalidateQueries({ queryKey: key });
+        vi.mocked(apiFetch).mockReturnValueOnce(new Promise(() => {}));
+        startDetail(key, path);
+        expect(queryClient.getQueryData(key)).toEqual({ name: 'Shown' });
+        unsubscribe();
+        await queryClient.cancelQueries({ queryKey: key });
+    });
+
+    it('lets a swipe preview show a cached copy at once', async () => {
+        // A copy older than staleTime is refreshed, but the preview does not
+        // wait for it.
+        queryClient.setQueryData(key, { name: 'Old' }, { updatedAt: 0 });
+        vi.mocked(apiFetch).mockReturnValueOnce(new Promise(() => {}));
+        expect(await loadDetail(key, path)).toBe(true);
+        expect(apiFetch).toHaveBeenLastCalledWith(path);
+        await queryClient.cancelQueries({ queryKey: key });
+    });
+
+    it('waits for the detail when asked, with no copy', async () => {
+        // Going back: the scroll position needs the page, not a skeleton.
+        queryClient.removeQueries({ queryKey: key });
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(JSON.stringify({ name: 'Back' })),
+        );
+        await startDetail(key, path, { wait: true });
+        expect(queryClient.getQueryData(key)).toEqual({ name: 'Back' });
+    });
+
+    it('tells a swipe preview whether the detail loads', async () => {
+        queryClient.removeQueries({ queryKey: key });
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(null, { status: 404 }),
+        );
+        expect(await loadDetail(key, path)).toBe(false);
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(JSON.stringify({ name: 'Next' })),
+        );
+        expect(await loadDetail(key, path)).toBe(true);
+    });
+
+    it('leaves a failure to the page', async () => {
+        queryClient.removeQueries({ queryKey: key });
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(null, { status: 404 }),
+        );
+        startDetail(key, path);
+        await vi.waitFor(() =>
+            expect(queryClient.getQueryState(key)?.error).toEqual(
+                new ApiError(404),
+            ),
+        );
     });
 });
 

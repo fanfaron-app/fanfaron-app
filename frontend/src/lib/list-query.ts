@@ -80,3 +80,22 @@ export function prefetchList<T>(
 ): Promise<void> {
     return prefetchInfinite(listQueryOptions(queryKey, queryFn));
 }
+
+/** An item of the lists cached under `prefix`, found by its id: what a list
+ *  row already knows of a detail, for its page to show while the rest loads.
+ *  Undefined when no cached list holds it. Entries of another shape under the
+ *  same prefix, such as a probe that is not paged, are skipped. */
+export function findListItem<T extends { id: string }>(
+    prefix: QueryKey,
+    id: string,
+): T | undefined {
+    for (const [, data] of queryClient.getQueriesData({ queryKey: prefix })) {
+        const pages = (data as Partial<InfiniteData<InfinitePage<T>>>)?.pages;
+        if (!Array.isArray(pages)) continue;
+        for (const page of pages) {
+            const found = page?.items?.find((item) => item.id === id);
+            if (found) return found;
+        }
+    }
+    return undefined;
+}

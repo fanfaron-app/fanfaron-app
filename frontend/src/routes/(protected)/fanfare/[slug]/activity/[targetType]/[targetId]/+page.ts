@@ -1,8 +1,15 @@
 import { error, redirect } from '@sveltejs/kit';
 import { get } from 'svelte/store';
 import { ALL_SCOPE } from '#lib/nav.ts';
-import { ApiError, ensureDetail, fetchDetail, qk } from '#lib/query.ts';
+import {
+    ApiError,
+    ensureDetail,
+    fetchDetail,
+    qk,
+    startDetail,
+} from '#lib/query.ts';
 import { auth, userFanfares } from '#lib/stores/auth.ts';
+import { navigating } from '$app/state';
 
 // Polymorphic detail for a feed item: dispatch on target_type and mirror the
 // per-section detail loaders (same query keys, so the cache is shared with the
@@ -39,29 +46,18 @@ export async function load({
     }
 
     if (targetType === 'event') {
+        // Same key as the events route: the event page opens at once and
+        // shows a skeleton until it lands, or leaves when it is gone.
         const queryKey = qk.event(scope, targetId);
-        // Same as the events route, which reads the same key.
-        const result = await fetchOr(
-            queryKey,
-            `/api/fanfare/${scopeSlug}/events/${targetId}`,
-            true,
-        );
+        const path = `/api/fanfare/${scopeSlug}/events/${targetId}`;
+        await startDetail(queryKey, path, {
+            wait: navigating.type === 'popstate',
+        });
         return {
             kind: 'event' as const,
             queryKey,
-            event: result.event,
-            // The section route returns this and the detail page reads it; it
-            // was missing here, so an event opened from the feed rendered with
-            // its edit affordances hidden until a refetch put them back.
-            canEdit: result.can_edit as boolean,
-            attendances: result.attendances,
-            organizers: result.organizers,
-            playability: result.playability,
-            previousEventId: null,
-            nextEventId: null,
-            conflicts: result.event.conflicts ?? [],
-            setlists: result.setlists ?? [],
-            attachments: result.attachments ?? [],
+            path,
+            eventId: targetId,
         };
     }
 

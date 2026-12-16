@@ -1,4 +1,10 @@
-import { createQuery, type QueryKey, skipToken } from '@tanstack/svelte-query';
+import {
+    type CreateQueryResult,
+    createQuery,
+    type DefinedCreateQueryResult,
+    type QueryKey,
+    skipToken,
+} from '@tanstack/svelte-query';
 import { ApiError, apiQuery, queryClient } from '#lib/query.ts';
 import { goto } from '$app/navigation';
 
@@ -17,11 +23,12 @@ interface Exit {
 }
 
 /** A detail as its load hands it over: the cache entry, the API path, and the
- *  body the load got, cached or fresh. */
+ *  body the load got, cached or fresh. A load that does not wait (startDetail)
+ *  hands no body: the page shows a skeleton until the query has one. */
 interface DetailSource<T> {
     queryKey: QueryKey;
     path: string;
-    initial: T;
+    initial?: T;
 }
 
 /**
@@ -40,14 +47,19 @@ export function leaveWhenGone(
     query: DetailQuery,
     target: () => Exit & { queryKey: QueryKey },
 ): void {
-    let left = false;
+    // The item being left, so that it is left once. Forgotten once the page
+    // shows another item: the page component stays when the reader opens
+    // another item before the navigation ends, and may come back.
+    let leftFor: string | null = null;
     $effect(() => {
         const { href, queryKey, enabled } = target();
         const err = query.error;
-        if (left || !enabled || query.isFetching) return;
+        const item = JSON.stringify(queryKey);
+        if (leftFor !== item) leftFor = null;
+        if (leftFor === item || !enabled || query.isFetching) return;
         if (!(err instanceof ApiError)) return;
         if (err.status !== 403 && err.status !== 404) return;
-        left = true;
+        leftFor = item;
         const forget = () =>
             queryClient.removeQueries({ queryKey, exact: true });
         goto(href, { replace: true }).then(forget, forget);
@@ -55,17 +67,26 @@ export function leaveWhenGone(
 }
 
 /**
- * The query a detail page reads: the entry its load filled (ensureDetail),
- * watched so that the refreshed copy replaces the cached one on screen, and
- * left when the item is gone (leaveWhenGone). `initial` covers the swipe
- * previews, whose data comes from a neighbour's preloadData.
+ * The query a detail page reads: the entry its load filled or started
+ * (ensureDetail, startDetail), watched so that the refreshed copy replaces the
+ * cached one on screen, and left when the item is gone (leaveWhenGone).
+ * `initial` covers the swipe previews, whose data comes from a neighbour's
+ * preloadData.
  *
  * Call it while the component initialises.
  */
 export function createDetailQuery<T extends object>(
+    source: () => DetailSource<T> & { initial: T },
+    exit: () => Exit,
+): DefinedCreateQueryResult<T>;
+export function createDetailQuery<T extends object>(
     source: () => DetailSource<T>,
     exit: () => Exit,
-) {
+): CreateQueryResult<T>;
+export function createDetailQuery<T extends object>(
+    source: () => DetailSource<T>,
+    exit: () => Exit,
+): CreateQueryResult<T> {
     const query = createQuery(() => {
         const { queryKey, path, initial } = source();
         return {

@@ -289,6 +289,58 @@ export function ensureDetail(
 }
 
 /**
+ * Start loading a detail from a load function, without waiting for it.
+ *
+ * The page opens at once and reads the same key with createQuery: it shows the
+ * cached copy, or a skeleton until the answer lands (TanStack: "start
+ * rendering the route as soon as possible"). A stale copy is refreshed in the
+ * background. A copy a write invalidated is dropped first: it is known to be
+ * wrong, and the page must show the write (back from the edit page) and the
+ * neighbours it moved (see invalidateSection). Not a copy on screen, which
+ * stays until its refresh lands: the network coming back invalidates every
+ * entry and reruns the loads. Offline, apiFetch still serves its own copy
+ * from the device.
+ *
+ * `wait` holds the load until the page has its data, when it has no copy:
+ * going back, the scroll position is restored on the page, not on a short
+ * skeleton.
+ */
+export async function startDetail(
+    queryKey: QueryKey,
+    path: string,
+    { wait = false }: { wait?: boolean } = {},
+): Promise<void> {
+    const query = queryClient.getQueryCache().find({ queryKey, exact: true });
+    if (
+        query?.state.isInvalidated &&
+        query.getObserversCount() === 0 &&
+        query.state.fetchStatus === 'idle'
+    ) {
+        void queryClient.resetQueries({ queryKey, exact: true });
+    }
+    // The page shows the failure, from its own query: nothing to do here.
+    const loaded = loadDetail(queryKey, path);
+    if (wait) await loaded;
+}
+
+/** Whether a detail is there to show: at once for a copy in the cache, which
+ *  is refreshed in the background once stale, or once the server answers. A
+ *  swipe preview shows only then. Shares the request startDetail started. */
+export function loadDetail(queryKey: QueryKey, path: string): Promise<boolean> {
+    const state = queryClient.getQueryState(queryKey);
+    const loaded = queryClient
+        .query({ queryKey, queryFn: () => apiQuery(path) })
+        .then(
+            () => true,
+            () => false,
+        );
+    if (state?.data !== undefined && !state.isInvalidated) {
+        return Promise.resolve(true);
+    }
+    return loaded;
+}
+
+/**
  * Wait for what a screen does after a write that succeeded: navigate, reload.
  * TanStack hands a rejection from `onSuccess` to `onError`, which would report
  * a write the server took as failed and invite the user to send it again. So

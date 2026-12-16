@@ -114,6 +114,17 @@ export async function loadFanfareContext(
     }
 }
 
+/** Load in the background the contexts of bands not yet cached. In the view
+ *  of all bands, an event of a band never opened in the session would
+ *  otherwise wait for its band's context before the page changes. A failure
+ *  is left to the load of that band, which asks again. */
+export function prefetchFanfareContexts(slugs: readonly string[]): void {
+    for (const slug of slugs) {
+        if (queryClient.getQueryData(qk.fanfare(slug)) !== undefined) continue;
+        void queryClient.query(contextQuery(slug)).catch(() => {});
+    }
+}
+
 /** Reload the context of a band now, after a write that changed it, such as a
  *  part that added an instrument the band does not play. */
 export async function refreshFanfareContext(slug: string): Promise<void> {
