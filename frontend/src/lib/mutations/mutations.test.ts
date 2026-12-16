@@ -339,6 +339,29 @@ describe('showAnswerAtOnce', () => {
         expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
     });
 
+    it('reads a list again when its first read is still on its way', async () => {
+        const key = ['events', 'brass', { filter: 'upcoming', first: true }];
+        let land: (value: unknown) => void = () => {};
+        const read = queryClient
+            .fetchQuery({
+                queryKey: key,
+                queryFn: () => new Promise((resolve) => (land = resolve)),
+            })
+            .catch(() => {});
+        const options = showAnswerAtOnce<unknown, { status: string }>(
+            () => null,
+            () => {},
+            () => 'failed',
+        );
+        const context = await options.onMutate({ status: 'PRESENT' });
+        options.onSettled(undefined, null, { status: 'PRESENT' }, context);
+        land({ pages: [] });
+        await read;
+        await vi.waitFor(() =>
+            expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true),
+        );
+    });
+
     it('shows the previous answer again when the server refuses the new one', () => {
         let shown: string | null = 'MAYBE';
         const options = showAnswerAtOnce<unknown, { status: string }>(

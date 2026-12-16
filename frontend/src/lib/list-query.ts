@@ -1,7 +1,8 @@
-import type {
-    FetchInfiniteQueryOptions,
-    InfiniteData,
-    QueryKey,
+import {
+    type FetchInfiniteQueryOptions,
+    type InfiniteData,
+    onlineManager,
+    type QueryKey,
 } from '@tanstack/svelte-query';
 import type { InfinitePage } from '#lib/components/InfiniteList.svelte';
 import { queryClient } from '#lib/query.ts';
@@ -25,7 +26,8 @@ export function listQueryOptions<T>(
 /** While the rows of new filters load, the rows shown stay, minus those the
  *  new filters leave out: a tick taken off shows at once. Only from the same
  *  list, as `sameList` tells from the key: another band's rows are no preview.
- *  Nothing left is no preview either: "no events" would show, then rows. */
+ *  Nothing left is no preview either: "no events" would show, then rows.
+ *  Offline, the new rows cannot load: no preview, which would wait for them. */
 export function narrowedRows<P, Param>(
     sameList: (key: QueryKey) => boolean,
     narrow: (page: P) => P,
@@ -35,7 +37,12 @@ export function narrowedRows<P, Param>(
         previous: InfiniteData<P, Param> | undefined,
         previousQuery: { queryKey: QueryKey } | undefined,
     ): InfiniteData<P, Param> | undefined => {
-        if (!previous || !previousQuery || !sameList(previousQuery.queryKey))
+        if (
+            !previous ||
+            !previousQuery ||
+            !onlineManager.isOnline() ||
+            !sameList(previousQuery.queryKey)
+        )
             return undefined;
         const pages = previous.pages.map(narrow);
         if (pages.every((page) => count(page) === 0)) return undefined;

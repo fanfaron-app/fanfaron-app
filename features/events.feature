@@ -606,6 +606,19 @@ Feature: Events
       Then the first event on screen is "Filtered Concert"
       And the agenda does not hold the event "Old gig 25"
 
+    @board
+    Scenario: Back to an event far from today shows it in the agenda again
+      Given the window is expanded
+      And there are 30 events in the past
+      And there is an event "Filtered Concert"
+      And I am logged in as a board member
+      When I follow a link to the event "Old gig 25"
+      And I tap the Agenda tab
+      And I tap the Agenda tab
+      And the agenda does not hold the event "Old gig 25"
+      And I go back
+      Then the agenda shows the event "Old gig 25" selected
+
   Rule: Board members edit, filter, and delete events
 
     @board

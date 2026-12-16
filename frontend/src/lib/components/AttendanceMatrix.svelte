@@ -242,6 +242,9 @@ function backToToday() {
 let opened = $state(false);
 $effect(() => {
     void filtersKey;
+    // The columns of the old filters may show while the new ones load: today
+    // is found among the new ones.
+    if (paused) return;
     untrack(() => {
         tick().then(async () => {
             await agenda.toToday(body);

@@ -149,7 +149,9 @@ const upcomingSource = $derived(
 );
 
 /** The infinite query of a side of the agenda. New filters keep the rows
- *  shown, minus those they leave out, until their own rows come. */
+ *  shown, minus those they leave out, until their own rows come. Not when the
+ *  agenda opens on another event: it loads up to that event, and opens on it
+ *  once loaded. */
 function sideQuery(
     side: 'ended' | 'upcoming',
     source: () => typeof endedSource,
@@ -160,9 +162,17 @@ function sideQuery(
             InfinitePage<EventListItem>,
             string | number | null
         >(
-            (key) =>
-                key[1] === scope &&
-                (key[2] as { filter?: string } | null)?.filter === side,
+            (key) => {
+                const shown = key[2] as {
+                    filter?: string;
+                    through?: string;
+                } | null;
+                return (
+                    key[1] === scope &&
+                    shown?.filter === side &&
+                    shown?.through === (through ?? undefined)
+                );
+            },
             (page) => ({
                 ...page,
                 items: page.items.filter((event) =>
@@ -416,7 +426,15 @@ $effect(() => {
 });
 $effect(() => {
     const asked = todayAsked;
-    if (asked === todayDone || asked === todayPending || loading || failed)
+    // The rows of the old filters may show while the new ones load: today is
+    // found among the new ones.
+    if (
+        asked === todayDone ||
+        asked === todayPending ||
+        loading ||
+        refreshing ||
+        failed
+    )
         return;
     // Opened on an event, the list waits for the events over too: the
     // event may be one of them.

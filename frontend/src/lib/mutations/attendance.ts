@@ -217,9 +217,11 @@ export function showAnswerAtOnce<TData, TAnswer extends { status: string }>(
             return { previous, interrupted, seen };
         },
         // The reads cut short run again, and so do the lists that changed
-        // while the answer was on its way: their data may predate it. After a
-        // failure, every list is read again: the answer put back may be
-        // another tap's, which the server never stored.
+        // while the answer was on its way: their data may predate it. So do
+        // the lists still being read, such as the first read of new filters:
+        // it may have left before the answer. After a failure, every list is
+        // read again: the answer put back may be another tap's, which the
+        // server never stored.
         onSettled: (
             _data: TData | undefined,
             err: unknown,
@@ -229,7 +231,11 @@ export function showAnswerAtOnce<TData, TAnswer extends { status: string }>(
             for (const query of answeredLists()) {
                 const changed =
                     context?.seen.get(query.queryHash) !== query.state.data;
-                if (err || changed) toRead.set(query.queryHash, query.queryKey);
+                const reading =
+                    query.state.fetchStatus === 'fetching' &&
+                    !isLoadingMore(query.state.fetchMeta);
+                if (err || changed || reading)
+                    toRead.set(query.queryHash, query.queryKey);
             }
             for (const queryKey of context?.interrupted ?? []) {
                 toRead.set(hashKey(queryKey), queryKey);
@@ -244,9 +250,7 @@ export function showAnswerAtOnce<TData, TAnswer extends { status: string }>(
                 predicate: (mutation) => online || !mutation.state.isPaused,
             });
             if (others > 1) return;
-            for (const queryKey of toRead.values()) {
-                void queryClient.invalidateQueries({ queryKey, exact: true });
-            }
+            for (const queryKey of toRead.values()) void readAgain(queryKey);
             toRead.clear();
         },
         // A later tap on the same button or cell shows its own answer: it
@@ -263,6 +267,18 @@ export function showAnswerAtOnce<TData, TAnswer extends { status: string }>(
             void badges.refresh();
         },
     };
+}
+
+/** Read a list again. TanStack cannot cut short the first read of a list:
+ *  a new read joins it. So the list is read again once that read lands. */
+async function readAgain(queryKey: QueryKey): Promise<void> {
+    const query = queryClient.getQueryCache().find({ queryKey, exact: true });
+    if (
+        query?.state.data === undefined &&
+        query?.state.fetchStatus === 'fetching'
+    )
+        await query.fetch().catch(() => {});
+    await queryClient.invalidateQueries({ queryKey, exact: true });
 }
 
 /** What `showAnswerAtOnce` keeps between the start and the end of a write. */
