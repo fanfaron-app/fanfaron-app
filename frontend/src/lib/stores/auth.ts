@@ -8,6 +8,7 @@ import {
 import type { FeatureFlags } from '#lib/features.ts';
 import { signInHref } from '#lib/invitation.ts';
 import { resetLocaleSync, syncLocale } from '#lib/locale-sync.ts';
+import { homeHref } from '#lib/nav.ts';
 import { clearCache } from '#lib/offline/cache.ts';
 import { blockedOffline } from '#lib/offline/guard.ts';
 import {
@@ -177,15 +178,118 @@ function createAuthStore() {
         return true;
     }
 
+    /** The server signed in another user than the one shown: the session of
+     *  the previous one ended, as a logout would end it. What belonged to it
+     *  goes, before the new user is shown. The session itself stays: it is
+     *  the new user's. */
+    function endPreviousUser(): void {
+        forgetReturnPath();
+        resetLocaleSync();
+        resetTimeZoneSync();
+        void forgetPush();
+        clearCache();
+        queryClient.clear();
+    }
+
+    /** The requests to /api/auth/me sent so far, and the one whose answer the
+     *  store shows. An answer older than the one shown is dropped: a check
+     *  forced after a write must not be undone by a request sent before it. */
+    let sent = 0;
+    let shown = 0;
+
+    /** Whether the server answered since the start, or could not be reached,
+     *  and the last request sent to it. */
+    let answered = false;
+    let latest: Promise<boolean> | null = null;
+
+    /** Ask the server who is signed in, and show its answer. */
+    function ask(options: ApiFetchOptions): Promise<boolean> {
+        const run = askServer(options);
+        latest = run;
+        const done = () => {
+            answered = true;
+        };
+        run.then(done, done);
+        return run;
+    }
+
+    /** The request behind ask. */
+    async function askServer(options: ApiFetchOptions): Promise<boolean> {
+        const request = ++sent;
+        update((s) => ({ ...s, loading: true }));
+        sessionCheckStarted();
+        const current = () => get({ subscribe }).user !== null;
+
+        try {
+            const response = await apiFetch('/api/auth/me', undefined, options);
+            if (request < shown) return current();
+            shown = request;
+
+            if (response.ok) {
+                const data = await response.json();
+                const previous = get({ subscribe }).user;
+                const other = previous !== null && previous.id !== data.user.id;
+                if (other) endPreviousUser();
+                setCacheIdentity(data.user.id);
+                void saveProfile(data.user, data.fanfares);
+                authed(data.user, data.fanfares);
+                syncLocale(data.user.locale);
+                syncTimeZone(data.user.timezone);
+                if (other) {
+                    goto(
+                        homeHref(
+                            (data.fanfares as Fanfare[]).filter(
+                                (f) => !f.is_pending,
+                            ),
+                        ),
+                    );
+                }
+                return true;
+            }
+
+            if (response.status === 401) {
+                // apiFetch already triggered handleUnauthorized (logout).
+                unauthed();
+                return false;
+            }
+
+            // Server error (5xx): keep the session, fall back to the cache.
+            return await restoreFromCache();
+        } catch {
+            if (request < shown) return current();
+            shown = request;
+            // Network failure: stay authenticated from the cached profile.
+            return await restoreFromCache();
+        }
+    }
+
+    /** The first check of a start. With a profile on the device, the app opens
+     *  at once as that user, and the server confirms it in the background.
+     *  Without one, the check waits for the server. */
+    async function start(options: ApiFetchOptions): Promise<boolean> {
+        const profile = await loadProfile();
+        // A forced check may have answered while the profile was read.
+        const state = get({ subscribe });
+        if (state.checked) return state.user !== null;
+        if (!profile?.user) return ask(options);
+        setCacheIdentity(profile.user.id);
+        authed(profile.user, profile.fanfares ?? []);
+        // Without the caller's options: the page shown was opened on the
+        // profile, so a 401 always leaves it for the sign-in.
+        void ask({});
+        return true;
+    }
+
+    /** The check in progress, which a check that does not force joins. */
+    let checking: Promise<boolean> | null = null;
+
     const store = {
         subscribe,
 
-        /** Resolve the current user. Uses in-memory cache, then network, then the
-         *  persisted profile when offline. Only a real 401 logs the user out. */
-        async check(
-            force = false,
-            options: ApiFetchOptions = {},
-        ): Promise<boolean> {
+        /** Resolve the current user. Uses the in-memory state, then the profile
+         *  kept on the device while the server confirms it, then the network.
+         *  Only a real 401 logs the user out. `force` waits for the server. */
+        check(force = false, options: ApiFetchOptions = {}): Promise<boolean> {
             const state = get({ subscribe });
 
             const cacheExpired =
@@ -193,41 +297,26 @@ function createAuthStore() {
                 Date.now() - state.checkedAt > CACHE_TTL_MS;
 
             if (state.checked && !force && !cacheExpired) {
-                return state.user !== null;
+                return Promise.resolve(state.user !== null);
             }
+            if (checking && !force) return checking;
 
-            update((s) => ({ ...s, loading: true }));
-            sessionCheckStarted();
+            const run = state.checked || force ? ask(options) : start(options);
+            checking = run;
+            const done = () => {
+                if (checking === run) checking = null;
+            };
+            run.then(done, done);
+            return run;
+        },
 
-            try {
-                const response = await apiFetch(
-                    '/api/auth/me',
-                    undefined,
-                    options,
-                );
-
-                if (response.ok) {
-                    const data = await response.json();
-                    setCacheIdentity(data.user.id);
-                    void saveProfile(data.user, data.fanfares);
-                    authed(data.user, data.fanfares);
-                    syncLocale(data.user.locale);
-                    syncTimeZone(data.user.timezone);
-                    return true;
-                }
-
-                if (response.status === 401) {
-                    // apiFetch already triggered handleUnauthorized (logout).
-                    unauthed();
-                    return false;
-                }
-
-                // Server error (5xx): keep the session, fall back to the cache.
-                return await restoreFromCache();
-            } catch {
-                // Network failure: stay authenticated from the cached profile.
-                return await restoreFromCache();
-            }
+        /** Resolve once the server has said who is signed in, or could not
+         *  be reached. A form that copies the user once waits for it: the
+         *  profile kept on the device may be out of date. Joins the request
+         *  in flight rather than sending another. */
+        async confirmed(): Promise<void> {
+            await store.check();
+            if (!answered) await latest;
         },
 
         /** Log out: wipe token, profile and all cached data. */
