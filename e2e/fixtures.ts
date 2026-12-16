@@ -458,6 +458,8 @@ const workerTest = base.extend<object, WorkerFixtures>({
             // ends resolve the name the same way.
             // `--strictPort`: without it a busy port makes vite quietly bind the next
             // one, and the tests then drive whatever answers on the expected port.
+            // `--bypass-lock`: since 8.4, Vite refuses a second `vite preview` of
+            // the same project, whatever its port. Each worker runs its own.
             const frontendProc: ChildProcess = spawn(
                 'pnpm',
                 [
@@ -467,6 +469,7 @@ const workerTest = base.extend<object, WorkerFixtures>({
                     '--host',
                     '127.0.0.1',
                     '--strictPort',
+                    '--bypass-lock',
                 ],
                 {
                     cwd: path.resolve(__dirname, '../frontend'),
