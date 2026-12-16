@@ -1,6 +1,6 @@
 import {
     allDayOptions,
-    displayLocale,
+    dateFormat,
     formatDate,
     formatEventDay,
     formatTime,
@@ -96,7 +96,7 @@ export function eventShortDay(event: EventDates, now = new Date()): string {
  *  all-day event reads as in a list row. */
 export function formatEventSpan(event: EventDates): string {
     if (event.all_day) return formatEventWhen(event);
-    const format = new Intl.DateTimeFormat(displayLocale(), {
+    const format = dateFormat({
         weekday: 'short',
         month: 'short',
         day: 'numeric',
@@ -119,7 +119,7 @@ export function formatEventRange(event: EventDates): string {
         day: 'numeric',
     };
     if (event.all_day) return formatAllDay(event, options);
-    const format = new Intl.DateTimeFormat(displayLocale(), {
+    const format = dateFormat({
         ...options,
         hour: '2-digit',
         minute: '2-digit',
@@ -144,10 +144,7 @@ export function eventWhenLines(event: EventDates): {
         day: 'numeric',
     };
     if (event.all_day) {
-        const format = new Intl.DateTimeFormat(
-            displayLocale(),
-            allDayOptions(options),
-        );
+        const format = dateFormat(allDayOptions(options));
         const start = new Date(event.start_date);
         const last = lastDay(event);
         if (!last)
@@ -166,11 +163,8 @@ export function eventWhenLines(event: EventDates): {
     if (end && !sameLocalDay(start, new Date(end.getTime() - 1))) {
         return { day: formatEventRange(event), detail: null };
     }
-    const day = new Intl.DateTimeFormat(displayLocale(), options).format(start);
-    const times = new Intl.DateTimeFormat(displayLocale(), {
-        hour: '2-digit',
-        minute: '2-digit',
-    });
+    const day = dateFormat(options).format(start);
+    const times = dateFormat({ hour: '2-digit', minute: '2-digit' });
     if (!end) return { day, detail: times.format(start) };
     // Across midnight, a range would write both dates: join the two times.
     const detail = sameLocalDay(start, end)
@@ -201,10 +195,7 @@ function formatAllDay(
     event: EventDates,
     options: Intl.DateTimeFormatOptions,
 ): string {
-    const format = new Intl.DateTimeFormat(
-        displayLocale(),
-        allDayOptions(options),
-    );
+    const format = dateFormat(allDayOptions(options));
     const start = new Date(event.start_date);
     const last = lastDay(event);
     if (!last) return m.events_allDayOn({ day: format.format(start) });
