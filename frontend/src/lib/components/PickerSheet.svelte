@@ -3,6 +3,7 @@ import { Check, Search } from '@lucide/svelte';
 import { Popover, Portal } from '@skeletonlabs/skeleton-svelte';
 import { type Snippet, tick, untrack } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
+import { holdHeight } from '#lib/actions/holdHeight.ts';
 import { hasNavRail, TWO_PANES } from '#lib/breakpoints.ts';
 import { closeOnBack } from '#lib/close-on-back.svelte.ts';
 import LoadFailure from '#lib/components/LoadFailure.svelte';
@@ -124,6 +125,11 @@ const total = $derived(
     groups.reduce((count, group) => count + group.items.length, 0),
 );
 const searchable = $derived(!noSearch && total >= SEARCH_FROM);
+// A list with a search keeps its height once used. Not under an error banner:
+// the banner goes once the list loads again, and would leave its room blank.
+const holding = $derived(searchable && !retry);
+/** Whether the list shows every row: its height may hold then. */
+const unfiltered = () => query === '';
 
 // Groups keep their order and their headings; only their items narrow. An empty
 // group always drops out, whether the search emptied it or it arrived that way,
@@ -275,7 +281,8 @@ function pick(picked: T) {
 <!-- Both frames portal out of the band layout and carry the aria-modal and
      data-state pair that $lib/modal.ts matches to suspend swipe and
      pull-to-refresh: the menu is modal for that reason too. With a search,
-     both keep one height, so they do not jump as the list narrows. -->
+     both keep their height once used, so they do not jump as the list
+     narrows. -->
 {#if anchored}
 	<Popover
 		{open}
@@ -287,7 +294,7 @@ function pick(picked: T) {
 	>
 		<Portal {target}>
 			<Popover.Positioner class="z-50">
-				<Popover.Content aria-label={title} class="menu-panel card flex flex-col overflow-hidden w-[max(var(--reference-width),16rem)] max-w-(--available-width) {searchable ? 'h-[min(28rem,var(--available-height))]' : 'max-h-[min(28rem,var(--available-height))]'} border border-surface-200-800 bg-surface-50-950 shadow-lg outline-none">
+				<Popover.Content {@attach holdHeight(open, holding, unfiltered)} aria-label={title} class="menu-panel card flex flex-col overflow-hidden w-[max(var(--reference-width),16rem)] max-w-(--available-width) max-h-[min(var(--held-height,28rem),28rem,var(--available-height))] min-h-[min(var(--held-height,0px),28rem,var(--available-height))] border border-surface-200-800 bg-surface-50-950 shadow-lg outline-none">
 					{#if description}
 						<Popover.Description class="shrink-0 px-4 pt-3 text-xs text-surface-500">{description}</Popover.Description>
 					{/if}
@@ -299,7 +306,7 @@ function pick(picked: T) {
 		</Portal>
 	</Popover>
 {:else}
-	<Sheet bind:open {title} {description} {target} {initialFocusEl} {edge} height={searchable ? 'tall' : 'auto'} scroll={false} bleed footer={multiple ? done : undefined}>
+	<Sheet bind:open {title} {description} {target} {initialFocusEl} {edge} height={holding ? 'tall' : 'auto'} fullList={unfiltered} scroll={false} bleed footer={multiple ? done : undefined}>
 		{@render content()}
 	</Sheet>
 {/if}

@@ -139,6 +139,7 @@ async function undo() {
 	description={m.setlists_tuneCount({ count: items.length })}
 	{initialFocusEl}
 	height="tall"
+	fullList={() => !!library.data && query === ''}
 	scroll={false}
 	bleed
 	{footer}

@@ -126,7 +126,8 @@ function onSearchKey(event: KeyboardEvent) {
 	</div>
 </div>
 
-<Sheet bind:open title={m.partitions_arrangerAdd()} height="tall" scroll={false} {initialFocusEl}>
+<!-- The band has at least one member: none means they are loading. -->
+<Sheet bind:open title={m.partitions_arrangerAdd()} height="tall" fullList={() => members.length > 0 && query === ''} scroll={false} {initialFocusEl}>
 	<input
 		bind:this={searchInput}
 		bind:value={query}

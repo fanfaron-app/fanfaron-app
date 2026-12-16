@@ -17,6 +17,19 @@ Feature: Event types
       And the event type dropdown contains "Rehearsal"
       And the event type dropdown contains "Inter-band"
 
+    @board
+    Scenario Outline: The event type list leaves no blank under its last type
+      Given I am logged in as a board member
+      And the window is <size>
+      And I navigate to the new event page
+      When I open the event type dropdown
+      Then the event type list ends at its bottom edge
+
+      Examples:
+        | size     |
+        | expanded |
+        | compact  |
+
   Rule: Board members assign an event type when creating or editing
 
     @board

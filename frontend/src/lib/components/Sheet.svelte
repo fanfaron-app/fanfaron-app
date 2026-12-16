@@ -2,6 +2,7 @@
 import { X } from '@lucide/svelte';
 import { Dialog, Portal } from '@skeletonlabs/skeleton-svelte';
 import { type Snippet, untrack } from 'svelte';
+import { holdHeight } from '#lib/actions/holdHeight.ts';
 import { closeOnBack } from '#lib/close-on-back.svelte.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { dragToClose, type Edge } from '#lib/sheet-drag.ts';
@@ -24,9 +25,14 @@ interface Props {
     /** Where the focus lands on opening. The first control otherwise, which on
      *  a phone is the drag handle. */
     initialFocusEl?: () => HTMLElement | null;
-    /** `auto` grows with the content; `tall` keeps one height, for a list that
-     *  a search makes longer or shorter as you type. */
+    /** `auto` follows the content. `tall` follows it up to a lower max
+     *  height, and keeps its height once used: for a list that a search
+     *  narrows as you type. */
     height?: 'auto' | 'tall';
+    /** For a `tall` sheet: whether its list shows in full right now, loaded
+     *  and not narrowed by a search. The height only holds from a use while
+     *  it does. */
+    fullList?: () => boolean;
     /** The dialog's width from `medium` up. */
     width?: 'sm' | 'md';
     /** Where the sheet is mounted; the body when unset. A sheet opened from a
@@ -54,6 +60,7 @@ let {
     description,
     initialFocusEl,
     height = 'auto',
+    fullList,
     width = 'md',
     target,
     scroll = true,
@@ -220,9 +227,10 @@ closeOnBack(() => open, dismiss);
 		<Dialog.Backdrop class="sheet-scrim vt-sheet-backdrop fixed inset-0 z-50 bg-surface-950/60" data-visible={shown} />
 		<Dialog.Positioner data-visible={shown} class="vt-sheet fixed inset-0 z-50 flex {edge === 'top' ? 'items-start' : 'items-end'} medium:items-center justify-center medium:p-4">
 			<Dialog.Content
+				{@attach holdHeight(open, shownHeight === 'tall', fullList)}
 				data-edge={edge}
 				inert={!open}
-				class="sheet-panel card relative bg-surface-100-900 shadow-xl w-full {width === 'sm' ? 'medium:max-w-sm' : 'medium:max-w-md'} {edge === 'top' ? 'rounded-t-none pt-[var(--sai-top)] medium:pt-0' : 'rounded-b-none pb-[var(--sai-bottom)] medium:pb-0'} medium:rounded-lg flex flex-col {shownHeight === 'tall' ? 'h-[70vh] medium:h-[min(36rem,80vh)]' : ''} max-h-[85vh] medium:max-h-[80vh]"
+				class="sheet-panel card relative bg-surface-100-900 shadow-xl w-full {width === 'sm' ? 'medium:max-w-sm' : 'medium:max-w-md'} {edge === 'top' ? 'rounded-t-none pt-[var(--sai-top)] medium:pt-0' : 'rounded-b-none pb-[var(--sai-bottom)] medium:pb-0'} medium:rounded-lg flex flex-col {shownHeight === 'tall' ? 'max-h-[min(var(--held-height,70vh),70vh)] min-h-[min(var(--held-height,0px),70vh)] medium:max-h-[min(var(--held-height,36rem),36rem,80vh)] medium:min-h-[min(var(--held-height,0px),36rem,80vh)]' : 'max-h-[85vh] medium:max-h-[80vh]'}"
 			>
 				{#if edge === 'bottom'}
 					{@render handle()}
