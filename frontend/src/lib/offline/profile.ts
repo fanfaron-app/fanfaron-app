@@ -8,6 +8,11 @@
 // the store would mean importing half the app into the storage layer — see
 // `cacheIdentityKnown` in ./identity.
 
+import {
+    getPreference,
+    removePreference,
+    setPreference,
+} from '#lib/device-preferences.ts';
 import type { Fanfare, User } from '#lib/stores/auth.ts';
 
 const PROFILE_KEY = 'auth_profile';
@@ -23,11 +28,7 @@ export async function saveProfile(
     fanfares: Fanfare[],
 ): Promise<void> {
     try {
-        const { Preferences } = await import('@capacitor/preferences');
-        await Preferences.set({
-            key: PROFILE_KEY,
-            value: JSON.stringify({ user, fanfares }),
-        });
+        await setPreference(PROFILE_KEY, JSON.stringify({ user, fanfares }));
     } catch {
         // Never let persistence break auth.
     }
@@ -36,8 +37,7 @@ export async function saveProfile(
 /** The profile from the last session, or null. */
 export async function loadProfile(): Promise<StoredProfile | null> {
     try {
-        const { Preferences } = await import('@capacitor/preferences');
-        const { value } = await Preferences.get({ key: PROFILE_KEY });
+        const value = await getPreference(PROFILE_KEY);
         return value ? (JSON.parse(value) as StoredProfile) : null;
     } catch {
         return null;
@@ -47,8 +47,7 @@ export async function loadProfile(): Promise<StoredProfile | null> {
 /** Forget it, on logout. */
 export async function clearProfile(): Promise<void> {
     try {
-        const { Preferences } = await import('@capacitor/preferences');
-        await Preferences.remove({ key: PROFILE_KEY });
+        await removePreference(PROFILE_KEY);
     } catch {
         // Best-effort.
     }

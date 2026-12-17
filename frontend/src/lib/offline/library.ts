@@ -7,6 +7,11 @@ import {
 import { get, writable } from 'svelte/store';
 import { apiFetch, apiUrl } from '#lib/api.ts';
 import { getConnectionType } from '#lib/capacitor-network.ts';
+import {
+    getPreference,
+    removePreference,
+    setPreference,
+} from '#lib/device-preferences.ts';
 import { warmList } from '#lib/list-query.ts';
 import { activeParam, fetchPiecePage } from '#lib/list-sources.ts';
 import { PDF_ASSET_URLS } from '#lib/pdf.ts';
@@ -107,8 +112,7 @@ function takePending(): QueuedSync | null {
 export async function getOfflineInstruments(
     slug: string,
 ): Promise<string[] | null> {
-    const { Preferences } = await import('@capacitor/preferences');
-    const { value } = await Preferences.get({ key: INSTRUMENTS_PREFIX + slug });
+    const value = await getPreference(INSTRUMENTS_PREFIX + slug);
     if (value == null) return null;
     try {
         return JSON.parse(value) as string[] | null;
@@ -121,34 +125,27 @@ async function setInstrumentsPref(
     slug: string,
     instruments: string[],
 ): Promise<void> {
-    const { Preferences } = await import('@capacitor/preferences');
-    await Preferences.set({
-        key: INSTRUMENTS_PREFIX + slug,
+    await setPreference(
+        INSTRUMENTS_PREFIX + slug,
         // Sorted so the manifest URL — and therefore its cache key — does not
         // depend on the order the chips were tapped in.
-        value: JSON.stringify([...instruments].sort()),
-    });
+        JSON.stringify([...instruments].sort()),
+    );
 }
 
 /** Whether the parts of the pieces the band no longer plays are kept too. */
 export async function getKeepInactive(slug: string): Promise<boolean> {
-    const { Preferences } = await import('@capacitor/preferences');
-    const { value } = await Preferences.get({ key: INACTIVE_PREFIX + slug });
-    return value === '1';
+    return (await getPreference(INACTIVE_PREFIX + slug)) === '1';
 }
 
 async function setKeepInactivePref(slug: string, on: boolean): Promise<void> {
-    const { Preferences } = await import('@capacitor/preferences');
-    if (on) await Preferences.set({ key: INACTIVE_PREFIX + slug, value: '1' });
-    else await Preferences.remove({ key: INACTIVE_PREFIX + slug });
+    if (on) await setPreference(INACTIVE_PREFIX + slug, '1');
+    else await removePreference(INACTIVE_PREFIX + slug);
 }
 
 /** The pieces the last sync saw as inactive, or null before the first one. */
 async function getInactiveSeen(slug: string): Promise<Set<string> | null> {
-    const { Preferences } = await import('@capacitor/preferences');
-    const { value } = await Preferences.get({
-        key: INACTIVE_SEEN_PREFIX + slug,
-    });
+    const value = await getPreference(INACTIVE_SEEN_PREFIX + slug);
     if (value == null) return null;
     try {
         return new Set(JSON.parse(value) as string[]);
@@ -158,23 +155,19 @@ async function getInactiveSeen(slug: string): Promise<Set<string> | null> {
 }
 
 async function setInactiveSeen(slug: string, ids: string[]): Promise<void> {
-    const { Preferences } = await import('@capacitor/preferences');
-    await Preferences.set({
-        key: INACTIVE_SEEN_PREFIX + slug,
-        value: JSON.stringify([...ids].sort()),
-    });
+    await setPreference(
+        INACTIVE_SEEN_PREFIX + slug,
+        JSON.stringify([...ids].sort()),
+    );
 }
 
 /** The version of the piece lists that the last warm saved, or null. */
 async function getListsSeen(slug: string): Promise<string | null> {
-    const { Preferences } = await import('@capacitor/preferences');
-    const { value } = await Preferences.get({ key: LISTS_SEEN_PREFIX + slug });
-    return value;
+    return getPreference(LISTS_SEEN_PREFIX + slug);
 }
 
 async function setListsSeen(slug: string, version: string): Promise<void> {
-    const { Preferences } = await import('@capacitor/preferences');
-    await Preferences.set({ key: LISTS_SEEN_PREFIX + slug, value: version });
+    await setPreference(LISTS_SEEN_PREFIX + slug, version);
 }
 
 /** Whether the device holds the piece lists of a band, as the last warm
@@ -236,9 +229,8 @@ async function dropLibrary(slug: string): Promise<void> {
     await setInstrumentsPref(slug, []);
     await setKeepAll(slug, false);
     await setKeepInactivePref(slug, false);
-    const { Preferences } = await import('@capacitor/preferences');
-    await Preferences.remove({ key: INACTIVE_SEEN_PREFIX + slug });
-    await Preferences.remove({ key: LISTS_SEEN_PREFIX + slug });
+    await removePreference(INACTIVE_SEEN_PREFIX + slug);
+    await removePreference(LISTS_SEEN_PREFIX + slug);
     libraryOffline.set({
         slug,
         enabled: false,
