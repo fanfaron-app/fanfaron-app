@@ -34,6 +34,8 @@
 		<meta property="og:image:alt" content="Le logo de Fanfaron.app" />
 		<meta property="og:locale" content="fr_FR" />
 		<meta name="twitter:card" content="summary_large_image" />
+		<!-- The screen shown until the app has drawn its first page. -->
+		<link rel="stylesheet" href="%sveltekit.assets%/boot.css" />
 		<!-- Blocking on purpose: they set the theme and the language before the
 		     first paint. The language is what decides whether a browser offers
 		     to translate the page. -->
@@ -44,6 +46,15 @@
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
+		<!-- Shown until the app has drawn its first page, where the screen would
+		     otherwise stay blank for as long as the app's code takes to arrive:
+		     seconds on a slow network. Outside the app's own element, which
+		     SvelteKit fills; markAppStarted takes it away. The drawing is the one
+		     of icon.svg. -->
+		<div id="boot">
+			<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#F2B233" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="5.5"/><circle cx="16" cy="8" r="5.5"/><circle cx="16" cy="8" r="2.2"/><path d="M4.56 20.29 12.29 12.56"/><path d="M6.98 21.4 13.4 14.98"/></svg>
+			<div class="boot-track" role="progressbar" aria-label="Fanfaron.app"><div class="boot-bar"></div></div>
+		</div>
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>

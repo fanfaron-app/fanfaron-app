@@ -121,6 +121,9 @@
         notice.appendChild(title);
         notice.appendChild(body);
         document.body.appendChild(notice);
+        // The app never starts, so nothing else takes away its loading screen.
+        var boot = document.getElementById('boot');
+        if (boot) boot.parentNode.removeChild(boot);
     }
 
     if (isSupported()) return;
