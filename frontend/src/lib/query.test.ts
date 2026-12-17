@@ -12,8 +12,10 @@ import { forgetPersisted, restoredFromDevice } from '#lib/offline/persister.ts';
 import {
     ApiError,
     apiQuery,
+    DeviceCopyError,
     ensureDetail,
     fetchDetail,
+    fetchFresh,
     fetchServerFirst,
     followUp,
     loadDetail,
@@ -23,11 +25,18 @@ import {
     queryErrorMessage,
     retryQuery,
     serverData,
+    serverDataFailed,
     startDetail,
     warmQuery,
 } from './query';
 
 vi.mock('#lib/api.ts', () => ({ apiFetch: vi.fn() }));
+const { legacyServed } = vi.hoisted(() => ({
+    legacyServed: new Set<string>(),
+}));
+vi.mock('#lib/offline/legacy.ts', () => ({
+    servedFromLegacy: (path: string) => legacyServed.has(path),
+}));
 vi.mock('#lib/offline/persister.ts', async (importOriginal) => ({
     ...(await importOriginal<typeof import('#lib/offline/persister.ts')>()),
     forgetPersisted: vi.fn(async () => {}),
@@ -225,19 +234,114 @@ describe('ensureDetail', () => {
     });
 });
 
-describe('fetchDetail', () => {
-    it('never takes the copy saved on the device', async () => {
+describe('fetchDetail offline', () => {
+    const lost = () => {
+        throw new TypeError('Failed to fetch');
+    };
+
+    it('hands over the copy the server sent in this session', async () => {
+        const key = qk.expense('brass', 'off-1');
+        queryClient.setQueryData(key, { amount: 54 }, { updatedAt: 0 });
+        vi.mocked(apiFetch).mockImplementation(async () => lost());
+        expect(
+            await fetchDetail(key, '/api/fanfare/brass/expenses/off-1'),
+        ).toEqual({ amount: 54 });
+        vi.mocked(apiFetch).mockReset();
+    });
+
+    it('never hands over a copy restored from the device', async () => {
+        const key = qk.expense('brass', 'off-2');
+        queryClient.setQueryData(key, { amount: 54 }, { updatedAt: 0 });
+        vi.mocked(apiFetch).mockImplementation(async () => lost());
+        vi.mocked(restoredFromDevice).mockReturnValue(true);
+        await expect(
+            fetchDetail(key, '/api/fanfare/brass/expenses/off-2'),
+        ).rejects.toBeInstanceOf(TypeError);
+        vi.mocked(restoredFromDevice).mockReturnValue(false);
+        vi.mocked(apiFetch).mockReset();
+    });
+});
+
+describe('fetchDetail and a copy kept by an older version', () => {
+    it('never fills a form from it', async () => {
+        const key = qk.piece('brass', 'legacy-1');
+        const path = '/api/fanfare/brass/pieces/legacy-1';
+        vi.mocked(apiFetch).mockImplementationOnce(async () => {
+            legacyServed.add(path);
+            return new Response(JSON.stringify({ title: 'Old' }));
+        });
+        await expect(fetchDetail(key, path)).rejects.toBeInstanceOf(
+            DeviceCopyError,
+        );
+        legacyServed.clear();
+    });
+});
+
+describe('ensureDetail offline', () => {
+    it('hands over an invalidated copy, even one restored from the device', async () => {
+        // A read page: any copy beats the offline error.
+        const key = qk.event('brass', 'off-3');
+        queryClient.setQueryData(key, { name: 'Parade' });
+        await queryClient.invalidateQueries({
+            queryKey: key,
+            refetchType: 'none',
+        });
+        vi.mocked(apiFetch).mockRejectedValue(new TypeError('Failed to fetch'));
+        vi.mocked(restoredFromDevice).mockReturnValue(true);
+        expect(
+            await ensureDetail(key, '/api/fanfare/brass/events/off-3'),
+        ).toEqual({ name: 'Parade' });
+        vi.mocked(restoredFromDevice).mockReturnValue(false);
+        vi.mocked(apiFetch).mockReset();
+    });
+});
+
+describe('fetchFresh', () => {
+    it('waits for the server over a copy restored from the device', async () => {
         // An edit page seeds its form from it once: an old copy would undo,
         // once saved, the changes made since.
-        const key = qk.expense('brass', 'x1');
+        const queryKey = qk.expense('brass', 'fresh-1');
+        queryClient.setQueryData(queryKey, { amount: 12 });
+        vi.mocked(restoredFromDevice).mockReturnValueOnce(true);
+        const data = await fetchFresh({
+            queryKey,
+            queryFn: async () => ({ amount: 54 }),
+        });
+        expect(data).toEqual({ amount: 54 });
+    });
+
+    it('answers with a fresh copy the server sent', async () => {
+        const queryKey = qk.expense('brass', 'fresh-2');
+        queryClient.setQueryData(queryKey, { amount: 12 });
+        const queryFn = vi.fn(async () => ({ amount: 54 }));
+        expect(await fetchFresh({ queryKey, queryFn })).toEqual({ amount: 12 });
+        expect(queryFn).not.toHaveBeenCalled();
+    });
+
+    it('rejects rather than answer with the copy', async () => {
+        const queryKey = qk.expense('brass', 'fresh-3');
+        queryClient.setQueryData(queryKey, { amount: 12 });
+        vi.mocked(restoredFromDevice).mockReturnValueOnce(true);
+        await expect(
+            fetchFresh({
+                queryKey,
+                queryFn: async () => {
+                    throw new ApiError(404);
+                },
+            }),
+        ).rejects.toEqual(new ApiError(404));
+    });
+
+    it('leaves the options of the query as they are', async () => {
+        // Its later refreshes use them: they must still save the data.
+        const queryKey = qk.expense('brass', 'fresh-4');
         vi.mocked(apiFetch).mockResolvedValueOnce(
             new Response(JSON.stringify({ amount: 54 })),
         );
-        expect(
-            await fetchDetail(key, '/api/fanfare/brass/expenses/x1'),
-        ).toEqual({ amount: 54 });
-        const query = queryClient.getQueryCache().find({ queryKey: key });
-        expect(query?.options.persister).toBeUndefined();
+        await fetchDetail(queryKey, '/api/fanfare/brass/expenses/fresh-4');
+        const query = queryClient.getQueryCache().find({ queryKey });
+        expect(query?.options.persister).toBe(persister.persisterFn);
+        expect(query?.options.retry).toBe(retryQuery);
     });
 });
 
@@ -259,11 +363,38 @@ describe('serverData', () => {
         vi.mocked(restoredFromDevice).mockReturnValue(false);
     });
 
-    it('hands over the copy once the refresh failed, as offline', () => {
+    it('never hands over the copy, even once the refresh failed', () => {
         vi.mocked(restoredFromDevice).mockReturnValue(true);
         const failed = { data: ['tuba'], isFetching: false, isError: true };
-        expect(serverData(failed, key)).toEqual(['tuba']);
+        expect(serverData(failed, key)).toBeUndefined();
         vi.mocked(restoredFromDevice).mockReturnValue(false);
+    });
+});
+
+describe('serverDataFailed', () => {
+    const key = qk.instruments('brass');
+    const failed = { data: undefined, isFetching: false, isError: true };
+
+    it('says so when the server could not be reached and nothing came', () => {
+        expect(serverDataFailed(failed, key)).toBe(true);
+    });
+
+    it('says so when the only data is a copy restored from the device', () => {
+        vi.mocked(restoredFromDevice).mockReturnValue(true);
+        expect(serverDataFailed({ ...failed, data: ['tuba'] }, key)).toBe(true);
+        vi.mocked(restoredFromDevice).mockReturnValue(false);
+    });
+
+    it('not while the request is retried', () => {
+        expect(serverDataFailed({ ...failed, isFetching: true }, key)).toBe(
+            false,
+        );
+    });
+
+    it('not when a failed refresh left what the server answered before', () => {
+        expect(serverDataFailed({ ...failed, data: ['tuba'] }, key)).toBe(
+            false,
+        );
     });
 });
 

@@ -65,12 +65,16 @@ $effect(() => {
     if (updated.current) return followUpdate();
 });
 
-/** Reload every query and every load, for pages drawn from the offline cache. */
+/** Reload the queries on screen and every load, for pages drawn from the
+ *  offline cache. */
 function revalidate(): void {
-    // Queries first (marks every entry stale), then the loaders: pages that
-    // still read `data.x` from a load only refresh on refreshAll, and their
-    // fetchQuery would otherwise be served the entry it just cached.
-    queryClient.invalidateQueries();
+    // Queries first (marks them stale), then the loaders: pages that still
+    // read `data.x` from a load only refresh on refreshAll, and their
+    // fetchQuery would otherwise be served the entry it just cached. Only the
+    // queries on screen: the others refresh once stale, when next shown. An
+    // invalidated detail reads as changed by a write, and opening it offline
+    // would drop its copy (startDetail).
+    queryClient.invalidateQueries({ type: 'active' });
     refreshAll();
 }
 

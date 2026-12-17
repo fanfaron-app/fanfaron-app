@@ -87,6 +87,10 @@ async function openCategory(page: Page, name: string): Promise<void> {
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue(name);
 }
 
+When('I open the category {string}', async ({ page }, name: string) => {
+    await openCategory(page, name);
+});
+
 When(
     'I add the category {string} at {string}',
     async ({ page }, name: string, rate: string) => {

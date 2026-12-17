@@ -3,6 +3,7 @@ import { createMutation, createQuery } from '@tanstack/svelte-query';
 import { untrack } from 'svelte';
 import { apiFetch } from '#lib/api.ts';
 import InstrumentRow from '#lib/components/InstrumentRow.svelte';
+import LoadFailure from '#lib/components/LoadFailure.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import PickerField from '#lib/components/PickerField.svelte';
 import { rejectWrite, writeErrorMessage } from '#lib/errors.ts';
@@ -11,7 +12,7 @@ import { INSTRUMENT_KINDS, instrumentKindLabel } from '#lib/instruments.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { instrumentsOptions } from '#lib/queries/instruments.ts';
-import { qk, serverData } from '#lib/query.ts';
+import { qk, serverData, serverDataFailed } from '#lib/query.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
@@ -44,6 +45,12 @@ let availableKinds = $derived(
 let seeded = false;
 const confirmed = $derived(
     serverData(
+        instrumentsQuery,
+        instrumentsOptions(page.params.slug as string).queryKey,
+    ),
+);
+const failed = $derived(
+    serverDataFailed(
         instrumentsQuery,
         instrumentsOptions(page.params.slug as string).queryKey,
     ),
@@ -116,7 +123,9 @@ function handleSubmit(e: SubmitEvent) {
 <PageHeader title={m.instruments_addInstrument()} backHref={`/fanfare/${page.params.slug}/settings/instruments`} />
 
 <section class="space-y-4">
-	{#if !loading && availableKinds.length === 0}
+	{#if failed}
+		<LoadFailure retry={() => instrumentsQuery.refetch()} />
+	{:else if !loading && availableKinds.length === 0}
 		<div class="card preset-filled-surface-100-900 p-6 text-center">
 			<p class="text-surface-500">{m.instruments_allActivated()}</p>
 		</div>

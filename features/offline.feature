@@ -396,6 +396,24 @@ Feature: Offline access
       When the server answers again
       Then the text "Night Rehearsal" appears without leaving the page
 
+  Rule: A form starts from what the server holds
+
+    A form opened after the app was launched again starts from the server,
+    never from the copy kept on the device. That copy may be days old, and
+    saving a form filled from it would undo the changes made since. With no
+    network, the form says it needs one.
+
+    @board
+    Scenario: A form opened after launching the app again offline waits for the network
+      Given the band has the category "Meals" at "50%"
+      And I am logged in as a board member
+      And I open the expense-categories settings page
+      And I open the category "Meals"
+      And the app is kept on this device
+      When I go offline
+      And I launch the app again
+      Then the failure blames the network
+
   Rule: A server that is down reads as offline, even when a proxy answers for it
 
     The app reaches the server through a proxy. When the server is down, for a

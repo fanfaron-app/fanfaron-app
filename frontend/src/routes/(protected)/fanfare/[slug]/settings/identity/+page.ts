@@ -11,6 +11,6 @@ export async function load({
     parent: () => Promise<unknown>;
 }) {
     await parent();
-    const { fanfare } = await loadBand(params.slug, true);
+    const { fanfare } = await loadBand(params.slug, true, true);
     return { fanfare };
 }

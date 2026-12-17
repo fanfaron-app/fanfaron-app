@@ -1,168 +1,63 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch, isGatewayFailure, ServerDownError } from '#lib/api.ts';
-import { readResponse, writeResponse } from '#lib/offline/cache.ts';
+import { readLegacyResponse } from '#lib/offline/legacy.ts';
 import {
     confirmConnected,
+    reportAnswered,
     setClientOutdated,
     setReachable,
 } from '#lib/stores/network.ts';
 
-vi.mock('#lib/offline/cache.ts', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('#lib/offline/cache.ts')>()),
-    readResponse: vi.fn(async () => ({
-        body: '[]',
-        contentType: 'application/json',
-        cachedAt: 0,
-    })),
-    writeResponse: vi.fn(async () => {}),
-}));
 vi.mock('#lib/session-id.ts', () => ({ getSessionId: async () => null }));
-vi.mock('#lib/offline/identity.ts', () => ({
-    requestOwner: vi.fn(async () => ({ id: 'ann', clears: 0 })),
+vi.mock('#lib/offline/legacy.ts', () => ({
+    answeredByServer: vi.fn(),
+    readLegacyResponse: vi.fn(async () => null),
 }));
 // The real store would carry "unreachable" from one test to the next.
 vi.mock('#lib/stores/network.ts', () => ({
     confirmConnected: vi.fn(),
     connectivityEpoch: () => 0,
+    reportAnswered: vi.fn(),
     setClientOutdated: vi.fn(),
     setMaintenance: vi.fn(),
     setReachable: vi.fn(),
 }));
 
-/** Let the cache write that apiFetch starts without waiting for it to finish. */
-function settled(): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve));
-}
-
-describe('apiFetch offline cache', () => {
+describe('apiFetch with no network', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
     afterEach(() => {
         vi.unstubAllGlobals();
-        vi.mocked(readResponse).mockClear();
-        vi.mocked(writeResponse).mockClear();
     });
 
-    it('answers from the cache when the server cannot be reached', async () => {
+    it('fails a read, and reports the server out of reach', async () => {
+        const lost = new TypeError('Failed to fetch');
+        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(lost));
+
+        await expect(apiFetch('/api/events')).rejects.toBe(lost);
+        expect(setReachable).toHaveBeenCalledWith(false);
+    });
+
+    it('answers a read of a library an older version kept', async () => {
         vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError()));
+        vi.mocked(readLegacyResponse).mockResolvedValueOnce(Response.json([]));
 
-        const response = await apiFetch('/api/events');
+        const response = await apiFetch('/api/fanfare/brass/pieces/p1');
 
-        expect(readResponse).toHaveBeenCalledWith('/api/events');
+        expect(readLegacyResponse).toHaveBeenCalledWith(
+            '/api/fanfare/brass/pieces/p1',
+        );
         expect(response.ok).toBe(true);
     });
 
-    it('never answers the public config from the cache', async () => {
-        // A stale copy once said SMS login was off after it was switched on.
+    it('never answers a write from what an older version kept', async () => {
         vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError()));
 
-        await expect(apiFetch('/api/config')).rejects.toThrow(TypeError);
-        expect(readResponse).not.toHaveBeenCalled();
-    });
-
-    it('stores what it fetched for later', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([])));
-
-        await apiFetch('/api/events');
-        await settled();
-
-        expect(writeResponse).toHaveBeenCalledWith(
-            '/api/events',
-            '[]',
-            'application/json',
-            expect.any(Promise),
-        );
-        // The cache owner is taken when the request is sent.
-        expect(await vi.mocked(writeResponse).mock.calls[0][3]).toEqual({
-            id: 'ann',
-            clears: 0,
-        });
-    });
-
-    it.each([
-        '/api/auth/events?filter=upcoming&limit=20',
-        '/api/auth/announcements',
-        '/api/auth/pieces?limit=20&active=true',
-        '/api/auth/setlists',
-        '/api/auth/activity',
-        '/api/auth/expenses?status=PENDING',
-        '/api/auth/expenses/by-musician',
-        '/api/auth/expenses/by-event?limit=20',
-    ])('keeps %s, a list of the all-bands view', async (path) => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([])));
-
-        await apiFetch(path);
-        await settled();
-
-        expect(writeResponse).toHaveBeenCalledWith(
-            path,
-            '[]',
-            'application/json',
-            expect.any(Promise),
-        );
-    });
-
-    it('answers a list of the all-bands view from the cache', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError()));
-
-        const response = await apiFetch('/api/auth/pieces');
-
-        expect(readResponse).toHaveBeenCalledWith('/api/auth/pieces');
-        expect(await response.text()).toBe('[]');
-    });
-
-    it.each([
-        '/api/auth/me',
-        '/api/auth/badge-counts',
-        '/api/auth/profile/export',
-        '/api/auth/events-of-a-new-route',
-        '/api/auth/expenses/by-month',
-    ])('never caches %s, which is not a list', async (path) => {
-        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError()));
-
-        await expect(apiFetch(path)).rejects.toThrow(TypeError);
-        expect(readResponse).not.toHaveBeenCalled();
-    });
-
-    it.each([
-        '/api/fanfare/brass/pieces?limit=20&search=march',
-        '/api/auth/pieces?search=march&limit=20',
-    ])('never stores the search %s', async (path) => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([])));
-
-        await apiFetch(path);
-        await settled();
-
-        expect(writeResponse).not.toHaveBeenCalled();
-    });
-
-    it('never answers a search from the cache', async () => {
-        // A copy stored before searches were left out is never refreshed.
-        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError()));
-
-        await expect(apiFetch('/api/auth/pieces?search=march')).rejects.toThrow(
-            TypeError,
-        );
-        expect(readResponse).not.toHaveBeenCalled();
-    });
-
-    it('stores a list with an empty search', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([])));
-
-        await apiFetch('/api/fanfare/brass/pieces?limit=6&search=');
-        await settled();
-
-        expect(writeResponse).toHaveBeenCalled();
-    });
-
-    it('never stores the public config', async () => {
-        vi.stubGlobal(
-            'fetch',
-            vi.fn().mockResolvedValue(Response.json({ sms_enabled: true })),
-        );
-
-        await apiFetch('/api/config');
-        await settled();
-
-        expect(writeResponse).not.toHaveBeenCalled();
+        await expect(
+            apiFetch('/api/fanfare/brass/pieces', { method: 'POST' }),
+        ).rejects.toBeInstanceOf(TypeError);
+        expect(readLegacyResponse).not.toHaveBeenCalled();
     });
 });
 
@@ -198,23 +93,13 @@ describe('apiFetch with a server down behind a proxy', () => {
         vi.unstubAllGlobals();
     });
 
-    it('answers a read from the cache, and reports the server down', async () => {
+    it('fails a read like a lost network, and reports the server down', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(badGateway()));
-
-        const response = await apiFetch('/api/events');
-
-        expect(response.ok).toBe(true);
-        expect(readResponse).toHaveBeenCalledWith('/api/events');
-        expect(confirmConnected).toHaveBeenCalledWith(0);
-        expect(setReachable).toHaveBeenCalledWith(false);
-        expect(setReachable).not.toHaveBeenCalledWith(true);
-    });
-
-    it('fails like a lost network when nothing is cached', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(badGateway()));
-        vi.mocked(readResponse).mockResolvedValueOnce(null);
 
         await expect(apiFetch('/api/events')).rejects.toThrow(ServerDownError);
+        expect(confirmConnected).toHaveBeenCalledWith(0);
+        expect(setReachable).toHaveBeenCalledWith(false);
+        expect(reportAnswered).not.toHaveBeenCalled();
     });
 
     it('fails a write like a lost network', async () => {
@@ -223,7 +108,6 @@ describe('apiFetch with a server down behind a proxy', () => {
         await expect(
             apiFetch('/api/events', { method: 'POST' }),
         ).rejects.toThrow(ServerDownError);
-        expect(readResponse).not.toHaveBeenCalled();
     });
 
     it('passes on a refusal from the server itself', async () => {
@@ -237,7 +121,7 @@ describe('apiFetch with a server down behind a proxy', () => {
         const response = await apiFetch('/api/auth/login', { method: 'POST' });
 
         expect(response.status).toBe(503);
-        expect(setReachable).toHaveBeenCalledWith(true);
+        expect(reportAnswered).toHaveBeenCalled();
         expect(setReachable).not.toHaveBeenCalledWith(false);
     });
 });

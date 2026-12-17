@@ -74,6 +74,33 @@ export function setReachable(value: boolean): void {
     if (get(reachableState) !== value) reachableState.set(value);
 }
 
+/** Asks the reachability probe to check the server at once. Set by the probe
+ *  while it runs. */
+let probeNow: (() => void) | null = null;
+
+/** Register the probe's check; returns a function that removes it. */
+export function setProbeNow(check: () => void): () => void {
+    probeNow = check;
+    return () => {
+        if (probeNow === check) probeNow = null;
+    };
+}
+
+/**
+ * Report that the server answered a request.
+ *
+ * While the server is believed unreachable, this asks the probe to check at
+ * once, and leaves the outage to it. The probe reloads what was read during
+ * the outage. A response here, such as a retry that lands once the server is
+ * back, would end the outage without that reload. With no probe running, the
+ * response ends the outage itself.
+ */
+export function reportAnswered(): void {
+    if (get(reachableState)) return;
+    if (probeNow) probeNow();
+    else reachableState.set(true);
+}
+
 /**
  * A response vouching for the interface itself, not just for the server.
  *

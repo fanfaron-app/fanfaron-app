@@ -1,8 +1,17 @@
 import { error, redirect } from '@sveltejs/kit';
 import type { PersistedQuery } from '@tanstack/query-persist-client-core';
 import { hashKey, isCancelledError } from '@tanstack/svelte-query';
-import { forgetPersisted } from '#lib/offline/persister.ts';
-import { ApiError, apiQuery, persister, qk, queryClient } from '#lib/query.ts';
+import { servedFromLegacy } from '#lib/offline/legacy.ts';
+import { forgetPersisted, restoredFromDevice } from '#lib/offline/persister.ts';
+import {
+    ApiError,
+    apiQuery,
+    DeviceCopyError,
+    fetchFresh,
+    persister,
+    qk,
+    queryClient,
+} from '#lib/query.ts';
 import { invalidate } from '$app/navigation';
 
 /** Statuses by which the server says the user has no access to the band. */
@@ -26,9 +35,25 @@ interface RawContext {
     other_instruments: { id: string; kind: string }[];
 }
 
+/** The bands whose context in the cache is the copy saved on the device,
+ *  which the server has not confirmed yet. */
+const unconfirmed = new Set<string>();
+
+/** Whether the context of a band in the cache is a copy kept on the device,
+ *  which the server has not confirmed: saved by this version of the app, or
+ *  kept by an older one (legacy.ts). */
+function fromDevice(slug: string): boolean {
+    return (
+        unconfirmed.has(slug) ||
+        restoredFromDevice(hashKey(qk.fanfare(slug))) ||
+        servedFromLegacy(`/api/fanfare/${slug}`)
+    );
+}
+
 /** Fetch the context of a band. Throws ApiError on a non-ok status. */
 async function fetchContext(slug: string): Promise<RawContext> {
     const data = await apiQuery<RawContext>(`/api/fanfare/${slug}`);
+    unconfirmed.delete(slug);
     return {
         fanfare: data.fanfare,
         musician: data.musician,
@@ -54,6 +79,7 @@ function contextQuery(slug: string) {
 
 /** Forget the context of a band, also the copy saved on the device. */
 function forget(slug: string): void {
+    unconfirmed.delete(slug);
     queryClient.removeQueries({ queryKey: qk.fanfare(slug), exact: true });
     void forgetPersisted(hashKey(qk.fanfare(slug)));
 }
@@ -72,6 +98,7 @@ async function restoreSaved(slug: string): Promise<FanfareContext | undefined> {
     // Another load may have filled the cache meanwhile: its copy wins.
     const current = queryClient.getQueryData<FanfareContext>(key);
     if (current !== undefined || entry === undefined) return current;
+    unconfirmed.add(slug);
     return queryClient.setQueryData<FanfareContext>(
         key,
         entry.state.data as FanfareContext,
@@ -110,11 +137,14 @@ function revalidate(slug: string, cached: FanfareContext): void {
  * a visit after something invalidated the cached context.
  *
  * Throws ApiError when the server answers with an error. Any other error means
- * the server could not be reached and nothing is cached.
+ * the server could not be reached and nothing is cached. `forForm` never
+ * answers with the copy saved on the device: a form seeded from it would send
+ * the old values back.
  */
 export async function loadFanfareContext(
     slug: string,
     refresh: boolean,
+    forForm = false,
 ): Promise<FanfareContext> {
     const key = qk.fanfare(slug);
     const cached = queryClient.getQueryData<FanfareContext>(key);
@@ -132,37 +162,38 @@ export async function loadFanfareContext(
             return saved;
         }
     }
-    // A refresh with nothing in memory never takes the saved copy either:
-    // the caller reads the answer of the server right after.
-    const options =
-        refresh && !cached
-            ? { ...contextQuery(slug), persister: undefined }
-            : contextQuery(slug);
     try {
-        return await queryClient.fetchQuery(options);
+        // Never the copy saved on the device: a refresh is read right after,
+        // and the first visit restored it above already.
+        const context = await fetchFresh(contextQuery(slug));
+        if (forForm && fromDevice(slug)) throw new DeviceCopyError();
+        return context;
     } catch (err) {
         // A write that changed the context cancels the read in flight, whose
         // answer predates it. Ask again.
-        if (isCancelledError(err)) return loadFanfareContext(slug, true);
+        if (isCancelledError(err)) {
+            return loadFanfareContext(slug, true, forForm);
+        }
         if (err instanceof ApiError) {
             forget(slug);
             throw err;
         }
         // Unreachable server: the copy in memory beats an error screen.
-        if (cached) return cached;
+        if (cached && !(forForm && fromDevice(slug))) return cached;
         throw err;
     }
 }
 
 /** The context of a band, for a load. A server error sends the user home, as
  *  a band they cannot open does; an unreachable server shows the offline
- *  error. */
+ *  error. `forForm` as for loadFanfareContext. */
 export async function loadBand(
     slug: string,
     refresh: boolean,
+    forForm = false,
 ): Promise<FanfareContext> {
     try {
-        return await loadFanfareContext(slug, refresh);
+        return await loadFanfareContext(slug, refresh, forForm);
     } catch (err) {
         if (err instanceof ApiError) {
             throw redirect(302, '/fanfare/all/activity');

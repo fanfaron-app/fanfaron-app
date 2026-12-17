@@ -9,6 +9,7 @@ import {
 import {
     offline,
     reachable,
+    reportAnswered,
     setConnected,
     setReachable,
 } from './stores/network';
@@ -22,13 +23,17 @@ vi.mock('#lib/capacitor-app.ts', () => ({
     },
 }));
 
-vi.mock('#lib/api.ts', async () => {
+vi.mock('#lib/api.ts', async (importOriginal) => {
     const network = await import('./stores/network');
+    const { isGatewayFailure } =
+        await importOriginal<typeof import('#lib/api.ts')>();
     return {
         apiUrl: (path: string) => `https://api.test${path}`,
+        DEADLINE_DEFAULT: 15_000,
+        isGatewayFailure,
         withDeadline: () => new AbortController().signal,
         // The real one does more, but this is the part the probe relies on.
-        handleResponseSignals: () => network.setReachable(true),
+        handleResponseSignals: () => network.reportAnswered(),
     };
 });
 
@@ -86,6 +91,19 @@ describe('startReachabilityProbe', () => {
         // Nothing more once it is back.
         await vi.advanceTimersByTimeAsync(60_000);
         expect(fetchMock).toHaveBeenCalledOnce();
+    });
+
+    it('counts a refusal from the app itself as an answer', async () => {
+        // nginx limiting the rate: the server is there.
+        fetchMock.mockResolvedValue(
+            new Response('<html>429</html>', {
+                status: 429,
+                headers: { 'content-type': 'text/html' },
+            }),
+        );
+        setReachable(false);
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(get(reachable)).toBe(true);
     });
 
     it('does not count a proxy answering for a backend that is down', async () => {
@@ -156,6 +174,58 @@ describe('startReachabilityProbe', () => {
         setReachable(false);
         await vi.advanceTimersByTimeAsync(60_000);
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('a response while the server is believed unreachable', () => {
+    it('makes the probe check at once, which reloads the pages', async () => {
+        // A retry that lands once the server is back: the pages read during
+        // the outage still get their reload.
+        fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+        setReachable(false);
+        reportAnswered();
+        expect(get(reachable)).toBe(false);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fetchMock).toHaveBeenCalledOnce();
+        expect(get(reachable)).toBe(true);
+        expect(onRecovery).toHaveBeenCalledOnce();
+    });
+
+    it('probes again at once when it came during a probe that failed', async () => {
+        // The probe waits on a server that is down, which comes back meanwhile.
+        let fail: (reason: Error) => void = () => {};
+        fetchMock.mockImplementationOnce(
+            () =>
+                new Promise((_, reject) => {
+                    fail = reject;
+                }),
+        );
+        fetchMock.mockResolvedValue(new Response(null, { status: 200 }));
+        setReachable(false);
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(fetchMock).toHaveBeenCalledOnce();
+        reportAnswered();
+        fail(new Error('Deadline'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(get(reachable)).toBe(true);
+        expect(onRecovery).toHaveBeenCalledOnce();
+    });
+
+    it('ends the outage itself when no probe runs', () => {
+        stop();
+        setReachable(false);
+        reportAnswered();
+        expect(get(reachable)).toBe(true);
+    });
+
+    it('waits for the online event when the OS reports no network', async () => {
+        setConnected(false);
+        setReachable(false);
+        reportAnswered();
+        await vi.advanceTimersByTimeAsync(PROBE_MAX_DELAY_MS);
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(get(reachable)).toBe(false);
     });
 });
 

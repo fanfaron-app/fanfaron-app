@@ -174,7 +174,8 @@ const serwist = new Serwist({
         // fetches it exactly as it would without a worker. That is stronger than
         // a NetworkOnly route: nothing can end up in a cache by accident, and
         // cookie-authenticated API responses in particular stay out of shared
-        // storage. `apiFetch` owns that caching, in IndexedDB.
+        // storage. The saved queries keep the data offline, in IndexedDB
+        // (offline/persister.ts).
         { matcher: isNavigation, handler: new NetworkOnly() },
     ],
     fallbacks: {

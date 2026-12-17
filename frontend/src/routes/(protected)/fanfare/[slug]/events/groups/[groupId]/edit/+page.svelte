@@ -22,6 +22,7 @@ import Avatar from '#lib/components/Avatar.svelte';
 import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 import FieldSaveState from '#lib/components/FieldSaveState.svelte';
 import FileDropzone from '#lib/components/FileDropzone.svelte';
+import LoadFailure from '#lib/components/LoadFailure.svelte';
 import OrganizerChip from '#lib/components/OrganizerChip.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import PickerField from '#lib/components/PickerField.svelte';
@@ -49,6 +50,7 @@ import {
     invalidateSection,
     queryClient,
     serverData,
+    serverDataFailed,
 } from '#lib/query.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { offline } from '#lib/stores/network.ts';
@@ -79,6 +81,9 @@ const group = $derived(groupQuery.data);
 // What the server holds: never a copy saved on the device days ago.
 const confirmed = $derived(
     serverData(groupQuery, eventGroupOptions(slug, groupId).queryKey),
+);
+const failed = $derived(
+    serverDataFailed(groupQuery, eventGroupOptions(slug, groupId).queryKey),
 );
 const canManage = $derived(group?.can_manage ?? false);
 
@@ -449,7 +454,9 @@ const headerActions = $derived<HeaderAction[]>(
 
 <PageHeader title={m.eventGroups_editHeading()} subtitle={group?.name ?? null} actions={headerActions} backHref={groupHref} />
 
-{#if groupQuery.isPending || !saved}
+{#if failed && !saved}
+	<LoadFailure retry={() => groupQuery.refetch()} />
+{:else if groupQuery.isPending || !saved}
 	<SkeletonList count={1} lines={6} />
 {:else}
 	<!-- No Save button: each change is saved on its own (see AutoSaver).

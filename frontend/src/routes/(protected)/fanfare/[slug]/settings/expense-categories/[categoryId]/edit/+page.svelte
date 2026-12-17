@@ -13,7 +13,7 @@ import { featureAvailable } from '#lib/features.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { expenseCategoriesOptions } from '#lib/queries/expense-categories.ts';
-import { qk, serverData } from '#lib/query.ts';
+import { qk, serverData, serverDataFailed } from '#lib/query.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
@@ -47,6 +47,9 @@ const category = $derived(
 // What the server holds: never a copy saved on the device days ago.
 const confirmed = $derived(
     serverData(categoriesQuery, expenseCategoriesOptions(slug).queryKey),
+);
+const failed = $derived(
+    serverDataFailed(categoriesQuery, expenseCategoriesOptions(slug).queryKey),
 );
 
 // Seed the form once. A plain (non-reactive) flag rather than $state: a later
@@ -131,10 +134,10 @@ function handleSubmit(e: SubmitEvent) {
 <PageHeader title={category?.name ?? m.settings_expenseCategories()} backHref={listHref} />
 
 <section class="space-y-6">
-	{#if categoriesQuery.isPending || (categoriesQuery.data && !confirmed)}
-		<SkeletonList count={2} lines={1} />
-	{:else if categoriesQuery.isError && !categoriesQuery.data}
+	{#if failed}
 		<LoadFailure retry={() => categoriesQuery.refetch()} />
+	{:else if categoriesQuery.isPending || (categoriesQuery.data && !confirmed)}
+		<SkeletonList count={2} lines={1} />
 	{:else if notFound}
 		<EmptyState icon={Tags} message={m.expenseCategories_notFound()} />
 	{:else}

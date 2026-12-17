@@ -5,8 +5,7 @@
 // the browser *takes* a chunk from the stream, not the moment it reaches the
 // wire. A progress API for fetch is being specified, but until it ships,
 // xhr.upload is the only way to put a real number on screen. Everything else
-// stays on apiFetch, which keeps the offline read-through cache that makes no
-// sense for a POST.
+// stays on apiFetch.
 import {
     apiUrl,
     buildApiHeaders,

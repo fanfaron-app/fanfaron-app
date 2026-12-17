@@ -17,6 +17,7 @@ import {
     syncKeepAll,
 } from './files';
 import { getKeepAll, setKeepAll } from './keep-all';
+import { dropLegacyLibrary } from './legacy';
 import { hasKeptList, persistedHashes } from './persister';
 
 const INSTRUMENTS_PREFIX = 'offlineInstruments:';
@@ -177,6 +178,19 @@ async function listsKept(slug: string, saved: Set<string>): Promise<boolean> {
     return true;
 }
 
+/** Delete what an older version of the app kept of the library, once its
+ *  queries are all saved: the band, each piece and the lists. */
+async function dropLegacyOnceSaved(
+    slug: string,
+    pieces: ManifestPiece[],
+): Promise<void> {
+    const saved = await persistedHashes();
+    if (!saved.has(hashKey(qk.fanfare(slug)))) return;
+    if (pieces.some((p) => !saved.has(hashKey(qk.piece(slug, p.id))))) return;
+    if (!(await listsKept(slug, saved))) return;
+    await dropLegacyLibrary(slug);
+}
+
 /** A fingerprint of what the piece lists show: it changes when a piece is
  *  added, deleted, edited, archived or brought back. */
 export async function listsVersion(manifest: ManifestPiece[]): Promise<string> {
@@ -227,6 +241,7 @@ async function dropLibrary(slug: string): Promise<void> {
         perInstrument: {},
     });
     await clearKeepAll(slug);
+    await dropLegacyLibrary(slug);
 }
 
 function manifestPath(slug: string, instruments: string[] | null): string {
@@ -506,6 +521,7 @@ async function runPass(slug: string, opts: { force?: boolean }): Promise<void> {
         if (listsStale) await warmPieceLists(slug, version);
         for (const p of toWarm) await warmDetail(slug, p.id);
         await setInactiveSeen(slug, inactive);
+        await dropLegacyOnceSaved(slug, result.pieces);
         return;
     }
 
@@ -542,6 +558,7 @@ async function runPass(slug: string, opts: { force?: boolean }): Promise<void> {
     if (listsStale) await warmPieceLists(slug, version);
     for (const p of toWarm) await warmDetail(slug, p.id);
     await setInactiveSeen(slug, inactive);
+    await dropLegacyOnceSaved(slug, result.pieces);
     await warmRenderer();
 
     const failed = await syncKeepAll(

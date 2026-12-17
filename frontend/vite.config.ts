@@ -18,14 +18,6 @@ import { defineConfig } from 'vitest/config';
 
 const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'));
 
-// The API this build talks to, as a short hash of its description. The copies
-// of queries saved on the device by a build for another API are dropped: their
-// shape may lack what this one reads (offline/persister.ts).
-const API_SCHEMA = createHash('sha256')
-    .update(readFileSync('../backend/openapi.json'))
-    .digest('hex')
-    .slice(0, 12);
-
 /** The endpoints whose answers the library kept offline saves: the band, the
  *  lists of its pieces and each piece (offline/persister.ts, KEPT_FAMILIES). */
 const KEPT_ENDPOINTS = [
@@ -78,6 +70,21 @@ function responseShapes(file: string, paths: string[]): string {
 const KEPT_API_SCHEMA = responseShapes(
     '../backend/openapi.json',
     KEPT_ENDPOINTS,
+);
+
+/** Every endpoint the API answers a GET on. */
+function getPaths(file: string): string[] {
+    const api = JSON.parse(readFileSync(file, 'utf-8'));
+    return Object.keys(api.paths ?? {}).filter((path) => api.paths[path].get);
+}
+
+// The API this build talks to, as the shape of every GET answer. The copies of
+// queries saved on the device by a build for another API are dropped: their
+// shape may lack what this one reads (offline/persister.ts). A change of
+// prose or of a write keeps them.
+const API_SCHEMA = responseShapes(
+    '../backend/openapi.json',
+    getPaths('../backend/openapi.json'),
 );
 
 // pdf.js ships its fonts, colour profiles and codecs under fixed names —

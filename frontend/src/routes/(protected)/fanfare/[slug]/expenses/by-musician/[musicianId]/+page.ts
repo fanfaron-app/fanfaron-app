@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { DRILL_DOWN_STATUSES } from '#lib/expenses.ts';
 import { ALL_SCOPE } from '#lib/nav.ts';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
-import { ApiError, fetchDetail, qk, queryClient } from '#lib/query.ts';
+import { ApiError, fetchDetail, fetchFresh, qk } from '#lib/query.ts';
 
 export async function load({
     params,
@@ -50,10 +50,9 @@ export async function load({
             // A fresh copy: a musician added a moment ago is not in the
             // cached one, and would be sent back to the directory. Not the
             // one saved on the device either.
-            roster = await queryClient.fetchQuery({
+            roster = await fetchFresh({
                 ...musiciansOptions(scopeSlug ?? ''),
                 staleTime: 0,
-                persister: undefined,
             });
         } catch {
             // The header goes without a name.

@@ -1,12 +1,11 @@
 import { setClientHeaders } from '#lib/client-version.ts';
-import { isSearch, readResponse, writeResponse } from '#lib/offline/cache.ts';
-import type { CachedResponse } from '#lib/offline/db.ts';
-import { requestOwner } from '#lib/offline/identity.ts';
+import { answeredByServer, readLegacyResponse } from '#lib/offline/legacy.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { getSessionId } from '#lib/session-id.ts';
 import {
     confirmConnected,
     connectivityEpoch,
+    reportAnswered,
     setClientOutdated,
     setMaintenance,
     setReachable,
@@ -89,7 +88,7 @@ export function handleResponseSignals(
     { stayOnUnauthorized = false }: ApiFetchOptions = {},
 ): void {
     // Any response (even 4xx/5xx) means the server answered.
-    setReachable(true);
+    reportAnswered();
     confirmConnected(sentEpoch);
 
     // A 503 carrying the maintenance marker flips the whole app into the
@@ -143,18 +142,9 @@ export class ServerDownError extends Error {
     }
 }
 
-/** Build a Response from a cached body for offline fallback. */
-function cachedToResponse(cached: CachedResponse): Response {
-    return new Response(cached.body, {
-        status: 200,
-        statusText: 'OK',
-        headers: { 'content-type': cached.contentType },
-    });
-}
-
 // ---- Deadlines ----
-// The failure that hurts on a phone is not the clean disconnection — the catch
-// below already turns that into the offline cache — but the socket that stays
+// The failure that hurts on a phone is not the clean disconnection — that one
+// fails at once, and the screens keep their saved copy — but the socket that stays
 // open with nothing coming through, which is what a radio does on the way out
 // of coverage. Such a request never settles, so without a deadline the screen
 // spins for as long as the user is willing to look at it, and nothing downstream
@@ -164,7 +154,7 @@ function cachedToResponse(cached: CachedResponse): Response {
 // waiting in front of, and a manifest whose server-side cost grows with the
 // library it describes. Erring long is cheap here — the deadline exists to
 // bound a hang, not to enforce a service level.
-const DEADLINE_DEFAULT = 15_000;
+export const DEADLINE_DEFAULT = 15_000;
 const DEADLINE_LONG = 60_000;
 
 /** Requests whose legitimate duration grows with the data, not with the screen. */
@@ -208,26 +198,9 @@ export function withDeadline(
     return controller.signal;
 }
 
-/** The routes under /api/auth that the offline cache keeps: the lists of the
- *  all-bands view, as the same lists of one band. The others, such as
- *  /api/auth/me, stay out. A new route under /api/auth stays out too, until
- *  it is added here. */
-const AUTH_CACHED = [
-    /^\/api\/auth\/(events|announcements|pieces|setlists|activity)(\?|$)/,
-    /^\/api\/auth\/expenses(\/by-(musician|event))?(\?|$)/,
-];
-
-/** Whether the offline cache keeps the answer to a GET of `path`. Never the
- *  public config, which must be current. A stale copy of it once hid SMS
- *  login after it was switched on. Never a search either (see isSearch). */
-function cacheablePath(path: string): boolean {
-    if (path === '/api/config') return false;
-    if (isSearch(path)) return false;
-    if (!path.startsWith('/api/auth')) return true;
-    return AUTH_CACHED.some((re) => re.test(path));
-}
-
-/** Fetch wrapper that handles 401, includes credentials, and caches GETs for offline use. */
+/** Fetch wrapper that handles 401 and includes credentials. Offline reads come
+ *  from the queries saved on the device (offline/persister.ts), not from here,
+ *  but for a library kept by an older version (offline/legacy.ts). */
 export async function apiFetch(
     path: string,
     init?: RequestInit,
@@ -235,22 +208,17 @@ export async function apiFetch(
 ): Promise<Response> {
     const headers = await buildApiHeaders(init?.headers);
 
-    const method = (init?.method ?? 'GET').toUpperCase();
-    const cacheable = method === 'GET' && cacheablePath(path);
-
     // Read before the request leaves: what comes back can only vouch for the
     // interface if nothing reported it lost in the meantime.
     const sentEpoch = connectivityEpoch();
-    // Get the cache owner now, when the request is sent.
-    const owner = cacheable ? requestOwner() : Promise.resolve(null);
 
-    /** The server is out of reach: answer a read from the cache, if it can. */
+    /** The server is out of reach: a read of a library kept offline by an
+     *  older version of the app answers from what it kept, if anything. */
     const fallBack = async (err: unknown): Promise<Response> => {
         setReachable(false);
-        if (cacheable) {
-            const cached = await readResponse(path);
-            if (cached) return cachedToResponse(cached);
-        }
+        const method = (init?.method ?? 'GET').toUpperCase();
+        const kept = method === 'GET' ? await readLegacyResponse(path) : null;
+        if (kept) return kept;
         throw err;
     };
 
@@ -280,17 +248,7 @@ export async function apiFetch(
         sentEpoch,
         options,
     );
-
-    if (cacheable && response.ok) {
-        // Clone before the caller consumes the body; write-through is best-effort.
-        const clone = response.clone();
-        const contentType =
-            clone.headers.get('content-type') ?? 'application/json';
-        void clone
-            .text()
-            .then((body) => writeResponse(path, body, contentType, owner))
-            .catch(() => {});
-    }
+    answeredByServer(path);
 
     return response;
 }
