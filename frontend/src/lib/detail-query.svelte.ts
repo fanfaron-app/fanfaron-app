@@ -37,7 +37,7 @@ interface DetailSource<T> {
  * Leave a detail page whose item is gone or out of reach.
  *
  * A detail load may show a cached copy while it is refreshed in the background
- * (ensureDetail). When the refresh answers 404 or 403, the page leaves for its
+ * (startDetail). When the refresh answers 404 or 403, the page leaves for its
  * list, as the load does when it has no copy, and the copy is forgotten so it
  * is not served again, even if the navigation is cut short: in memory and on
  * the device. Not while a
@@ -73,7 +73,7 @@ export function leaveWhenGone(
 
 /**
  * The query a detail page reads: the entry its load filled or started
- * (ensureDetail, startDetail), watched so that the refreshed copy replaces the
+ * (startDetail), watched so that the refreshed copy replaces the
  * cached one on screen, and left when the item is gone (leaveWhenGone).
  * `initial` covers the swipe previews, whose data comes from a neighbour's
  * preloadData.

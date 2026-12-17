@@ -14,7 +14,7 @@ export async function load({
         params.slug === ALL_SCOPE ? url.searchParams.get('f') : params.slug;
 
     const queryKey = qk.setlist(scopeSlug ?? '', params.setlistId);
-    // fetchDetail, not ensureDetail: the form seeds itself once from this, and
+    // fetchDetail, not startDetail: the form seeds itself once from this, and
     // a copy of any age could save old values back. fetchDetail still serves
     // a copy younger than staleTime (30 s).
     const setlist = await fetchDetail(

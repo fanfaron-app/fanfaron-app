@@ -26,7 +26,7 @@ export async function load({
     });
     let body: { items: { musician_name?: string }[] };
     try {
-        // fetchDetail, not ensureDetail: the page seeds the amounts the board
+        // fetchDetail, not startDetail: the page seeds the amounts the board
         // edits before reimbursing from this list, and a refresh landing
         // during the edit would overwrite them. Like the edit pages, it still
         // serves a copy younger than staleTime (30 s).

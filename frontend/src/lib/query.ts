@@ -56,6 +56,20 @@
 //     or its load asks the server for the band context (settings/identity).
 //   - A load that reads a query once checks the copy in the background and
 //     reruns when it changed, as the band context does (fanfare-context.ts).
+//
+// Which helper reads a query, by what the screen does with the data:
+//   - Shows it, and follows its refresh: startDetail in the load, then
+//     createDetailQuery (or createQuery) in the page. loadDetail for a swipe
+//     preview. Offline, any copy.
+//   - Seeds a form once: fetchDetail in the load, or serverData and
+//     serverDataFailed on the page's query. loadBand(slug, true, true) for the
+//     band context. Only what the server sent in this session.
+//   - Reads it once, outside a query's lifecycle (a short link, a probe):
+//     fetchServerFirst. The server first, then any copy.
+//   - Keeps it for the library kept offline: warmQuery (offline/library.ts).
+// fetchFresh is a fetchQuery that never answers with a copy
+// restored from the device: fetchDetail, warmQuery and the band context use
+// it. restoredFromDevice tells such a copy apart.
 import {
     type FetchQueryOptions,
     hashKey,
@@ -66,6 +80,7 @@ import {
     type QueryKey,
     skipToken,
 } from '@tanstack/svelte-query';
+import { get } from 'svelte/store';
 import { apiFetch } from '#lib/api.ts';
 import { apiErrorMessage, WriteError } from '#lib/errors.ts';
 import type { PieceFilter } from '#lib/list-sources.ts';
@@ -375,16 +390,6 @@ export async function fetchDetail(
     return data;
 }
 
-/** Load a query from the server, even when the copy in memory is fresh, and
- *  save it on the device, for the library kept offline. Rejects when the
- *  server cannot be reached. */
-export async function warmQuery<T, TKey extends QueryKey>(
-    options: FetchQueryOptions<T, Error, T, TKey>,
-): Promise<void> {
-    await fetchFresh({ ...options, staleTime: 0 });
-    await persister.persistQueryByKey(options.queryKey, queryClient);
-}
-
 /** Load a query from the server and save the answer on the device. Only
  *  when the server cannot be reached, the data in memory, else the copy saved
  *  on the device. For a load that reads the answer once: a copy shown at once
@@ -423,40 +428,6 @@ export async function fetchServerFirst<T, TKey extends QueryKey>(
     return data;
 }
 
-/** Like fetchDetail, but serves a cached detail of any age at once and
- * refreshes it in the background once stale; only an empty cache waits for
- * the network. For a page that reads the same key with createQuery, which then
- * shows the fresh answer when it lands (TanStack Router's `ensureQueryData`
- * with `revalidateIfStale`).
- *
- * An invalidated entry waits for the network too: a write changed it, and the
- * page must show that write (back from the edit page) and the neighbours it
- * moved (see invalidateSection). When the server cannot be reached, the copy. */
-export async function ensureDetail(
-    queryKey: QueryKey,
-    path: string,
-    // biome-ignore lint/suspicious/noExplicitAny: same shape as fetchDetail
-): Promise<any> {
-    const state = queryClient.getQueryState(queryKey);
-    if (state?.isInvalidated) {
-        try {
-            return await fetchDetail(queryKey, path);
-        } catch (error) {
-            if (error instanceof ApiError) throw error;
-            // Unreachable server: the page only reads, so any copy beats the
-            // offline error.
-            const copy = queryClient.getQueryData(queryKey) ?? state.data;
-            if (copy === undefined) throw error;
-            return copy;
-        }
-    }
-    return queryClient.ensureQueryData({
-        queryKey,
-        queryFn: () => apiQuery(path),
-        revalidateIfStale: true,
-    });
-}
-
 /**
  * Start loading a detail from a load function, without waiting for it.
  *
@@ -469,7 +440,9 @@ export async function ensureDetail(
  * stays until its refresh lands: the network coming back invalidates the
  * entries on screen and reruns the loads. A layout that only reads the entry
  * (cachedDetail) does not keep it: it never loads it. Offline, the page shows
- * the copy saved on the device, unless a write dropped it.
+ * any copy, in memory or saved on the device: an invalidated one is kept, for
+ * the server cannot replace it. Writes are blocked offline, so it is wrong
+ * only after a write made just before the network went.
  *
  * `wait` holds the load until the page has its data, when it has no copy:
  * going back, the scroll position is restored on the page, not on a short
@@ -487,7 +460,8 @@ export async function startDetail(
     if (
         query?.state.isInvalidated &&
         !shown &&
-        query.state.fetchStatus === 'idle'
+        query.state.fetchStatus === 'idle' &&
+        !get(offline)
     ) {
         void queryClient.resetQueries({ queryKey, exact: true });
         // Nor the copy saved on the device, which predates the write too.
@@ -509,7 +483,9 @@ export function loadDetail(queryKey: QueryKey, path: string): Promise<boolean> {
             () => true,
             () => false,
         );
-    if (state?.data !== undefined && !state.isInvalidated) {
+    // Offline, an invalidated copy is kept (startDetail): no need to wait for
+    // a request that cannot answer.
+    if (state?.data !== undefined && (!state.isInvalidated || get(offline))) {
         return Promise.resolve(true);
     }
     return loaded;

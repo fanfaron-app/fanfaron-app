@@ -9,11 +9,11 @@ import {
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '#lib/api.ts';
 import { forgetPersisted, restoredFromDevice } from '#lib/offline/persister.ts';
+import { setReachable } from '#lib/stores/network.ts';
 import {
     ApiError,
     apiQuery,
     DeviceCopyError,
-    ensureDetail,
     fetchDetail,
     fetchFresh,
     fetchServerFirst,
@@ -27,7 +27,6 @@ import {
     serverData,
     serverDataFailed,
     startDetail,
-    warmQuery,
 } from './query';
 
 vi.mock('#lib/api.ts', () => ({ apiFetch: vi.fn() }));
@@ -183,57 +182,6 @@ describe('meta.invalidates', () => {
     });
 });
 
-describe('ensureDetail', () => {
-    const key = qk.event('brass', 'e1');
-    const path = '/api/fanfare/brass/events/e1';
-
-    it('waits for the network when nothing is cached', async () => {
-        queryClient.removeQueries({ queryKey: key });
-        vi.mocked(apiFetch).mockResolvedValueOnce(
-            new Response(JSON.stringify({ name: 'Fresh' })),
-        );
-        expect(await ensureDetail(key, path)).toEqual({ name: 'Fresh' });
-    });
-
-    it('serves a stale copy at once and refreshes it in the background', async () => {
-        queryClient.setQueryData(key, { name: 'Old' }, { updatedAt: 0 });
-        // The refresh never answers: the call must not wait for it.
-        vi.mocked(apiFetch).mockReturnValueOnce(new Promise(() => {}));
-        expect(await ensureDetail(key, path)).toEqual({ name: 'Old' });
-        expect(apiFetch).toHaveBeenLastCalledWith(path);
-        await queryClient.cancelQueries({ queryKey: key });
-    });
-
-    it('rejects with the status when the server refuses an uncached detail', async () => {
-        // The load tells a refusal (redirect) from an unreachable server (503)
-        // by this error.
-        queryClient.removeQueries({ queryKey: key });
-        vi.mocked(apiFetch).mockResolvedValueOnce(
-            new Response(null, { status: 404 }),
-        );
-        await expect(ensureDetail(key, path)).rejects.toEqual(
-            new ApiError(404),
-        );
-    });
-
-    it('waits for the server once a write invalidated the copy', async () => {
-        // Back from the edit page: the edit must show, not the old copy.
-        queryClient.setQueryData(key, { name: 'Before edit' });
-        await queryClient.invalidateQueries({ queryKey: key });
-        vi.mocked(apiFetch).mockResolvedValueOnce(
-            new Response(JSON.stringify({ name: 'After edit' })),
-        );
-        expect(await ensureDetail(key, path)).toEqual({ name: 'After edit' });
-    });
-
-    it('does not refresh a copy that is still fresh', async () => {
-        queryClient.setQueryData(key, { name: 'Recent' });
-        vi.mocked(apiFetch).mockClear();
-        expect(await ensureDetail(key, path)).toEqual({ name: 'Recent' });
-        expect(apiFetch).not.toHaveBeenCalled();
-    });
-});
-
 describe('fetchDetail offline', () => {
     const lost = () => {
         throw new TypeError('Failed to fetch');
@@ -274,25 +222,6 @@ describe('fetchDetail and a copy kept by an older version', () => {
             DeviceCopyError,
         );
         legacyServed.clear();
-    });
-});
-
-describe('ensureDetail offline', () => {
-    it('hands over an invalidated copy, even one restored from the device', async () => {
-        // A read page: any copy beats the offline error.
-        const key = qk.event('brass', 'off-3');
-        queryClient.setQueryData(key, { name: 'Parade' });
-        await queryClient.invalidateQueries({
-            queryKey: key,
-            refetchType: 'none',
-        });
-        vi.mocked(apiFetch).mockRejectedValue(new TypeError('Failed to fetch'));
-        vi.mocked(restoredFromDevice).mockReturnValue(true);
-        expect(
-            await ensureDetail(key, '/api/fanfare/brass/events/off-3'),
-        ).toEqual({ name: 'Parade' });
-        vi.mocked(restoredFromDevice).mockReturnValue(false);
-        vi.mocked(apiFetch).mockReset();
     });
 });
 
@@ -439,6 +368,29 @@ describe('startDetail', () => {
         // Nor the copy on the device, which predates the write too.
         expect(forgetPersisted).toHaveBeenCalledWith(hashKey(key));
         await queryClient.cancelQueries({ queryKey: key });
+    });
+
+    it('keeps a copy a write invalidated while offline', async () => {
+        // The server cannot replace it: dropping it would only leave the page
+        // empty, and lose the copy kept on the device.
+        queryClient.setQueryData(key, { name: 'Before edit' });
+        await queryClient.invalidateQueries({
+            queryKey: key,
+            refetchType: 'none',
+        });
+        vi.mocked(forgetPersisted).mockClear();
+        vi.mocked(apiFetch).mockReturnValueOnce(new Promise(() => {}));
+        setReachable(false);
+        try {
+            await startDetail(key, path, { wait: true });
+            expect(queryClient.getQueryData(key)).toEqual({
+                name: 'Before edit',
+            });
+            expect(forgetPersisted).not.toHaveBeenCalled();
+        } finally {
+            setReachable(true);
+            await queryClient.cancelQueries({ queryKey: key });
+        }
     });
 
     it('does not refresh a copy that is still fresh', () => {
@@ -595,39 +547,6 @@ describe('coming back to the app', () => {
         expect(fresh.queryFn).not.toHaveBeenCalled();
         fresh.unsubscribe();
         stale.unsubscribe();
-    });
-});
-
-describe('warmQuery', () => {
-    it('asks the server even over a fresh copy, then saves the answer', async () => {
-        const queryKey = qk.piece('brass', 'warm-1');
-        queryClient.setQueryData(queryKey, { title: 'Old' });
-        const save = vi.spyOn(persister, 'persistQueryByKey');
-        vi.mocked(apiFetch).mockResolvedValueOnce(
-            new Response(JSON.stringify({ title: 'New' })),
-        );
-        await warmQuery({
-            queryKey,
-            queryFn: () => apiQuery('/api/fanfare/brass/pieces/warm-1'),
-        });
-        expect(queryClient.getQueryData(queryKey)).toEqual({ title: 'New' });
-        expect(save).toHaveBeenCalledWith(queryKey, queryClient);
-        save.mockRestore();
-    });
-
-    it('saves nothing when the server cannot be reached', async () => {
-        const queryKey = qk.piece('brass', 'warm-2');
-        const save = vi.spyOn(persister, 'persistQueryByKey');
-        await expect(
-            warmQuery({
-                queryKey,
-                queryFn: async () => {
-                    throw new ApiError(404);
-                },
-            }),
-        ).rejects.toThrow();
-        expect(save).not.toHaveBeenCalled();
-        save.mockRestore();
     });
 });
 

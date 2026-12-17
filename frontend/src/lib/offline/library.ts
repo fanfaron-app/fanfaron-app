@@ -1,5 +1,9 @@
 import { Capacitor } from '@capacitor/core';
-import { hashKey } from '@tanstack/svelte-query';
+import {
+    type FetchQueryOptions,
+    hashKey,
+    type QueryKey,
+} from '@tanstack/svelte-query';
 import { get, writable } from 'svelte/store';
 import { apiFetch, apiUrl } from '#lib/api.ts';
 import { getConnectionType } from '#lib/capacitor-network.ts';
@@ -7,7 +11,13 @@ import { warmList } from '#lib/list-query.ts';
 import { activeParam, fetchPiecePage } from '#lib/list-sources.ts';
 import { PDF_ASSET_URLS } from '#lib/pdf.ts';
 import { pieceIndexOptions } from '#lib/queries/pieces.ts';
-import { apiQuery, qk, warmQuery } from '#lib/query.ts';
+import {
+    apiQuery,
+    fetchFresh,
+    persister,
+    qk,
+    queryClient,
+} from '#lib/query.ts';
 import { offline } from '#lib/stores/network.ts';
 import {
     clearKeepAll,
@@ -298,6 +308,16 @@ async function fetchManifest(
     } catch {
         return { failed: true };
     }
+}
+
+/** Load a query from the server, even when the copy in memory is fresh, and
+ *  save it on the device, for the library kept offline. Rejects when the
+ *  server cannot be reached. */
+export async function warmQuery<T, TKey extends QueryKey>(
+    options: FetchQueryOptions<T, Error, T, TKey>,
+): Promise<void> {
+    await fetchFresh({ ...options, staleTime: 0 });
+    await persister.persistQueryByKey(options.queryKey, queryClient);
 }
 
 /** The detail request the piece page issues. */
