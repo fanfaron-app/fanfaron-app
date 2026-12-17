@@ -14,6 +14,7 @@ import {
     apiQuery,
     ensureDetail,
     fetchDetail,
+    fetchServerFirst,
     followUp,
     loadDetail,
     persister,
@@ -496,5 +497,106 @@ describe('warmQuery', () => {
         ).rejects.toThrow();
         expect(save).not.toHaveBeenCalled();
         save.mockRestore();
+    });
+});
+
+describe('fetchServerFirst', () => {
+    it('asks the server over any copy, then saves the answer', async () => {
+        const queryKey = qk.shareLink('e', 'first-1');
+        queryClient.setQueryData(queryKey, { path: '/old' });
+        const retrieve = vi.spyOn(persister, 'retrieveQuery');
+        const save = vi.spyOn(persister, 'persistQueryByKey');
+
+        const data = await fetchServerFirst({
+            queryKey,
+            queryFn: async () => ({ path: '/new' }),
+        });
+
+        expect(data).toEqual({ path: '/new' });
+        expect(queryClient.getQueryData(queryKey)).toEqual({ path: '/new' });
+        expect(retrieve).not.toHaveBeenCalled();
+        expect(save).toHaveBeenCalledWith(queryKey, queryClient);
+        retrieve.mockRestore();
+        save.mockRestore();
+    });
+
+    it('leaves the options of the query as they were', async () => {
+        const queryKey = qk.shareLink('e', 'first-2');
+        queryClient.setQueryData(queryKey, { path: '/old' });
+
+        await fetchServerFirst({
+            queryKey,
+            queryFn: async () => ({ path: '/new' }),
+        });
+
+        const query = queryClient.getQueryCache().find({ queryKey });
+        expect(query?.options.persister).toBe(persister.persisterFn);
+        expect(query?.options.retry).toBe(retryQuery);
+    });
+
+    it('reads the data in memory when the server cannot be reached', async () => {
+        const queryKey = qk.shareLink('e', 'first-3');
+        queryClient.setQueryData(queryKey, { path: '/memory' });
+
+        const data = await fetchServerFirst({
+            queryKey,
+            queryFn: async (): Promise<{ path: string }> => {
+                throw new TypeError('Failed to fetch');
+            },
+        });
+
+        expect(data).toEqual({ path: '/memory' });
+    });
+
+    it('reads the copy saved on the device when nothing is in memory', async () => {
+        const retrieve = vi
+            .spyOn(persister, 'retrieveQuery')
+            .mockResolvedValueOnce({ path: '/saved' });
+
+        const data = await fetchServerFirst({
+            queryKey: qk.shareLink('e', 'first-4'),
+            queryFn: async (): Promise<{ path: string }> => {
+                throw new TypeError('Failed to fetch');
+            },
+        });
+
+        expect(data).toEqual({ path: '/saved' });
+        expect(retrieve).toHaveBeenCalledWith(
+            hashKey(qk.shareLink('e', 'first-4')),
+        );
+        retrieve.mockRestore();
+    });
+
+    it('fails when the server cannot be reached and nothing is saved', async () => {
+        const retrieve = vi
+            .spyOn(persister, 'retrieveQuery')
+            .mockResolvedValueOnce(undefined);
+
+        await expect(
+            fetchServerFirst({
+                queryKey: qk.shareLink('e', 'first-5'),
+                queryFn: async (): Promise<{ path: string }> => {
+                    throw new TypeError('Failed to fetch');
+                },
+            }),
+        ).rejects.toBeInstanceOf(TypeError);
+        retrieve.mockRestore();
+    });
+
+    it('never reads a copy when the server refuses', async () => {
+        const queryKey = qk.shareLink('e', 'first-6');
+        queryClient.setQueryData(queryKey, { path: '/memory' });
+        const retrieve = vi.spyOn(persister, 'retrieveQuery');
+
+        await expect(
+            fetchServerFirst({
+                queryKey,
+                queryFn: async (): Promise<{ path: string }> => {
+                    throw new ApiError(404);
+                },
+            }),
+        ).rejects.toBeInstanceOf(ApiError);
+        expect(retrieve).not.toHaveBeenCalled();
+        retrieve.mockRestore();
     });
 });

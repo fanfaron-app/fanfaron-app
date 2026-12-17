@@ -91,6 +91,31 @@ Feature: Offline access
       Then I see the heading "Rehearsal moved"
 
     @board
+    Scenario: Open a short link offline that was opened before
+      Given there is an event "Summer Parade"
+      And I am logged in as a board member
+      And I navigate to the events page
+      And I open the event "Summer Parade"
+      And I share it
+      And I open the shared link
+      And I see the heading "Summer Parade"
+      And the app is kept on this device
+      When I go offline
+      And I open the shared link
+      Then I see the heading "Summer Parade"
+
+    @member
+    Scenario: A library with only archived pieces says so offline
+      Given I am logged in as a member
+      And the piece "Caravan" is archived
+      And I navigate to the sheet music page
+      And I see the text "Every piece is archived."
+      And the app is kept on this device
+      When I go offline
+      And I launch the app again
+      Then I see the text "Every piece is archived."
+
+    @board
     Scenario: Read a cached expense claim offline
       Given I am logged in as a board member
       And there are pending expense claims

@@ -342,6 +342,44 @@ export async function warmQuery<T, TKey extends QueryKey>(
     await persister.persistQueryByKey(options.queryKey, queryClient);
 }
 
+/** Load a query from the server and save the answer on the device. Only
+ *  when the server cannot be reached, the data in memory, else the copy saved
+ *  on the device. For a load that reads the answer once: a copy shown at once
+ *  would never be corrected by its refresh. Rejects on a refusal, and offline
+ *  with no copy.
+ *
+ *  The request runs outside the query, so a restore in flight is never taken
+ *  for the server's answer, and the query keeps its own options.
+ *
+ *  One attempt, as a plain request. A retry that lands once an outage is over
+ *  ends it as a success: the reachability probe stops, and the screens read
+ *  during the outage never get the refresh it would have brought. */
+export async function fetchServerFirst<T, TKey extends QueryKey>(
+    options: FetchQueryOptions<T, Error, T, TKey>,
+): Promise<T> {
+    const { queryKey, queryFn } = options;
+    if (typeof queryFn !== 'function') throw new Error('No query function');
+    let data: T;
+    try {
+        data = await queryFn({
+            client: queryClient,
+            queryKey,
+            signal: new AbortController().signal,
+            meta: options.meta,
+        });
+    } catch (error) {
+        if (error instanceof ApiError) throw error;
+        const copy =
+            queryClient.getQueryData<T>(queryKey) ??
+            (await persister.retrieveQuery<T>(hashKey(queryKey)));
+        if (copy === undefined) throw error;
+        return copy;
+    }
+    queryClient.setQueryData<T>(queryKey, data);
+    void persister.persistQueryByKey(queryKey, queryClient);
+    return data;
+}
+
 /** Like fetchDetail, but serves a cached detail of any age at once and
  * refreshes it in the background once stale; only an empty cache waits for
  * the network. For a page that reads the same key with createQuery, which then
@@ -451,6 +489,9 @@ export function invalidateSection(listKey: string, detailKey: string): void {
 export const qk = {
     config: () => ['config'] as const,
     badges: () => ['badges'] as const,
+    // The page a short link leads to.
+    shareLink: (kind: string, code: string) =>
+        ['shareLink', kind, code] as const,
     fanfare: (slug: string) => ['fanfare', slug] as const,
     musicians: (slug: string) => ['musicians', slug] as const,
     instruments: (slug: string) => ['instruments', slug] as const,
@@ -491,6 +532,11 @@ export const qk = {
     // ['pieces'] meets both.
     pieceIndex: (slug: string, filter: PieceFilter) =>
         ['pieces', slug, { every: true }, filter] as const,
+    // Whether a band, or every band, has any piece that a filter keeps, and
+    // the first one. Under 'pieces' too. The object in third place keeps it
+    // apart from the paged list and the index.
+    piecesProbe: (scope: string, filter: PieceFilter) =>
+        ['pieces', scope, { probe: true }, filter] as const,
     // variant carries the setlist/position context that changes the neighbours.
     piece: (scope: string, id: string, variant = '') =>
         ['piece', scope, id, variant] as const,

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '#lib/api.ts';
 import { ALL_SCOPE } from '#lib/nav.ts';
+import { qk } from '#lib/query.ts';
+import { announcementNeighborOptions } from './announcements';
 import { instrumentsOptions } from './instruments';
 import { expiredInvitationsOptions, musiciansOptions } from './musicians';
 import { fetchPieceIndex } from './pieces';
@@ -8,6 +10,7 @@ import {
     announcementsProbeOptions,
     eventsProbeOptions,
     expensesProbeOptions,
+    piecesProbeOptions,
 } from './probes';
 import { setlistOptions, setlistsOptions } from './setlists';
 
@@ -80,6 +83,64 @@ function piecePage(titles: string[], next: string | null): Response {
     }));
     return new Response(JSON.stringify({ items, next_cursor: next }));
 }
+
+describe('the piece probe', () => {
+    it('asks for the first piece of the band, or of every band, that a filter keeps', async () => {
+        expect(await fetchedPath(piecesProbeOptions('brass', 'all'))).toBe(
+            '/api/fanfare/brass/pieces?limit=1',
+        );
+        expect(await fetchedPath(piecesProbeOptions('brass', 'archived'))).toBe(
+            '/api/fanfare/brass/pieces?limit=1&active=false',
+        );
+        expect(await fetchedPath(piecesProbeOptions(ALL_SCOPE, 'active'))).toBe(
+            '/api/auth/pieces?limit=1&active=true',
+        );
+    });
+
+    it('is refreshed with the piece lists, apart from the lists themselves', () => {
+        const key = piecesProbeOptions('brass', 'all').queryKey;
+
+        expect(key.slice(0, 2)).toEqual(['pieces', 'brass']);
+        expect(key).not.toEqual(qk.pieces('brass', '', 'all'));
+        expect(key).not.toEqual(qk.pieceIndex('brass', 'all'));
+        expect(key).not.toEqual(piecesProbeOptions('brass', 'active').queryKey);
+    });
+});
+
+describe('the neighbours of an announcement', () => {
+    it('asks for the next announcement in a direction', async () => {
+        const options = announcementNeighborOptions('brass', 'a1', 'older');
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(JSON.stringify({ items: [{ id: 'a0' }] })),
+        );
+
+        expect(await (options.queryFn as () => Promise<unknown>)()).toEqual({
+            id: 'a0',
+        });
+        expect(vi.mocked(apiFetch).mock.lastCall?.[0]).toBe(
+            '/api/fanfare/brass/announcements?around_id=a1&direction=older&limit=1',
+        );
+    });
+
+    it('finds none past the end of the list', async () => {
+        const options = announcementNeighborOptions('brass', 'a1', 'newer');
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(JSON.stringify({ items: [] })),
+        );
+
+        expect(await (options.queryFn as () => Promise<unknown>)()).toBeNull();
+    });
+
+    it("is refreshed with the band's announcements", () => {
+        const key = announcementNeighborOptions(
+            'brass',
+            'a1',
+            'newer',
+        ).queryKey;
+
+        expect(key.slice(0, 2)).toEqual(qk.announcements('brass'));
+    });
+});
 
 describe('the piece index', () => {
     it('follows the cursor to the last page', async () => {

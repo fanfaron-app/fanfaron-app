@@ -1,23 +1,17 @@
-import { apiFetch } from '#lib/api.ts';
 import { ALL_SCOPE } from '#lib/nav.ts';
-import { qk, startDetail } from '#lib/query.ts';
+import { announcementNeighborOptions } from '#lib/queries/announcements.ts';
+import { fetchServerFirst, qk, startDetail } from '#lib/query.ts';
 import { navigating } from '$app/state';
 
-async function fetchNeighbor(
-    slug: string | null,
+/** The announcement next to this one, or null when it cannot be known. */
+function fetchNeighbor(
+    slug: string,
     announcementId: string,
     direction: 'newer' | 'older',
 ) {
-    try {
-        const response = await apiFetch(
-            `/api/fanfare/${slug}/announcements?around_id=${announcementId}&direction=${direction}&limit=1`,
-        );
-        if (!response.ok) return null;
-        const body = await response.json();
-        return body.items[0] ?? null;
-    } catch {
-        return null;
-    }
+    return fetchServerFirst(
+        announcementNeighborOptions(slug, announcementId, direction),
+    ).catch(() => null);
 }
 
 /** Open the announcement at once: the page reads it from the cache, or shows
@@ -42,8 +36,8 @@ export async function load({
 
     // Streamed: resolves after page render, no blocking
     const neighbors = Promise.all([
-        fetchNeighbor(scopeSlug, params.announcementId, 'newer'),
-        fetchNeighbor(scopeSlug, params.announcementId, 'older'),
+        fetchNeighbor(scopeSlug ?? '', params.announcementId, 'newer'),
+        fetchNeighbor(scopeSlug ?? '', params.announcementId, 'older'),
     ]).then(([previous, next]) => ({ previous, next }));
 
     return {
