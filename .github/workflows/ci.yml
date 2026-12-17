@@ -187,6 +187,11 @@ jobs:
       - name: svelte-check
         run: pnpm run check
         working-directory: frontend
+      # After svelte-check, whose script compiles the Paraglide messages that
+      # the tests import.
+      - name: Unit tests
+        run: pnpm test --run
+        working-directory: frontend
       # The production build, to catch what only it breaks. Every build input
       # is in the key, and there are no restore-keys: a near-enough bundle is
       # the wrong application. Keep this list and the e2e job's `spa-dev` one
