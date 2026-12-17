@@ -18,6 +18,11 @@ export type NavKind =
  *  row it grows out of. Pairing those two snapshots is the whole trick. */
 const CONTENT_NAME = 'fanfaron-content';
 
+/** The two snapshots of the content when it comes in under a name of its own,
+ *  see view-transitions.css. */
+const OLD_CONTENT = `::view-transition-old(${CONTENT_NAME})`;
+const NEW_CONTENT = `::view-transition-new(${CONTENT_NAME}-in)`;
+
 /** How long a load may take before its navigation gives up on animating.
  *  startViewTransition holds the old snapshot on screen for as long as its
  *  callback runs, so a slow page would otherwise look frozen and then jump. */
@@ -162,13 +167,19 @@ function namedContent(): HTMLElement | null {
     return pageContent() ?? document.querySelector<HTMLElement>('.vt-content');
 }
 
-/** Fit the content's snapshot to the screen, for view-transitions.css. It
- *  scales around the middle of the screen, rather than around the middle of
- *  the page, which may run far below the screen. And it is cut where the
- *  header ends: what the header hides must not show as the snapshot scales. */
-function fitToScreen(side: 'old' | 'new'): void {
+/** Where a snapshot of the content scales from, and where it is cut. */
+interface ScreenFit {
+    originY: number;
+    clipTop: number;
+}
+
+/** Measure how the content's snapshot fits the screen. It scales around the
+ *  middle of the screen, rather than around the middle of the page, which may
+ *  run far below the screen. And it is cut where the header ends: what the
+ *  header hides must not show as the snapshot scales. */
+function measureFit(): ScreenFit | null {
     const content = namedContent();
-    if (!content) return;
+    if (!content) return null;
     const top = content.getBoundingClientRect().top;
     // The first header may be a hidden one, such as the list's beside an
     // event in the all-bands view.
@@ -176,15 +187,35 @@ function fitToScreen(side: 'old' | 'new'): void {
         (el) => el.getClientRects().length > 0,
     );
     const headerEnd = header ? header.getBoundingClientRect().bottom : 0;
-    const root = document.documentElement.style;
-    root.setProperty(
-        `--vt-${side}-origin-y`,
-        `${window.innerHeight / 2 - top}px`,
-    );
-    root.setProperty(
-        `--vt-${side}-clip-top`,
-        `${Math.max(headerEnd - top, 0)}px`,
-    );
+    return {
+        originY: window.innerHeight / 2 - top,
+        clipTop: Math.max(headerEnd - top, 0),
+    };
+}
+
+/** Set a fit on one snapshot of the content, for view-transitions.css. It
+ *  goes on the pseudo-element through the Web Animations API, as MDN does for
+ *  values computed in script. A custom property on <html> would restyle the
+ *  whole page each time it changes. The animation takes no time, so it does
+ *  not hold up the end of the transition, and it keeps its value until it is
+ *  cancelled. The cut is only at the top. The other sides reach far out, so
+ *  that a bleed into the side safe areas is not cut. A browser that cannot
+ *  animate the pseudo-element shows the snapshot without the fit. */
+function applyFit(
+    pseudoElement: string,
+    fit: ScreenFit | null,
+): Animation | null {
+    if (!fit) return null;
+    const origin = `50% ${fit.originY}px`;
+    const clip = `inset(${fit.clipTop}px -100vmax -100vmax -100vmax)`;
+    try {
+        return document.documentElement.animate(
+            { transformOrigin: [origin, origin], clipPath: [clip, clip] },
+            { pseudoElement, duration: 0, fill: 'forwards' },
+        );
+    } catch {
+        return null;
+    }
 }
 
 /** Drop what a transition set on the root. */
@@ -194,10 +225,6 @@ function clearTransitionMarks(): void {
     delete root.dataset.navTab;
     delete root.dataset.navFull;
     delete root.dataset.navIn;
-    for (const side of ['old', 'new']) {
-        root.style.removeProperty(`--vt-${side}-origin-y`);
-        root.style.removeProperty(`--vt-${side}-clip-top`);
-    }
 }
 
 /** Hand the content's transition name back after a container transform. The row
@@ -331,7 +358,11 @@ export function navigateWithTransition(
         // The morph pairs the two snapshots on purpose: it keeps one name. So
         // does the desktop, see view-transitions.css.
         const apart = kind !== 'morph' && !hasTwoPanes();
-        if (apart) fitToScreen('old');
+        // Measured before the page changes, applied once the snapshots exist.
+        const oldFit = apart ? measureFit() : null;
+        // Cancelled at the end, or they would fit the snapshots of a later
+        // transition that sets none.
+        const fits: (Animation | null)[] = [];
         let loaded = false;
         let cut = false;
         const transition = document.startViewTransition(async () => {
@@ -360,11 +391,18 @@ export function navigateWithTransition(
         // scrolls to where it opens only after it has mounted.
         if (apart) {
             transition.ready.then(
-                () => fitToScreen('new'),
+                () => {
+                    // Not when the content kept one name, as for a
+                    // navigation that another one has cut short.
+                    if (!('navIn' in document.documentElement.dataset)) return;
+                    fits.push(applyFit(OLD_CONTENT, oldFit));
+                    fits.push(applyFit(NEW_CONTENT, measureFit()));
+                },
                 () => {},
             );
         }
         const settle = () => {
+            for (const fit of fits) fit?.cancel();
             if (running === transition) running = null;
             if (token === navToken) clearTransitionMarks();
             endMorph();

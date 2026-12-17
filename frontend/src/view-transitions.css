@@ -161,15 +161,12 @@ html[data-nav-tab] .vt-tabs {
    Each one also scales around the middle of the screen, as MD3 shows it, not
    around the middle of a page that may run far below it, and is cut where the
    header ends. Otherwise what the header hides showed as it grew.
-   `data-nav-in`, the origins and the cuts are set in $lib/view-transition.ts.
+   `data-nav-in` is set in $lib/view-transition.ts, and so are the origins and
+   the cuts, on the snapshots themselves.
 
    Not on desktop, where $lib/view-transition.ts sets none of it: its
    cross-fade adds up the two views with plus-lighter, which only works in one
-   group. Lists scroll in their pane there, not the page.
-
-   The cut is only at the top. The other sides reach far out, so that nothing
-   that overflows the content, such as a bleed into the side safe areas, is
-   cut. */
+   group. Lists scroll in their pane there, not the page. */
 html[data-nav-in] [data-page-content] {
     view-transition-name: fanfaron-content-in;
 }
@@ -179,16 +176,6 @@ html[data-nav-in] [data-page-content] {
     html[data-nav="top"][data-nav-in]:has(nav[data-nav="rail"]) .vt-content {
         view-transition-name: fanfaron-content-in;
     }
-}
-
-html[data-nav-in]::view-transition-old(fanfaron-content) {
-    transform-origin: 50% var(--vt-old-origin-y, 50%);
-    clip-path: inset(var(--vt-old-clip-top, 0px) -100vmax -100vmax -100vmax);
-}
-
-html[data-nav-in]::view-transition-new(fanfaron-content-in) {
-    transform-origin: 50% var(--vt-new-origin-y, 50%);
-    clip-path: inset(var(--vt-new-clip-top, 0px) -100vmax -100vmax -100vmax);
 }
 
 @keyframes md-fade-out {
