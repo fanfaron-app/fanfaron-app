@@ -563,6 +563,15 @@ export class AgendaScroll {
         );
     }
 
+    /** Whether the agenda stands on today, as it opens: the row it opens on
+     *  just under the sticky top. A scroll stops on a device pixel, so allow
+     *  a pixel either way. False while the list is hidden under a detail. */
+    standsOnToday(): boolean {
+        const el = this.#opening;
+        if (!el?.isConnected || el.getClientRects().length === 0) return false;
+        return Math.abs(el.getBoundingClientRect().top - this.#viewTop()) < 1;
+    }
+
     /** Mark the way back to today, until today shows. A smooth scroll takes
      *  well under that, so after 1.5 s it is over anyway: today may not
      *  reach the screen, if the reader scrolled elsewhere meanwhile. */

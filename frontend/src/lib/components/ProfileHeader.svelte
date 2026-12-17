@@ -7,6 +7,7 @@ import { offlineGuard } from '#lib/offline/guard.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 import * as m from '#lib/paraglide/messages.js';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
+import { headerAtRest } from '#lib/stores/headerRest.svelte.ts';
 import { pageHeader } from '#lib/stores/pageHeader.ts';
 
 interface Props {
@@ -44,12 +45,15 @@ let effectiveOnBack = $derived(detail ? $pageHeader.onBack : null);
 // on one pane. With two, each header sits above its pane's scroller and keeps
 // its divider.
 let scrollY = $state(0);
+// A page that opens scrolled, as the agenda on today, counts as at its top
+// while it stands where it opened (headerRest.svelte.ts).
+const lifted = $derived(scrollY > 0 && !headerAtRest());
 </script>
 
 <svelte:window bind:scrollY />
 
 <header
-	class="safe-bleed-x sticky top-0 z-30 transition-colors expanded:bg-surface-50-950 expanded:border-b expanded:border-surface-200-800 {scrollY > 0 ? 'bg-surface-100-900' : 'bg-surface-50-950'}"
+	class="safe-bleed-x sticky top-0 z-30 transition-colors expanded:bg-surface-50-950 expanded:border-b expanded:border-surface-200-800 {lifted ? 'bg-surface-100-900' : 'bg-surface-50-950'}"
 	style="
 		margin-top: calc(-1 * var(--sai-top));
 		padding-top: calc(0.75rem + var(--sai-top));

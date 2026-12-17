@@ -10,6 +10,7 @@ import Tooltip from '#lib/components/Tooltip.svelte';
 import * as m from '#lib/paraglide/messages.js';
 import { userFanfares } from '#lib/stores/auth.ts';
 import type { HeaderAction, HeaderSearch } from '#lib/stores/headerActions.ts';
+import { headerAtRest } from '#lib/stores/headerRest.svelte.ts';
 import { pageHeader } from '#lib/stores/pageHeader.ts';
 import { wideContent } from '#lib/stores/wideContent.ts';
 import { markLateralNavigation } from '#lib/view-transition.ts';
@@ -131,6 +132,9 @@ let effectiveSearch = $derived(
 // mobile case: with two panes the header sits above its pane's scroller rather than
 // over it, so there the divider stays and the tint never changes.
 let scrollY = $state(0);
+// A page that opens scrolled, as the agenda on today, counts as at its top
+// while it stands where it opened (headerRest.svelte.ts).
+const lifted = $derived(scrollY > 0 && !headerAtRest());
 // The demo band's logo says so, as in the band switcher.
 const isDemo = $derived(
     !!$userFanfares.find((f) => f.slug === fanfare.slug)?.is_demo,
@@ -163,7 +167,7 @@ const isDemo = $derived(
 
 <header
 	bind:clientHeight={headerHeight}
-	class="safe-bleed-x sticky top-0 z-30 transition-colors expanded:bg-surface-50-950 expanded:border-b expanded:border-surface-200-800 {scrollY > 0 ? 'bg-surface-100-900' : 'bg-surface-50-950'}"
+	class="safe-bleed-x sticky top-0 z-30 transition-colors expanded:bg-surface-50-950 expanded:border-b expanded:border-surface-200-800 {lifted ? 'bg-surface-100-900' : 'bg-surface-50-950'}"
 	class:vt-header={anchored}
 	style="
 		margin-top: calc(-1 * var(--sai-top));

@@ -59,6 +59,7 @@ import { listQueryOptions, narrowedRows } from '#lib/list-query.ts';
 import { eventListSource } from '#lib/list-sources.ts';
 import { revealWhenLoaded } from '#lib/load-reveal.svelte.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { setHeaderRest } from '#lib/stores/headerRest.svelte.ts';
 import { morphToDetail } from '#lib/view-transition.ts';
 import { afterNavigate, beforeNavigate } from '$app/navigation';
 import { page } from '$app/state';
@@ -366,6 +367,8 @@ function stickyTop(): number {
     );
 }
 const agenda = new AgendaScroll(() => scroller, stickyTop);
+// The bar over the agenda stays flat while it shows today, as it opens.
+$effect(() => setHeaderRest(() => agenda.standsOnToday()));
 
 // Older events load near the top. After the first few, they load a screen
 // ahead, so the reader rarely waits for them.

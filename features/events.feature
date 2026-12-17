@@ -468,6 +468,26 @@ Feature: Events
       And the event I noted lights up
 
     @board
+    Scenario: On a phone, the bar over the agenda stays flat while it shows today
+      Given the window is compact
+      And there are 30 events in the past
+      And I am logged in as a board member
+      When I navigate to the events page
+      Then the agenda opens on today with the top app bar flat
+      When I scroll the list up by two screens
+      Then the top app bar is lifted
+
+    @board
+    Scenario: On a phone, the bar over the agenda of all my bands stays flat while it shows today
+      Given the window is compact
+      And there are 30 events in the past
+      And I am logged in as a board member
+      When I navigate to the all-bands events page
+      Then the agenda opens on today with the top app bar flat
+      When I scroll the list up by two screens
+      Then the top app bar is lifted
+
+    @board
     Scenario: Scrolling up loads older events
       Given there are 30 events in the past
       And I am logged in as a board member
