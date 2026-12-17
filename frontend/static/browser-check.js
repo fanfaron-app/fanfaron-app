@@ -4,7 +4,8 @@
 // browsers can still run it. lang.js is not ES5, so this file picks the
 // language itself. It replaces the error page of the Android app,
 // which Capacitor showed on every WebView whose version name it could not read
-// (Cromite WebView on /e/OS reports 1.0.0).
+// (Cromite WebView on /e/OS reports 1.0.0). It also says when the app could
+// not start at all, in place of the loading screen of app.html.
 (function () {
     var MESSAGES = {
         de: {
@@ -13,6 +14,8 @@
                 'Dieser Browser ist zu alt für Fanfaron.app. Aktualisiere ihn oder öffne fanfaron.app in einem neueren Browser.',
             webview:
                 'Fanfaron.app braucht eine neuere Version von Android System WebView. Aktualisiere sie über deinen App-Store und öffne die App dann erneut.',
+            failed: 'Fanfaron.app konnte nicht starten. Prüfe deine Verbindung und lade dann neu.',
+            reload: 'Neu laden',
         },
         en: {
             title: 'Update needed',
@@ -20,6 +23,8 @@
                 'This browser is too old for Fanfaron.app. Update it, or open fanfaron.app in a more recent browser.',
             webview:
                 'Fanfaron.app needs a more recent version of Android System WebView. Update it from your app store, then open the app again.',
+            failed: "Fanfaron.app couldn't start. Check your connection, then reload.",
+            reload: 'Reload',
         },
         es: {
             title: 'Actualización necesaria',
@@ -27,6 +32,8 @@
                 'Este navegador es demasiado antiguo para Fanfaron.app. Actualízalo o abre fanfaron.app en un navegador más reciente.',
             webview:
                 'Fanfaron.app necesita una versión más reciente de Android System WebView. Actualízala desde tu tienda de aplicaciones y vuelve a abrir la app.',
+            failed: 'Fanfaron.app no ha podido iniciarse. Comprueba tu conexión y vuelve a cargar.',
+            reload: 'Recargar',
         },
         fr: {
             title: 'Mise à jour nécessaire',
@@ -34,6 +41,8 @@
                 'Ce navigateur est trop ancien pour Fanfaron.app. Mettez-le à jour, ou ouvrez fanfaron.app dans un navigateur plus récent.',
             webview:
                 'Fanfaron.app a besoin d’une version plus récente d’Android System WebView. Mettez-la à jour depuis votre boutique d’applications, puis rouvrez l’app.',
+            failed: 'Fanfaron.app n’a pas pu démarrer. Vérifiez votre connexion, puis rechargez.',
+            reload: 'Recharger',
         },
         it: {
             title: 'Aggiornamento necessario',
@@ -41,6 +50,8 @@
                 'Questo browser è troppo vecchio per Fanfaron.app. Aggiornalo o apri fanfaron.app in un browser più recente.',
             webview:
                 "Fanfaron.app ha bisogno di una versione più recente di Android System WebView. Aggiornala dal tuo store di app, poi riapri l'app.",
+            failed: 'Fanfaron.app non è riuscita ad avviarsi. Controlla la connessione, poi ricarica.',
+            reload: 'Ricarica',
         },
         nl: {
             title: 'Update nodig',
@@ -48,6 +59,8 @@
                 'Deze browser is te oud voor Fanfaron.app. Werk hem bij of open fanfaron.app in een recentere browser.',
             webview:
                 'Fanfaron.app heeft een recentere versie van Android System WebView nodig. Werk die bij via je appwinkel en open de app daarna opnieuw.',
+            failed: 'Fanfaron.app kon niet starten. Controleer je verbinding en laad daarna opnieuw.',
+            reload: 'Herladen',
         },
         'pt-PT': {
             title: 'Atualização necessária',
@@ -55,6 +68,8 @@
                 'Este navegador é demasiado antigo para o Fanfaron.app. Atualize-o ou abra fanfaron.app num navegador mais recente.',
             webview:
                 'O Fanfaron.app precisa de uma versão mais recente do Android System WebView. Atualize-o na sua loja de apps e volte a abrir a app.',
+            failed: 'O Fanfaron.app não conseguiu arrancar. Verifique a ligação e recarregue.',
+            reload: 'Recarregar',
         },
     };
 
@@ -126,10 +141,40 @@
         if (boot) boot.parentNode.removeChild(boot);
     }
 
-    if (isSupported()) return;
-    if (document.body) {
-        showNotice();
-    } else {
-        document.addEventListener('DOMContentLoaded', showNotice);
+    /** In place of the loading bar of app.html, say that the app could not
+     *  start and offer to reload. Only while that screen shows: once the app
+     *  has drawn its first page, it takes the screen away. */
+    function showFailure() {
+        var boot = document.getElementById('boot');
+        if (!boot || boot.getAttribute('data-failed') !== null) return;
+        var messages = MESSAGES[pickLocale()];
+        boot.setAttribute('data-failed', '');
+        var track = boot.querySelector('.boot-track');
+        if (track) track.parentNode.removeChild(track);
+        var text = document.createElement('p');
+        text.setAttribute('role', 'alert');
+        text.textContent = messages.failed;
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = messages.reload;
+        button.addEventListener('click', function () {
+            location.reload();
+        });
+        boot.appendChild(text);
+        boot.appendChild(button);
     }
+
+    if (!isSupported()) {
+        if (document.body) {
+            showNotice();
+        } else {
+            document.addEventListener('DOMContentLoaded', showNotice);
+        }
+        return;
+    }
+    // The shell starts the app with import(): when its code cannot load, or
+    // the start fails, the promise is rejected and nothing handles it. A
+    // first visit that loses the network, or a shell whose files a
+    // deployment has deleted, would otherwise keep the loading screen forever.
+    window.addEventListener('unhandledrejection', showFailure);
 })();

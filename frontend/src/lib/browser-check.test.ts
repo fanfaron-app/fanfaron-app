@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { locales, localStorageKey } from './paraglide/runtime.js';
 
 const script = readFileSync(
@@ -13,12 +13,20 @@ interface FakeElement {
     tag: string;
     attributes: Record<string, string>;
     children: FakeElement[];
+    listeners: Record<string, () => void>;
     textContent: string;
+    parentNode: FakeElement | null;
+    className?: string;
     rel?: string;
     href?: string;
     id?: string;
+    type?: string;
     setAttribute(name: string, value: string): void;
+    getAttribute(name: string): string | null;
     appendChild(child: FakeElement): void;
+    removeChild(child: FakeElement): void;
+    querySelector(selector: string): FakeElement | null;
+    addEventListener(type: string, listener: () => void): void;
 }
 
 /** A detached element with the few members the script uses. */
@@ -27,14 +35,44 @@ function element(tag: string): FakeElement {
         tag,
         attributes: {},
         children: [],
+        listeners: {},
         textContent: '',
+        parentNode: null,
         setAttribute(name, value) {
             this.attributes[name] = value;
         },
+        getAttribute(name) {
+            return this.attributes[name] ?? null;
+        },
         appendChild(child) {
+            child.parentNode = this;
             this.children.push(child);
         },
+        removeChild(child) {
+            this.children = this.children.filter((other) => other !== child);
+            child.parentNode = null;
+        },
+        querySelector(selector) {
+            return (
+                this.children.find(
+                    (child) => `.${child.className}` === selector,
+                ) ?? null
+            );
+        },
+        addEventListener(type, listener) {
+            this.listeners[type] = listener;
+        },
     };
+}
+
+/** The loading screen of app.html, with its bar. */
+function bootScreen(): FakeElement {
+    const boot = element('div');
+    boot.id = 'boot';
+    const track = element('div');
+    track.className = 'boot-track';
+    boot.appendChild(track);
+    return boot;
 }
 
 /** Run the script in a fake page, and return the page's head and body. */
@@ -48,13 +86,19 @@ function run({
 } = {}) {
     const head = element('head');
     const body = element('body');
+    const boot = bootScreen();
+    body.appendChild(boot);
     const listeners: Record<string, () => void> = {};
+    const windowListeners: Record<string, () => void> = {};
+    const reload = vi.fn();
     const document = {
         // What app.html serves, which lang.js changes only when it can run.
         documentElement: { lang: 'fr' },
         head,
         body: loading ? null : body,
         createElement: element,
+        getElementById: (id: string) =>
+            body.children.find((child) => child.id === id) ?? null,
         addEventListener(type: string, listener: () => void) {
             listeners[type] = listener;
         },
@@ -69,13 +113,24 @@ function run({
         localStorage: {
             getItem: (key: string) => (key === localStorageKey ? saved : null),
         },
+        location: { reload },
+        addEventListener(type: string, listener: () => void) {
+            windowListeners[type] = listener;
+        },
     };
     runInNewContext(script, { ...page, window: page });
     if (loading) {
         document.body = body;
         listeners.DOMContentLoaded?.();
     }
-    return { head, body };
+    /** Dispatch an event on the window. */
+    const fire = (type: string) => windowListeners[type]?.();
+    return { head, body, boot, fire, reload };
+}
+
+/** The texts of the loading screen's children. */
+function bootTexts(boot: FakeElement) {
+    return boot.children.map((child) => child.textContent);
 }
 
 /** The text of the notice, or null when there is none. */
@@ -131,6 +186,44 @@ describe('static/browser-check.js', () => {
             languages: ['ja'],
         });
         expect(notice(body)?.[0]).toBe('Update needed');
+    });
+
+    it('takes the loading screen away when it covers the page', () => {
+        const { body, boot } = run({ oklch: false });
+        expect(body.children).not.toContain(boot);
+    });
+
+    it('says the app could not start, in place of the loading bar', () => {
+        const { boot, fire, reload } = run();
+        fire('unhandledrejection');
+        expect(bootTexts(boot)).toEqual([
+            "Fanfaron.app couldn't start. Check your connection, then reload.",
+            'Reload',
+        ]);
+        expect(boot.children[0].attributes.role).toBe('alert');
+        boot.children[1].listeners.click();
+        expect(reload).toHaveBeenCalled();
+    });
+
+    it('says it once when the start fails twice', () => {
+        const { boot, fire } = run();
+        fire('unhandledrejection');
+        fire('unhandledrejection');
+        expect(boot.children).toHaveLength(2);
+    });
+
+    it('stays quiet once the app has started', () => {
+        const { body, boot, fire } = run();
+        body.removeChild(boot);
+        fire('unhandledrejection');
+        expect(boot.children.map((child) => child.className)).toEqual([
+            'boot-track',
+        ]);
+    });
+
+    it('says in every language that the app could not start', () => {
+        expect(script.match(/\n {12}failed:/g)).toHaveLength(locales.length);
+        expect(script.match(/\n {12}reload:/g)).toHaveLength(locales.length);
     });
 
     it('waits for the body when it runs in the head', () => {

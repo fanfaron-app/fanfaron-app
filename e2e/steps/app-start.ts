@@ -23,6 +23,12 @@ Given("the app's code is slow to arrive", async ({ page }) => {
     });
 });
 
+Given("the app's code cannot arrive", async ({ page }) => {
+    await page.route('**/_app/immutable/entry/app.*.js', (route) =>
+        route.abort('internetdisconnected'),
+    );
+});
+
 When('I open the sheet music page', async ({ page }) => {
     // Not the load event: the page preloads the module held back.
     await page.goto(`/fanfare/${fanfareSlug}/partitions`, {

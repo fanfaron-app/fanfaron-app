@@ -14,3 +14,11 @@ Feature: Starting the app
     When the app's code arrives
     Then the app is running
     And the loading screen is gone
+
+  @member
+  Scenario: The app says when it cannot start
+    Given I am logged in as a member
+    And the app's code cannot arrive
+    When I open the sheet music page
+    Then I see the text "Fanfaron.app couldn't start. Check your connection, then reload."
+    And I see the "Reload" button
