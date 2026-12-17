@@ -1,4 +1,5 @@
 <script lang="ts">
+import { Switch } from '@skeletonlabs/skeleton-svelte';
 import { tick } from 'svelte';
 import Sheet from '#lib/components/Sheet.svelte';
 import { activeFilterCount, EVENT_STATUSES } from '#lib/event-filters.ts';
@@ -15,6 +16,10 @@ interface Props {
     eventTypes: EventType[];
     selectedTypeIds: string[];
     onTypeIdsChange: (ids: string[]) => void;
+    /** Whether the list shows the clashes with the other bands. */
+    showConflicts?: boolean;
+    /** Show or hide the clashes. No switch without it. */
+    onShowConflictsChange?: (shown: boolean) => void;
     /** Back to the default filters. No button without it. */
     onReset?: () => void;
     /** Whether the sheet is open. */
@@ -32,6 +37,8 @@ let {
     eventTypes,
     selectedTypeIds,
     onTypeIdsChange,
+    showConflicts = true,
+    onShowConflictsChange,
     onReset,
     open = $bindable(false),
     edge = 'bottom',
@@ -81,6 +88,7 @@ const count = $derived(activeFilterCount(statuses, selectedTypeIds));
 	<button
 		type="button"
 		class="btn w-full text-primary-800-200 hover:preset-tonal"
+		disabled={count === 0}
 		onclick={reset}
 	>
 		{m.events_resetFilters()}
@@ -88,7 +96,9 @@ const count = $derived(activeFilterCount(statuses, selectedTypeIds));
 {/snippet}
 
 <!-- The rows run to the sheet's edges, so each checkbox row is a full-width
-     target. A status or type cannot be the last one left out. -->
+     target. A status or type cannot be the last one left out. The reset button
+     stays when there is nothing to reset, so the sheet keeps its height. The
+     clashes switch is not a filter: it does not count, and reset leaves it. -->
 <Sheet
 	bind:open
 	title={m.events_filters()}
@@ -96,7 +106,7 @@ const count = $derived(activeFilterCount(statuses, selectedTypeIds));
 	{onclose}
 	width="sm"
 	bleed
-	footer={onReset && count > 0 ? resetButton : undefined}
+	footer={onReset ? resetButton : undefined}
 >
 	<fieldset bind:this={statusGroup} class="py-1">
 		<legend class="px-4 pt-2 pb-1 text-xs font-semibold text-surface-600-400">
@@ -134,5 +144,19 @@ const count = $derived(activeFilterCount(statuses, selectedTypeIds));
 				</label>
 			{/each}
 		</fieldset>
+	{/if}
+	{#if onShowConflictsChange}
+		<hr class="border-surface-200-800" />
+		<Switch
+			checked={showConflicts}
+			onCheckedChange={(e) => onShowConflictsChange(e.checked)}
+			class="flex min-h-12 items-center justify-between gap-3 px-4 cursor-pointer hover:bg-surface-100-900"
+		>
+			<Switch.Label class="text-sm">{m.events_showConflicts()}</Switch.Label>
+			<Switch.Control>
+				<Switch.Thumb />
+			</Switch.Control>
+			<Switch.HiddenInput />
+		</Switch>
 	{/if}
 </Sheet>

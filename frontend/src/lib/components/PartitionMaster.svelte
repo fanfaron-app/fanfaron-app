@@ -28,6 +28,9 @@ interface Props {
     aggregated?: boolean;
     readingSetlistId?: string;
     readingPos?: number;
+    /** The piece open beside the list is archived. Undefined while it
+     *  loads. */
+    currentPieceArchived?: boolean;
 }
 
 const {
@@ -37,6 +40,7 @@ const {
     aggregated = false,
     readingSetlistId = '',
     readingPos,
+    currentPieceArchived,
 }: Props = $props();
 
 // The open tab lives in the path, so switching one is a navigation — which is
@@ -86,7 +90,7 @@ const shownValue = $derived(
 			compact={!aggregated}
 			fanfareSlug={aggregated ? '' : fanfareSlug}
 			currentPieceId={page.params.pieceId}
-			currentPieceArchived={(page.data as { piece?: { is_active?: boolean } }).piece?.is_active === false}
+			{currentPieceArchived}
 			ownsSearch={live}
 		/>
 	{:else}

@@ -22,9 +22,7 @@ from fanfaron.models import (
 from fanfaron.services.event_notifications import (
     run_attendance_check,
     run_event_notification_check,
-    run_event_status_check,
 )
-from fanfaron.services.member_notifications import run_role_check
 from fanfaron.services.playability import compute_playability, is_complete
 from fanfaron.tasks import _build_broker, evaluate_event_notification_impl
 from tests.factories import (
@@ -261,11 +259,9 @@ async def test_debounced_actor_impls_open_a_session(async_session, monkeypatch):
         yield async_session
 
     monkeypatch.setattr("fanfaron.tasks.async_session", fake_session)
-    await tasks.evaluate_event_status_impl(str(uuid4()), str(uuid4()), str(uuid4()))
     await tasks.evaluate_attendance_impl(
         str(uuid4()), str(uuid4()), str(uuid4()), str(uuid4())
     )
-    await tasks.evaluate_role_impl(str(uuid4()), str(uuid4()), str(uuid4()), "board")
 
 
 def test_schedule_debounced_survives_an_unreachable_broker(monkeypatch, caplog):
@@ -274,22 +270,13 @@ def test_schedule_debounced_survives_an_unreachable_broker(monkeypatch, caplog):
     def explode(**kwargs):
         raise RuntimeError("broker down")
 
-    monkeypatch.setattr(tasks.evaluate_role, "send_with_options", explode)
+    monkeypatch.setattr(tasks.evaluate_attendance, "send_with_options", explode)
 
-    tasks.schedule_debounced(tasks.evaluate_role, "musician", "change", "actor", "self")
+    tasks.schedule_debounced(
+        tasks.evaluate_attendance, "event", "musician", "change", "actor"
+    )
 
-    assert "Failed to enqueue evaluate_role_impl" in caplog.text
-
-
-@pytest.mark.asyncio
-async def test_status_check_without_a_waiting_change_does_nothing(async_session):
-    """A check whose change was already announced, by an earlier one, stops."""
-    _, event, _ = await _make_event(async_session)
-
-    await run_event_status_check(async_session, event.id, uuid4(), uuid4())
-
-    activities = (await async_session.execute(select(Activity))).scalars().all()
-    assert activities == []
+    assert "Failed to enqueue evaluate_attendance_impl" in caplog.text
 
 
 def test_attendance_notice_reads_as_the_answer_before():
@@ -330,44 +317,6 @@ async def _stored(session, sql, **params):
 
 
 @pytest.mark.asyncio
-async def test_status_check_leaves_a_newer_change_to_its_own_check(
-    async_session, monkeypatch
-):
-    """A change committed after the check read the event keeps its marker,
-    so the check it queued still finds it waiting."""
-    _, event, _ = await _make_event(async_session)
-    event_id, first, newer = event.id, uuid4(), uuid4()
-    event.status_before_change = "PENDING"
-    event.status_change_id = first
-    event.confirmation_status = "CONFIRMED"
-    await async_session.commit()
-    _race_after_read(
-        monkeypatch,
-        async_session,
-        "get",
-        "UPDATE event SET status_change_id = :newer WHERE id = :id",
-        newer=newer.hex,
-        id=event_id.hex,
-    )
-
-    with patch(
-        "fanfaron.services.event_notifications.notify_event_confirmed",
-        new_callable=AsyncMock,
-    ) as notify:
-        await run_event_status_check(async_session, event_id, first, uuid4())
-
-    notify.assert_not_awaited()
-    assert (
-        await _stored(
-            async_session,
-            "SELECT status_change_id FROM event WHERE id = :id",
-            id=event_id.hex,
-        )
-        == newer
-    )
-
-
-@pytest.mark.asyncio
 async def test_attendance_check_leaves_a_newer_change_to_its_own_check(
     async_session, monkeypatch
 ):
@@ -399,125 +348,4 @@ async def test_attendance_check_leaves_a_newer_change_to_its_own_check(
     notify.assert_not_awaited()
     assert (
         await _stored(async_session, "SELECT change_id FROM attendance_notice") == newer
-    )
-
-
-@pytest.mark.asyncio
-async def test_role_check_leaves_a_newer_change_to_its_own_check(
-    async_session, monkeypatch
-):
-    _, _, musician = await _make_event(async_session)
-    musician_id, first, newer = musician.id, uuid4(), uuid4()
-    musician.role_before_change = MusicianRole.MEMBER
-    musician.role_change_id = first
-    musician.role = MusicianRole.GUEST
-    await async_session.commit()
-    _race_after_read(
-        monkeypatch,
-        async_session,
-        "execute",
-        "UPDATE musician SET role_change_id = :newer WHERE id = :id",
-        newer=newer.hex,
-        id=musician_id.hex,
-    )
-
-    with patch(
-        "fanfaron.services.member_notifications.notify_musician_role_changed",
-        new_callable=AsyncMock,
-    ) as notify:
-        await run_role_check(async_session, musician_id, first, uuid4(), by_self=False)
-
-    notify.assert_not_awaited()
-    assert (
-        await _stored(
-            async_session,
-            "SELECT role_change_id FROM musician WHERE id = :id",
-            id=musician_id.hex,
-        )
-        == newer
-    )
-
-
-# The status and role checks below stay for one release, for the checks queued
-# before the held notifications. Their tests go with them.
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("days", "before", "now", "sent"),
-    [
-        (7, "PENDING", "CANCELLED", "cancelled"),
-        (7, "PENDING", "CONFIRMED", "confirmed"),
-        (7, "PENDING", "PENDING", None),
-        (7, "CONFIRMED", "PENDING", None),
-        (-7, "PENDING", "CANCELLED", None),
-    ],
-)
-async def test_a_status_check_queued_before_the_held_notifications_still_runs(
-    async_session, days, before, now, sent
-):
-    _, event, musician = await _make_event(async_session, start_offset_days=days)
-    change = uuid4()
-    event.status_before_change = before
-    event.status_change_id = change
-    event.confirmation_status = now
-    await async_session.commit()
-
-    with (
-        patch(
-            "fanfaron.services.event_notifications.notify_event_cancelled",
-            new_callable=AsyncMock,
-        ) as cancelled,
-        patch(
-            "fanfaron.services.event_notifications.notify_event_confirmed",
-            new_callable=AsyncMock,
-        ) as confirmed,
-    ):
-        await run_event_status_check(async_session, event.id, change, musician.user_id)
-
-    assert (cancelled.await_count, confirmed.await_count) == (
-        sent == "cancelled",
-        sent == "confirmed",
-    )
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("now", "by_self", "left", "sent"),
-    [
-        (MusicianRole.GUEST, True, False, "board"),
-        (MusicianRole.GUEST, False, False, "member"),
-        (MusicianRole.BOARD, False, False, "member"),
-        (MusicianRole.GUEST, False, True, None),
-        (MusicianRole.MEMBER, False, False, None),
-    ],
-)
-async def test_a_role_check_queued_before_the_held_notifications_still_runs(
-    async_session, now, by_self, left, sent
-):
-    _, _, musician = await _make_event(async_session)
-    change = uuid4()
-    musician.role_before_change = MusicianRole.MEMBER
-    musician.role_change_id = change
-    musician.role = now
-    musician.left_at = datetime.now(UTC) if left else None
-    await async_session.commit()
-
-    with (
-        patch(
-            "fanfaron.services.member_notifications.notify_board_own_role_changed",
-            new_callable=AsyncMock,
-        ) as board,
-        patch(
-            "fanfaron.services.member_notifications.notify_musician_role_changed",
-            new_callable=AsyncMock,
-        ) as member,
-    ):
-        await run_role_check(
-            async_session, musician.id, change, musician.user_id, by_self=by_self
-        )
-
-    assert (board.await_count, member.await_count) == (
-        sent == "board",
-        sent == "member",
     )

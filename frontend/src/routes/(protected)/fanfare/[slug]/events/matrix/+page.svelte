@@ -9,6 +9,7 @@ import AttendanceMatrix, {
 import BandHeader from '#lib/components/BandHeader.svelte';
 import EventFilters from '#lib/components/EventFilters.svelte';
 import Fab from '#lib/components/Fab.svelte';
+import LinearProgress from '#lib/components/LinearProgress.svelte';
 import LoadFailure from '#lib/components/LoadFailure.svelte';
 import NoEvents from '#lib/components/NoEvents.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
@@ -16,16 +17,19 @@ import {
     activeFilterCount,
     defaultFilters,
     filterScope,
+    passesFilters,
     rememberFilters,
     startingFilters,
     writeFilters,
 } from '#lib/event-filters.ts';
 import { filtersAction } from '#lib/event-list-actions.ts';
 import { eventTypeOptions } from '#lib/eventTypes.ts';
+import { narrowedRows } from '#lib/list-query.ts';
 import { revealWhenLoaded } from '#lib/load-reveal.svelte.ts';
 import { mergeOrders } from '#lib/merge-order.ts';
 import * as m from '#lib/paraglide/messages.js';
 import {
+    type MatrixData,
     type MatrixFilters,
     matrixOptions,
     matrixShownFilters,
@@ -137,12 +141,35 @@ function tableKey(side: MatrixFilters['side']) {
     return tableOptions(side).queryKey;
 }
 
-/** The query of a side of the table, kept up to date with the filters. */
+/** The query of a side of the table, kept up to date with the filters. New
+ *  filters keep the columns shown, minus those they leave out, until their
+ *  own columns come. */
 function sideTable(side: MatrixFilters['side']) {
-    return createInfiniteQuery(() => tableOptions(side));
+    return createInfiniteQuery(() => ({
+        ...tableOptions(side),
+        placeholderData: narrowedRows<MatrixData, string | null>(
+            (key) =>
+                key[1] === page.params.slug &&
+                (key[2] as { side?: string } | null)?.side === side,
+            (data) => ({
+                ...data,
+                events: data.events.filter((event) =>
+                    passesFilters(event, {
+                        statuses: filterStatuses,
+                        typeIds: filterTypeIds,
+                    }),
+                ),
+            }),
+            (data) => data.events.length,
+        ),
+    }));
 }
 const ended = sideTable('ended');
 const upcoming = sideTable('upcoming');
+/** Columns of the old filters show while those of the new ones load. */
+const refreshing = $derived(
+    ended.isPlaceholderData || upcoming.isPlaceholderData,
+);
 
 const pages = $derived([
     ...(ended.data?.pages ?? []),
@@ -253,7 +280,10 @@ function side(query: typeof ended) {
 		<NoEvents side="upcoming" statuses={filterStatuses} typeIds={filterTypeIds} onResetFilters={resetFilters} />
 	{/snippet}
 	<!-- Holds the table or its skeleton, so the two can cross-fade. -->
-	<div bind:this={box} class="flex min-h-0 flex-1 flex-col">
+	<div bind:this={box} aria-busy={refreshing || undefined} class="relative flex min-h-0 flex-1 flex-col">
+	{#if refreshing}
+		<div class="absolute inset-x-0 top-0 z-30"><LinearProgress /></div>
+	{/if}
 	{#if loading}
 		{@render matrixSkeleton()}
 	{:else if failed}
@@ -273,6 +303,7 @@ function side(query: typeof ended) {
 			older={side(ended)}
 			later={side(upcoming)}
 			filtersKey={JSON.stringify(shownFilters)}
+			paused={refreshing}
 			pageKeys={[tableKey('ended'), tableKey('upcoming')]}
 			{noneAbove}
 			{noneBelow}

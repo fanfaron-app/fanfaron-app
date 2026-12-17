@@ -57,6 +57,15 @@ Feature: Setlists
       And the piece "Caravan" is still in the library
 
     @board
+    Scenario: A delete the server refuses keeps the dialog open with the reason
+      Given I am logged in as a board member
+      And I have a setlist "Spring Concert"
+      And the server is slow to refuse deleting setlists
+      When I confirm deleting the setlist "Spring Concert"
+      Then the dialog waits for the server
+      And the dialog then says "Couldn't delete the setlist"
+
+    @board
     Scenario: Duplicate a setlist
       Given I am logged in as a board member
       And I have a setlist "Spring Concert" with tunes "Caravan, Pata Pata"
@@ -134,6 +143,24 @@ Feature: Setlists
       When I open the sheet to add tunes
       And I search the sheet for "wash"
       Then the sheet offers "Car Wash" as archived
+
+    @board
+    Scenario: The sheet keeps its height while a search narrows the list
+      Given I am logged in as a board member
+      And the window is expanded
+      And I have a setlist "Spring Concert"
+      When I open the sheet to add tunes
+      Then the sheet keeps its height when I search for "no such tune"
+
+    @board
+    Scenario: A slow add shows that it is under way
+      Given I am logged in as a board member
+      And I have a setlist "Spring Concert"
+      And the server is slow to add tunes
+      When I open the sheet to add tunes
+      And I tap "Caravan" in the sheet
+      Then the sheet says "Adding Caravan…" while "Caravan" is being added
+      And the sheet then says "Caravan added at #1"
 
     @board
     Scenario: Remove a tune from a setlist without deleting the piece
@@ -410,7 +437,8 @@ Feature: Setlists
 
     @member
     Scenario: Leaving the reader opened on a tune, back leaves the tune
-      Given I am logged in as a member
+      Given the window is compact
+      And I am logged in as a member
       And I have a setlist "Spring Concert" with tunes "Caravan, Pata Pata"
       When I open the tune "Caravan" from the setlist "Spring Concert"
       And I view the part full-screen

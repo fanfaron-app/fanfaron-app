@@ -1,8 +1,13 @@
-import { error, redirect } from '@sveltejs/kit';
-import { fanfareContextDep, loadFanfareContext } from '#lib/fanfare-context.ts';
+import { redirect } from '@sveltejs/kit';
+import { get } from 'svelte/store';
+import {
+    fanfareContextDep,
+    loadBand,
+    prefetchFanfareContexts,
+} from '#lib/fanfare-context.ts';
 import { featureAvailable } from '#lib/features.ts';
 import { ALL_SCOPE, SECTIONS } from '#lib/nav.ts';
-import { ApiError } from '#lib/query.ts';
+import { userFanfares } from '#lib/stores/auth.ts';
 import { page } from '$app/state';
 
 /** The toggleable section a URL targets (setlists live under partitions). */
@@ -12,19 +17,6 @@ function sectionFromPath(url: URL): string | null {
     return parts[3] ?? null;
 }
 
-/** The context of a band. A server error sends the user home, as a band they
- *  cannot open does; an unreachable server shows the offline error. */
-async function loadFanfare(slug: string, refresh: boolean) {
-    try {
-        return await loadFanfareContext(slug, refresh);
-    } catch (err) {
-        if (err instanceof ApiError) {
-            throw redirect(302, '/fanfare/all/activity');
-        }
-        throw error(503, 'offline');
-    }
-}
-
 /** The band shown by the page, or none in the aggregated scope without a
  *  detail pane. Also sends direct hits on a section the band turned off home. */
 export async function load({
@@ -32,11 +24,13 @@ export async function load({
     url,
     depends,
     untrack,
+    parent,
 }: {
     params: { slug: string };
     url: URL;
     depends: (...deps: `${string}:${string}`[]) => void;
     untrack: <T>(fn: () => T) => T;
+    parent: () => Promise<unknown>;
 }) {
     // A rerun on the page already shown is a refresh: refreshAll, or the
     // network coming back. A navigation or a preload targets another URL.
@@ -55,6 +49,20 @@ export async function load({
         if (section && !(SECTIONS as readonly string[]).includes(section)) {
             throw redirect(302, '/fanfare/all/activity');
         }
+        // A row of the aggregated lists opens a page of its band: its
+        // context is ready by then. Not a band the user has yet to join.
+        // After the parent load, which fetches the bands on a start, but
+        // without holding this one.
+        // Nothing to load when the parent redirects, to the sign-in.
+        void parent().then(
+            () =>
+                prefetchFanfareContexts(
+                    get(userFanfares)
+                        .filter((band) => !band.is_pending)
+                        .map((band) => band.slug),
+                ),
+            () => {},
+        );
         const f = url.searchParams.get('f');
         if (!f) {
             return {
@@ -65,17 +73,17 @@ export async function load({
             };
         }
         depends(fanfareContextDep(f));
-        return loadFanfare(f, refresh);
+        return loadBand(f, refresh);
     }
 
     depends(fanfareContextDep(params.slug));
-    let result = await loadFanfare(params.slug, refresh);
+    let result = await loadBand(params.slug, refresh);
     // A section disabled for this band has no page; send direct hits home.
     // The cached context may predate the section being turned on, so ask the
     // server before sending anyone away.
     const section = sectionFromPath(url);
     if (section && !featureAvailable(result.fanfare, section) && !refresh) {
-        result = await loadFanfare(params.slug, true);
+        result = await loadBand(params.slug, true);
     }
     if (section && !featureAvailable(result.fanfare, section)) {
         throw redirect(302, `/fanfare/${params.slug}/activity`);

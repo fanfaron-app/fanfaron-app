@@ -91,6 +91,69 @@ Given('the app is kept on this device', async ({ page }) => {
     );
 });
 
+/** Wait until the device holds a saved copy of a query of this kind whose data
+ *  mentions `text`. The app saves a query a moment after it shows it, so a
+ *  launch right after the page appears can find nothing on the device. */
+async function waitForSavedCopy(
+    page: Page,
+    kind: 'event' | 'events',
+    text: string,
+): Promise<void> {
+    const saved = () =>
+        page.evaluate(
+            async ({ kind, text }) => {
+                // Opening a database that does not exist would create it empty,
+                // and the app would then skip creating its stores.
+                const names = await indexedDB.databases();
+                if (!names.some((d) => d.name === 'fanfaron-offline'))
+                    return false;
+                const db = await new Promise<IDBDatabase>((resolve, reject) => {
+                    const request = indexedDB.open('fanfaron-offline');
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                });
+                try {
+                    if (!db.objectStoreNames.contains('queries')) return false;
+                    const copies = await new Promise<
+                        { queryKey?: unknown[]; state?: { data?: unknown } }[]
+                    >((resolve, reject) => {
+                        const request = db
+                            .transaction('queries')
+                            .objectStore('queries')
+                            .getAll();
+                        request.onsuccess = () => resolve(request.result);
+                        request.onerror = () => reject(request.error);
+                    });
+                    return copies.some(
+                        (copy) =>
+                            copy.queryKey?.[0] === kind &&
+                            JSON.stringify(copy.state?.data ?? null).includes(
+                                JSON.stringify(text),
+                            ),
+                    );
+                } finally {
+                    db.close();
+                }
+            },
+            { kind, text },
+        );
+    await expect.poll(saved, { intervals: [100] }).toBe(true);
+}
+
+Given(
+    'the event {string} is saved on this device',
+    async ({ page }, name: string) => {
+        await waitForSavedCopy(page, 'event', name);
+    },
+);
+
+Given(
+    'the event list with {string} is saved on this device',
+    async ({ page }, name: string) => {
+        await waitForSavedCopy(page, 'events', name);
+    },
+);
+
 When('I launch the app again', async ({ page }) => {
     await page.reload();
 });
@@ -111,6 +174,20 @@ Then('the app is running', async ({ page }) => {
     await expect(
         page.getByRole('heading', { name: 'Sheet music' }),
     ).toBeVisible();
+});
+
+When('the network stalls', async ({ page }) => {
+    // The requests leave and nothing comes back, with no error: what a phone
+    // does on its way out of coverage. They hang until the page closes.
+    await page.route('**/api/**', () => {});
+});
+
+Then('I see the text {string} at once', async ({ page }, text: string) => {
+    // Well before the 15 s a request with no answer waits before giving up
+    // (DEADLINE_DEFAULT in frontend/src/lib/api.ts).
+    await expect(
+        page.getByText(text).filter({ visible: true }).first(),
+    ).toBeVisible({ timeout: 5_000 });
 });
 
 Given('the server stops answering', async ({ page }) => {

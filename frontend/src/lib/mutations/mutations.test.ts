@@ -9,7 +9,9 @@ import {
 } from '#lib/mutations/announcements.ts';
 import {
     attendanceOptions,
+    NoAnswerError,
     quickAttendanceOptions,
+    retryDetail,
     showAnswerAtOnce,
 } from '#lib/mutations/attendance.ts';
 import { updateBandOptions } from '#lib/mutations/band.ts';
@@ -270,7 +272,7 @@ describe('quickAttendanceOptions', () => {
         const key = ['events', 'brass', null];
         queryClient.setQueryData(key, { status: 'old' });
         const read = queryClient
-            .fetchQuery({
+            .query({
                 queryKey: key,
                 queryFn: () =>
                     new Promise((resolve) =>
@@ -312,7 +314,7 @@ describe('showAnswerAtOnce', () => {
         const key = ['matrix', 'brass', { filter: 'upcoming' }];
         queryClient.setQueryData(key, { cell: 'old' });
         const read = queryClient
-            .fetchQuery({
+            .query({
                 queryKey: key,
                 queryFn: () =>
                     new Promise((resolve) =>
@@ -335,6 +337,29 @@ describe('showAnswerAtOnce', () => {
         expect(queryClient.getQueryData(key)).toEqual({ cell: 'old' });
         options.onSettled(undefined, null, { status: 'PRESENT' }, context);
         expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
+    });
+
+    it('reads a list again when its first read is still on its way', async () => {
+        const key = ['events', 'brass', { filter: 'upcoming', first: true }];
+        let land: (value: unknown) => void = () => {};
+        const read = queryClient
+            .query({
+                queryKey: key,
+                queryFn: () => new Promise((resolve) => (land = resolve)),
+            })
+            .catch(() => {});
+        const options = showAnswerAtOnce<unknown, { status: string }>(
+            () => null,
+            () => {},
+            () => 'failed',
+        );
+        const context = await options.onMutate({ status: 'PRESENT' });
+        options.onSettled(undefined, null, { status: 'PRESENT' }, context);
+        land({ pages: [] });
+        await read;
+        await vi.waitFor(() =>
+            expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true),
+        );
     });
 
     it('shows the previous answer again when the server refuses the new one', () => {
@@ -440,5 +465,15 @@ describe('showAnswerAtOnce', () => {
         const context = await options.onMutate({ status: 'PRESENT' });
         options.onSettled(undefined, null, { status: 'PRESENT' }, context);
         expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
+    });
+});
+
+describe('retryDetail', () => {
+    it('never retries a detail left without an answer', () => {
+        expect(retryDetail(0, new NoAnswerError())).toBe(false);
+    });
+
+    it('retries a network failure as other writes do', () => {
+        expect(retryDetail(0, new TypeError('Failed to fetch'))).toBe(true);
     });
 });

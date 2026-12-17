@@ -15,6 +15,57 @@ export function displayLocale(): string {
     );
 }
 
+const formats = new Map<string, unknown>();
+
+/** The formatter of this kind for the display locale and these options, made
+ *  once. Making one costs about 30 times what a format call does.
+ *
+ *  A date formatter keeps the device's time zone of when it was made. The key
+ *  holds the current UTC offset, so a device moved to another zone gets new
+ *  formatters without a reload. */
+function cached<T>(
+    kind: string,
+    options: object,
+    create: (locale: string) => T,
+): T {
+    const locale = displayLocale();
+    const offset = new Date().getTimezoneOffset();
+    const key = `${kind} ${locale} ${offset} ${JSON.stringify(options)}`;
+    let format = formats.get(key) as T | undefined;
+    if (!format) {
+        format = create(locale);
+        formats.set(key, format);
+    }
+    return format;
+}
+
+/** A date formatter for the display locale. */
+export function dateFormat(
+    options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+    return cached(
+        'date',
+        options,
+        (locale) => new Intl.DateTimeFormat(locale, options),
+    );
+}
+
+/** Write a date, or "Invalid Date" as `toLocaleString` does, where `format`
+ *  would throw. */
+function writeDate(date: Date, options: Intl.DateTimeFormatOptions): string {
+    if (Number.isNaN(date.getTime())) return String(date);
+    return dateFormat(options).format(date);
+}
+
+/** A number formatter for the display locale. */
+function numberFormat(options: Intl.NumberFormatOptions): Intl.NumberFormat {
+    return cached(
+        'number',
+        options,
+        (locale) => new Intl.NumberFormat(locale, options),
+    );
+}
+
 /** The options that write the day of an all-day event: no time, and the UTC
  *  day it is stored as, so that it is the same day for everyone. */
 export function allDayOptions(
@@ -31,10 +82,7 @@ export function formatEventDay(
     allDay: boolean | undefined,
     options: Intl.DateTimeFormatOptions,
 ): string {
-    return new Date(iso).toLocaleDateString(
-        displayLocale(),
-        allDay ? allDayOptions(options) : options,
-    );
+    return writeDate(new Date(iso), allDay ? allDayOptions(options) : options);
 }
 
 /** A span of days: "Fri, Feb 12 → Sat, Feb 13, 2027", or one day. The first
@@ -98,7 +146,7 @@ export function formatWeekday(iso: string, allDay = false): string {
  *  shows when it is not this one. */
 export function formatDayMonth(iso: string): string {
     const date = new Date(iso);
-    return date.toLocaleDateString(displayLocale(), {
+    return writeDate(date, {
         day: 'numeric',
         month: 'long',
         year:
@@ -113,34 +161,45 @@ export function formatDayMonth(iso: string): string {
  * Intl carries the conjunction and the comma rules across locales, which a
  * hand-written `join(', ')` would get wrong in every language but one. */
 export function formatList(items: string[]): string {
-    return new Intl.ListFormat(displayLocale(), {
-        style: 'long',
-        type: 'conjunction',
-    }).format(items);
+    const options = { style: 'long', type: 'conjunction' } as const;
+    return cached(
+        'list',
+        options,
+        (locale) => new Intl.ListFormat(locale, options),
+    ).format(items);
 }
 
 /** Format the time of an ISO date (e.g. "11:00 PM", "23:00" in French). */
 export function formatTime(iso: string): string {
-    return new Date(iso).toLocaleTimeString(displayLocale(), {
+    return writeDate(new Date(iso), { hour: '2-digit', minute: '2-digit' });
+}
+
+/** Format an ISO date with its year and time (e.g. "July 5, 2026 at 10:30 AM"):
+ *  when something was posted or filed. */
+export function formatDateTime(iso: string): string {
+    return dateFormat({
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
-    });
+    }).format(new Date(iso));
 }
 
 /** Format an ISO date in full, with the time (e.g. "Saturday, November 7, 2026 at 2:32 PM"). */
 export function formatFullDateTime(iso: string): string {
-    return new Date(iso).toLocaleString(displayLocale(), {
-        dateStyle: 'full',
-        timeStyle: 'short',
-    });
+    return writeDate(new Date(iso), { dateStyle: 'full', timeStyle: 'short' });
 }
 
 /** Format an ISO date as a locale-aware relative time (e.g. "2h ago", "yesterday"). */
 export function formatRelative(iso: string): string {
     const diffSec = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
-    const rtf = new Intl.RelativeTimeFormat(displayLocale(), {
-        numeric: 'auto',
-    });
+    const options = { numeric: 'auto' } as const;
+    const rtf = cached(
+        'relative',
+        options,
+        (locale) => new Intl.RelativeTimeFormat(locale, options),
+    );
     const abs = Math.abs(diffSec);
     if (abs < 60) return rtf.format(diffSec, 'second');
     if (abs < 3600) return rtf.format(Math.round(diffSec / 60), 'minute');
@@ -169,7 +228,7 @@ export function formatBytes(bytes: number): string {
         value /= 1024;
         unit += 1;
     }
-    return new Intl.NumberFormat(displayLocale(), {
+    return numberFormat({
         style: 'unit',
         unit: units[unit],
         maximumFractionDigits: decimals(value),
@@ -178,7 +237,7 @@ export function formatBytes(bytes: number): string {
 
 /** Format an amount in cents as euros (e.g. "24,00 €" in French). */
 export function formatAmount(cents: number): string {
-    return new Intl.NumberFormat(displayLocale(), {
+    return numberFormat({
         style: 'currency',
         currency: 'EUR',
     }).format(cents / 100);
@@ -193,7 +252,7 @@ export function formatPercent(
         fixed = false,
     }: { decimals?: number; fixed?: boolean } = {},
 ): string {
-    return new Intl.NumberFormat(displayLocale(), {
+    return numberFormat({
         style: 'percent',
         minimumFractionDigits: fixed ? decimals : 0,
         maximumFractionDigits: decimals,

@@ -305,6 +305,47 @@ Then(
     },
 );
 
+Then(
+    'the sheet keeps its height when I search for {string}',
+    async ({ page }, text: string) => {
+        const sheet = tuneSheet(page);
+        // The library is there first, or the sheet would measure a skeleton.
+        await expect(sheetRow(page, 'Caravan').first()).toBeVisible();
+        const before = (await sheet.boundingBox())?.height;
+        await sheet.getByRole('searchbox').fill(text);
+        await expect(sheet.getByText('No results')).toBeVisible();
+        expect((await sheet.boundingBox())?.height).toBe(before);
+    },
+);
+
+Given('the server is slow to add tunes', async ({ page }) => {
+    await page.route(/\/setlists\/[^/]+\/items$/, async (route) => {
+        if (route.request().method() === 'POST') {
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+        }
+        await route.continue();
+    });
+});
+
+When('I tap {string} in the sheet', async ({ page }, title: string) => {
+    await sheetRow(page, title).first().click();
+});
+
+Then(
+    'the sheet says {string} while {string} is being added',
+    async ({ page }, text: string, title: string) => {
+        await expect(tuneSheet(page).getByRole('status')).toHaveText(text);
+        await expect(sheetRow(page, title).first()).toHaveAttribute(
+            'aria-busy',
+            'true',
+        );
+    },
+);
+
+Then('the sheet then says {string}', async ({ page }, text: string) => {
+    await expect(tuneSheet(page).getByRole('status')).toHaveText(text);
+});
+
 Then('the sheet does not offer {string}', async ({ page }, title: string) => {
     // The library is there first: an empty sheet would pass the count too.
     await expect(sheetRow(page, 'Caravan').first()).toBeVisible();
@@ -383,6 +424,49 @@ When(
         await expect(page).toHaveURL(/\/partitions\/setlists$/);
     },
 );
+
+Given('the server is slow to refuse deleting setlists', async ({ page }) => {
+    await page.route(/\/setlists\/[^/]+$/, async (route) => {
+        if (route.request().method() !== 'DELETE') return route.continue();
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await route.fulfill({ status: 500, json: {} });
+    });
+});
+
+When(
+    'I confirm deleting the setlist {string}',
+    async ({ page, workerServers }, name: string) => {
+        const setlistId = getSetlistId(workerServers.dbPath, fanfareSlug, name);
+        await page.goto(
+            `/fanfare/${fanfareSlug}/partitions/setlists/${setlistId}/edit`,
+        );
+        await page
+            .getByRole('button', { name: 'Delete setlist' })
+            .filter({ visible: true })
+            .first()
+            .click();
+        await page
+            .getByRole('alertdialog')
+            .getByRole('button', { name: 'Delete setlist' })
+            .click();
+    },
+);
+
+Then('the dialog waits for the server', async ({ page }) => {
+    const dialog = page.getByRole('alertdialog');
+    await expect(
+        dialog.getByRole('button', { name: 'Delete setlist' }),
+    ).toHaveAttribute('aria-busy', 'true');
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+});
+
+Then('the dialog then says {string}', async ({ page }, text: string) => {
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog.getByRole('alert')).toHaveText(text);
+    await expect(
+        dialog.getByRole('button', { name: 'Delete setlist' }),
+    ).not.toHaveAttribute('aria-busy');
+});
 
 // --- Events ---
 

@@ -435,6 +435,18 @@ export async function keepAllKeys(slug: string): Promise<string[]> {
     return rec?.keys ?? [];
 }
 
+/** Record the keep-all set with no file yet, if there is none. On mobile data
+ *  the files wait for Wi-Fi, and the band's queries saved meanwhile must
+ *  already be spared by the eviction (offline/persister.ts). */
+export async function openKeepAll(slug: string): Promise<void> {
+    const owner = await requestOwner();
+    const db = await getDb();
+    if (!owner || !isCurrentOwner(owner)) return;
+    const key = keepAllKey(slug, owner.id);
+    if ((await db.getKey('offlineSets', key)) !== undefined) return;
+    await db.put('offlineSets', { keys: [], savedAt: Date.now() }, key);
+}
+
 /**
  * Which of the keys this device holds are no longer wanted.
  *

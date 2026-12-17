@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     activeFilterCount,
+    conflictsShown,
     DEFAULT_STATUSES,
     defaultFilters,
     filtersHideEvents,
+    passesFilters,
+    rememberConflicts,
     rememberedFilters,
     rememberFilters,
     startingFilters,
@@ -159,5 +162,69 @@ describe('filtersHideEvents', () => {
         expect(filtersHideEvents([...DEFAULT_STATUSES], ['REHEARSAL'])).toBe(
             true,
         );
+    });
+});
+
+describe('passesFilters', () => {
+    const rehearsal = {
+        confirmation_status: 'CONFIRMED',
+        event_type: 'REHEARSAL',
+    };
+    const untyped = { confirmation_status: 'PENDING', event_type: null };
+
+    it('keeps an event whose status and type are ticked', () => {
+        expect(passesFilters(rehearsal, defaultFilters())).toBe(true);
+    });
+
+    it('leaves out an event whose status is not ticked', () => {
+        const filters = { statuses: ['PENDING'], typeIds: [...EVENT_TYPES] };
+        expect(passesFilters(rehearsal, filters)).toBe(false);
+    });
+
+    it('leaves out an event whose type is not ticked', () => {
+        const filters = {
+            statuses: [...DEFAULT_STATUSES],
+            typeIds: ['BUSKING'],
+        };
+        expect(passesFilters(rehearsal, filters)).toBe(false);
+        expect(passesFilters(untyped, filters)).toBe(false);
+    });
+
+    it('reads every type ticked, or none, as no type filter', () => {
+        const every = {
+            statuses: [...DEFAULT_STATUSES],
+            typeIds: [...EVENT_TYPES],
+        };
+        const none = { statuses: [...DEFAULT_STATUSES], typeIds: [] };
+        expect(passesFilters(untyped, every)).toBe(true);
+        expect(passesFilters(untyped, none)).toBe(true);
+    });
+});
+
+describe('clashes shown per band', () => {
+    it('shows them by default', () => {
+        expect(conflictsShown('turbo')).toBe(true);
+    });
+
+    it('keeps them hidden in the band they were hidden in', () => {
+        rememberConflicts('turbo', false);
+        expect(conflictsShown('turbo')).toBe(false);
+        expect(conflictsShown('beat')).toBe(true);
+    });
+
+    it('keeps nothing once they show again', () => {
+        rememberConflicts('turbo', false);
+        rememberConflicts('turbo', true);
+        expect(localStorage.length).toBe(0);
+        expect(conflictsShown('turbo')).toBe(true);
+    });
+
+    it('shows them when the storage is blocked', () => {
+        vi.stubGlobal('localStorage', {
+            getItem: () => {
+                throw new Error('blocked');
+            },
+        });
+        expect(conflictsShown('turbo')).toBe(true);
     });
 });

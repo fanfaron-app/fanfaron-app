@@ -228,6 +228,19 @@ Given(
 );
 
 Given(
+    'there is a busking event {string} in {int} days',
+    async ({ workerServers }, name: string, days: number) => {
+        const id = createEvent(
+            workerServers.dbPath,
+            fanfareSlug,
+            name,
+            storedDate(new Date(daysFromNow(days))),
+        );
+        setEventType(workerServers.dbPath, id, 'BUSKING');
+    },
+);
+
+Given(
     'there are {int} upcoming events',
     async ({ workerServers }, count: number) => {
         for (let i = 1; i <= count; i++) {
@@ -570,3 +583,26 @@ Then(
         ).toHaveCount(count);
     },
 );
+
+/** The top app bar of the page, the one that names it. */
+function topAppBar(page: Page) {
+    return page
+        .locator('header')
+        .filter({ has: page.getByRole('heading', { level: 1 }) })
+        .filter({ visible: true });
+}
+
+Then(
+    'the agenda opens on today with the top app bar flat',
+    async ({ page }) => {
+        // The past events are above: the page is scrolled from the start.
+        await expect
+            .poll(() => page.evaluate(() => window.scrollY))
+            .toBeGreaterThan(0);
+        await expect(topAppBar(page)).not.toHaveClass(/bg-surface-100-900/);
+    },
+);
+
+Then('the top app bar is lifted', async ({ page }) => {
+    await expect(topAppBar(page)).toHaveClass(/bg-surface-100-900/);
+});

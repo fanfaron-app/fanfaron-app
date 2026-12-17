@@ -3,6 +3,7 @@ import { Music } from '@lucide/svelte';
 import { createMutation, createQuery } from '@tanstack/svelte-query';
 import { apiFetch } from '#lib/api.ts';
 import EmptyState from '#lib/components/EmptyState.svelte';
+import LoadFailure from '#lib/components/LoadFailure.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import SkeletonList from '#lib/components/SkeletonList.svelte';
 import { rejectWrite, writeErrorMessage } from '#lib/errors.ts';
@@ -11,7 +12,7 @@ import { instrumentKindLabel } from '#lib/instruments.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { instrumentsOptions } from '#lib/queries/instruments.ts';
-import { qk } from '#lib/query.ts';
+import { qk, serverData, serverDataFailed } from '#lib/query.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
@@ -35,13 +36,28 @@ $effect(() => {
 const instrumentsQuery = createQuery(() =>
     instrumentsOptions(page.params.slug as string),
 );
-const loading = $derived(instrumentsQuery.isPending);
+// What the server holds: never a copy saved on the device days ago.
+const confirmed = $derived(
+    serverData(
+        instrumentsQuery,
+        instrumentsOptions(page.params.slug as string).queryKey,
+    ),
+);
+const failed = $derived(
+    serverDataFailed(
+        instrumentsQuery,
+        instrumentsOptions(page.params.slug as string).queryKey,
+    ),
+);
+const loading = $derived(
+    instrumentsQuery.isPending || (!!instrumentsQuery.data && !confirmed),
+);
 
 // Seed the form once. A plain (non-reactive) flag rather than $state: a later
 // refetch must not re-run this and overwrite what the user is typing.
 let seeded = false;
 $effect(() => {
-    const items = instrumentsQuery.data;
+    const items = confirmed;
     if (!items || seeded) return;
     seeded = true;
     const found = items.find((i) => i.id === page.params.instrumentId);
@@ -105,7 +121,9 @@ function handleSubmit(e: SubmitEvent) {
 <PageHeader title={m.instruments_editInstrument()} backHref={instrumentsHref} />
 
 <section class="space-y-4">
-	{#if loading}
+	{#if failed}
+		<LoadFailure retry={() => instrumentsQuery.refetch()} />
+	{:else if loading}
 		<SkeletonList count={2} lines={1} />
 	{:else if notFound}
 		<EmptyState icon={Music} message={m.instruments_failedToUpdate()} />

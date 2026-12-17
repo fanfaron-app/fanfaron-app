@@ -38,6 +38,20 @@
     },
     "overrides": [
         {
+            "includes": ["static/boot.js"],
+            "linter": {
+                "rules": {
+                    "complexity": {
+                        "useArrowFunction": "off",
+                        "useOptionalChain": "off"
+                    },
+                    "suspicious": {
+                        "noPrototypeBuiltins": "off"
+                    }
+                }
+            }
+        },
+        {
             "includes": ["**/*.svelte"],
             "linter": {
                 "rules": {

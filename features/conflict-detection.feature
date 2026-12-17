@@ -124,3 +124,49 @@ Feature: Schedule conflict detection
       And both bands have overlapping events in an hour
       When the musician views the list of all their bands
       Then the heading of the clash shows at the top of the list
+
+  Rule: A musician of several bands may hide the clashes in the list
+
+    The switch is in the filters of the event list, but it is not a filter: it
+    does not count in the filters badge, and resetting the filters leaves it.
+    Hidden clashes leave the rows: no box, no warning tint, and in the list of
+    all the bands no shared frame. The event page still shows its clashes. The
+    device keeps the choice for each band, as it keeps the filters. A musician
+    of one band has no clashes, and no switch.
+
+    Scenario: Hidden clashes leave the list of a band
+      Given a musician belongs to two bands
+      And band A has an event "Rehearsal A" from 19:00 to 21:00 on 2027-06-15
+      And band B has an event "Concert B" from 20:00 to 23:00 on 2027-06-15
+      When the musician views band A's event list
+      And they hide the schedule clashes
+      Then "Rehearsal A" shows no conflict box
+      And the filters badge shows no filter
+      When the musician views band A's event list
+      Then "Rehearsal A" shows no conflict box
+
+    Scenario: Resetting the filters keeps the clashes hidden
+      Given a musician belongs to two bands
+      And both bands have overlapping events on 2027-06-15
+      When the musician views band A's event list
+      And they hide the schedule clashes
+      And I open the filters
+      And I toggle the "Confirmed" checkbox
+      And I click the "Reset filters" button
+      And I close the filters
+      Then "Event A" shows no conflict box
+
+    Scenario: Hidden clashes no longer share a frame
+      Given a musician belongs to two bands
+      And both bands have overlapping events on 2027-06-15
+      When the musician views the list of all their bands
+      And they hide the schedule clashes
+      Then "Event A" and "Event B" are not shown together
+      And no conflict box is shown
+
+    Scenario: A musician of one band has no clashes switch
+      Given a musician belongs to two bands
+      And the musician has left band B
+      When the musician views band A's event list
+      And I open the filters
+      Then the filters have no schedule clashes switch

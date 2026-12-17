@@ -10,6 +10,7 @@ import { writeGuard } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { userFanfares } from '#lib/stores/auth.ts';
 import type { HeaderAction, HeaderSearch } from '#lib/stores/headerActions.ts';
+import { headerAtRest } from '#lib/stores/headerRest.svelte.ts';
 
 interface Props {
     title: string;
@@ -47,6 +48,9 @@ const bands = $derived(
 // Mirrors BandHeader: the divider gives way to a lifted container colour, and
 // only on mobile, where content actually scrolls under the bar.
 let scrollY = $state(0);
+// A page that opens scrolled, as the agenda on today, counts as at its top
+// while it stands where it opened (headerRest.svelte.ts).
+const lifted = $derived(scrollY > 0 && !headerAtRest());
 
 // The month headings of the lists stick under the header, at --header-height.
 // BandHeader sets it in the mono scope; this header does it in the aggregated
@@ -67,7 +71,7 @@ $effect(() => {
 
 <header
 	bind:clientHeight={headerHeight}
-	class="vt-header safe-bleed-x sticky top-0 z-30 pb-3 transition-colors expanded:bg-surface-50-950 expanded:border-b expanded:border-surface-200-800 {scrollY > 0 ? 'bg-surface-100-900' : 'bg-surface-50-950'}"
+	class="vt-header safe-bleed-x sticky top-0 z-30 pb-3 transition-colors expanded:bg-surface-50-950 expanded:border-b expanded:border-surface-200-800 {lifted ? 'bg-surface-100-900' : 'bg-surface-50-950'}"
 	style="
 		margin-top: calc(-1 * var(--sai-top));
 		padding-top: calc(0.75rem + var(--sai-top));

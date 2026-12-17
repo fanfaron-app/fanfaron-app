@@ -147,8 +147,13 @@ async def get_current_user(
             detail="User not found",
         )
 
-    client = client_from_headers(request.headers) or UNKNOWN_CLIENT
-    await record_client_version(session, redis, user.id, client)
+    # The web app's first session check leaves without its version headers,
+    # so that the browser can answer it with the copy it preloaded
+    # (static/boot.js). It is the only no-cors request the app sends. The
+    # next request records the version.
+    if request.headers.get("sec-fetch-mode") != "no-cors":
+        client = client_from_headers(request.headers) or UNKNOWN_CLIENT
+        await record_client_version(session, redis, user.id, client)
     return user
 
 

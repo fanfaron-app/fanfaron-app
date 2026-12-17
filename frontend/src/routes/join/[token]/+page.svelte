@@ -120,8 +120,9 @@ async function load(): Promise<void> {
     // Signed out: the invitation is shown with the sign-in form, rather than
     // a bare login page that says nothing about why the user is there.
     // Asked to stay: on a 401 the auth store would otherwise leave for the
-    // sign-in page, which is this very page.
-    const authed = await auth.check(false, { stayOnUnauthorized: true });
+    // sign-in page, which is this very page. Forced: the profile kept on the
+    // device would show the invitation to a session that has expired.
+    const authed = await auth.check(true, { stayOnUnauthorized: true });
     if (!authed) {
         status = 'signin';
         return;

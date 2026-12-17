@@ -1,25 +1,22 @@
-import { error, redirect } from '@sveltejs/kit';
-import { apiFetch } from '#lib/api.ts';
 import { ALL_SCOPE } from '#lib/nav.ts';
-import { ApiError, ensureDetail, qk } from '#lib/query.ts';
+import { announcementNeighborOptions } from '#lib/queries/announcements.ts';
+import { fetchServerFirst, qk, startDetail } from '#lib/query.ts';
+import { navigating } from '$app/state';
 
-async function fetchNeighbor(
-    slug: string | null,
+/** The announcement next to this one, or null when it cannot be known. */
+function fetchNeighbor(
+    slug: string,
     announcementId: string,
     direction: 'newer' | 'older',
 ) {
-    try {
-        const response = await apiFetch(
-            `/api/fanfare/${slug}/announcements?around_id=${announcementId}&direction=${direction}&limit=1`,
-        );
-        if (!response.ok) return null;
-        const body = await response.json();
-        return body.items[0] ?? null;
-    } catch {
-        return null;
-    }
+    return fetchServerFirst(
+        announcementNeighborOptions(slug, announcementId, direction),
+    ).catch(() => null);
 }
 
+/** Open the announcement at once: the page reads it from the cache, or shows
+ *  what the list knew until it lands. Going back, wait for it: see
+ *  startDetail. */
 export async function load({
     params,
     url,
@@ -33,24 +30,20 @@ export async function load({
 
     const queryKey = qk.announcement(scopeSlug ?? '', params.announcementId);
     const path = `/api/fanfare/${scopeSlug}/announcements/${params.announcementId}`;
-    let announcement: unknown;
-    try {
-        // A detail opened before shows at once, from the cache, and the page
-        // shows the refreshed copy when it lands. Only one never opened waits
-        // for the network.
-        announcement = await ensureDetail(queryKey, path);
-    } catch (e) {
-        if (e instanceof ApiError) {
-            throw redirect(302, `/fanfare/${params.slug}/announcements`);
-        }
-        throw error(503, 'offline');
-    }
+    await startDetail(queryKey, path, {
+        wait: navigating.type === 'popstate',
+    });
 
     // Streamed: resolves after page render, no blocking
     const neighbors = Promise.all([
-        fetchNeighbor(scopeSlug, params.announcementId, 'newer'),
-        fetchNeighbor(scopeSlug, params.announcementId, 'older'),
+        fetchNeighbor(scopeSlug ?? '', params.announcementId, 'newer'),
+        fetchNeighbor(scopeSlug ?? '', params.announcementId, 'older'),
     ]).then(([previous, next]) => ({ previous, next }));
 
-    return { queryKey, path, announcement, neighbors };
+    return {
+        queryKey,
+        path,
+        announcementId: params.announcementId,
+        neighbors,
+    };
 }

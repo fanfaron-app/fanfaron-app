@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
-from sqlmodel import select
+from sqlmodel import select, update
 
 from fanfaron import tasks
 from fanfaron.config import settings
@@ -245,7 +245,7 @@ async def test_a_new_announcement_shows_its_text_as_it_stands(async_session):
     )
 
     notify.assert_awaited_once_with(
-        async_session, fanfare.id, "Rehearsal moved", actor.id
+        async_session, fanfare.id, announcement.id, "Rehearsal moved", actor.id
     )
 
 
@@ -265,7 +265,13 @@ async def test_a_new_piece_is_told_by_its_title(async_session):
     )
 
     notify.assert_awaited_once_with(
-        async_session, PIECE_CREATED, fanfare.id, "Zombie", actor.id, also_knows=None
+        async_session,
+        PIECE_CREATED,
+        fanfare.id,
+        f"partitions/{piece.id}",
+        "Zombie",
+        actor.id,
+        also_knows=None,
     )
 
 
@@ -289,7 +295,12 @@ async def test_a_copied_setlist_renamed_at_once_is_told_by_its_new_name(
     )
 
     notify.assert_awaited_once_with(
-        async_session, SETLIST_CREATED, fanfare.id, "Summer Concert", actor.id
+        async_session,
+        SETLIST_CREATED,
+        fanfare.id,
+        f"partitions/setlists/{setlist.id}",
+        "Summer Concert",
+        actor.id,
     )
 
 
@@ -521,7 +532,20 @@ async def test_an_archive_is_told_when_it_stands(async_session, before, now, kin
     notify = await _state_check(async_session, piece)
 
     assert notify.await_args_list == (
-        [((async_session, kind, fanfare.id, "Zombie", actor.id),)] if kind else []
+        [
+            (
+                (
+                    async_session,
+                    kind,
+                    fanfare.id,
+                    f"partitions/{piece.id}",
+                    "Zombie",
+                    actor.id,
+                ),
+            )
+        ]
+        if kind
+        else []
     )
 
 
@@ -714,9 +738,7 @@ async def test_the_detail_follows_the_last_change(async_session):
 async def _stale(session):
     """Age every held notification well past its wait."""
     long_ago = datetime.now(UTC) - timedelta(hours=1)
-    await session.execute(
-        text("UPDATE pending_notification SET updated_at = :at"), {"at": long_ago}
-    )
+    await session.execute(update(PendingNotification).values(updated_at=long_ago))
     await session.commit()
 
 
@@ -888,7 +910,8 @@ async def test_a_new_event_is_told_as_it_stands(
         )
     else:
         cancelled.assert_not_awaited()
-        assert created.await_args.args[3] == creator.id
+        _session, _fanfare, event_id, _mention, actor = created.await_args.args
+        assert (event_id, actor) == (event.id, creator.id)
         # Who changed its status knows of it too.
         assert created.await_args.kwargs == {"also_knows": status_user}
     activities = (await async_session.execute(select(Activity))).scalars().all()
@@ -939,6 +962,7 @@ async def test_an_archive_joins_a_piece_that_waits(async_session):
     assert notify.await_args.args[1:] == (
         PIECE_CREATED,
         fanfare.id,
+        f"partitions/{piece.id}",
         "Zombie",
         creator.id,
     )
@@ -1054,5 +1078,11 @@ async def test_a_piece_restored_after_an_archive_nobody_heard_of_is_new(
     quiet.assert_not_awaited()
     # The same row, written over in place: a restore waiting on it joins it.
     assert (untold.id, untold.before) == (waiting.id, False)
-    assert told.await_args.args[1:] == (PIECE_CREATED, fanfare.id, "Zombie", creator.id)
+    assert told.await_args.args[1:] == (
+        PIECE_CREATED,
+        fanfare.id,
+        f"partitions/{piece.id}",
+        "Zombie",
+        creator.id,
+    )
     assert told.await_args.kwargs == {"also_knows": member.user_id}

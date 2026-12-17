@@ -255,8 +255,9 @@ function cancelOtp() {
     stopSmsOtpListener();
 }
 
-/** Remove the address or number, and stay on the pane to add another. */
-async function deleteIdentity() {
+/** Remove the address or number, and stay on the pane to add another.
+ *  Resolves to why it failed, for the dialog. */
+async function deleteIdentity(): Promise<string | undefined> {
     if (blockedOffline()) return;
     try {
         const response = await apiFetch('/api/auth/profile/identity', {
@@ -264,18 +265,16 @@ async function deleteIdentity() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ type }),
         });
-
-        if (response.ok) {
-            await auth.check(true);
-            // Stay on the pane, as after a change: it now offers to add one.
-            cancelOtp();
-            identifier = '';
-        } else {
-            error = await readApiError(response, m.profile_failedToRemove);
+        if (!response.ok) {
+            return await readApiError(response, m.profile_failedToRemove);
         }
+        await auth.check(true);
     } catch {
-        error = m.common_connectionError();
+        return m.common_connectionError();
     }
+    // Stay on the pane, as after a change: it now offers to add one.
+    cancelOtp();
+    identifier = '';
 }
 </script>
 

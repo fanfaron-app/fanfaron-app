@@ -362,9 +362,9 @@ async def test_preparing_stores_the_archive_and_tells_who_asked(
         mails.append((to, mail))
         return True
 
-    async def keep_push(_session, musician_ids, *_args, **_kwargs):
-        """Keep who is notified."""
-        pushes.append(musician_ids)
+    async def keep_push(_session, musician_ids, *_args, page=None, **_kwargs):
+        """Keep who is notified, and the page a tap opens."""
+        pushes.append((musician_ids, page))
 
     monkeypatch.setattr(band_export, "send_mail", keep_mail)
     monkeypatch.setattr(band_export, "notify_musicians", keep_push)
@@ -399,7 +399,7 @@ async def test_preparing_stores_the_archive_and_tells_who_asked(
     assert archive.getinfo(notes).compress_type == zipfile.ZIP_DEFLATED
     assert [to for to, _mail in mails] == [band["alice"].email]
     assert "Brass Band" in mails[0][1].subject
-    assert pushes == [[band["board"].id]]
+    assert pushes == [([band["board"].id], "settings/exports")]
 
 
 async def test_a_phone_only_account_gets_no_mail(async_session, monkeypatch):

@@ -28,6 +28,19 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
     return a.length === b.length && b.every((value) => a.includes(value));
 }
 
+/** Whether an event passes the filters, as the API reads them: every type
+ *  ticked, or none, is no type filter. */
+export function passesFilters(
+    event: { confirmation_status: string; event_type: string | null },
+    { statuses, typeIds }: EventFilterChoice,
+): boolean {
+    if (!statuses.includes(event.confirmation_status)) return false;
+    const byType = typeIds.length > 0 && typeIds.length < EVENT_TYPES.length;
+    return (
+        !byType || (!!event.event_type && typeIds.includes(event.event_type))
+    );
+}
+
 /** The filters every band starts with: confirmed and pending, every type. */
 export function defaultFilters(): EventFilterChoice {
     return { statuses: [...DEFAULT_STATUSES], typeIds: [...EVENT_TYPES] };
@@ -120,6 +133,29 @@ export function rememberFilters(
         else localStorage.setItem(PREFIX + scope, JSON.stringify(choice));
     } catch {
         // Storage blocked: the filter holds for this visit only.
+    }
+}
+
+const CONFLICTS_PREFIX = 'event-conflicts:';
+
+/** Whether the list shows the clashes with the other bands in a scope. It
+ *  does unless the user hid them there. */
+export function conflictsShown(scope: string): boolean {
+    try {
+        return localStorage.getItem(CONFLICTS_PREFIX + scope) !== 'hidden';
+    } catch {
+        return true;
+    }
+}
+
+/** Keep whether the list shows the clashes in a scope. Showing them is the
+ *  default, so only hiding them is kept. */
+export function rememberConflicts(scope: string, shown: boolean): void {
+    try {
+        if (shown) localStorage.removeItem(CONFLICTS_PREFIX + scope);
+        else localStorage.setItem(CONFLICTS_PREFIX + scope, 'hidden');
+    } catch {
+        // Storage blocked: the choice holds for this visit only.
     }
 }
 

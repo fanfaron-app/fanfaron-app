@@ -21,8 +21,10 @@ import SwipeContainer from '#lib/components/SwipeContainer.svelte';
 import { cachedDetail } from '#lib/detail-query.svelte.ts';
 import {
     activeFilterCount,
+    conflictsShown,
     defaultFilters,
     filterScope,
+    rememberConflicts,
     rememberedFilters,
     rememberFilters,
     startingFilters,
@@ -36,7 +38,7 @@ import { listNeighbors, neighborItemHref } from '#lib/list-neighbors.svelte.ts';
 import { eventListSource, type ListItem } from '#lib/list-sources.ts';
 import { ALL_SCOPE, inAggregate } from '#lib/nav.ts';
 import * as m from '#lib/paraglide/messages.js';
-import { queryClient } from '#lib/query.ts';
+import { loadDetail, queryClient } from '#lib/query.ts';
 import { currentUser, userFanfares } from '#lib/stores/auth.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { goto, preloadData } from '$app/navigation';
@@ -141,6 +143,18 @@ const seed = $derived.by(() => {
 // Derived, so a new seed shows in the same render; set by the user in between.
 let filterStatuses: string[] = $derived(seed.statuses);
 let filterTypeIds: string[] = $derived(seed.typeIds);
+
+// With several bands, the list shows the clashes between them, and the user
+// may hide them. Kept apart from the filters: the table writes the filters
+// and knows nothing of the clashes.
+const manyBands = $derived(activeFanfares.length > 1);
+let showConflicts = $derived(conflictsShown(scope));
+
+/** Show or hide the clashes, and keep the choice for this band. */
+function setShowConflicts(shown: boolean) {
+    showConflicts = shown;
+    rememberConflicts(scope, shown);
+}
 
 /** The lists of the agenda as it opens on today, with the filters. */
 function todayKeys(): QueryKey[] {
@@ -313,16 +327,9 @@ $effect(() => {
 });
 
 // --- Swipe navigation: preload neighbor pages for full-page previews ---
-// `page.data` is the union of every route's; only the detail route's load
-// carries these, which is what isDetailRoute already establishes.
-type NeighborIds = {
-    previousEventId?: string | null;
-    nextEventId?: string | null;
-};
-// The load may have served a cached copy (ensureDetail), and its neighbours
-// with it: read them off the cache entry, which the refresh updates, rather
-// than off the load's data, which keeps the copy's. A null there means no
-// neighbour; only a missing entry falls back to the load.
+// The detail's neighbours and group, off its cache entry, which the refresh
+// updates. Undefined until the event is loaded: the load does not wait for it
+// (startDetail). A null there means no neighbour.
 const shownEvent = cachedDetail<{
     previous_event_id: string | null;
     next_event_id: string | null;
@@ -334,28 +341,17 @@ const shownEvent = cachedDetail<{
 // arrow; an event of a group has one, back to the group's page.
 const groupBackHref = $derived.by(() => {
     if (!isDetailRoute || isEventSubpage) return null;
-    const group =
-        shownEvent.data?.event.group ??
-        (page.data as { event?: { group?: { id: string } | null } }).event
-            ?.group;
+    const group = shownEvent.data?.event.group;
     if (!group) return null;
     return isAll
         ? `/fanfare/${ALL_SCOPE}/events/groups/${group.id}?f=${data.fanfare.slug}`
         : `/fanfare/${data.fanfare.slug}/events/groups/${group.id}`;
 });
 const previousEventId = $derived(
-    !isDetailRoute
-        ? null
-        : shownEvent.data
-          ? shownEvent.data.previous_event_id
-          : ((page.data as NeighborIds).previousEventId ?? null),
+    isDetailRoute ? (shownEvent.data?.previous_event_id ?? null) : null,
 );
 const nextEventId = $derived(
-    !isDetailRoute
-        ? null
-        : shownEvent.data
-          ? shownEvent.data.next_event_id
-          : ((page.data as NeighborIds).nextEventId ?? null),
+    isDetailRoute ? (shownEvent.data?.next_event_id ?? null) : null,
 );
 // The neighbours in the agenda beside the detail, with its filters and in
 // time order, across today. In the aggregated view, the next event can be
@@ -459,25 +455,32 @@ function pathOf(href: string | null): string | null {
 const previousPath = $derived(pathOf(previousHref));
 const nextPath = $derived(pathOf(nextHref));
 
-/** Load the page a swipe would show, as a preview. */
+/** Load the page a swipe would show, as a preview. The event page opens
+ *  before its data (startDetail): its preview waits for the event, and none
+ *  shows for an event that is gone or out of reach, as for a load that
+ *  failed. */
 async function loadPreview(path: string): Promise<Preview | null> {
     const result = await preloadData(path);
     if (result.type !== 'loaded' || result.status !== 200) return null;
     const kind = path.split('?')[0].endsWith('/musicians')
         ? 'musicians'
         : 'event';
+    if (kind === 'event') {
+        const { queryKey, path: apiPath } = result.data;
+        if (!(await loadDetail(queryKey, apiPath))) return null;
+    }
     return { path, kind, data: result.data } as Preview;
 }
 
+// The preview of the page beside, or none until it loads: never the page
+// that was beside the one before, nor an event that is gone. A slower answer
+// for a page no longer beside the list is dropped.
 $effect(() => {
     const path = previousPath;
-    if (!path) {
-        previousPreviewData = null;
-        return;
-    }
+    previousPreviewData = null;
+    if (!path) return;
     void loadPreview(path).then((loaded) => {
-        // A slower answer for a page no longer beside the list is dropped.
-        if (loaded && loaded.path === untrack(() => previousPath)) {
+        if (path === untrack(() => previousPath)) {
             previousPreviewData = loaded;
         }
     });
@@ -485,14 +488,10 @@ $effect(() => {
 
 $effect(() => {
     const path = nextPath;
-    if (!path) {
-        nextPreviewData = null;
-        return;
-    }
+    nextPreviewData = null;
+    if (!path) return;
     void loadPreview(path).then((loaded) => {
-        if (loaded && loaded.path === untrack(() => nextPath)) {
-            nextPreviewData = loaded;
-        }
+        if (path === untrack(() => nextPath)) nextPreviewData = loaded;
     });
 });
 
@@ -538,6 +537,8 @@ let bandPane: HTMLElement | undefined = $state();
 		eventTypes={eventTypeOptions()}
 		selectedTypeIds={filterTypeIds}
 		onTypeIdsChange={setTypeIds}
+		{showConflicts}
+		onShowConflictsChange={manyBands ? setShowConflicts : undefined}
 		onReset={resetFilters}
 		onclose={async () => {
 			await overlaysSettled();
@@ -554,6 +555,7 @@ let bandPane: HTMLElement | undefined = $state();
 		currentEventId={page.params.eventId}
 		{filterStatuses}
 		{filterTypeIds}
+		showConflicts={!manyBands || showConflicts}
 		onResetFilters={resetFilters}
 		{pane}
 		bind:through

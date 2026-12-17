@@ -32,8 +32,10 @@ import { dragToScroll } from '#lib/actions/dragToScroll.ts';
 import { zoomGestures } from '#lib/actions/zoomGestures.ts';
 import { closeOnBack } from '#lib/close-on-back.svelte.ts';
 import PdfViewer from '#lib/components/PdfViewer.svelte';
+import PendingSpinner from '#lib/components/PendingSpinner.svelte';
 import ZoomControls from '#lib/components/ZoomControls.svelte';
 import { openFile } from '#lib/file-actions.ts';
+import { Pending } from '#lib/pending.svelte.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { SheetZoom } from '#lib/sheet-zoom.svelte.ts';
@@ -214,15 +216,22 @@ const isNative = Capacitor.isNativePlatform();
 const FileActionIcon = isNative ? ExternalLink : Download;
 const fileActionLabel = isNative ? m.partitions_open() : m.common_download();
 
+/** The files on their way to the device, by URL: the button of the file
+ *  shown waits while its own is. */
+const openingFiles = new Pending();
+const openingFile = $derived(!!item?.file && openingFiles.has(item.file.url));
+
 /** Hand the file shown to the device, or download it. */
 async function openShown() {
     const file = item?.file;
     if (!file) return;
     try {
-        await openFile(file.url, {
-            mimeType: file.mimeType,
-            fileName: file.fileName,
-        });
+        await openingFiles.run(file.url, () =>
+            openFile(file.url, {
+                mimeType: file.mimeType,
+                fileName: file.fileName,
+            }),
+        );
     } catch {
         toaster.error({ description: m.attachments_openFailed() });
     }
@@ -268,8 +277,8 @@ const BAR_BUTTON = 'text-white hover:bg-white/10';
 						<Dialog.Title role="heading" aria-level={2} class="flex-1 min-w-0 text-lg font-semibold truncate">{item.title ?? title}</Dialog.Title>
 						<ZoomControls {zoom} tint={BAR_BUTTON} />
 						{#if item.file}
-							<button type="button" class="btn-icon shrink-0 {BAR_BUTTON}" aria-label={fileActionLabel} onclick={openShown}>
-								<FileActionIcon size={20} />
+							<button type="button" class="btn-icon shrink-0 {BAR_BUTTON}" aria-label={fileActionLabel} aria-busy={openingFile || undefined} onclick={openShown}>
+								<PendingSpinner pending={openingFile} size={20}><FileActionIcon size={20} /></PendingSpinner>
 							</button>
 						{/if}
 						{#if several}

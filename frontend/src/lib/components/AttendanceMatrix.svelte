@@ -45,6 +45,7 @@ import { instrumentKindLabel } from '#lib/instruments.ts';
 import { FIRST_ENDED_PAGE } from '#lib/list-sources.ts';
 import { openMemberPeek } from '#lib/member-peek.svelte.ts';
 import {
+    ANSWER_KEY,
     attendanceOptions,
     boardAttendanceOptions,
     showAnswerAtOnce,
@@ -111,6 +112,9 @@ interface Props {
     /** The answers, by `eventId:musicianId`. No entry means no answer. A tap
      *  changes them in the query cache, which the page reads. */
     attendances: Record<string, string>;
+    /** While the columns of old filters show: a tap changes nothing, as the
+     *  answer would not show until the new columns come. */
+    paused?: boolean;
 }
 
 let {
@@ -128,6 +132,7 @@ let {
     noneAbove,
     noneBelow,
     attendances,
+    paused = false,
 }: Props = $props();
 
 const CYCLE = ['NOT_ANSWERED', 'PRESENT', 'MAYBE', 'ABSENT'] as const;
@@ -237,6 +242,9 @@ function backToToday() {
 let opened = $state(false);
 $effect(() => {
     void filtersKey;
+    // The columns of the old filters may show while the new ones load: today
+    // is found among the new ones.
+    if (paused) return;
     untrack(() => {
         tick().then(async () => {
             await agenda.toToday(body);
@@ -300,6 +308,7 @@ function handleCellClick(eventId: string, musicianId: string) {
             new MutationObserver(queryClient, {
                 ...attendanceOptions(fanfareSlug, eventId),
                 ...atOnce,
+                mutationKey: [...ANSWER_KEY, eventId],
             }),
             { status },
         );
@@ -308,6 +317,7 @@ function handleCellClick(eventId: string, musicianId: string) {
             new MutationObserver(queryClient, {
                 ...boardAttendanceOptions(fanfareSlug, eventId, musicianId),
                 ...atOnce,
+                mutationKey: [...ANSWER_KEY, eventId, musicianId],
             }),
             { musicianId, status },
         );
@@ -451,8 +461,8 @@ let instrumentStartIndices: Set<number> = $derived.by(() => {
                 aria-label={m.matrix_cellLabel({ name: mus.name, event: eventLabel(event), status: attendanceLabel(status) })}
                 aria-readonly={!editable || writesOff}
                 tabindex={editable ? 0 : -1}
-                onclick={() => editable && handleCellClick(event.id, mus.id)}
-                onkeydown={(e) => editable && handleKeydown(e, event.id, mus.id)}
+                onclick={() => editable && !paused && handleCellClick(event.id, mus.id)}
+                onkeydown={(e) => editable && !paused && handleKeydown(e, event.id, mus.id)}
                 onmouseenter={() => hoveredCol = mi}
                 onmouseleave={() => hoveredCol = null}
             >

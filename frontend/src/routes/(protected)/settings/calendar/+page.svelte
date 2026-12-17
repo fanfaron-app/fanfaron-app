@@ -11,7 +11,6 @@ import { auth, currentUser, userFanfares } from '#lib/stores/auth.ts';
 import { toaster } from '#lib/toast.ts';
 
 let confirming = $state(false);
-let resetting = $state(false);
 
 /** The account's feeds. A profile cached before the API sent the confirmed
  *  one has only the first. */
@@ -35,25 +34,19 @@ const bands = $derived($userFanfares.filter((f) => !f.is_pending));
 
 /** Mint new feed tokens, then re-read the profile that carries the URLs. The
  *  addresses are not shown, so a toast says it worked, once the new ones are
- *  in place. */
-async function resetLinks() {
-    if (resetting || blockedOffline()) return;
-    resetting = true;
+ *  in place. Resolves to why it failed, for the dialog. */
+async function resetLinks(): Promise<string | undefined> {
+    if (blockedOffline()) return;
     try {
         const response = await apiFetch('/api/calendar/user/regenerate', {
             method: 'POST',
         });
-        if (!response.ok) {
-            toaster.error({ description: m.calendar_resetLinksFailed() });
-            return;
-        }
+        if (!response.ok) return m.calendar_resetLinksFailed();
         await auth.check(true);
-        toaster.success({ description: m.calendar_resetLinksDone() });
     } catch {
-        toaster.error({ description: m.calendar_resetLinksFailed() });
-    } finally {
-        resetting = false;
+        return m.calendar_resetLinksFailed();
     }
+    toaster.success({ description: m.calendar_resetLinksDone() });
 }
 </script>
 

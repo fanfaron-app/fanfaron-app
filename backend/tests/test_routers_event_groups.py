@@ -1388,7 +1388,7 @@ async def test_the_push_for_a_new_event_names_its_group(
         )
 
     assert response.status_code == 201
-    mention = notify.call_args.args[2]
+    mention = notify.call_args.args[3]
     assert mention.label.render("en") == "Dunkirk carnival · Parade"
 
 

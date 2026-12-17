@@ -405,11 +405,6 @@ const setAmount = createMutation(() => ({
         queryClient.setQueryData(qk.billing(slug), billing);
         sheetOpen = false;
     },
-    onError: (err: Error) => {
-        const message = writeErrorMessage(err, m.subscription_failed);
-        if (sheetOpen) sheetError = message;
-        else error = message;
-    },
 }));
 // The price of the next payment: what it pays, but the support.
 const priceNow = $derived(
@@ -430,14 +425,26 @@ function openSheet() {
 function saveAmount(cents: number) {
     if (blockedOffline()) return;
     sheetError = '';
-    setAmount.mutate(cents);
+    setAmount.mutate(cents, {
+        // The sheet may have been closed meanwhile: the page says it then.
+        onError: (err: Error) => {
+            const message = writeErrorMessage(err, m.subscription_failed);
+            if (sheetOpen) sheetError = message;
+            else error = message;
+        },
+    });
 }
 
-/** Go back to the price, once confirmed. */
-function backToPrice() {
+/** Go back to the price, as confirmed. Resolves to why it failed, for the
+ *  dialog. */
+async function backToPrice(): Promise<string | undefined> {
     if (blockedOffline()) return;
     error = '';
-    setAmount.mutate(null);
+    try {
+        await setAmount.mutateAsync(null);
+    } catch (err) {
+        return writeErrorMessage(err, m.subscription_failed);
+    }
 }
 
 /** An amount for each period of the subscription: “10 € a month”. */

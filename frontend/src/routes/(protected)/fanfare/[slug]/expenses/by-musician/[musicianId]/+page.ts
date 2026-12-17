@@ -2,7 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { DRILL_DOWN_STATUSES } from '#lib/expenses.ts';
 import { ALL_SCOPE } from '#lib/nav.ts';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
-import { ApiError, fetchDetail, qk, queryClient } from '#lib/query.ts';
+import { ApiError, fetchDetail, fetchFresh, qk } from '#lib/query.ts';
 
 export async function load({
     params,
@@ -26,7 +26,7 @@ export async function load({
     });
     let body: { items: { musician_name?: string }[] };
     try {
-        // fetchDetail, not ensureDetail: the page seeds the amounts the board
+        // fetchDetail, not startDetail: the page seeds the amounts the board
         // edits before reimbursing from this list, and a refresh landing
         // during the edit would overwrite them. Like the edit pages, it still
         // serves a copy younger than staleTime (30 s).
@@ -48,8 +48,9 @@ export async function load({
         let roster: { id: string; user_name: string }[] | null = null;
         try {
             // A fresh copy: a musician added a moment ago is not in the
-            // cached one, and would be sent back to the directory.
-            roster = await queryClient.fetchQuery({
+            // cached one, and would be sent back to the directory. Not the
+            // one saved on the device either.
+            roster = await fetchFresh({
                 ...musiciansOptions(scopeSlug ?? ''),
                 staleTime: 0,
             });

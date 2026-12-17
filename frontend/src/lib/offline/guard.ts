@@ -1,10 +1,12 @@
+import { hashKey, type QueryKey } from '@tanstack/svelte-query';
 import type { Action } from 'svelte/action';
 import { get } from 'svelte/store';
 import * as m from '#lib/paraglide/messages.js';
+import { queryClient } from '#lib/query.ts';
 import { offline } from '#lib/stores/network.ts';
 import { readOnlyBand } from '#lib/stores/readOnlyBand.ts';
 import { toaster } from '#lib/toast.ts';
-import { hasCached } from './cache';
+import { hasPersisted } from './persister';
 
 /**
  * Blocking writes while offline or while the band is read-only, and saying so.
@@ -60,17 +62,18 @@ function blocked(readOnly: boolean): boolean {
 
 /**
  * Whether a detail route would have something to show if opened right now.
- * Online, always: the server answers. Offline, only if its response is on the
- * device.
+ * Online, always: the server answers. Offline, only if its query is in memory
+ * or saved on the device.
  *
  * For the panes that pick an item on their own. A detail whose load comes up
  * empty throws, and the section's `+error.svelte` turns that into a message in
  * the pane — which is the right outcome for a tap the musician made, and a
  * pointless one to walk into unprompted.
  */
-export async function readableNow(path: string): Promise<boolean> {
+export async function readableNow(queryKey: QueryKey): Promise<boolean> {
     if (!get(offline)) return true;
-    return hasCached(path);
+    if (queryClient.getQueryData(queryKey) !== undefined) return true;
+    return hasPersisted(hashKey(queryKey));
 }
 
 /**

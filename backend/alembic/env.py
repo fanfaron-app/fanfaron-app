@@ -38,7 +38,12 @@ target_metadata = SQLModel.metadata
 # running reads them, and so would a rollback. To remove a column, take it out
 # of the model and list it here. The next release drops it and takes it out of
 # this set. Empty when no removal is under way.
-KEPT_FOR_THE_PREVIOUS_RELEASE: set[tuple[str, str]] = set()
+KEPT_FOR_THE_PREVIOUS_RELEASE: set[tuple[str, str]] = {
+    ("event", "status_before_change"),
+    ("event", "status_change_id"),
+    ("musician", "role_before_change"),
+    ("musician", "role_change_id"),
+}
 
 # How long a migration waits for a table lock on PostgreSQL. An ALTER waits for
 # the transactions that use its table, and every query on that table then waits

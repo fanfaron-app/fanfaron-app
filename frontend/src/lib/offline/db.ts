@@ -1,7 +1,15 @@
-import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
+import type { PersistedQuery } from '@tanstack/query-persist-client-core';
+import {
+    type DBSchema,
+    type IDBPDatabase,
+    type IDBPTransaction,
+    openDB,
+    type StoreNames,
+} from 'idb';
 import { cacheIdentityKnown } from './identity';
 
-export interface CachedResponse {
+/** A response kept for offline use before the saved queries (legacy.ts). */
+export interface LegacyResponse {
     body: string;
     contentType: string;
     cachedAt: number;
@@ -22,19 +30,25 @@ export interface OfflineSet {
 }
 
 interface FanfareDB extends DBSchema {
-    /** JSON GET responses, keyed by `<userId>:<path>`. The index by write
-     *  time finds the oldest ones to evict. */
-    responses: {
-        key: string;
-        value: CachedResponse;
-        indexes: { cachedAt: number };
-    };
+    /** The responses of the libraries kept offline, keyed by
+     *  `<userId>:<path>`, from before the saved queries (legacy.ts). Only in
+     *  a database created before version 6. */
+    responses: { key: string; value: LegacyResponse };
     /** Binary files (avatars/logos/receipts, and web-side sheet music), keyed by immutable filename. */
     blobs: { key: string; value: Blob };
     /** Per-blob bookkeeping for LRU eviction of the web-side blob store. */
     blobMeta: { key: string; value: BlobMeta };
     /** The libraries kept offline, keyed by `keepAllSetKey`. */
     offlineSets: { key: string; value: OfflineSet };
+    /** The queries TanStack Query saved, keyed by `<userId>:<persister key>`.
+     *  Indexed by the time of their data, for the eviction of the oldest, and
+     *  by their buster, to tell the copies a restore still accepts. `kept`
+     *  marks every page of a list kept offline. */
+    queries: {
+        key: string;
+        value: PersistedQuery & { kept?: true };
+        indexes: { dataUpdatedAt: number; buster: string };
+    };
 }
 
 /** The key of the offline set that keeps a band's whole library. */
@@ -51,7 +65,7 @@ export function parseKeepAllSetKey(
 }
 
 const DB_NAME = 'fanfaron-offline';
-const DB_VERSION = 3;
+const DB_VERSION = 6;
 
 let dbPromise: Promise<IDBPDatabase<FanfareDB>> | null = null;
 
@@ -74,6 +88,30 @@ export function getDb(): Promise<IDBPDatabase<FanfareDB>> {
 /** Fails once another tab blocks the upgrade, until the database opens. */
 let refusal: Promise<never> | null = null;
 
+/** Delete the responses kept before version 6, but those of the libraries
+ *  kept offline: their band, and its pieces. Not a search. */
+async function keepLibraryResponses(
+    transaction: IDBPTransaction<
+        FanfareDB,
+        StoreNames<FanfareDB>[],
+        'versionchange'
+    >,
+): Promise<void> {
+    const sets = await transaction.objectStore('offlineSets').getAllKeys();
+    const bands = sets
+        .map(parseKeepAllSetKey)
+        .filter((set) => set !== null)
+        .map((set) => `${set.user}:/api/fanfare/${set.slug}`);
+    const kept = (key: string) =>
+        !/[?&]search=[^&]/.test(key) &&
+        bands.some((band) => key === band || key.startsWith(`${band}/pieces`));
+    let cursor = await transaction.objectStore('responses').openCursor();
+    while (cursor) {
+        if (!kept(cursor.key)) await cursor.delete();
+        cursor = await cursor.continue();
+    }
+}
+
 /** Open the database, upgraded to this version of the app. There is one
  *  request at a time: a second one would wait behind the first. */
 function open(): Promise<IDBPDatabase<FanfareDB>> {
@@ -89,17 +127,29 @@ function open(): Promise<IDBPDatabase<FanfareDB>> {
         return openDB<FanfareDB>(DB_NAME, DB_VERSION, {
             upgrade(db, oldVersion, _newVersion, transaction) {
                 if (oldVersion < 1) {
-                    db.createObjectStore('responses');
                     db.createObjectStore('blobs');
                     db.createObjectStore('blobMeta');
                 }
                 if (oldVersion < 2) {
                     db.createObjectStore('offlineSets');
                 }
-                if (oldVersion < 3) {
+                if (oldVersion < 4) {
+                    db.createObjectStore('queries').createIndex(
+                        'dataUpdatedAt',
+                        'state.dataUpdatedAt',
+                    );
+                }
+                if (oldVersion < 5) {
                     transaction
-                        .objectStore('responses')
-                        .createIndex('cachedAt', 'cachedAt');
+                        .objectStore('queries')
+                        .createIndex('buster', 'buster');
+                }
+                // The responses the requests kept for offline use, before
+                // the saved queries replaced them: only those of the
+                // libraries kept offline stay (legacy.ts).
+                if (oldVersion >= 1 && oldVersion < 6) {
+                    // A failure aborts the upgrade, which opens again later.
+                    keepLibraryResponses(transaction).catch(() => {});
                 }
             },
             // Another tab, still on an older version of the app, keeps the

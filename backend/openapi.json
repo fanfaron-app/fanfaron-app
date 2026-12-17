@@ -17146,6 +17146,12 @@
             "title": "Is Active",
             "description": "An app keeps the parts of archived pieces only when asked to."
           },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "Moves with any change to the piece, so an app knows to refresh the\npiece list it keeps offline."
+          },
           "files": {
             "items": {
               "$ref": "#/components/schemas/ManifestFileResponse"
@@ -17158,6 +17164,7 @@
         "required": [
           "id",
           "is_active",
+          "updated_at",
           "files"
         ],
         "title": "ManifestPieceResponse",

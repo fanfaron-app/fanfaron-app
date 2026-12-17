@@ -3,9 +3,11 @@
 
 let started = false;
 
-/** Record that the app has shown its first page. */
+/** Record that the app has shown its first page, and take away the screen
+ *  app.html shows until then. */
 export function markAppStarted(): void {
     started = true;
+    document.getElementById('boot')?.remove();
 }
 
 /** Whether the app has shown its first page. */

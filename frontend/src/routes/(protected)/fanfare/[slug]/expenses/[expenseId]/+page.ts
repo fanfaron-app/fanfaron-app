@@ -1,7 +1,9 @@
-import { error, redirect } from '@sveltejs/kit';
 import { ALL_SCOPE } from '#lib/nav.ts';
-import { ApiError, ensureDetail, qk } from '#lib/query.ts';
+import { qk, startDetail } from '#lib/query.ts';
+import { navigating } from '$app/state';
 
+/** Open the claim at once: the page reads it from the cache, or shows what
+ *  the list knew until it lands. Going back, wait for it: see startDetail. */
 export async function load({
     params,
     url,
@@ -22,20 +24,8 @@ export async function load({
 
     const queryKey = qk.expense(scopeSlug ?? '', params.expenseId, suffix);
     const path = `/api/fanfare/${scopeSlug}/expenses/${params.expenseId}${suffix}`;
-    // A claim opened before shows at once, from the cache, and the page shows
-    // the refreshed copy when it lands. Only one never opened waits.
-    const expense = await ensureDetail(queryKey, path).catch((e: unknown) => {
-        if (e instanceof ApiError) {
-            throw redirect(302, `/fanfare/${params.slug}/expenses`);
-        }
-        throw error(503, 'offline');
+    await startDetail(queryKey, path, {
+        wait: navigating.type === 'popstate',
     });
-
-    return {
-        queryKey,
-        path,
-        expense,
-        previousId: expense.previous_id as string | null,
-        nextId: expense.next_id as string | null,
-    };
+    return { queryKey, path, expenseId: params.expenseId };
 }

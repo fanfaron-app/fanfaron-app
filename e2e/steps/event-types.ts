@@ -22,6 +22,31 @@ Then(
     },
 );
 
+When('I open the event type dropdown', async ({ page }) => {
+    await pickerField(page, 'Event type').click();
+    await expect(openSheet(page)).toBeVisible();
+});
+
+Then('the event type list ends at its bottom edge', async ({ page }) => {
+    const list = openSheet(page).getByRole('group', { name: 'Event type' });
+    await expect(list.getByText('Inter-band', { exact: true })).toBeVisible();
+    // The room between the last row and the list's bottom padding. A list
+    // stretched past its rows leaves a blank there.
+    const blank = () =>
+        list.evaluate((node) => {
+            const last = node.lastElementChild as HTMLElement;
+            const padding = Number.parseFloat(
+                getComputedStyle(node).paddingBottom,
+            );
+            return (
+                node.getBoundingClientRect().bottom -
+                last.getBoundingClientRect().bottom -
+                padding
+            );
+        });
+    await expect.poll(async () => Math.abs(await blank())).toBeLessThan(1);
+});
+
 When(
     'I select {string} in the event type dropdown',
     async ({ page }, optionText: string) => {

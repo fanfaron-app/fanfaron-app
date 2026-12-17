@@ -4,9 +4,6 @@ const config: CapacitorConfig = {
     appId: 'app.fanfaron',
     appName: 'Fanfaron.app',
     webDir: 'build',
-    server: {
-        errorPath: 'error.html',
-    },
     plugins: {
         SystemBars: {
             insetsHandling: 'css',
@@ -15,10 +12,10 @@ const config: CapacitorConfig = {
 };
 
 if (process.env.CAP_SERVER_URL) {
-    Object.assign(config.server, {
+    config.server = {
         url: process.env.CAP_SERVER_URL,
         cleartext: true,
-    });
+    };
 }
 
 export default config;

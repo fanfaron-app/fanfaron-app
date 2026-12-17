@@ -27,6 +27,8 @@ import AttendanceAnswer from '#lib/components/AttendanceAnswer.svelte';
 import AttendanceCycleButton from '#lib/components/AttendanceCycleButton.svelte';
 import BandAvatar from '#lib/components/BandAvatar.svelte';
 import EventStatusTag from '#lib/components/EventStatusTag.svelte';
+import type { InfinitePage } from '#lib/components/InfiniteList.svelte';
+import LinearProgress from '#lib/components/LinearProgress.svelte';
 import LoadFailure from '#lib/components/LoadFailure.svelte';
 import NoEvents from '#lib/components/NoEvents.svelte';
 import OngoingChip from '#lib/components/OngoingChip.svelte';
@@ -34,6 +36,7 @@ import TodayChip from '#lib/components/TodayChip.svelte';
 import TodayMark from '#lib/components/TodayMark.svelte';
 import { clashBands, clashState, groupClashes } from '#lib/conflict-groups.ts';
 import { foldDuration } from '#lib/fold-motion.ts';
+import { passesFilters } from '#lib/event-filters.ts';
 import {
     answerCounts,
     awaitingMyAnswer,
@@ -52,10 +55,11 @@ import {
 import { eventLabel, eventRefLabel, shownType } from '#lib/eventTypes.ts';
 import { showAnswerInEventLists } from '#lib/feed-answers.ts';
 import { formatDate, formatEventDay } from '#lib/format.ts';
-import { listQueryOptions } from '#lib/list-query.ts';
+import { listQueryOptions, narrowedRows } from '#lib/list-query.ts';
 import { eventListSource } from '#lib/list-sources.ts';
 import { revealWhenLoaded } from '#lib/load-reveal.svelte.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { setHeaderRest } from '#lib/stores/headerRest.svelte.ts';
 import { morphToDetail } from '#lib/view-transition.ts';
 import { afterNavigate, beforeNavigate } from '$app/navigation';
 import { page } from '$app/state';
@@ -103,6 +107,8 @@ interface Props {
     currentEventId?: string;
     filterStatuses: string[];
     filterTypeIds: string[];
+    /** Whether the rows show their clashes with the other bands. */
+    showConflicts?: boolean;
     /** Aggregated "all bands" mode: fetch /api/auth/events, show a fanfare
      *  name on each item and link it to its own band. */
     aggregated?: boolean;
@@ -121,6 +127,7 @@ let {
     currentEventId,
     filterStatuses,
     filterTypeIds,
+    showConflicts = true,
     aggregated = false,
     onResetFilters,
     pane,
@@ -142,14 +149,50 @@ const upcomingSource = $derived(
     eventListSource<EventListItem>(scope, { filter: 'upcoming', ...filters }),
 );
 
-/** The infinite query of a side of the agenda. */
-function sideQuery(source: () => typeof endedSource) {
-    return createInfiniteQuery(() =>
-        listQueryOptions(source().queryKey, source().queryFn),
-    );
+/** The infinite query of a side of the agenda. New filters keep the rows
+ *  shown, minus those they leave out, until their own rows come. Not when the
+ *  agenda opens on another event: it loads up to that event, and opens on it
+ *  once loaded. */
+function sideQuery(
+    side: 'ended' | 'upcoming',
+    source: () => typeof endedSource,
+) {
+    return createInfiniteQuery(() => ({
+        ...listQueryOptions(source().queryKey, source().queryFn),
+        placeholderData: narrowedRows<
+            InfinitePage<EventListItem>,
+            string | number | null
+        >(
+            (key) => {
+                const shown = key[2] as {
+                    filter?: string;
+                    through?: string;
+                } | null;
+                return (
+                    key[1] === scope &&
+                    shown?.filter === side &&
+                    shown?.through === (through ?? undefined)
+                );
+            },
+            (page) => ({
+                ...page,
+                items: page.items.filter((event) =>
+                    passesFilters(event, {
+                        statuses: filterStatuses,
+                        typeIds: filterTypeIds,
+                    }),
+                ),
+            }),
+            (page) => page.items.length,
+        ),
+    }));
 }
-const ended = sideQuery(() => endedSource);
-const upcoming = sideQuery(() => upcomingSource);
+const ended = sideQuery('ended', () => endedSource);
+const upcoming = sideQuery('upcoming', () => upcomingSource);
+/** Rows of the old filters show while those of the new ones load. */
+const refreshing = $derived(
+    ended.isPlaceholderData || upcoming.isPlaceholderData,
+);
 
 const sides = $derived(
     agendaSides(
@@ -167,12 +210,13 @@ function shownDay(event: EventListItem): string {
 
 /** The months as shown. The events of a group show as one block. With all
  *  the bands, both events of a clash are in the list: they are shown once,
- *  together. */
+ *  together, unless the clashes are hidden. */
 const shownMonths = $derived(
     gatherGroups(months).map((group) => ({
         ...group,
-        entries: aggregated
-            ? groupClashes(group.entries, shownDay)
+        entries:
+            aggregated && showConflicts
+                ? groupClashes(group.entries, shownDay)
             : group.entries,
     })),
 );
@@ -323,6 +367,8 @@ function stickyTop(): number {
     );
 }
 const agenda = new AgendaScroll(() => scroller, stickyTop);
+// The bar over the agenda stays flat while it shows today, as it opens.
+$effect(() => setHeaderRest(() => agenda.standsOnToday()));
 
 // Older events load near the top. After the first few, they load a screen
 // ahead, so the reader rarely waits for them.
@@ -383,7 +429,15 @@ $effect(() => {
 });
 $effect(() => {
     const asked = todayAsked;
-    if (asked === todayDone || asked === todayPending || loading || failed)
+    // The rows of the old filters may show while the new ones load: today is
+    // found among the new ones.
+    if (
+        asked === todayDone ||
+        asked === todayPending ||
+        loading ||
+        refreshing ||
+        failed
+    )
         return;
     // Opened on an event, the list waits for the events over too: the
     // event may be one of them.
@@ -509,8 +563,11 @@ function setItemStatus(eventId: string, status: string | null) {
 
 // A conflict stops being a real clash once I'm marked absent to the other
 // event, so a row is only emphasized while at least one conflict remains active.
+// Hidden clashes emphasize nothing.
 function hasActiveConflict(event: EventListItem): boolean {
-    return event.conflicts.some((c) => c.my_status !== 'ABSENT');
+    return (
+        showConflicts && event.conflicts.some((c) => c.my_status !== 'ABSENT')
+    );
 }
 
 /** The row's second line: when, what kind, which band, where. */
@@ -585,7 +642,7 @@ function answer(status: string | null): string | null {
 	{@const myStatus = event.my_status}
 	{@const day = listDay(event)}
 	{@const cancelled = event.confirmation_status === 'CANCELLED'}
-	{@const boxes = clash ? event.conflicts.filter((conflict) => !clash.has(conflict.event_id)) : event.conflicts}
+	{@const boxes = !showConflicts ? [] : clash ? event.conflicts.filter((conflict) => !clash.has(conflict.event_id)) : event.conflicts}
 	<li
 		id="event-list-{event.id}"
 		data-agenda-row
@@ -644,13 +701,17 @@ function answer(status: string | null): string | null {
 				{:else if isOver(event)}
 					<AttendanceAnswer status={myStatus} instrumentKind={event.my_alternate_instrument_kind} />
 				{:else}
-					<AttendanceCycleButton
-						currentStatus={myStatus}
-						fanfareSlug={aggregated ? (event.fanfare_slug ?? '') : fanfareSlug}
-						eventId={event.id}
-						alternateKind={event.my_alternate_instrument_kind}
-						onStatusChange={(status) => setItemStatus(event.id, status)}
-					/>
+					<!-- Not while the rows of old filters show: an answer given
+					     there would not show until the new rows come. -->
+					<span class="contents" inert={refreshing}>
+						<AttendanceCycleButton
+							currentStatus={myStatus}
+							fanfareSlug={aggregated ? (event.fanfare_slug ?? '') : fanfareSlug}
+							eventId={event.id}
+							alternateKind={event.my_alternate_instrument_kind}
+							onStatusChange={(status) => setItemStatus(event.id, status)}
+						/>
+					</span>
 				{/if}
 			</div>
 		</div>
@@ -699,7 +760,14 @@ function answer(status: string | null): string | null {
 
 <!-- One list from the past to the future. The events over are above the Today
      mark, the others below it, and it opens just under the mark. -->
-<div bind:this={listEl} data-agenda-list data-agenda-fade={agenda.fade} class="[overflow-anchor:none]" {@attach agenda.followScroll}>
+<div bind:this={listEl} data-agenda-list data-agenda-fade={agenda.fade} aria-busy={refreshing || undefined} class="[overflow-anchor:none]" {@attach agenda.followScroll}>
+	{#if refreshing}
+		<!-- Where the month headings stick, with no height of its own: the rows
+		     do not move as it comes and goes. -->
+		<div class="sticky z-30 h-0 top-[calc(var(--header-height)-1px)] expanded:-top-3">
+			<div class="absolute inset-x-0 top-0"><LinearProgress /></div>
+		</div>
+	{/if}
 	{#if loading}
 		<!-- The month heading of the first rows. Loaded, the agenda scrolls to
 		     them, and the heading sticks to the top of the list, above its

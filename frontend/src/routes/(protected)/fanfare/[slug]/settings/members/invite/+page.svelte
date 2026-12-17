@@ -2,6 +2,7 @@
 import { Check, Crown, RefreshCw, UserX } from '@lucide/svelte';
 import { createMutation } from '@tanstack/svelte-query';
 import { untrack } from 'svelte';
+import { siteUrl } from '#lib/api.ts';
 import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 import EmptyState from '#lib/components/EmptyState.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
@@ -49,7 +50,7 @@ interface InviteLink {
 
 /** Show an invite link and when it expires. */
 function showLink(link: InviteLink) {
-    inviteLink = `${window.location.origin}/join/${link.token}`;
+    inviteLink = siteUrl(`/join/${link.token}`);
     const date = new Date(link.expires_at).toLocaleDateString(displayLocale(), {
         day: 'numeric',
         month: 'long',
@@ -124,14 +125,17 @@ $effect(() => {
 
 /** Cut the current link and show its replacement. The old link goes away
  *  at once: it is about to stop working and must not be shared. */
-function resetInviteLink() {
+/** Replace the link with a new one. The dialog waits for it. A failure closes
+ *  it all the same: the old link may be gone already, so the page says so in
+ *  place of the link. */
+async function resetInviteLink(): Promise<void> {
     if (writesBlocked()) return;
     if (resetLinkMutation.isPending) return;
     linkError = '';
     inviteLink = '';
     expiresLabel = '';
     copied = false;
-    resetLinkMutation.mutate(slug);
+    await resetLinkMutation.mutateAsync(slug).catch(() => {});
 }
 
 let linkText: HTMLElement | undefined = $state();

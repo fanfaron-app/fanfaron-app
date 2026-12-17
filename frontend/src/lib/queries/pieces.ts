@@ -20,8 +20,8 @@ interface PiecePage {
 const PAGE_SIZE = 100;
 
 /** Every piece of a band that a filter keeps, in title order.
- *  The pages are fetched one after the other, and each one is kept for
- *  offline use, like any read. The offline library fetches the same pages. */
+ *  The pages are fetched one after the other. The offline library saves the
+ *  query on the device (pieceIndexOptions). */
 export async function fetchPieceIndex(
     slug: string,
     filter: PieceFilter,

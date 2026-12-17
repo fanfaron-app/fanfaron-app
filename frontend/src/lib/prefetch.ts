@@ -1,4 +1,8 @@
-import type { FetchQueryOptions, QueryKey } from '@tanstack/svelte-query';
+import {
+    noop,
+    type QueryExecuteOptions,
+    type QueryKey,
+} from '@tanstack/svelte-query';
 import { get } from 'svelte/store';
 import { appStarted } from '#lib/app-started.ts';
 import { filterScope, startingFilters } from '#lib/event-filters.ts';
@@ -74,9 +78,9 @@ function sectionOn(
 
 /** Start a query the page reads in full. A fresh copy is not asked again. */
 function prefetchQuery<TData, TKey extends QueryKey>(
-    options: FetchQueryOptions<TData, Error, TData, TKey>,
+    options: QueryExecuteOptions<TData, Error, TData, TData, TKey>,
 ): Promise<void> {
-    return queryClient.prefetchQuery(options);
+    return queryClient.query(options).then(noop, noop);
 }
 
 /** Start a list the page loads page by page. */

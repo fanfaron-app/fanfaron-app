@@ -1,7 +1,7 @@
 <script lang="ts">
 import { Archive, FileMusic } from '@lucide/svelte';
+import { createQuery } from '@tanstack/svelte-query';
 import { tick, untrack } from 'svelte';
-import { apiFetch } from '#lib/api.ts';
 import EmptyState from '#lib/components/EmptyState.svelte';
 import InfiniteList from '#lib/components/InfiniteList.svelte';
 import PlayLink from '#lib/components/PlayLink.svelte';
@@ -10,6 +10,7 @@ import TextBar from '#lib/components/TextBar.svelte';
 import { pieceFilter, pieceListSource } from '#lib/list-sources.ts';
 import { neighborHref, READ_PARAM } from '#lib/nav.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { piecesProbeOptions } from '#lib/queries/probes.ts';
 import { pieceSearch } from '#lib/stores/pieceSearch.svelte.ts';
 import { morphToDetail } from '#lib/view-transition.ts';
 
@@ -28,7 +29,8 @@ interface Props {
     fanfareSlug: string;
     compact?: boolean;
     currentPieceId?: string;
-    /** The open piece is archived: the list shows the archives so it is there. */
+    /** The open piece is archived: the list shows the archives so it is there.
+     *  Undefined while the piece loads: the list keeps what it shows. */
     currentPieceArchived?: boolean;
     /** Aggregated "all bands" mode: fetch /api/auth/pieces and show the fanfare
      *  name, linking each item to its own band. */
@@ -43,7 +45,7 @@ const {
     fanfareSlug,
     compact = false,
     currentPieceId,
-    currentPieceArchived = false,
+    currentPieceArchived,
     aggregated = false,
     ownsSearch = true,
 }: Props = $props();
@@ -65,8 +67,10 @@ $effect(() => {
         followed = open;
         return;
     }
+    // A piece that loads says nothing yet.
+    if (open.archived === undefined) return;
     if (open.id === followed.id && open.archived === followed.archived) return;
-    const sameId = open.id === followed.id;
+    const sameId = open.id === followed.id && followed.archived !== undefined;
     followed = open;
     untrack(() => {
         if (open.archived) pieceSearch.showArchived = true;
@@ -75,8 +79,6 @@ $effect(() => {
 });
 let complete = $state(false);
 let count = $state(0);
-/** Whether the band has archived pieces, asked only when no active one shows. */
-let hasArchived = $state(false);
 
 const searchQuery = $derived(pieceSearch.query);
 const filter = $derived(pieceFilter(pieceSearch));
@@ -87,25 +89,16 @@ const markArchived = $derived(!pieceSearch.showArchived);
 // key (cold, skeleton); a mutation invalidating ['pieces'] refetches in place.
 const scope = $derived(aggregated ? 'all' : fanfareSlug);
 
-const base = $derived(
-    aggregated ? '/api/auth/pieces' : `/api/fanfare/${fanfareSlug}/pieces`,
-);
-
 const source = $derived(pieceListSource<PieceItem>(scope, searchQuery, filter));
 
 // No active piece: an empty list must not claim the library is empty when it
-// only holds archived pieces.
-$effect(() => {
-    if (filter !== 'active' || !complete || count > 0) return;
-    // Not carried over from another band, or kept when the probe fails.
-    hasArchived = false;
-    void apiFetch(`${base}?limit=1`)
-        .then(async (response) => {
-            if (!response.ok) return;
-            hasArchived = (await response.json()).items.length > 0;
-        })
-        .catch(() => {});
-});
+// only holds archived pieces. The library has a piece, and none is active.
+const probe = createQuery(() => ({
+    ...piecesProbeOptions(scope, 'all'),
+    enabled: filter === 'active' && complete && count === 0,
+}));
+/** Whether the band has archived pieces, asked only when no active one shows. */
+const hasArchived = $derived((probe.data?.items.length ?? 0) > 0);
 
 /** The URL of a piece. With `read`, the piece opens in the full-screen
  *  reader. */

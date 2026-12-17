@@ -44,10 +44,8 @@ const duplicate = new MutationObserver(queryClient, {
     meta: { invalidates: [['setlists'], ['setlist']] },
 });
 
-/** A copy is being made or opened: a second tap must not make another. */
-let busy = false;
-
-/** Copy a setlist, then open the copy's edit page. */
+/** Copy a setlist, then open the copy's edit page. The caller keeps a second
+ *  tap from making another copy meanwhile. */
 export async function duplicateSetlist(opts: {
     isAll: boolean;
     slug: string;
@@ -55,8 +53,6 @@ export async function duplicateSetlist(opts: {
     name: string;
 }): Promise<void> {
     // Offline, the header action that calls this is already turned off.
-    if (busy) return;
-    busy = true;
     try {
         const copy = await duplicate.mutate(opts);
         toaster.success({ description: m.setlists_duplicated() });
@@ -72,7 +68,5 @@ export async function duplicateSetlist(opts: {
         toaster.error({
             description: writeErrorMessage(err, m.setlists_failedToDuplicate),
         });
-    } finally {
-        busy = false;
     }
 }

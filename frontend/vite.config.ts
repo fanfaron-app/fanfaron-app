@@ -18,6 +18,75 @@ import { defineConfig } from 'vitest/config';
 
 const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'));
 
+/** The endpoints whose answers the library kept offline saves: the band, the
+ *  lists of its pieces and each piece (offline/persister.ts, KEPT_FAMILIES). */
+const KEPT_ENDPOINTS = [
+    '/api/fanfare/{slug}',
+    '/api/fanfare/{slug}/pieces',
+    '/api/fanfare/{slug}/pieces/{piece_id}',
+    '/api/auth/pieces',
+];
+
+/** The keys of an OpenAPI schema that change no answer. */
+const PROSE_KEYS = new Set(['description', 'title', 'example', 'examples']);
+
+/** A short hash of the shape of what some GET endpoints answer: their
+ *  response schemas and those they refer to, without the prose. A change
+ *  elsewhere in the API leaves it as it is. */
+function responseShapes(file: string, paths: string[]): string {
+    const api = JSON.parse(readFileSync(file, 'utf-8'));
+    const schemas: Record<string, unknown> = api.components?.schemas ?? {};
+    const found = new Map<string, unknown>();
+    const strip = (node: unknown): unknown => {
+        if (Array.isArray(node)) return node.map(strip);
+        if (node === null || typeof node !== 'object') return node;
+        const out: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(node)) {
+            if (PROSE_KEYS.has(key)) continue;
+            if (key === '$ref' && typeof value === 'string') {
+                const name = value.split('/').at(-1) ?? value;
+                if (!found.has(name)) {
+                    found.set(name, null);
+                    found.set(name, strip(schemas[name]));
+                }
+            }
+            out[key] = strip(value);
+        }
+        return out;
+    };
+    const answers = paths.map((path) => {
+        const responses = api.paths?.[path]?.get?.responses;
+        // A renamed endpoint must not drop out of the hash unseen.
+        if (!responses) throw new Error(`No GET ${path} in ${file}`);
+        return strip(responses);
+    });
+    const named = [...found].sort(([a], [b]) => a.localeCompare(b));
+    return createHash('sha256')
+        .update(JSON.stringify([answers, named]))
+        .digest('hex')
+        .slice(0, 12);
+}
+
+const KEPT_API_SCHEMA = responseShapes(
+    '../backend/openapi.json',
+    KEPT_ENDPOINTS,
+);
+
+/** Every endpoint the API answers a GET on. */
+function getPaths(file: string): string[] {
+    const api = JSON.parse(readFileSync(file, 'utf-8'));
+    return Object.keys(api.paths ?? {}).filter((path) => api.paths[path].get);
+}
+
+// The API this build talks to, as the shape of every GET answer. The copies of
+// queries saved on the device by a build for another API are dropped: their
+// shape may lack what this one reads (offline/persister.ts). A change of
+// prose or of a write keeps them.
+const API_SCHEMA = responseShapes(
+    '../backend/openapi.json',
+    getPaths('../backend/openapi.json'),
+);
+
 // pdf.js ships its fonts, colour profiles and codecs under fixed names —
 // `openjpeg.wasm`, `LiberationSans-Regular.ttf` — whose *contents* change with
 // every pdfjs-dist release. Unversioned like that, nothing downstream can cache
@@ -202,6 +271,8 @@ function sourceMapUpload(): PluginOption {
 export default defineConfig(({ mode }) => ({
     define: {
         __APP_VERSION__: JSON.stringify(pkg.version),
+        __API_SCHEMA__: JSON.stringify(API_SCHEMA),
+        __KEPT_API_SCHEMA__: JSON.stringify(KEPT_API_SCHEMA),
         // Read by `#lib/pdf.ts`, so the URLs it hands pdf.js and the directory
         // the copy below writes can never drift apart.
         __PDFJS_VERSION__: JSON.stringify(PDFJS_VERSION),

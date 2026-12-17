@@ -8,14 +8,14 @@
 		<link rel="icon" href="%sveltekit.assets%/icon.svg" type="image/svg+xml" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.ico" sizes="32x32" />
 		<link rel="apple-touch-icon" href="%sveltekit.assets%/apple-touch-icon.png" />
-		<!-- One manifest per language: lang.js links the reader's. -->
+		<!-- One manifest per language: boot.js links the reader's. -->
 		<link rel="manifest" href="%sveltekit.assets%/manifest-en.webmanifest" />
 		<meta name="theme-color" content="#1B2440" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<!-- What crawlers read: link preview bots and search engines do not run
 		     the app, so they never see the tags it sets. One language only, since
 		     this file is the same for everyone: French, the bands' language, as
-		     the lang attribute says until lang.js sets the reader's. The
+		     the lang attribute says until boot.js sets the reader's. The
 		     recognised preview bots get a card in their own language from
 		     /api/link-preview instead (see the nginx template). No og:url: on any
 		     page but the home page, it would claim to be the home page. Keep the
@@ -34,14 +34,26 @@
 		<meta property="og:image:alt" content="Le logo de Fanfaron.app" />
 		<meta property="og:locale" content="fr_FR" />
 		<meta name="twitter:card" content="summary_large_image" />
-		<!-- Blocking on purpose: they set the theme and the language before the
-		     first paint. The language is what decides whether a browser offers
-		     to translate the page. -->
-		<script src="%sveltekit.assets%/theme.js"></script>
-		<script src="%sveltekit.assets%/lang.js"></script>
+		<!-- The screen shown until the app has drawn its first page. -->
+		<link rel="stylesheet" href="%sveltekit.assets%/boot.css" />
 		%sveltekit.head%
+		<!-- Blocking on purpose: it sets the theme and the language before the
+		     first paint. The language is what decides whether a browser offers
+		     to translate the page. After SvelteKit's tags: the CSP meta tag
+		     there keeps Chrome from looking ahead of a blocking script, so the
+		     app's files would otherwise be requested only once it has run. -->
+		<script src="%sveltekit.assets%/boot.js"></script>
 	</head>
 	<body data-sveltekit-preload-data="hover">
+		<!-- Shown until the app has drawn its first page, where the screen would
+		     otherwise stay blank for as long as the app's code takes to arrive:
+		     seconds on a slow network. Outside the app's own element, which
+		     SvelteKit fills; markAppStarted takes it away. The drawing is the one
+		     of icon.svg. -->
+		<div id="boot">
+			<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#F2B233" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="5.5"/><circle cx="16" cy="8" r="5.5"/><circle cx="16" cy="8" r="2.2"/><path d="M4.56 20.29 12.29 12.56"/><path d="M6.98 21.4 13.4 14.98"/></svg>
+			<div class="boot-track" role="progressbar" aria-label="Fanfaron.app"><div class="boot-bar"></div></div>
+		</div>
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>

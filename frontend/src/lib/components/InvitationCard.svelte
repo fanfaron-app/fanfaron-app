@@ -199,9 +199,6 @@ const declineMutation = createMutation(() => ({
     mutationFn: () =>
         writeJson('POST', `/api/fanfare/${band.slug}/invitations/decline`),
     onSuccess: () => followUp(auth.check(true)),
-    onError: (err: Error) => {
-        error = writeErrorMessage(err, m.dashboard_failedToDecline);
-    },
 }));
 
 const busy = $derived(joinMutation.isPending || declineMutation.isPending);
@@ -216,11 +213,16 @@ function join(asMember = false) {
     });
 }
 
-/** Decline the invitation for good, once confirmed. */
-function decline() {
+/** Decline the invitation for good, once confirmed. Resolves to why it
+ *  failed, for the dialog. */
+async function decline(): Promise<string | undefined> {
     if (blockedOffline()) return;
     error = '';
-    declineMutation.mutate();
+    try {
+        await declineMutation.mutateAsync();
+    } catch (err) {
+        return writeErrorMessage(err, m.dashboard_failedToDecline);
+    }
 }
 </script>
 

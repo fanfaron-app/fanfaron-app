@@ -197,6 +197,8 @@ const pieces = createQuery(() => ({
         ),
     enabled: wantsItems,
     placeholderData: keepPreviousData,
+    // One per search typed: not worth keeping on the device.
+    meta: { persist: false },
 }));
 
 const setlists = createQuery(() => ({

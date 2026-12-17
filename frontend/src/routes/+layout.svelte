@@ -8,10 +8,12 @@ import { setupAppLinks } from '#lib/capacitor-app-links.ts';
 import { setupKeyboardListeners } from '#lib/capacitor-keyboard.ts';
 import { setupNetworkListener } from '#lib/capacitor-network.ts';
 import { setupSystemBars } from '#lib/capacitor-system-bars.ts';
+import LinearProgress from '#lib/components/LinearProgress.svelte';
 import MaintenanceScreen from '#lib/components/MaintenanceScreen.svelte';
 import OutdatedScreen from '#lib/components/OutdatedScreen.svelte';
 import PullToRefresh from '#lib/components/PullToRefresh.svelte';
 import { linkManifest } from '#lib/manifest-link.ts';
+import { setupNotificationTaps } from '#lib/notification-taps.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { queryClient } from '#lib/query.ts';
@@ -33,20 +35,7 @@ import { navigating, updated } from '$app/state';
 import '../app.css';
 
 let { children } = $props();
-let showLoadingBar = $state(false);
-let loadingBarTimeout: ReturnType<typeof setTimeout> | undefined;
 let wasDisconnected = false;
-
-$effect(() => {
-    if (navigating.to && !navProgress.silent) {
-        loadingBarTimeout = setTimeout(() => {
-            showLoadingBar = true;
-        }, 150);
-    } else {
-        clearTimeout(loadingBarTimeout);
-        showLoadingBar = false;
-    }
-});
 
 $effect(() => {
     const locale = getLocale();
@@ -60,6 +49,7 @@ onMount(() => {
     setupKeyboardListeners();
     setupNetworkListener(setConnected);
     setupAppLinks();
+    setupNotificationTaps();
     registerServiceWorker();
     const stopProbe = startReachabilityProbe({ onRecovery: revalidate });
     const stopTheme = followOtherTabsTheme();
@@ -75,12 +65,15 @@ $effect(() => {
     if (updated.current) return followUpdate();
 });
 
-/** Reload every query and every load, for pages drawn from the offline cache. */
+/** Reload the queries on screen and every load, for pages drawn from the
+ *  offline cache. */
 function revalidate(): void {
-    // Queries first (marks every entry stale), then the loaders: pages that
-    // still read `data.x` from a load only refresh on refreshAll, and their
-    // fetchQuery would otherwise be served the entry it just cached.
-    queryClient.invalidateQueries();
+    // Queries first (marks them stale), then the loaders: pages that still
+    // read `data.x` from a load only refresh on refreshAll, and their
+    // queryClient.query would otherwise be served the entry it just cached.
+    // Only the queries on screen: the others refresh once stale, when next
+    // shown.
+    queryClient.invalidateQueries({ type: 'active' });
     refreshAll();
 }
 
@@ -114,9 +107,11 @@ onNavigate(navigateWithTransition);
     {m.common_skipToContent()}
 </a>
 
-{#if showLoadingBar}
-    <div class="fixed top-0 inset-x-0 z-[60] h-0.5" style:padding-top="var(--sai-top)">
-        <div class="h-full bg-primary-500 animate-pulse"></div>
+<!-- A navigation that waits: the code of a page, or a load that still waits
+     for its data. LinearProgress shows after 200 ms only. -->
+{#if navigating.to && !navProgress.silent}
+    <div class="fixed top-0 inset-x-0 z-[60]" style:padding-top="var(--sai-top)">
+        <LinearProgress />
     </div>
 {/if}
 

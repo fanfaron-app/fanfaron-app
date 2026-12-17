@@ -1,16 +1,25 @@
 import { derived, get } from 'svelte/store';
-import { apiUrl, handleResponseSignals, withDeadline } from '#lib/api.ts';
+import {
+    apiUrl,
+    DEADLINE_DEFAULT,
+    handleResponseSignals,
+    isGatewayFailure,
+    withDeadline,
+} from '#lib/api.ts';
 import { onAppResume } from '#lib/capacitor-app.ts';
 import {
     connected,
     connectivityEpoch,
     reachable,
+    setProbeNow,
+    setReachable,
 } from '#lib/stores/network.ts';
 
 /**
  * Asks the server whether it answers again, while the app believes it does not.
  *
- * A failed request marks the server unreachable. Only a response clears that.
+ * A failed request marks the server unreachable. Only this probe clears that
+ * while it runs: another response asks it to check at once (reportAnswered).
  * When the OS still reports a network, no `online` event comes. A page with
  * nothing in flight sends no request either. So the app stayed offline, with
  * its write actions turned off, until the user left the page. This probe sends
@@ -25,7 +34,9 @@ import {
 /** Not `/api/health`: the backend keeps that one out of maintenance mode, and
  * a server in maintenance must answer the probe with its maintenance 503. */
 export const PROBE_PATH = '/api/config';
-export const PROBE_TIMEOUT_MS = 5_000;
+/** As long as any request: on a slow network, a probe that gives up sooner
+ *  would keep the app offline while the screens load (see reportAnswered). */
+export const PROBE_TIMEOUT_MS = DEADLINE_DEFAULT;
 export const PROBE_BASE_DELAY_MS = 2_000;
 export const PROBE_MAX_DELAY_MS = 30_000;
 /** How long the server has to stay up before the backoff starts over, and the
@@ -58,6 +69,8 @@ export function startReachabilityProbe({
     let timer: ReturnType<typeof setTimeout> | undefined;
     let deferredRecovery: ReturnType<typeof setTimeout> | undefined;
     let inFlight = false;
+    /** Asked to probe at once while a probe was in flight. */
+    let probeAgain = false;
     let lastRecoveryAt = -Infinity;
     let upSince = -Infinity;
 
@@ -110,6 +123,7 @@ export function startReachabilityProbe({
             });
             if (response.headers.get('X-Maintenance')) {
                 // Shows the maintenance screen, which takes over from here.
+                setReachable(true);
                 handleResponseSignals(
                     response.status,
                     response.headers,
@@ -117,23 +131,28 @@ export function startReachabilityProbe({
                 );
                 return;
             }
-            if (!response.ok) {
-                // A proxy answering for a backend that is not up yet.
+            if (isGatewayFailure(response.status, response.headers)) {
+                // A proxy answering for a backend that is not up yet. Any
+                // other answer, even a refusal, comes from the app itself.
                 throw new Error(`Probe answered ${response.status}`);
             }
             // The up time starts on the probe's own success only. Other ways
             // out of this state are guesses, such as the OS reporting a network
             // back, which also resets the flag.
             upSince = performance.now();
+            setReachable(true);
             handleResponseSignals(response.status, response.headers, sentEpoch);
             // A response to a request sent before the OS reported a loss says
             // nothing about now. Reloading on it is the August loop.
             if (sentEpoch === connectivityEpoch()) recover();
         } catch {
             failures++;
-            schedule();
+            // A response came meanwhile: the server may be back.
+            if (probeAgain) timer = setTimeout(probe, 0);
+            else schedule();
         } finally {
             inFlight = false;
+            probeAgain = false;
         }
     };
 
@@ -148,17 +167,28 @@ export function startReachabilityProbe({
         if (timer === undefined && !inFlight) schedule();
     });
 
-    // Coming back to the app is when the user wants an answer: probe at once.
-    const stopResume = onAppResume(() => {
+    /** Probe at once, when the server is believed unreachable. */
+    const probeAtOnce = () => {
         if (!get(probeNeeded)) return;
+        if (inFlight) {
+            probeAgain = true;
+            return;
+        }
         cancel();
         void probe();
-    });
+    };
+
+    // Coming back to the app is when the user wants an answer: probe at once.
+    const stopResume = onAppResume(probeAtOnce);
+    // So does a response from the server, which only the probe may turn into
+    // a recovery: see reportAnswered.
+    const stopProbeNow = setProbeNow(probeAtOnce);
 
     return () => {
         cancel();
         clearTimeout(deferredRecovery);
         unsubscribe();
         stopResume();
+        stopProbeNow();
     };
 }

@@ -1,7 +1,7 @@
 // Shared TanStack Query setup. This is a static SPA (ssr = false), so a
 // module-level QueryClient is a single instance per browser tab. apiFetch stays
-// underneath every query, so Bearer auth, Accept-Language and the offline
-// write-through/fallback keep working transparently.
+// underneath every query, so Bearer auth and Accept-Language keep working
+// transparently.
 //
 // ---------------------------------------------------------------------------
 // What lives in a query, and what deliberately does not
@@ -32,8 +32,8 @@
 //     semantics.
 //   - drag & drop orders — svelte-dnd-action emits a `consider` per frame; the
 //     transient order has to stay local.
-//   - `offline/library.ts` — warms the apiFetch cache by replaying exact URLs,
-//     which must bypass this layer.
+//   - the manifest of `offline/library.ts` — an instruction to sync, not data a
+//     screen shows.
 //   - writes that stay plain requests: the account's own (sign-in, profile,
 //     account identity, avatar, band creation), which `auth.check(true)` refreshes;
 //     the push subscription and the saved language; and the field autosaves, whose queue and retries AutoSaver owns.
@@ -45,20 +45,60 @@
 //   2. An $effect that seeds something the user also edits (a form field, a
 //      combobox's narrowed list) must seed ONCE, guarded by a plain `let`, or a
 //      background refetch overwrites what they are typing.
+//
+// Queries are saved on the device (offline/persister.ts). A query with no data
+// in memory shows its saved copy at once, and refreshes it from the server. A
+// screen that watches the query shows the refresh when it lands. Code that
+// reads the data once does not: it keeps a copy that may be days old. So:
+//   - A form seeded once never starts from a saved copy: it would send the old
+//     values back and undo the changes made since. It waits for the server:
+//     its load uses fetchDetail, its page reads the query through serverData,
+//     or its load asks the server for the band context (settings/identity).
+//   - A load that reads a query once checks the copy in the background and
+//     reruns when it changed, as the band context does (fanfare-context.ts).
+//
+// Which helper reads a query, by what the screen does with the data:
+//   - Shows it, and follows its refresh: startDetail in the load, then
+//     createDetailQuery (or createQuery) in the page. loadDetail for a swipe
+//     preview. Offline, any copy.
+//   - Seeds a form once: fetchDetail in the load, or serverData and
+//     serverDataFailed on the page's query. loadBand(slug, true, true) for the
+//     band context. Only what the server sent in this session.
+//   - Reads it once, outside a query's lifecycle (a short link, a probe):
+//     fetchServerFirst. The server first, then any copy.
+//   - Keeps it for the library kept offline: warmQuery (offline/library.ts).
+// fetchFresh is a queryClient.query that never answers with a copy
+// restored from the device: fetchDetail, warmQuery and the band context use
+// it. restoredFromDevice tells such a copy apart.
 import {
+    hashKey,
     MutationCache,
     notifyManager,
     onlineManager,
     QueryClient,
+    type QueryExecuteOptions,
     type QueryKey,
+    skipToken,
 } from '@tanstack/svelte-query';
+import { get } from 'svelte/store';
 import { apiFetch } from '#lib/api.ts';
 import { apiErrorMessage, WriteError } from '#lib/errors.ts';
 import type { PieceFilter } from '#lib/list-sources.ts';
+import { servedFromLegacy } from '#lib/offline/legacy.ts';
+import {
+    createQueryPersister,
+    forgetPersisted,
+    restoredFromDevice,
+} from '#lib/offline/persister.ts';
 import { offline } from '#lib/stores/network.ts';
 
 declare module '@tanstack/svelte-query' {
     interface Register {
+        queryMeta: {
+            /** False keeps the query off the device, such as the
+             *  suggestions shown while typing. */
+            persist?: boolean;
+        };
         mutationMeta: {
             /** Queries a write makes stale. Once it succeeds they are marked
              *  stale before the mutation's own onSuccess runs; the ones on
@@ -119,6 +159,11 @@ function retryDelay(failureCount: number): number {
     return Math.min(500 * 2 ** failureCount, 4_000);
 }
 
+/** Saves the queries on the device (see the top of this file). */
+export const persister = createQueryPersister(() =>
+    queryClient.getQueryCache(),
+);
+
 export const queryClient = new QueryClient({
     // One place turns what a write declares in `meta.invalidates` into
     // invalidations, so a screen states what it changes rather than how to
@@ -156,10 +201,9 @@ export const queryClient = new QueryClient({
             retryDelay,
             // Run regardless of what we believe about the network, and — the
             // reason this is not `offlineFirst` — keep running the retries.
-            // apiFetch serves its IndexedDB fallback when the fetch fails, so
-            // offline the first attempt still answers from the device; when it
-            // cannot, the attempts run out and the screen gets an error it can
-            // render instead of a promise that never settles.
+            // Offline, the screen keeps the copy saved on the device; with no
+            // copy, the attempts run out and it gets an error it can render
+            // instead of a promise that never settles.
             networkMode: 'always',
             // Coming back to the app refreshes the screens on show whose data
             // is older than staleTime: a musician who reopens the app an hour
@@ -168,6 +212,7 @@ export const queryClient = new QueryClient({
             // the app becoming active (capacitor-app.ts).
             refetchOnWindowFocus: true,
             refetchOnReconnect: true,
+            persister: persister.persisterFn,
         },
         mutations: {
             // Writes keep the pause, where it is the point rather than a trap:
@@ -214,8 +259,7 @@ onlineManager.setEventListener((setOnline) =>
 
 /** Thrown by apiQuery on a non-ok HTTP status. Carries the status so a load
  * function can tell apart "not found / forbidden" (redirect) from a network
- * failure with no cache (offline). A network failure throws the raw fetch error
- * instead — apiFetch only rejects when it can't even serve the offline cache.
+ * failure (offline). A network failure throws the raw fetch error instead.
  * Also carries the response body, so a refusal is shown from its code. */
 export class ApiError extends Error {
     constructor(
@@ -224,6 +268,16 @@ export class ApiError extends Error {
     ) {
         super(`Request failed with status ${status}`);
         this.name = 'ApiError';
+    }
+}
+
+/** Thrown by a load that must not start from a copy kept on the device, when
+ *  that is all the server's absence leaves. The app handles it like a lost
+ *  network: it is not an ApiError. */
+export class DeviceCopyError extends Error {
+    constructor() {
+        super('Only a copy kept on the device');
+        this.name = 'DeviceCopyError';
     }
 }
 
@@ -239,7 +293,7 @@ export function queryErrorMessage(
 }
 
 /** Standard query function: fetch through apiFetch, throw on a non-ok status so
- * TanStack surfaces it as an error (offline fallback is handled inside apiFetch). */
+ * TanStack surfaces it as an error. */
 export async function apiQuery<T>(path: string): Promise<T> {
     const res = await apiFetch(path);
     if (!res.ok) {
@@ -248,44 +302,193 @@ export async function apiQuery<T>(path: string): Promise<T> {
     return res.json() as Promise<T>;
 }
 
-/** fetchQuery helper for load functions: serves the cache while fresh (so a
+/** What serverData reads of a query. */
+interface ServerDataQuery<T> {
+    readonly data: T | undefined;
+    readonly isFetching: boolean;
+    readonly isError: boolean;
+}
+
+/**
+ * The data of a query, for a form seeded from it once. Undefined while the
+ * data is a copy restored from the device that the server has not confirmed,
+ * even offline: the form would send the old values back.
+ *
+ * Read it in an effect or a derived: it reruns when the refresh ends.
+ */
+export function serverData<T>(
+    query: ServerDataQuery<T>,
+    queryKey: QueryKey,
+): T | undefined {
+    // Read so that the caller reruns when the refresh ends: the server may
+    // answer the same data, and then only the mark changes.
+    void query.isFetching;
+    return restoredFromDevice(hashKey(queryKey)) ? undefined : query.data;
+}
+
+/** Whether a form read through serverData cannot start: the server could not
+ *  be reached, and there is no data or only a copy restored from the device.
+ *  The page shows the failure, with a retry. */
+export function serverDataFailed<T>(
+    query: ServerDataQuery<T>,
+    queryKey: QueryKey,
+): boolean {
+    const { data, isFetching, isError } = query;
+    if (!isError || isFetching) return false;
+    return data === undefined || restoredFromDevice(hashKey(queryKey));
+}
+
+/**
+ * queryClient.query that never answers with a copy restored from the device: given
+ * one, it waits for the server's answer. Rejects when the server cannot be
+ * reached.
+ *
+ * Pass the query's own options and nothing else. A query keeps the last
+ * options it was fetched with, and its later refreshes use them: a
+ * `persister: undefined` passed here would stop them saving the data.
+ */
+export async function fetchFresh<T, TKey extends QueryKey>(
+    options: QueryExecuteOptions<T, Error, T, T, TKey>,
+): Promise<T> {
+    const data = await queryClient.query(options);
+    if (!restoredFromDevice(hashKey(options.queryKey))) return data;
+    // Joins the refresh of the copy, when it has started.
+    return queryClient.query({ ...options, staleTime: 0 });
+}
+
+/** queryClient.query helper for load functions: serves the cache while fresh (so a
  * repeat hover-preload no longer refetches) and throws ApiError on a non-ok
  * status so the load can redirect vs error(503). Returns the untyped shape, so
  * a +page.svelte can keep consuming `data.x` before it moves to createQuery.
  *
- * Every awaited fetch in a load belongs here rather than in a fetchQuery of its
+ * Never the copy saved on the device: the edit pages seed their form from it
+ * once, and saving a form seeded from an old copy would undo the changes made
+ * since. When the server cannot be reached, the copy the server sent in this
+ * session, as serverData; with none, the load fails.
+ *
+ * Every awaited fetch in a load belongs here rather than in a queryClient.query of its
  * own, so that one place keeps the query options — `retryQuery` above is what
  * guarantees the promise settles at all. */
-export function fetchDetail(
+export async function fetchDetail(
     queryKey: QueryKey,
     path: string,
     // biome-ignore lint/suspicious/noExplicitAny: mirrors the previous response.json() shape during migration
 ): Promise<any> {
-    return queryClient.fetchQuery({ queryKey, queryFn: () => apiQuery(path) });
+    let data: unknown;
+    try {
+        data = await fetchFresh({ queryKey, queryFn: () => apiQuery(path) });
+    } catch (error) {
+        if (error instanceof ApiError) throw error;
+        const copy = queryClient.getQueryData(queryKey);
+        if (copy === undefined || restoredFromDevice(hashKey(queryKey))) {
+            throw error;
+        }
+        return copy;
+    }
+    // What an older version of the app kept, for a server out of reach.
+    if (servedFromLegacy(path)) throw new DeviceCopyError();
+    return data;
 }
 
-/** Like fetchDetail, but serves a cached detail of any age at once and
- * refreshes it in the background once stale; only an empty cache waits for
- * the network. For a page that reads the same key with createQuery, which then
- * shows the fresh answer when it lands (TanStack Router's `ensureQueryData`
- * with `revalidateIfStale`).
+/** Load a query from the server and save the answer on the device. Only
+ *  when the server cannot be reached, the data in memory, else the copy saved
+ *  on the device. For a load that reads the answer once: a copy shown at once
+ *  would never be corrected by its refresh. Rejects on a refusal, and offline
+ *  with no copy.
  *
- * An invalidated entry waits for the network too: a write changed it, and the
- * page must show that write (back from the edit page) and the neighbours it
- * moved (see invalidateSection). */
-export function ensureDetail(
+ *  The request runs outside the query, so a restore in flight is never taken
+ *  for the server's answer, and the query keeps its own options.
+ *
+ *  One attempt, as a plain request. A retry that lands once an outage is over
+ *  ends it as a success: the reachability probe stops, and the screens read
+ *  during the outage never get the refresh it would have brought. */
+export async function fetchServerFirst<T, TKey extends QueryKey>(
+    options: QueryExecuteOptions<T, Error, T, T, TKey>,
+): Promise<T> {
+    const { queryKey, queryFn } = options;
+    if (typeof queryFn !== 'function') throw new Error('No query function');
+    let data: T;
+    try {
+        data = await queryFn({
+            client: queryClient,
+            queryKey,
+            signal: new AbortController().signal,
+            meta: options.meta,
+        });
+    } catch (error) {
+        if (error instanceof ApiError) throw error;
+        const copy =
+            queryClient.getQueryData<T>(queryKey) ??
+            (await persister.retrieveQuery<T>(hashKey(queryKey)));
+        if (copy === undefined) throw error;
+        return copy;
+    }
+    queryClient.setQueryData<T>(queryKey, data);
+    void persister.persistQueryByKey(queryKey, queryClient);
+    return data;
+}
+
+/**
+ * Start loading a detail from a load function, without waiting for it.
+ *
+ * The page opens at once and reads the same key with createQuery: it shows the
+ * cached copy, or a skeleton until the answer lands (TanStack: "start
+ * rendering the route as soon as possible"). A stale copy is refreshed in the
+ * background. A copy a write invalidated is dropped first: it is known to be
+ * wrong, and the page must show the write (back from the edit page) and the
+ * neighbours it moved (see invalidateSection). Not a copy on screen, which
+ * stays until its refresh lands: the network coming back invalidates the
+ * entries on screen and reruns the loads. A layout that only reads the entry
+ * (cachedDetail) does not keep it: it never loads it. Offline, the page shows
+ * any copy, in memory or saved on the device: an invalidated one is kept, for
+ * the server cannot replace it. Writes are blocked offline, so it is wrong
+ * only after a write made just before the network went.
+ *
+ * `wait` holds the load until the page has its data, when it has no copy:
+ * going back, the scroll position is restored on the page, not on a short
+ * skeleton.
+ */
+export async function startDetail(
     queryKey: QueryKey,
     path: string,
-    // biome-ignore lint/suspicious/noExplicitAny: same shape as fetchDetail
-): Promise<any> {
-    if (queryClient.getQueryState(queryKey)?.isInvalidated) {
-        return fetchDetail(queryKey, path);
+    { wait = false }: { wait?: boolean } = {},
+): Promise<void> {
+    const query = queryClient.getQueryCache().find({ queryKey, exact: true });
+    const shown = query?.observers.some(
+        (observer) => observer.options.queryFn !== skipToken,
+    );
+    if (
+        query?.state.isInvalidated &&
+        !shown &&
+        query.state.fetchStatus === 'idle' &&
+        !get(offline)
+    ) {
+        void queryClient.resetQueries({ queryKey, exact: true });
+        // Nor the copy saved on the device, which predates the write too.
+        void forgetPersisted(query.queryHash);
     }
-    return queryClient.ensureQueryData({
-        queryKey,
-        queryFn: () => apiQuery(path),
-        revalidateIfStale: true,
-    });
+    // The page shows the failure, from its own query: nothing to do here.
+    const loaded = loadDetail(queryKey, path);
+    if (wait) await loaded;
+}
+
+/** Whether a detail is there to show: at once for a copy in the cache, which
+ *  is refreshed in the background once stale, or once the server answers. A
+ *  swipe preview shows only then. Shares the request startDetail started. */
+export function loadDetail(queryKey: QueryKey, path: string): Promise<boolean> {
+    const state = queryClient.getQueryState(queryKey);
+    const loaded = queryClient
+        .query({ queryKey, queryFn: () => apiQuery(path) })
+        .then(
+            () => true,
+            () => false,
+        );
+    // Offline, an invalidated copy is kept (startDetail): no need to wait for
+    // a request that cannot answer.
+    if (state?.data !== undefined && (!state.isInvalidated || get(offline))) {
+        return Promise.resolve(true);
+    }
+    return loaded;
 }
 
 /**
@@ -315,6 +518,9 @@ export function invalidateSection(listKey: string, detailKey: string): void {
 export const qk = {
     config: () => ['config'] as const,
     badges: () => ['badges'] as const,
+    // The page a short link leads to.
+    shareLink: (kind: string, code: string) =>
+        ['shareLink', kind, code] as const,
     fanfare: (slug: string) => ['fanfare', slug] as const,
     musicians: (slug: string) => ['musicians', slug] as const,
     instruments: (slug: string) => ['instruments', slug] as const,
@@ -355,6 +561,11 @@ export const qk = {
     // ['pieces'] meets both.
     pieceIndex: (slug: string, filter: PieceFilter) =>
         ['pieces', slug, { every: true }, filter] as const,
+    // Whether a band, or every band, has any piece that a filter keeps, and
+    // the first one. Under 'pieces' too. The object in third place keeps it
+    // apart from the paged list and the index.
+    piecesProbe: (scope: string, filter: PieceFilter) =>
+        ['pieces', scope, { probe: true }, filter] as const,
     // variant carries the setlist/position context that changes the neighbours.
     piece: (scope: string, id: string, variant = '') =>
         ['piece', scope, id, variant] as const,

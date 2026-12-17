@@ -55,8 +55,8 @@ class AttendanceNotice(TimestampMixin, table=True):
     )
     status_before: AttendanceStatus
     instrument_before: UUID | None = Field(default=None)
-    # The board's last change: only the check it queued acts (see
-    # `Event.status_change_id`).
+    # The board's last change: only the check it queued acts, so a burst of
+    # changes settles from its last one.
     change_id: UUID
 
     def __str__(self) -> str:

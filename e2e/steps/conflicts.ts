@@ -8,6 +8,7 @@ import {
     getMusicianId,
     setAttendanceDirectly,
     setEventStatus,
+    setMemberLeft,
 } from '../helpers/db';
 
 const { Given, When, Then } = createBdd(test);
@@ -535,3 +536,64 @@ Then(
             .toBe(true);
     },
 );
+
+// --- Hidden clashes ---
+
+Given('the musician has left band B', async ({ workerServers }) => {
+    setMemberLeft(
+        workerServers.dbPath,
+        'existing@example.com',
+        bandSlug('B', workerServers.dbPath),
+        true,
+    );
+});
+
+When('they hide the schedule clashes', async ({ page }) => {
+    await page.getByRole('button', { name: /^Filters/ }).click();
+    const sheet = page.getByRole('dialog', { name: 'Filters' });
+    // Zag's switch is a hidden checkbox: tap its label, as a finger would.
+    const toggle = sheet.getByRole('checkbox', {
+        name: 'Show schedule clashes',
+    });
+    await expect(toggle).toBeChecked();
+    await sheet.getByText('Show schedule clashes').click();
+    await expect(toggle).not.toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+});
+
+Then('the filters badge shows no filter', async ({ page }) => {
+    const button = page.getByRole('button', { name: /^Filters/ });
+    await expect(button).toBeVisible();
+    await expect(button.locator('.badge-icon')).toHaveCount(0);
+});
+
+Then(
+    '{string} and {string} are not shown together',
+    async ({ page }, first: string, second: string) => {
+        await expect(
+            page.locator('li').filter({ hasText: first }).first(),
+        ).toBeVisible();
+        await expect(
+            page.locator('li').filter({ hasText: second }).first(),
+        ).toBeVisible();
+        await expect(page.locator('li[data-clash]')).toHaveCount(0);
+    },
+);
+
+Then('the filters have no schedule clashes switch', async ({ page }) => {
+    const sheet = page.getByRole('dialog', { name: 'Filters' });
+    await expect(
+        sheet.getByRole('checkbox', { name: 'Confirmed' }),
+    ).toBeVisible();
+    await expect(
+        sheet.getByRole('checkbox', { name: 'Show schedule clashes' }),
+    ).toHaveCount(0);
+});
+
+Then('{string} shows no conflict box', async ({ page }, eventName: string) => {
+    const row = page.locator('li').filter({ hasText: eventName }).first();
+    await expect(row).toBeVisible();
+    await expect(page.locator('[data-conflict]')).toHaveCount(0);
+    await expect(row).not.toHaveClass(/bg-warning-500\/10/);
+});

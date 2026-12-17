@@ -1,4 +1,5 @@
 <script lang="ts">
+import PendingSpinner from '#lib/components/PendingSpinner.svelte';
 import Tooltip from '#lib/components/Tooltip.svelte';
 import { controlGuard } from '#lib/offline/guard.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
@@ -60,9 +61,10 @@ const tint = $derived(
 				aria-label={action.label}
 				aria-pressed={action.pressed}
 				aria-haspopup={action.opensDialog ? 'dialog' : undefined}
-				onclick={action.onclick}
+				aria-busy={action.pending || undefined}
+				onclick={action.pending ? undefined : action.onclick}
 			>
-				<action.icon size={24} />
+				<PendingSpinner pending={!!action.pending} size={24}><action.icon size={24} /></PendingSpinner>
 				{@render badge()}
 			</button>
 		{/if}

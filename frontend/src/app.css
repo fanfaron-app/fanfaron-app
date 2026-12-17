@@ -380,7 +380,7 @@
 }
 
 /* Dark mode follows the system unless this device forced a theme: `data-mode`
-   on <html> is set by static/theme.js and $lib/theme.ts. Skeleton reads this
+   on <html> is set by static/boot.js and $lib/theme.ts. Skeleton reads this
    same variant to set `color-scheme`, so its light-dark() colors follow. */
 @custom-variant dark {
     &:where([data-mode="dark"], [data-mode="dark"] *) {

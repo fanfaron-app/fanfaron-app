@@ -13,7 +13,7 @@ import { featureAvailable } from '#lib/features.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { expenseCategoriesOptions } from '#lib/queries/expense-categories.ts';
-import { qk } from '#lib/query.ts';
+import { qk, serverData, serverDataFailed } from '#lib/query.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
@@ -44,11 +44,19 @@ const category = $derived(
     categoriesQuery.data?.find((c) => c.id === page.params.categoryId),
 );
 
+// What the server holds: never a copy saved on the device days ago.
+const confirmed = $derived(
+    serverData(categoriesQuery, expenseCategoriesOptions(slug).queryKey),
+);
+const failed = $derived(
+    serverDataFailed(categoriesQuery, expenseCategoriesOptions(slug).queryKey),
+);
+
 // Seed the form once. A plain (non-reactive) flag rather than $state: a later
 // refetch must not overwrite what the board member is typing.
 let seeded = false;
 $effect(() => {
-    const items = categoriesQuery.data;
+    const items = confirmed;
     if (!items || seeded) return;
     seeded = true;
     const found = items.find((c) => c.id === page.params.categoryId);
@@ -94,10 +102,18 @@ const deleteCategory = createMutation(() => ({
     },
     meta: { invalidates: writeInvalidates },
     onSuccess: () => goto(listHref),
-    onError: (err: Error) => {
-        error = writeErrorMessage(err, m.expenseCategories_failedToDelete);
-    },
 }));
+
+/** Delete the category and go back to the list. Resolves to why it failed,
+ *  for the dialog. */
+async function handleDelete(): Promise<string | undefined> {
+    if (writesBlocked()) return;
+    try {
+        await deleteCategory.mutateAsync();
+    } catch (err) {
+        return writeErrorMessage(err, m.expenseCategories_failedToDelete);
+    }
+}
 
 // One write at a time: a save and a delete in flight together would race.
 const busy = $derived(updateCategory.isPending || deleteCategory.isPending);
@@ -118,10 +134,10 @@ function handleSubmit(e: SubmitEvent) {
 <PageHeader title={category?.name ?? m.settings_expenseCategories()} backHref={listHref} />
 
 <section class="space-y-6">
-	{#if categoriesQuery.isPending}
-		<SkeletonList count={2} lines={1} />
-	{:else if categoriesQuery.isError && !categoriesQuery.data}
+	{#if failed}
 		<LoadFailure retry={() => categoriesQuery.refetch()} />
+	{:else if categoriesQuery.isPending || (categoriesQuery.data && !confirmed)}
+		<SkeletonList count={2} lines={1} />
 	{:else if notFound}
 		<EmptyState icon={Tags} message={m.expenseCategories_notFound()} />
 	{:else}
@@ -153,7 +169,5 @@ function handleSubmit(e: SubmitEvent) {
 	bind:open={deleteConfirmOpen}
 	description={m.expenseCategories_deleteConfirm({ name: category?.name ?? '' })}
 	confirmLabel={m.common_delete()}
-	onConfirm={() => {
-		if (!writesBlocked()) deleteCategory.mutate();
-	}}
+	onConfirm={handleDelete}
 />

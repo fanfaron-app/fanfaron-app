@@ -8,7 +8,11 @@ import {
     Trash2,
     X,
 } from '@lucide/svelte';
-import { createMutation, createQuery } from '@tanstack/svelte-query';
+import {
+    createMutation,
+    createQuery,
+    useMutationState,
+} from '@tanstack/svelte-query';
 import { untrack } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import { apiFetch } from '#lib/api.ts';
@@ -18,6 +22,7 @@ import Avatar from '#lib/components/Avatar.svelte';
 import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 import FieldSaveState from '#lib/components/FieldSaveState.svelte';
 import FileDropzone from '#lib/components/FileDropzone.svelte';
+import LoadFailure from '#lib/components/LoadFailure.svelte';
 import OrganizerChip from '#lib/components/OrganizerChip.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import PickerField from '#lib/components/PickerField.svelte';
@@ -39,7 +44,14 @@ import {
     refreshEventGroups,
 } from '#lib/queries/event-groups.ts';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
-import { apiQuery, followUp, invalidateSection } from '#lib/query.ts';
+import {
+    apiQuery,
+    followUp,
+    invalidateSection,
+    queryClient,
+    serverData,
+    serverDataFailed,
+} from '#lib/query.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { offline } from '#lib/stores/network.ts';
 import { toaster } from '#lib/toast.ts';
@@ -66,6 +78,13 @@ const groupQuery = createQuery(() => ({
     staleTime: 0,
 }));
 const group = $derived(groupQuery.data);
+// What the server holds: never a copy saved on the device days ago.
+const confirmed = $derived(
+    serverData(groupQuery, eventGroupOptions(slug, groupId).queryKey),
+);
+const failed = $derived(
+    serverDataFailed(groupQuery, eventGroupOptions(slug, groupId).queryKey),
+);
 const canManage = $derived(group?.can_manage ?? false);
 
 // Nothing here would save for a reader who does not edit the group.
@@ -94,8 +113,9 @@ function current(): Record<string, unknown> {
 /** What the server holds, as last sent; null until the group has loaded. */
 let saved = $state.raw<Record<string, unknown> | null>(null);
 
-// Fill the form once, from the first copy of the group.
+// Fill the form once, from the first copy the server confirmed.
 $effect(() => {
+    const group = confirmed;
     if (!group || saved) return;
     untrack(() => {
         name = group.name;
@@ -282,16 +302,24 @@ const choiceGroups = $derived.by(() => {
     ];
 });
 
-/** Read the group and the lists again after its events changed. */
-function eventsChanged() {
-    refreshEventGroups();
+/** Read the group and the lists again after its events changed. Resolves
+ *  once the group is read again, which ticks the event in the sheet. */
+function eventsChanged(): Promise<void> {
+    void queryClient.invalidateQueries({ queryKey: ['eventGroups'] });
     invalidateSection('events', 'event');
+    return queryClient.invalidateQueries({ queryKey: ['eventGroup'] });
 }
 
+/** The key of the writes that add an event to the group or take it out. */
+const EVENT_CHANGE = ['group-events'];
+
+// A write stays pending until the group is read again (its onSuccess returns
+// the read), so a row's spinner hands over to its new tick with no gap.
 const addMutation = createMutation(() => ({
+    mutationKey: EVENT_CHANGE,
     mutationFn: (eventId: string) =>
         writeJson('POST', `${apiPath}/events`, { event_ids: [eventId] }),
-    onSuccess: eventsChanged,
+    onSuccess: () => eventsChanged(),
     onError: (err: Error) => {
         toaster.error({
             description: writeErrorMessage(err, m.eventGroups_addFailed),
@@ -300,17 +328,18 @@ const addMutation = createMutation(() => ({
 }));
 
 const removeMutation = createMutation(() => ({
+    mutationKey: EVENT_CHANGE,
     mutationFn: (eventId: string) =>
         writeDelete(`${apiPath}/events/${eventId}`),
     onSuccess: async (_result, eventId) => {
         // The last event out takes the group with it.
         if (groupEventIds.length === 1 && groupEventIds[0] === eventId) {
             saver.release();
-            eventsChanged();
+            void eventsChanged();
             await followUp(goto(`/fanfare/${scope}/events`, { replace: true }));
             return;
         }
-        eventsChanged();
+        await eventsChanged();
     },
     onError: (err: Error) => {
         toaster.error({
@@ -319,9 +348,15 @@ const removeMutation = createMutation(() => ({
     },
 }));
 
+/** The events on their way into the group or out of it. */
+const changingEvents = useMutationState({
+    filters: { mutationKey: EVENT_CHANGE, status: 'pending' },
+    select: (mutation) => mutation.state.variables as string,
+});
+
 /** Add an event to the group, or take it out. */
 function toggleEvent(eventId: string) {
-    if (writesBlocked()) return;
+    if (writesBlocked() || changingEvents.includes(eventId)) return;
     if (groupEventIds.includes(eventId)) removeMutation.mutate(eventId);
     else addMutation.mutate(eventId);
 }
@@ -351,14 +386,6 @@ const deleteFileMutation = createMutation(() => ({
     mutationFn: (attachmentId: string) =>
         writeDelete(`${apiPath}/attachments/${attachmentId}`),
     onSuccess: () => refreshEventGroups(),
-    onError: (err: Error) => {
-        toaster.error({
-            description: writeErrorMessage(
-                err,
-                m.events_failedToDeleteAttachment,
-            ),
-        });
-    },
 }));
 
 /** Send the files picked or dropped. */
@@ -369,10 +396,15 @@ function uploadFiles(files: File[]) {
     uploadMutation.mutate(form);
 }
 
-/** Delete the file the dialog asked about. */
-async function confirmFileDelete() {
+/** Delete the file the dialog asked about. Resolves to why it failed, for the
+ *  dialog. */
+async function confirmFileDelete(): Promise<string | undefined> {
     if (writesBlocked() || !fileToDelete) return;
-    await deleteFileMutation.mutateAsync(fileToDelete).catch(() => {});
+    try {
+        await deleteFileMutation.mutateAsync(fileToDelete);
+    } catch (err) {
+        return writeErrorMessage(err, m.events_failedToDeleteAttachment);
+    }
     fileToDelete = null;
 }
 
@@ -385,19 +417,19 @@ const deleteMutation = createMutation(() => ({
         eventsChanged();
         await followUp(goto(`/fanfare/${scope}/events`, { replace: true }));
     },
-    onError: (err: Error) => {
-        saver.reclaim();
-        toaster.error({
-            description: writeErrorMessage(err, m.eventGroups_deleteFailed),
-        });
-    },
+    onError: () => saver.reclaim(),
 }));
 
-/** Delete the group and go back to the agenda. */
-function deleteGroup() {
+/** Delete the group and go back to the agenda. Resolves to why it failed, for
+ *  the dialog. */
+async function deleteGroup(): Promise<string | undefined> {
     if (writesBlocked() || deleteMutation.isPending) return;
     saver.release();
-    deleteMutation.mutate();
+    try {
+        await deleteMutation.mutateAsync();
+    } catch (err) {
+        return writeErrorMessage(err, m.eventGroups_deleteFailed);
+    }
 }
 
 // Whoever edits the group may delete it: its organizers as the board.
@@ -422,7 +454,9 @@ const headerActions = $derived<HeaderAction[]>(
 
 <PageHeader title={m.eventGroups_editHeading()} subtitle={group?.name ?? null} actions={headerActions} backHref={groupHref} />
 
-{#if groupQuery.isPending || !saved}
+{#if failed && !saved}
+	<LoadFailure retry={() => groupQuery.refetch()} />
+{:else if groupQuery.isPending || !saved}
 	<SkeletonList count={1} lines={6} />
 {:else}
 	<!-- No Save button: each change is saved on its own (see AutoSaver).
@@ -608,6 +642,7 @@ const headerActions = $derived<HeaderAction[]>(
 		groups={choiceGroups}
 		value={groupEventIds}
 		multiple
+		pendingIds={changingEvents}
 		itemId={(choice) => choice.id}
 		itemLabel={(choice) => choice.label}
 		onpick={toggleEvent}

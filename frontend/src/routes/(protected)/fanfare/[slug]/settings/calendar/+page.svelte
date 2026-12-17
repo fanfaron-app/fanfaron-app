@@ -47,21 +47,18 @@ const resetMutation = createMutation(() => {
             await next.onSuccess(answer);
             toaster.success({ description: m.calendar_resetLinksDone() });
         },
-        onError: (err: Error) => {
-            toaster.error({
-                description: writeErrorMessage(
-                    err,
-                    m.calendar_resetLinksFailed,
-                ),
-            });
-        },
     };
 });
 
-/** Mint a new feed token for this member, then re-read the URLs it appears in. */
-function resetLinks() {
+/** Mint a new feed token for this member, then re-read the URLs it appears
+ *  in. Resolves to why it failed, for the dialog. */
+async function resetLinks(): Promise<string | undefined> {
     if (resetMutation.isPending || blockedOffline()) return;
-    resetMutation.mutate();
+    try {
+        await resetMutation.mutateAsync();
+    } catch (err) {
+        return writeErrorMessage(err, m.calendar_resetLinksFailed);
+    }
 }
 
 // --- The band's public calendar, for its website ---

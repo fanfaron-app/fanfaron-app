@@ -5,6 +5,7 @@ import { MediaQuery } from 'svelte/reactivity';
 import { isNativeApp, pickNativePhoto } from '#lib/avatar-photo.ts';
 import AvatarCamera from '#lib/components/AvatarCamera.svelte';
 import ImageCrop from '#lib/components/ImageCrop.svelte';
+import PendingSpinner from '#lib/components/PendingSpinner.svelte';
 import PickerSheet from '#lib/components/PickerSheet.svelte';
 import UploadOverlay from '#lib/components/UploadOverlay.svelte';
 import { formatBytes } from '#lib/format.ts';
@@ -29,7 +30,9 @@ interface Props {
      *  dropzone, there is nowhere outside the circle to put it. */
     tracker?: UploadTracker;
     onFile: (file: File) => void;
-    onRemove?: () => void;
+    /** Take the picture away. When it returns a promise, the remove button
+     *  turns into a spinner and the picture stays put until it settles. */
+    onRemove?: () => void | Promise<void>;
     /** Offer to take a photo as well as to pick a file. Under a finger, a tap
      *  asks which; the app asks in the system's own sheet. A mouse gets the
      *  same choice when the computer has a camera, and picks a file straight
@@ -171,9 +174,28 @@ function chooseFromKey(event: KeyboardEvent) {
 let rejectError = $state('');
 const preparing = new UploadTracker();
 
+/** Whether the picture is on its way out. */
+let removing = $state(false);
+
 const busy = $derived(
-    disabled || preparing.phase !== 'idle' || tracker?.visible === true,
+    disabled ||
+        removing ||
+        preparing.phase !== 'idle' ||
+        tracker?.visible === true,
 );
+
+/** Take the picture away, once, and wait for it when the parent says to. */
+async function remove() {
+    if (busy) return;
+    const result = onRemove?.();
+    if (!(result instanceof Promise)) return;
+    removing = true;
+    try {
+        await result;
+    } finally {
+        removing = false;
+    }
+}
 
 // Preparing runs first and hands over to the parent's upload, so at most one
 // of the two ever has anything to show.
@@ -270,9 +292,9 @@ const fileUpload = useFileUpload(() => ({
 		>
 			{#if src}
 				{#if isRemote}
-					<img use:offlineImage={src} {alt} class="w-full h-full object-cover" />
+					<img use:offlineImage={src} {alt} class="w-full h-full object-cover transition-opacity {removing ? 'opacity-50' : ''}" />
 				{:else}
-					<img {src} {alt} class="w-full h-full object-cover" />
+					<img {src} {alt} class="w-full h-full object-cover transition-opacity {removing ? 'opacity-50' : ''}" />
 				{/if}
 				<span
 					class="absolute inset-0 flex items-center justify-center bg-surface-950/40 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity pointer-events-none"
@@ -292,11 +314,12 @@ const fileUpload = useFileUpload(() => ({
 			<button
 				type="button"
 				class="absolute -top-1 -right-1 rounded-full bg-surface-50-950 border border-surface-300-700 p-1 text-surface-600-400 hover:text-error-600-400 shadow-sm transition-colors"
-				onclick={onRemove}
+				onclick={remove}
 				aria-label={removeLabel || m.common_remove()}
+				aria-busy={removing || undefined}
 				{disabled}
 			>
-				<X size={12} />
+				<PendingSpinner pending={removing} size={12}><X size={12} /></PendingSpinner>
 			</button>
 		{/if}
 	</div>

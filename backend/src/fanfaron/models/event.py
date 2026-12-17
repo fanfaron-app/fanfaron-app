@@ -56,15 +56,6 @@ class Event(TimestampMixin, ShareCodeMixin, table=True):
     # Whether the band was complete at the last playability check, so the
     # debounced worker only emits an activity on a genuine change.
     notified_complete: bool = Field(default=True)
-    # The status before the first change of a burst of edits, or None when no
-    # change is waiting. The debounced worker notifies only if the status that
-    # stands at the end differs from it, so a slip put right is never sent.
-    # Kept for one release, for the checks queued before held notifications:
-    # new changes go to `PendingNotification`.
-    status_before_change: str | None = Field(default=None)
-    # The last change of that burst: only the check it queued acts, so the
-    # burst settles from its last change, and on behalf of its author.
-    status_change_id: UUID | None = Field(default=None)
 
     fanfare: "Fanfare" = Relationship(back_populates="events")
     group: Optional["EventGroup"] = Relationship(back_populates="events")

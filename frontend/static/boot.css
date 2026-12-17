@@ -1,0 +1,105 @@
+/* The screen app.html shows until the app has drawn its first page
+   (markAppStarted in src/lib/app-started.ts takes it away). The night blue of
+   the web manifest's background_color: an installed app opens on that color
+   with its icon, and this screen carries it on. Plain CSS, since it shows
+   before the app's own styles run anything. */
+#boot {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2147483646;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #1b2440;
+}
+
+#boot svg {
+    width: 6rem;
+    height: 6rem;
+}
+
+/* The track of a Material linear progress indicator, as LinearProgress draws
+   it. It shows after 200 ms only, so a quick start shows the logo alone. */
+#boot .boot-track {
+    position: relative;
+    width: 10rem;
+    height: 0.25rem;
+    margin-top: 2rem;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: rgba(242, 178, 51, 0.2);
+    animation: boot-reveal 150ms ease-out 200ms both;
+}
+
+#boot .boot-bar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 40%;
+    border-radius: 9999px;
+    background: #f2b233;
+    animation: boot-slide 1.4s ease-in-out infinite;
+}
+
+@keyframes boot-reveal {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes boot-slide {
+    from {
+        transform: translateX(-100%);
+    }
+    to {
+        transform: translateX(250%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #boot .boot-bar {
+        animation-duration: 3s;
+    }
+}
+
+/* When the app could not start (browser-check.js): a short text and a filled
+   button in place of the bar. Night blue 100 and brass, as in the notice of
+   browser-check.css. */
+#boot p {
+    max-width: 20rem;
+    margin: 2rem 1.5rem 0;
+    color: #e1e8f9;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 1rem;
+    line-height: 1.5;
+    text-align: center;
+}
+
+#boot button {
+    min-height: 3rem;
+    margin-top: 1.5rem;
+    padding: 0 1.5rem;
+    border: 0;
+    border-radius: 9999px;
+    background: #f2b233;
+    color: #1b2440;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+/* With scripts turned off, nothing would ever take the screen away. */
+@media (scripting: none) {
+    #boot {
+        display: none;
+    }
+}

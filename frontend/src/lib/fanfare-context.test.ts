@@ -1,11 +1,28 @@
+import type { PersistedQuery } from '@tanstack/query-persist-client-core';
+import { hashKey } from '@tanstack/svelte-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '#lib/api.ts';
+import { forgetPersisted, restoredFromDevice } from '#lib/offline/persister.ts';
 import { invalidate } from '$app/navigation';
-import { fanfareContextDep, loadFanfareContext } from './fanfare-context';
-import { ApiError, qk, queryClient } from './query';
+import {
+    fanfareContextDep,
+    loadBand,
+    loadFanfareContext,
+    prefetchFanfareContexts,
+} from './fanfare-context';
+import { ApiError, persister, qk, queryClient } from './query';
 
 vi.mock('$app/navigation', () => ({ invalidate: vi.fn(async () => {}) }));
 vi.mock('#lib/api.ts', () => ({ apiFetch: vi.fn() }));
+vi.mock('#lib/offline/persister.ts', async (importOriginal) => {
+    const actual =
+        await importOriginal<typeof import('#lib/offline/persister.ts')>();
+    return {
+        ...actual,
+        forgetPersisted: vi.fn(async () => {}),
+        restoredFromDevice: vi.fn(actual.restoredFromDevice),
+    };
+});
 
 const SLUG = 'brass';
 
@@ -33,6 +50,28 @@ async function settle(): Promise<void> {
         expect(queryClient.isFetching({ queryKey: qk.fanfare(SLUG) })).toBe(0),
     );
     await new Promise((resolve) => setTimeout(resolve));
+}
+
+/** Have the device hold a context saved three days ago, named `name`. */
+function saveOnDevice(name: string): number {
+    const dataUpdatedAt = Date.now() - 3 * 86_400_000;
+    const entry = {
+        state: {
+            data: {
+                fanfare: { slug: SLUG, name },
+                musician: {},
+                instruments: [],
+            },
+            dataUpdatedAt,
+        },
+    } as unknown as PersistedQuery;
+    vi.spyOn(persister, 'retrieveQuery').mockImplementationOnce(
+        async (_hash, afterRestore) => {
+            setTimeout(() => afterRestore?.(entry));
+            return entry.state.data;
+        },
+    );
+    return dataUpdatedAt;
 }
 
 /** Put a context in the cache, as a first visit would. */
@@ -176,6 +215,100 @@ describe('loadFanfareContext', () => {
         expect(context.fanfare.name).toBe('After');
     });
 
+    it('starts with the copy saved on the device, with its age', async () => {
+        const savedAt = saveOnDevice('Saved');
+        // The answer never comes: the start must not wait for it.
+        vi.mocked(apiFetch).mockReturnValueOnce(new Promise(() => {}));
+        const context = await loadFanfareContext(SLUG, false);
+        expect(context.fanfare.name).toBe('Saved');
+        expect(queryClient.getQueryState(qk.fanfare(SLUG))?.dataUpdatedAt).toBe(
+            savedAt,
+        );
+        await queryClient.cancelQueries();
+    });
+
+    it('reruns the load when the saved copy was out of date', async () => {
+        // Read once by the layout, the copy is checked like one in memory.
+        saveOnDevice('Saved');
+        vi.mocked(apiFetch).mockResolvedValueOnce(answer('Brass'));
+        await loadFanfareContext(SLUG, false);
+        await settle();
+        expect(cachedName()).toBe('Brass');
+        expect(invalidate).toHaveBeenCalledWith(fanfareContextDep(SLUG), true);
+    });
+
+    it('waits for the server on a refresh, and keeps saving the context', async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce(answer('Brass'));
+        const context = await loadFanfareContext(SLUG, true);
+        expect(context.fanfare.name).toBe('Brass');
+        const query = queryClient.getQueryCache().find({
+            queryKey: qk.fanfare(SLUG),
+        });
+        expect(query?.options.persister).toBe(persister.persisterFn);
+    });
+
+    it('keeps the copy in memory on a refresh the server misses', async () => {
+        // The network coming back reruns the layout: a flicker must not
+        // replace the band with the offline error.
+        await visit('Cached');
+        vi.mocked(apiFetch).mockRejectedValueOnce(
+            new TypeError('Failed to fetch'),
+        );
+        const context = await loadFanfareContext(SLUG, true);
+        expect(context.fanfare.name).toBe('Cached');
+    });
+
+    it('hands a form the copy the server sent in this session when missed', async () => {
+        await visit('Cached');
+        vi.mocked(apiFetch).mockRejectedValueOnce(
+            new TypeError('Failed to fetch'),
+        );
+        const context = await loadFanfareContext(SLUG, true, true);
+        expect(context.fanfare.name).toBe('Cached');
+    });
+
+    it('never hands a form a copy the persister restored when missed', async () => {
+        queryClient.setQueryData(qk.fanfare(SLUG), {
+            fanfare: { slug: SLUG, name: 'Restored' },
+            musician: {},
+            instruments: [],
+        });
+        vi.mocked(restoredFromDevice).mockReturnValue(true);
+        vi.mocked(apiFetch).mockRejectedValue(new TypeError('Failed to fetch'));
+        await expect(
+            loadFanfareContext(SLUG, true, true),
+        ).rejects.toBeInstanceOf(TypeError);
+        // Back to the real mark.
+        vi.mocked(restoredFromDevice).mockReset();
+    });
+
+    it('never hands a form the copy saved on the device when missed', async () => {
+        // The form would send the old values back.
+        saveOnDevice('Saved');
+        vi.mocked(apiFetch).mockRejectedValueOnce(
+            new TypeError('Failed to fetch'),
+        );
+        await loadFanfareContext(SLUG, false);
+        await settle();
+        expect(cachedName()).toBe('Saved');
+        vi.mocked(apiFetch).mockRejectedValueOnce(
+            new TypeError('Failed to fetch'),
+        );
+        await expect(
+            loadFanfareContext(SLUG, true, true),
+        ).rejects.toBeInstanceOf(TypeError);
+    });
+
+    it('forgets the saved copy once access is lost', async () => {
+        await visit('Brass');
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(null, { status: 403 }),
+        );
+        await loadFanfareContext(SLUG, false);
+        await settle();
+        expect(forgetPersisted).toHaveBeenCalledWith(hashKey(qk.fanfare(SLUG)));
+    });
+
     it('reports an unreachable server on the first visit', async () => {
         vi.mocked(apiFetch).mockRejectedValueOnce(
             new TypeError('Failed to fetch'),
@@ -183,5 +316,63 @@ describe('loadFanfareContext', () => {
         await expect(loadFanfareContext(SLUG, false)).rejects.toBeInstanceOf(
             TypeError,
         );
+    });
+});
+
+describe('loadBand', () => {
+    it('sends the user home when the server refuses the band', async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(null, { status: 403 }),
+        );
+        await expect(loadBand(SLUG, true)).rejects.toMatchObject({
+            status: 302,
+            location: '/fanfare/all/activity',
+        });
+    });
+
+    it('shows the offline error when the server cannot be reached', async () => {
+        vi.mocked(apiFetch).mockRejectedValueOnce(
+            new TypeError('Failed to fetch'),
+        );
+        await expect(loadBand(SLUG, true)).rejects.toMatchObject({
+            status: 503,
+            body: { message: 'offline' },
+        });
+    });
+});
+
+describe('prefetchFanfareContexts', () => {
+    it('loads the context of a band not yet cached', async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce(answer('Brass'));
+        prefetchFanfareContexts([SLUG]);
+        await settle();
+        expect(cachedName()).toBe('Brass');
+    });
+
+    it('leaves a cached context alone', async () => {
+        await visit('Cached');
+        await settle();
+        vi.mocked(apiFetch).mockClear();
+        prefetchFanfareContexts([SLUG]);
+        expect(apiFetch).not.toHaveBeenCalled();
+    });
+
+    it('lets the first visit wait for the request in flight', async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce(answer('Brass'));
+        prefetchFanfareContexts([SLUG]);
+        const context = await loadFanfareContext(SLUG, false);
+        expect(context.fanfare.name).toBe('Brass');
+        expect(apiFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a failure to the load of the band', async () => {
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(null, { status: 403 }),
+        );
+        prefetchFanfareContexts([SLUG]);
+        await settle();
+        vi.mocked(apiFetch).mockResolvedValueOnce(answer('Joined'));
+        const context = await loadFanfareContext(SLUG, false);
+        expect(context.fanfare.name).toBe('Joined');
     });
 });

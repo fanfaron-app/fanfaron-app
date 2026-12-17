@@ -14,10 +14,15 @@ import {
     pieceFilter,
     pieceListSource,
 } from '#lib/list-sources.ts';
-import { qk } from '#lib/query.ts';
+import { savedPage } from '#lib/offline/persister.ts';
+import { ApiError, qk } from '#lib/query.ts';
 import { setReachable } from '#lib/stores/network.ts';
 
 vi.mock('#lib/api.ts', () => ({ apiFetch: vi.fn() }));
+vi.mock('#lib/offline/persister.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('#lib/offline/persister.ts')>()),
+    savedPage: vi.fn(),
+}));
 
 /** A page as the paged endpoints answer it. */
 function page(items: unknown[], next: string | null = null): Response {
@@ -31,6 +36,7 @@ function requested(): string {
 
 beforeEach(() => {
     vi.mocked(apiFetch).mockReset();
+    vi.mocked(savedPage).mockReset();
 });
 
 describe('announcementListSource', () => {
@@ -252,6 +258,41 @@ describe('pieceListSource', () => {
         expect(requested()).toBe(
             '/api/fanfare/brass/pieces?limit=20&active=false',
         );
+    });
+
+    it('serves a next page from the copy kept offline when the server is out of reach', async () => {
+        vi.mocked(apiFetch).mockRejectedValue(new TypeError('offline'));
+        vi.mocked(savedPage).mockResolvedValue({ items: ['b'], next: null });
+        const source = pieceListSource('brass', '', 'active');
+        expect(await source.queryFn('c1')).toEqual({
+            items: ['b'],
+            next: null,
+        });
+        expect(savedPage).toHaveBeenCalledWith(source.queryKey, 'c1');
+    });
+
+    it('fails when the copy does not hold the page', async () => {
+        const error = new TypeError('offline');
+        vi.mocked(apiFetch).mockRejectedValue(error);
+        vi.mocked(savedPage).mockResolvedValue(undefined);
+        await expect(
+            pieceListSource('brass', '', 'active').queryFn('c1'),
+        ).rejects.toBe(error);
+    });
+
+    it('never serves the first page or a refused one from the copy', async () => {
+        vi.mocked(savedPage).mockResolvedValue({ items: ['b'], next: null });
+        vi.mocked(apiFetch).mockRejectedValue(new TypeError('offline'));
+        await expect(
+            pieceListSource('brass', '', 'active').queryFn(null),
+        ).rejects.toThrow('offline');
+        vi.mocked(apiFetch).mockResolvedValue(
+            new Response(null, { status: 403 }),
+        );
+        await expect(
+            pieceListSource('brass', '', 'active').queryFn('c1'),
+        ).rejects.toBeInstanceOf(ApiError);
+        expect(savedPage).not.toHaveBeenCalled();
     });
 });
 

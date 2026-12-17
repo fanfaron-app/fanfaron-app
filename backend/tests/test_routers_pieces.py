@@ -317,6 +317,7 @@ async def test_pieces_manifest(test_client, async_session, fake_redis):
     assert len(listed) == 1
     assert listed[0]["url"] == created["parts"][0]["filename"]
     assert pieces[0]["is_active"] is True
+    assert pieces[0]["updated_at"] == created["updated_at"]
     # The exact length, not merely a positive one: the size is recorded at
     # upload now rather than measured on demand, and a column filled with any
     # constant whatsoever would satisfy `> 0`.
@@ -2263,16 +2264,18 @@ async def test_a_new_piece_is_announced_to_the_band(
     with patch.object(
         held_notifications, "notify_library_change", new=AsyncMock()
     ) as notify:
-        await test_client.post(
+        response = await test_client.post(
             f"/api/fanfare/{fanfare.slug}/pieces",
             data={"title": "Zombie", "parts_meta": _meta([trumpet.id])},
             files=[_pdf("Zombie.pdf")],
         )
 
-    _session, kind, fanfare_id, name, actor = notify.await_args.args
-    assert (kind, fanfare_id, name, actor) == (
+    _session, kind, fanfare_id, page, name, actor = notify.await_args.args
+    piece_id = response.json()["id"]
+    assert (kind, fanfare_id, page, name, actor) == (
         PIECE_CREATED,
         fanfare.id,
+        f"partitions/{piece_id}",
         "Zombie",
         user.id,
     )

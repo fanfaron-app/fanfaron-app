@@ -4,7 +4,7 @@ export type ThemeMode = 'auto' | 'light' | 'dark';
 
 export const THEME_MODES: readonly ThemeMode[] = ['auto', 'light', 'dark'];
 
-/** Same key as static/theme.js, which applies the choice before the first paint. */
+/** Same key as static/boot.js, which applies the choice before the first paint. */
 export const THEME_STORAGE_KEY = 'theme-mode';
 
 /** Sent on window after the user picks another mode. */

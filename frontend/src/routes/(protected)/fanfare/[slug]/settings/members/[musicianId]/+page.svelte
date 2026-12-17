@@ -237,9 +237,6 @@ const removeMutation = createMutation(() => ({
         drop(mid);
         if (id === mid) goto(listHref);
     },
-    onError: (err: Error) => {
-        error = writeErrorMessage(err, m.musicians_failedToRemove);
-    },
 }));
 
 // Board, for a musician off it, invites them: their role stays as it is until
@@ -254,9 +251,6 @@ const boardInviteMutation = createMutation(() => ({
                 name: memberName(updated),
             }),
         });
-    },
-    onError: (err: Error) => {
-        error = writeErrorMessage(err, m.musicians_failedToUpdate);
     },
 }));
 
@@ -326,12 +320,16 @@ function updateRole(newRole: string) {
     roleMutation.mutate({ role: newRole });
 }
 
-/** Invite the musician shown onto the board, as confirmed. */
-function confirmBoardInvite() {
-    showBoardInviteDialog = false;
+/** Invite the musician shown onto the board, as confirmed. Resolves to why it
+ *  failed, for the dialog. */
+async function confirmBoardInvite(): Promise<string | undefined> {
     if (!musician || blockedOffline()) return;
     error = '';
-    boardInviteMutation.mutate({ role: 'BOARD' });
+    try {
+        await boardInviteMutation.mutateAsync({ role: 'BOARD' });
+    } catch (err) {
+        return writeErrorMessage(err, m.musicians_failedToUpdate);
+    }
 }
 
 /** Withdraw the board's invitation to the musician shown. */
@@ -404,11 +402,17 @@ function cancelInvitation() {
     cancelMutation.mutate(musician.id);
 }
 
-function removeMusician() {
+/** Remove the musician shown from the band. Resolves to why it failed, for
+ *  the dialog. */
+async function removeMusician(): Promise<string | undefined> {
     if (!musician) return;
     if (blockedOffline()) return;
     error = '';
-    removeMutation.mutate(musician.id);
+    try {
+        await removeMutation.mutateAsync(musician.id);
+    } catch (err) {
+        return writeErrorMessage(err, m.musicians_failedToRemove);
+    }
 }
 </script>
 

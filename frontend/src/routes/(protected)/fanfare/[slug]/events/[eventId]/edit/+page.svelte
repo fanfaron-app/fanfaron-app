@@ -569,14 +569,6 @@ const deleteAttachmentMutation = createMutation(() => ({
         writeDelete(`${attachmentsPath()}/${attachmentId}`),
     meta: { invalidates: [['event']] },
     onSuccess: () => followUp(reloadAttachments()),
-    onError: (err: Error) => {
-        toaster.error({
-            description: writeErrorMessage(
-                err,
-                m.events_failedToDeleteAttachment,
-            ),
-        });
-    },
 }));
 
 const attachmentOrderMutation = createMutation(() => ({
@@ -607,12 +599,15 @@ function requestDeleteAttachment(attachmentId: string) {
 }
 
 /** Delete the attachment the dialog asked about. */
-async function confirmDeleteAttachment() {
+/** Delete the attachment picked. Resolves to why it failed, for the dialog. */
+async function confirmDeleteAttachment(): Promise<string | undefined> {
     if (writesBlocked()) return;
     if (!attachmentToDelete) return;
-    await deleteAttachmentMutation
-        .mutateAsync(attachmentToDelete)
-        .catch(() => {});
+    try {
+        await deleteAttachmentMutation.mutateAsync(attachmentToDelete);
+    } catch (err) {
+        return writeErrorMessage(err, m.events_failedToDeleteAttachment);
+    }
     attachmentToDelete = null;
 }
 
@@ -682,12 +677,17 @@ const deleteMutation = createMutation(() => ({
     onError: () => saver.reclaim(),
 }));
 
-/** Delete the event and go back to the list. */
-function handleDelete() {
+/** Delete the event and go back to the list. Resolves to why it failed, for
+ *  the dialog. */
+async function handleDelete(): Promise<string | undefined> {
     if (writesBlocked()) return;
     if (deleteMutation.isPending) return;
     saver.release();
-    deleteMutation.mutate();
+    try {
+        await deleteMutation.mutateAsync();
+    } catch (err) {
+        return writeErrorMessage(err, m.events_failedToDelete);
+    }
 }
 </script>
 

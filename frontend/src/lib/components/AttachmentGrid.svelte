@@ -1,5 +1,10 @@
 <script lang="ts">
-import { FileText, Image as ImageIcon, Music } from '@lucide/svelte';
+import {
+    FileText,
+    Image as ImageIcon,
+    LoaderCircle,
+    Music,
+} from '@lucide/svelte';
 import type { Snippet } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { apiUrl } from '#lib/api.ts';
@@ -10,6 +15,7 @@ import MediaViewer, {
 import { openFile } from '#lib/file-actions.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { Pending } from '#lib/pending.svelte.ts';
 import { toaster } from '#lib/toast.ts';
 
 interface Props {
@@ -119,6 +125,9 @@ function onThumbError(event: Event, att: Attachment): void {
     thumbFailed.add(att.id);
 }
 
+/** The files on their way to the device, or to the downloads. */
+const opening = new Pending();
+
 /** Pictures and PDFs open in the viewer; anything else goes to whatever
  *  handles it best.
  *
@@ -134,15 +143,28 @@ async function open(att: Attachment): Promise<void> {
     }
     const url = apiUrl(att.filename);
     try {
-        await openFile(url, {
-            mimeType: att.content_type,
-            fileName: att.original_name,
-        });
+        await opening.run(att.id, () =>
+            openFile(url, {
+                mimeType: att.content_type,
+                fileName: att.original_name,
+            }),
+        );
     } catch {
         toaster.error({ description: m.attachments_openFailed() });
     }
 }
 </script>
+
+<!-- A veil and a spinner over a file on its way to the device. They show
+     after PENDING_DELAY_MS, as PendingSpinner's do: a file that comes at once
+     shows nothing. -->
+{#snippet openingVeil(att: Attachment, iconSize: number)}
+	{#if opening.has(att.id)}
+		<span aria-hidden="true" class="opening-veil absolute inset-0 grid place-items-center bg-surface-50-950/70 text-primary-800-200">
+			<LoaderCircle size={iconSize} class="animate-spin" />
+		</span>
+	{/if}
+{/snippet}
 
 <!-- What a file shows in its frame: the image itself, its first page, or an
      icon for its kind. Silent to a screen reader: the caption is the button's
@@ -198,10 +220,12 @@ async function open(att: Attachment): Promise<void> {
 					aria-label={sub ? `${text}, ${sub}` : text}
 					bind:this={tiles[att.id]}
 					onclick={() => open(att)}
+					aria-busy={opening.has(att.id) || undefined}
 					class="group relative row-press flex w-full items-center gap-3 rounded-lg px-1 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700-300"
 				>
-					<span class="grid w-12 shrink-0 aspect-[1/1.414] place-items-center overflow-hidden rounded border border-surface-200-800 bg-surface-100-900 transition-colors group-hover:border-primary-500">
+					<span class="relative grid w-12 shrink-0 aspect-[1/1.414] place-items-center overflow-hidden rounded border border-surface-200-800 bg-surface-100-900 transition-colors group-hover:border-primary-500">
 						{@render preview(att, 20)}
+						{@render openingVeil(att, 20)}
 					</span>
 					<span class="min-w-0 flex-1">
 						{@render name(att, text, 'text-sm font-medium')}
@@ -232,10 +256,12 @@ async function open(att: Attachment): Promise<void> {
 					aria-label={text}
 					bind:this={tiles[att.id]}
 					onclick={() => open(att)}
+					aria-busy={opening.has(att.id) || undefined}
 					class="group relative row-press w-full space-y-1 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-700-300"
 				>
 					<span class="relative grid aspect-square place-items-center overflow-hidden rounded-lg border border-surface-200-800 bg-surface-100-900 transition-colors group-hover:border-primary-500">
 						{@render preview(att, 28)}
+						{@render openingVeil(att, 28)}
 						{#if badge}
 							<span class="absolute right-1.5 bottom-1.5 flex gap-1">{@render badge(att)}</span>
 						{/if}
@@ -258,3 +284,19 @@ async function open(att: Attachment): Promise<void> {
 	thumbnail={(i) => tiles[viewable[i]?.id] ?? null}
 	title={viewerTitle}
 />
+
+<style>
+	/* The delay is PENDING_DELAY_MS: change both together. */
+	.opening-veil {
+		animation: opening-fade 150ms ease-out 200ms both;
+	}
+
+	@keyframes opening-fade {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+</style>

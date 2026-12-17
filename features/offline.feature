@@ -35,6 +35,21 @@ Feature: Offline access
 
   Rule: Content seen online stays readable offline
 
+    A network that stalls, as a phone's does on its way out of coverage, sends
+    no error: the requests just never come back. So what was seen last time
+    shows at once on launch, and the server's answer replaces it when it comes.
+
+    @board
+    Scenario: Reopen the app on a network that stalls
+      Given I am logged in as a board member
+      And there is an event "Summer Gig"
+      And I navigate to the events page
+      And I see the text "Summer Gig"
+      And the event list with "Summer Gig" is saved on this device
+      When the network stalls
+      And I launch the app again
+      Then I see the text "Summer Gig" at once
+
     @member
     Scenario: Read a cached piece offline
       Given I am logged in as a member
@@ -75,6 +90,31 @@ Feature: Offline access
       When I go offline
       And I open the announcement "Rehearsal moved"
       Then I see the heading "Rehearsal moved"
+
+    @board
+    Scenario: Open a short link offline that was opened before
+      Given there is an event "Summer Parade"
+      And I am logged in as a board member
+      And I navigate to the events page
+      And I open the event "Summer Parade"
+      And I share it
+      And I open the shared link
+      And I see the heading "Summer Parade"
+      And the app is kept on this device
+      When I go offline
+      And I open the shared link
+      Then I see the heading "Summer Parade"
+
+    @member
+    Scenario: A library with only archived pieces says so offline
+      Given I am logged in as a member
+      And the piece "Caravan" is archived
+      And I navigate to the sheet music page
+      And I see the text "Every piece is archived."
+      And the app is kept on this device
+      When I go offline
+      And I launch the app again
+      Then I see the text "Every piece is archived."
 
     @board
     Scenario: Read a cached expense claim offline
@@ -134,6 +174,32 @@ Feature: Offline access
       When I go offline
       And I open the piece "Pata Pata"
       Then I can read the piece's parts
+
+    @member
+    Scenario: Open a never-opened piece after launching the app again offline
+      Given I am logged in as a member
+      And I have added the piece "Pata Pata"
+      And I navigate to the offline settings page
+      And I keep the "Trombone" parts offline
+      And I navigate to the sheet music page
+      And the app is kept on this device
+      When I go offline
+      And I launch the app again
+      And I open the piece "Pata Pata"
+      Then I can read the piece's parts
+
+    @member
+    Scenario: Scroll the whole piece list after launching the app again offline
+      Given I am logged in as a member
+      And the band has 25 more pieces
+      And I navigate to the offline settings page
+      And I keep the "Trombone" parts offline
+      And I navigate to the sheet music page
+      And the app is kept on this device
+      When I go offline
+      And I launch the app again
+      And I scroll the piece list down to "Zydeco 25"
+      Then I see the piece "Zydeco 25" in the list
 
     @member
     Scenario: Parts for the instruments I left out are not downloaded
@@ -331,6 +397,24 @@ Feature: Offline access
       When the server answers again
       Then the text "Night Rehearsal" appears without leaving the page
 
+  Rule: A form starts from what the server holds
+
+    A form opened after the app was launched again starts from the server,
+    never from the copy kept on the device. That copy may be days old, and
+    saving a form filled from it would undo the changes made since. With no
+    network, the form says it needs one.
+
+    @board
+    Scenario: A form opened after launching the app again offline waits for the network
+      Given the band has the category "Meals" at "50%"
+      And I am logged in as a board member
+      And I open the expense-categories settings page
+      And I open the category "Meals"
+      And the app is kept on this device
+      When I go offline
+      And I launch the app again
+      Then the failure blames the network
+
   Rule: A server that is down reads as offline, even when a proxy answers for it
 
     The app reaches the server through a proxy. When the server is down, for a
@@ -350,6 +434,7 @@ Feature: Offline access
       And I navigate to the events page
       And I open the event "Summer Gig"
       And I see the heading "Summer Gig"
+      And the event "Summer Gig" is saved on this device
       And the server is down behind the proxy
       When I launch the app again
       Then I see the heading "Summer Gig"

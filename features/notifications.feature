@@ -56,6 +56,21 @@ Feature: Push notifications
   its date wherever it is read. The content of notifications is covered by the
   backend tests.
 
+  Tapping a notification opens the page it is about:
+  - an event created, cancelled or confirmed, or an answer changed by the
+    board: the event;
+  - an announcement: the announcement;
+  - a piece added, archived or brought back: the piece;
+  - a setlist created or copied: the setlist;
+  - an expense claim submitted: the claim;
+  - expense claims reimbursed: the musician's claims;
+  - an export of the band ready: the exports page.
+  Any other notification opens the app. When the app is already open, it goes
+  to the page without reloading. When the thing is gone, the app shows its
+  list instead: the events, the announcements, the pieces. Tapping a
+  notification cannot be driven in a browser test: the service worker and the
+  app code have their own tests.
+
   Background:
     Given I am logged in as a board member
 

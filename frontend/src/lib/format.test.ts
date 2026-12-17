@@ -2,12 +2,17 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    dateFormat,
     displayLocale,
     formatAmount,
     formatBytes,
+    formatDate,
+    formatDayMonth,
     formatDayRange,
+    formatFullDateTime,
     formatList,
     formatPercent,
+    formatTime,
 } from './format';
 
 const runtime = vi.hoisted(() => ({ locale: 'fr' }));
@@ -49,6 +54,79 @@ describe('displayLocale', () => {
     it('falls back to the app language without a browser', () => {
         vi.stubGlobal('navigator', undefined);
         expect(displayLocale()).toBe('fr');
+    });
+});
+
+describe('dateFormat', () => {
+    it('makes a formatter once for the same locale and options', () => {
+        browserLanguages(['fr-FR']);
+        const first = dateFormat({ day: 'numeric', month: 'short' });
+        expect(dateFormat({ day: 'numeric', month: 'short' })).toBe(first);
+        expect(dateFormat({ day: 'numeric' })).not.toBe(first);
+    });
+
+    it('makes another formatter when the language changes', () => {
+        browserLanguages([]);
+        const french = dateFormat({ month: 'long' });
+        runtime.locale = 'en';
+        const english = dateFormat({ month: 'long' });
+        expect(english).not.toBe(french);
+        expect(english.format(new Date('2026-12-16T12:00:00Z'))).toBe(
+            'December',
+        );
+    });
+
+    it('makes another formatter when the device moves to another zone', () => {
+        browserLanguages(['fr-FR']);
+        const paris = dateFormat({ hour: '2-digit' });
+        vi.spyOn(Date.prototype, 'getTimezoneOffset').mockReturnValue(-600);
+        const sydney = dateFormat({ hour: '2-digit' });
+        vi.restoreAllMocks();
+        expect(sydney).not.toBe(paris);
+    });
+
+    it('writes an invalid date as the toLocale methods did', () => {
+        browserLanguages(['fr-FR']);
+        expect(formatTime('')).toBe('Invalid Date');
+        expect(formatDate('not a date')).toBe('Invalid Date');
+    });
+
+    it('writes what the toLocale methods wrote', () => {
+        browserLanguages(['fr-FR']);
+        const iso = '2026-12-18T19:05:00Z';
+        const date = new Date(iso);
+        const locale = displayLocale();
+        expect(formatTime(iso)).toBe(
+            date.toLocaleTimeString(locale, {
+                hour: '2-digit',
+                minute: '2-digit',
+            }),
+        );
+        expect(formatFullDateTime(iso)).toBe(
+            date.toLocaleString(locale, {
+                dateStyle: 'full',
+                timeStyle: 'short',
+            }),
+        );
+        expect(formatDate(iso)).toBe(
+            date.toLocaleDateString(locale, {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+            }),
+        );
+        expect(formatDayMonth(iso)).toBe(
+            date.toLocaleDateString(locale, {
+                day: 'numeric',
+                month: 'long',
+                year:
+                    date.getFullYear() === new Date().getFullYear()
+                        ? undefined
+                        : 'numeric',
+            }),
+        );
     });
 });
 

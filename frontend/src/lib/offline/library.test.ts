@@ -1,5 +1,17 @@
-import { describe, expect, it } from 'vitest';
-import { countByInstrument, manifestOutcome } from './library';
+import { describe, expect, it, vi } from 'vitest';
+import { apiFetch } from '#lib/api.ts';
+import { ApiError, apiQuery, persister, qk, queryClient } from '#lib/query.ts';
+import {
+    countByInstrument,
+    listsVersion,
+    manifestOutcome,
+    warmQuery,
+} from './library';
+
+vi.mock('#lib/api.ts', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('#lib/api.ts')>()),
+    apiFetch: vi.fn(),
+}));
 
 describe('manifestOutcome', () => {
     it('reads a refusal as access that is gone', () => {
@@ -50,5 +62,62 @@ describe('countByInstrument', () => {
             (url) => url === 'a',
         );
         expect(counts.trumpet).toEqual({ done: 1, total: 2 });
+    });
+});
+
+describe('listsVersion', () => {
+    const piece = (id: string, updated_at: string, is_active = true) => ({
+        id,
+        updated_at,
+        is_active,
+        files: [],
+    });
+
+    it('ignores the order of the pieces', async () => {
+        expect(await listsVersion([piece('a', '1'), piece('b', '1')])).toBe(
+            await listsVersion([piece('b', '1'), piece('a', '1')]),
+        );
+    });
+
+    it('changes when a piece is added, edited or archived', async () => {
+        const before = await listsVersion([piece('a', '1')]);
+        expect(await listsVersion([piece('a', '1'), piece('b', '1')])).not.toBe(
+            before,
+        );
+        expect(await listsVersion([piece('a', '2')])).not.toBe(before);
+        expect(await listsVersion([piece('a', '1', false)])).not.toBe(before);
+    });
+});
+
+describe('warmQuery', () => {
+    it('asks the server even over a fresh copy, then saves the answer', async () => {
+        const queryKey = qk.piece('brass', 'warm-1');
+        queryClient.setQueryData(queryKey, { title: 'Old' });
+        const save = vi.spyOn(persister, 'persistQueryByKey');
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(JSON.stringify({ title: 'New' })),
+        );
+        await warmQuery({
+            queryKey,
+            queryFn: () => apiQuery('/api/fanfare/brass/pieces/warm-1'),
+        });
+        expect(queryClient.getQueryData(queryKey)).toEqual({ title: 'New' });
+        expect(save).toHaveBeenCalledWith(queryKey, queryClient);
+        save.mockRestore();
+    });
+
+    it('saves nothing when the server cannot be reached', async () => {
+        const queryKey = qk.piece('brass', 'warm-2');
+        const save = vi.spyOn(persister, 'persistQueryByKey');
+        await expect(
+            warmQuery({
+                queryKey,
+                queryFn: async () => {
+                    throw new ApiError(404);
+                },
+            }),
+        ).rejects.toThrow();
+        expect(save).not.toHaveBeenCalled();
+        save.mockRestore();
     });
 });

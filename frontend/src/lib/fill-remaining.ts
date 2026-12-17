@@ -73,7 +73,10 @@ export function fillRemaining(node: HTMLElement, content?: HTMLElement) {
             fill(node);
         });
     };
-    update();
+    // The first measure is made at once. A view transition takes its picture
+    // of the new page before the next frame, and Firefox keeps the size of
+    // that picture to the end: a page that grows after it looks squashed.
+    fill(node);
     addEventListener('resize', update);
     // A footer under the page can grow or go away without the window moving.
     addEventListener(FOOTER_RESIZE, update);
