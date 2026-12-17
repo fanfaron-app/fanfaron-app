@@ -45,6 +45,7 @@ Feature: Offline access
       And there is an event "Summer Gig"
       And I navigate to the events page
       And I see the text "Summer Gig"
+      And the event list with "Summer Gig" is saved on this device
       When the network stalls
       And I launch the app again
       Then I see the text "Summer Gig" at once
@@ -433,6 +434,7 @@ Feature: Offline access
       And I navigate to the events page
       And I open the event "Summer Gig"
       And I see the heading "Summer Gig"
+      And the event "Summer Gig" is saved on this device
       And the server is down behind the proxy
       When I launch the app again
       Then I see the heading "Summer Gig"
