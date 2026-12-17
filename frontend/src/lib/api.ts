@@ -87,9 +87,11 @@ export function handleResponseSignals(
     sentEpoch: number,
     { stayOnUnauthorized = false }: ApiFetchOptions = {},
 ): void {
-    // Any response (even 4xx/5xx) means the server answered.
-    reportAnswered();
+    // Any response (even 4xx/5xx) means the server answered. The network
+    // first: the probe that reportAnswered asks for runs only once the device
+    // counts as connected.
     confirmConnected(sentEpoch);
+    reportAnswered();
 
     // A 503 carrying the maintenance marker flips the whole app into the
     // maintenance screen, covering the case where it's enabled mid-session.

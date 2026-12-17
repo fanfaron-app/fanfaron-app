@@ -124,6 +124,19 @@ describe('apiFetch with a server down behind a proxy', () => {
         expect(reportAnswered).toHaveBeenCalled();
         expect(setReachable).not.toHaveBeenCalledWith(false);
     });
+
+    it('counts the device connected before it asks the probe', async () => {
+        // The probe skips a device that counts as disconnected: asked first,
+        // it would wait for its next turn, up to 30 s.
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({})));
+
+        await apiFetch('/api/events');
+
+        const [connected] =
+            vi.mocked(confirmConnected).mock.invocationCallOrder;
+        const [answered] = vi.mocked(reportAnswered).mock.invocationCallOrder;
+        expect(connected).toBeLessThan(answered);
+    });
 });
 
 describe('apiFetch for a version the API no longer serves', () => {
