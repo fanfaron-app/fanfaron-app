@@ -18,6 +18,7 @@ interface FakeElement {
     parentNode: FakeElement | null;
     className?: string;
     rel?: string;
+    as?: string;
     href?: string;
     id?: string;
     type?: string;
@@ -83,6 +84,8 @@ function run({
     languages = ['en-GB'] as string[],
     saved = null as string | null,
     loading = false,
+    pathname = '/',
+    native = false,
 } = {}) {
     const head = element('head');
     const body = element('body');
@@ -113,7 +116,8 @@ function run({
         localStorage: {
             getItem: (key: string) => (key === localStorageKey ? saved : null),
         },
-        location: { reload },
+        location: { reload, pathname },
+        Capacitor: { isNativePlatform: () => native },
         addEventListener(type: string, listener: () => void) {
             windowListeners[type] = listener;
         },
@@ -143,7 +147,7 @@ describe('static/boot.js: browser check', () => {
     it('leaves a recent browser alone', () => {
         const { head, body } = run();
         expect(notice(body)).toBeNull();
-        expect(head.children).toHaveLength(0);
+        expect(head.children.filter((c) => c.rel === 'stylesheet')).toEqual([]);
     });
 
     it('covers the page in a browser without oklch()', () => {
@@ -241,5 +245,36 @@ describe('static/boot.js: browser check', () => {
                 locale.includes('-') ? `'${locale}': {` : `${locale}: {`,
             );
         }
+    });
+});
+
+/** The addresses the script preloads, in order. */
+function preloads(head: FakeElement) {
+    return head.children
+        .filter((child) => child.rel === 'preload' && child.as === 'fetch')
+        .map((child) => child.href);
+}
+
+describe('static/boot.js: API preloads', () => {
+    it('asks for the config and the session at once', () => {
+        expect(preloads(run().head)).toEqual(['/api/config', '/api/auth/me']);
+    });
+
+    it('also on a page inside the app', () => {
+        const { head } = run({ pathname: '/fanfare/krapos/events' });
+        expect(preloads(head)).toEqual(['/api/config', '/api/auth/me']);
+    });
+
+    it('leaves the session out on a public page', () => {
+        expect(preloads(run({ pathname: '/pricing' }).head)).toEqual([
+            '/api/config',
+        ]);
+        expect(preloads(run({ pathname: '/legal/notice' }).head)).toEqual([
+            '/api/config',
+        ]);
+    });
+
+    it('asks for nothing in the Android app', () => {
+        expect(preloads(run({ native: true }).head)).toEqual([]);
     });
 });

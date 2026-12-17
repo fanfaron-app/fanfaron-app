@@ -161,6 +161,22 @@ async def test_a_client_without_the_headers_reads_as_unknown(
 
 
 @pytest.mark.asyncio
+async def test_the_preloaded_session_check_records_no_version(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """The web app's first session check comes without the headers, in no-cors
+    mode: it does not count as a client from before the headers."""
+    await _signed_in(async_session, fake_redis, test_client)
+
+    response = await test_client.get(
+        "/api/auth/me", headers={"Sec-Fetch-Mode": "no-cors"}
+    )
+
+    assert response.status_code == 200
+    assert await _versions(async_session) == []
+
+
+@pytest.mark.asyncio
 async def test_a_request_tags_its_errors_with_the_version(
     test_client: AsyncClient, monkeypatch
 ):

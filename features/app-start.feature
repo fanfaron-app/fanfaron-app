@@ -16,6 +16,16 @@ Feature: Starting the app
     And the loading screen is gone
 
   @member
+  Scenario: The app asks for the session while its code arrives
+    Given I am logged in as a member
+    And the app's code is slow to arrive
+    When I open the sheet music page
+    Then the app has asked for the session
+    When the app's code arrives
+    Then the app is running
+    And the app asked for the session and its settings once each
+
+  @member
   Scenario: The app says when it cannot start
     Given I am logged in as a member
     And the app's code cannot arrive

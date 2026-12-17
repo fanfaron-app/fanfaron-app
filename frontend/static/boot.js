@@ -246,3 +246,35 @@
     // deployment has deleted, would otherwise keep the loading screen forever.
     window.addEventListener('unhandledrejection', showFailure);
 })();
+
+// The two requests the app sends first, asked for now rather than once its code
+// has arrived: a round trip saved on a slow network. apiFetch sends them so
+// that every browser hands over this copy: no-cors, without headers
+// (takeBootPreload in src/lib/api.ts). Not in the Android app, whose API is on
+// another origin. The public pages do not check the session.
+(function () {
+    var PUBLIC =
+        /^\/(about|billing|legal|pricing|privacy|sales-terms|terms|verify)(\/|$)/;
+    var paths = ['/api/config'];
+    var link;
+    var i;
+    try {
+        if (
+            window.Capacitor &&
+            window.Capacitor.isNativePlatform &&
+            window.Capacitor.isNativePlatform()
+        ) {
+            return;
+        }
+        if (!PUBLIC.test(location.pathname)) paths.push('/api/auth/me');
+        for (i = 0; i < paths.length; i++) {
+            link = document.createElement('link');
+            link.rel = 'preload';
+            link.as = 'fetch';
+            link.href = paths[i];
+            document.head.appendChild(link);
+        }
+    } catch (error) {
+        // The app sends the requests itself.
+    }
+})();

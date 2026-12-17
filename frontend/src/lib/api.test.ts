@@ -172,6 +172,74 @@ describe('apiFetch for a version the API no longer serves', () => {
     });
 });
 
+describe('apiFetch for a request static/boot.js preloaded', () => {
+    const ORIGIN = 'https://fanfaron.test';
+
+    /** A page whose head preloads these addresses. */
+    function page(...preloaded: string[]) {
+        vi.stubGlobal('location', { origin: ORIGIN });
+        vi.stubGlobal('document', {
+            baseURI: `${ORIGIN}/`,
+            querySelectorAll: () =>
+                preloaded.map((path) => ({ href: `${ORIGIN}${path}` })),
+        });
+        const fetch = vi.fn(async () => Response.json({}));
+        vi.stubGlobal('fetch', fetch);
+        return fetch;
+    }
+
+    /** The options of each fetch. */
+    function sent(fetch: ReturnType<typeof page>) {
+        return fetch.mock.calls.map(
+            (call) => (call as unknown[])[1] as RequestInit,
+        );
+    }
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it('sends the first request bare, so that every browser hands over the preload', async () => {
+        const fetch = page('/api/config');
+
+        await apiFetch('/api/config');
+        await apiFetch('/api/config');
+
+        const [first, second] = sent(fetch);
+        expect(first.mode).toBe('no-cors');
+        expect(first.headers).toBeUndefined();
+        expect(first.credentials).toBe('include');
+        expect(second.mode).toBeUndefined();
+        expect(new Headers(second.headers).has('X-Client-Build')).toBe(true);
+    });
+
+    it('sends a request nothing preloaded as usual', async () => {
+        const fetch = page('/api/config');
+
+        await apiFetch('/api/auth/me');
+
+        expect(sent(fetch)[0].mode).toBeUndefined();
+    });
+
+    it('sends a request long after the start as usual', async () => {
+        const fetch = page('/api/late');
+        vi.spyOn(performance, 'now').mockReturnValue(60_000);
+
+        await apiFetch('/api/late');
+
+        expect(sent(fetch)[0].mode).toBeUndefined();
+    });
+
+    it('sends a request with options of its own as usual', async () => {
+        const fetch = page('/api/auth/me');
+
+        await apiFetch('/api/auth/me', { method: 'DELETE' });
+
+        expect(sent(fetch)[0].mode).toBeUndefined();
+    });
+});
+
 describe('siteUrl', () => {
     beforeEach(() => {
         vi.stubGlobal('window', { location: { origin: 'https://localhost' } });

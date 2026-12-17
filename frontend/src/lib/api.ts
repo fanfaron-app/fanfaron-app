@@ -200,6 +200,37 @@ export function withDeadline(
     return controller.signal;
 }
 
+/** The preloads of static/boot.js already handed to a request. */
+const takenPreloads = new Set<string>();
+
+/** How long after the page started a preload may still answer: past that,
+ *  its answer may no longer hold, such as a session ended meanwhile. */
+const PRELOAD_LIFETIME_MS = 10_000;
+
+/**
+ * Whether this request can take the answer static/boot.js preloaded: the first
+ * GET of that address, on the page's own origin, while the app starts. Such a request leaves bare, in
+ * no-cors mode and without headers, since that is the only request every
+ * browser matches with a preload. Firefox ignores a preload for a request with
+ * headers of its own, and WebKit (bug 236009) for any request in cors mode. On
+ * the page's own origin, a no-cors answer can still be read.
+ */
+function takeBootPreload(path: string, init?: RequestInit): boolean {
+    if (typeof document === 'undefined') return false;
+    if (performance.now() > PRELOAD_LIFETIME_MS) return false;
+    if (init?.method || init?.headers || init?.body) return false;
+    const url = new URL(apiUrl(path), document.baseURI);
+    if (url.origin !== location.origin || takenPreloads.has(url.href)) {
+        return false;
+    }
+    const links = document.querySelectorAll<HTMLLinkElement>(
+        'link[rel="preload"][as="fetch"]',
+    );
+    if (![...links].some((link) => link.href === url.href)) return false;
+    takenPreloads.add(url.href);
+    return true;
+}
+
 /** Fetch wrapper that handles 401 and includes credentials. Offline reads come
  *  from the queries saved on the device (offline/persister.ts), not from here,
  *  but for a library kept by an older version (offline/legacy.ts). */
@@ -208,7 +239,8 @@ export async function apiFetch(
     init?: RequestInit,
     options: ApiFetchOptions = {},
 ): Promise<Response> {
-    const headers = await buildApiHeaders(init?.headers);
+    const bare = takeBootPreload(path, init);
+    const headers = bare ? undefined : await buildApiHeaders(init?.headers);
 
     // Read before the request leaves: what comes back can only vouch for the
     // interface if nothing reported it lost in the meantime.
@@ -230,6 +262,7 @@ export async function apiFetch(
             ...init,
             headers,
             credentials: 'include',
+            ...(bare && { mode: 'no-cors' as const }),
             signal: withDeadline(deadlineFor(path), init?.signal),
         });
     } catch (err) {
