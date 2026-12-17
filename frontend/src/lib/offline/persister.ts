@@ -7,8 +7,10 @@ import {
     hashKey,
     type Query,
     type QueryCache,
+    type QueryClient,
     type QueryKey,
     type QueryState,
+    replaceEqualDeep,
 } from '@tanstack/svelte-query';
 import { getDb, parseKeepAllSetKey } from './db';
 import { getCacheIdentity, isCurrentOwner, requestOwner } from './identity';
@@ -376,15 +378,17 @@ function persistable(query: Query): boolean {
  *  replaced by an answer of the server. */
 const restored = new Set<string>();
 
-/** The queries about to take a copy restored from the device. */
-const restoring = new Set<string>();
+/** The queries about to take a copy restored from the device, with that
+ *  copy. */
+const restoring = new Map<string, unknown>();
 
 /** The query caches whose queries are followed. */
 const followed = new WeakSet<QueryCache>();
 
 /** Follow the queries of a cache: a query whose data comes from the device
- *  is marked until other data replaces it, from the server or not, or until
- *  the query goes. */
+ *  is marked until a request brings other data, or until the query goes. A
+ *  copy patched by hand (setQueryData after a write) is still that copy. A
+ *  restore that never lands, cancelled meanwhile, marks nothing. */
 function follow(cache: QueryCache): void {
     if (followed.has(cache)) return;
     followed.add(cache);
@@ -397,8 +401,16 @@ function follow(cache: QueryCache): void {
             event.type === 'updated' &&
             event.action.type === 'success'
         ) {
-            if (restoring.delete(hash)) restored.add(hash);
-            else restored.delete(hash);
+            const copy = restoring.get(hash);
+            restoring.delete(hash);
+            // By content: TanStack keeps the object already in the cache when
+            // the copy equals it (another restore of the same copy).
+            const data = event.query.state.data;
+            if (copy !== undefined && replaceEqualDeep(data, copy) === data) {
+                restored.add(hash);
+            } else if (!event.action.manual) {
+                restored.delete(hash);
+            }
         }
     });
 }
@@ -519,7 +531,7 @@ export function createQueryPersister(queryCache: () => QueryCache) {
             query,
         );
         if (!answered) {
-            restoring.add(query.queryHash);
+            restoring.set(query.queryHash, data);
             // After the persister has set the copy's age, in its own macrotask.
             setTimeout(() => {
                 query.fetch().catch(() => {});
@@ -527,5 +539,17 @@ export function createQueryPersister(queryCache: () => QueryCache) {
         }
         return data;
     };
-    return { ...persister, persisterFn };
+    /** Put a copy read from the device into a query by hand, marked as such
+     *  (restoredFromDevice) until other data replaces it. */
+    function putRestored<T>(
+        client: QueryClient,
+        queryKey: QueryKey,
+        data: T,
+        updatedAt: number,
+    ): T | undefined {
+        follow(queryCache());
+        restoring.set(hashKey(queryKey), data);
+        return client.setQueryData<T>(queryKey, data, { updatedAt });
+    }
+    return { ...persister, persisterFn, putRestored };
 }

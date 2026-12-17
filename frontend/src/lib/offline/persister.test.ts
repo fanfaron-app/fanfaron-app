@@ -31,6 +31,20 @@ const saved = new Map<string, PersistedQuery>();
 /** The keys of the `offlineSets` store: the libraries kept offline. */
 let sets: string[] = [];
 
+/** Holds the reads of saved queries while set. */
+let readGate: Promise<void> | undefined;
+/** Whether a read of a saved query is waiting at the gate. */
+let readWaiting = false;
+
+/** Read a saved query, once the gate opens. */
+async function readSaved(key: string): Promise<PersistedQuery | undefined> {
+    if (readGate) {
+        readWaiting = true;
+        await readGate;
+    }
+    return saved.get(key);
+}
+
 /** The keys of the saved queries. */
 function savedKeys(): string[] {
     return [...saved.keys()];
@@ -64,14 +78,14 @@ const stores = {
         delete: async (key: string) => {
             saved.delete(key);
         },
-        get: async (key: string) => saved.get(key),
+        get: readSaved,
         put: async (value: PersistedQuery, key: string) => {
             saved.set(key, value);
         },
     },
 };
 const db = {
-    get: async (_store: string, key: string) => saved.get(key),
+    get: async (_store: string, key: string) => readSaved(key),
     getKey: async (_store: string, key: string) =>
         saved.has(key) ? key : undefined,
     getAllKeysFromIndex: async (
@@ -364,14 +378,61 @@ it('lets a failed refresh of a restored copy go unreported', async () => {
     expect(restoredFromDevice(hashKey(['events']))).toBe(true);
 });
 
-it('drops the mark of a restored copy once other data replaces it', async () => {
-    save(['events'], ['old']);
+it('keeps the mark of a restored copy patched by hand', async () => {
+    // A write that patches the list keeps the rest of the old copy: a form
+    // must not take it for the server's answer.
+    save(['events'], ['old', 'gone']);
     const queryClient = client();
     const queryFn = vi.fn(() => new Promise<string[]>(() => {}));
     await queryClient.query({ queryKey: ['events'], queryFn });
-    queryClient.setQueryData(['events'], ['written']);
-    expect(restoredFromDevice(hashKey(['events']))).toBe(false);
+    queryClient.setQueryData<string[]>(['events'], (list) =>
+        list?.filter((item) => item !== 'gone'),
+    );
+    expect(restoredFromDevice(hashKey(['events']))).toBe(true);
     await queryClient.cancelQueries();
+});
+
+it('marks a restored copy that lands on the same data', async () => {
+    // Another restore put the same copy in first: TanStack keeps that object.
+    save(['events'], ['old']);
+    const queryClient = client();
+    const queryFn = vi.fn(() => new Promise<string[]>(() => {}));
+    let open: () => void = () => {};
+    readGate = new Promise((resolve) => (open = resolve));
+    readWaiting = false;
+    const restore = queryClient.query({ queryKey: ['events'], queryFn });
+    await vi.waitFor(() => expect(readWaiting).toBe(true));
+    createQueryPersister(() => queryClient.getQueryCache()).putRestored(
+        queryClient,
+        ['events'],
+        ['old'],
+        0,
+    );
+    readGate = undefined;
+    open();
+    await restore;
+    expect(restoredFromDevice(hashKey(['events']))).toBe(true);
+    await queryClient.cancelQueries();
+});
+
+it('never marks an answer when the restore was cancelled', async () => {
+    save(['events'], ['old']);
+    const queryClient = client();
+    const queryFn = vi.fn(async () => ['new']);
+    let open: () => void = () => {};
+    readGate = new Promise((resolve) => (open = resolve));
+    readWaiting = false;
+    // Cancelled while the copy is read from the device.
+    const restore = queryClient.query({ queryKey: ['events'], queryFn });
+    await vi.waitFor(() => expect(readWaiting).toBe(true));
+    await queryClient.cancelQueries({ queryKey: ['events'] });
+    readGate = undefined;
+    open();
+    await restore.catch(() => {});
+    await vi.waitFor(() =>
+        expect(queryClient.getQueryData(['events'])).toEqual(['new']),
+    );
+    expect(restoredFromDevice(hashKey(['events']))).toBe(false);
 });
 
 it('drops the mark of a restored copy with its query', async () => {

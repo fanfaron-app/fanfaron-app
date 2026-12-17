@@ -35,16 +35,11 @@ interface RawContext {
     other_instruments: { id: string; kind: string }[];
 }
 
-/** The bands whose context in the cache is the copy saved on the device,
- *  which the server has not confirmed yet. */
-const unconfirmed = new Set<string>();
-
 /** Whether the context of a band in the cache is a copy kept on the device,
  *  which the server has not confirmed: saved by this version of the app, or
  *  kept by an older one (legacy.ts). */
 function fromDevice(slug: string): boolean {
     return (
-        unconfirmed.has(slug) ||
         restoredFromDevice(hashKey(qk.fanfare(slug))) ||
         servedFromLegacy(`/api/fanfare/${slug}`)
     );
@@ -53,7 +48,6 @@ function fromDevice(slug: string): boolean {
 /** Fetch the context of a band. Throws ApiError on a non-ok status. */
 async function fetchContext(slug: string): Promise<RawContext> {
     const data = await apiQuery<RawContext>(`/api/fanfare/${slug}`);
-    unconfirmed.delete(slug);
     return {
         fanfare: data.fanfare,
         musician: data.musician,
@@ -79,7 +73,6 @@ function contextQuery(slug: string) {
 
 /** Forget the context of a band, also the copy saved on the device. */
 function forget(slug: string): void {
-    unconfirmed.delete(slug);
     queryClient.removeQueries({ queryKey: qk.fanfare(slug), exact: true });
     void forgetPersisted(hashKey(qk.fanfare(slug)));
 }
@@ -98,11 +91,11 @@ async function restoreSaved(slug: string): Promise<FanfareContext | undefined> {
     // Another load may have filled the cache meanwhile: its copy wins.
     const current = queryClient.getQueryData<FanfareContext>(key);
     if (current !== undefined || entry === undefined) return current;
-    unconfirmed.add(slug);
-    return queryClient.setQueryData<FanfareContext>(
+    return persister.putRestored<FanfareContext>(
+        queryClient,
         key,
         entry.state.data as FanfareContext,
-        { updatedAt: entry.state.dataUpdatedAt },
+        entry.state.dataUpdatedAt,
     );
 }
 

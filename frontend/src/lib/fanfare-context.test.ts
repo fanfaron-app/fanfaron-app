@@ -14,11 +14,15 @@ import { ApiError, persister, qk, queryClient } from './query';
 
 vi.mock('$app/navigation', () => ({ invalidate: vi.fn(async () => {}) }));
 vi.mock('#lib/api.ts', () => ({ apiFetch: vi.fn() }));
-vi.mock('#lib/offline/persister.ts', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('#lib/offline/persister.ts')>()),
-    forgetPersisted: vi.fn(async () => {}),
-    restoredFromDevice: vi.fn(() => false),
-}));
+vi.mock('#lib/offline/persister.ts', async (importOriginal) => {
+    const actual =
+        await importOriginal<typeof import('#lib/offline/persister.ts')>();
+    return {
+        ...actual,
+        forgetPersisted: vi.fn(async () => {}),
+        restoredFromDevice: vi.fn(actual.restoredFromDevice),
+    };
+});
 
 const SLUG = 'brass';
 
@@ -274,7 +278,8 @@ describe('loadFanfareContext', () => {
         await expect(
             loadFanfareContext(SLUG, true, true),
         ).rejects.toBeInstanceOf(TypeError);
-        vi.mocked(restoredFromDevice).mockReturnValue(false);
+        // Back to the real mark.
+        vi.mocked(restoredFromDevice).mockReset();
     });
 
     it('never hands a form the copy saved on the device when missed', async () => {
