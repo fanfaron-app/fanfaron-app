@@ -67,16 +67,16 @@
 //   - Reads it once, outside a query's lifecycle (a short link, a probe):
 //     fetchServerFirst. The server first, then any copy.
 //   - Keeps it for the library kept offline: warmQuery (offline/library.ts).
-// fetchFresh is a fetchQuery that never answers with a copy
+// fetchFresh is a queryClient.query that never answers with a copy
 // restored from the device: fetchDetail, warmQuery and the band context use
 // it. restoredFromDevice tells such a copy apart.
 import {
-    type FetchQueryOptions,
     hashKey,
     MutationCache,
     notifyManager,
     onlineManager,
     QueryClient,
+    type QueryExecuteOptions,
     type QueryKey,
     skipToken,
 } from '@tanstack/svelte-query';
@@ -339,7 +339,7 @@ export function serverDataFailed<T>(
 }
 
 /**
- * fetchQuery that never answers with a copy restored from the device: given
+ * queryClient.query that never answers with a copy restored from the device: given
  * one, it waits for the server's answer. Rejects when the server cannot be
  * reached.
  *
@@ -348,15 +348,15 @@ export function serverDataFailed<T>(
  * `persister: undefined` passed here would stop them saving the data.
  */
 export async function fetchFresh<T, TKey extends QueryKey>(
-    options: FetchQueryOptions<T, Error, T, TKey>,
+    options: QueryExecuteOptions<T, Error, T, T, TKey>,
 ): Promise<T> {
-    const data = await queryClient.fetchQuery(options);
+    const data = await queryClient.query(options);
     if (!restoredFromDevice(hashKey(options.queryKey))) return data;
     // Joins the refresh of the copy, when it has started.
-    return queryClient.fetchQuery({ ...options, staleTime: 0 });
+    return queryClient.query({ ...options, staleTime: 0 });
 }
 
-/** fetchQuery helper for load functions: serves the cache while fresh (so a
+/** queryClient.query helper for load functions: serves the cache while fresh (so a
  * repeat hover-preload no longer refetches) and throws ApiError on a non-ok
  * status so the load can redirect vs error(503). Returns the untyped shape, so
  * a +page.svelte can keep consuming `data.x` before it moves to createQuery.
@@ -366,7 +366,7 @@ export async function fetchFresh<T, TKey extends QueryKey>(
  * since. When the server cannot be reached, the copy the server sent in this
  * session, as serverData; with none, the load fails.
  *
- * Every awaited fetch in a load belongs here rather than in a fetchQuery of its
+ * Every awaited fetch in a load belongs here rather than in a queryClient.query of its
  * own, so that one place keeps the query options — `retryQuery` above is what
  * guarantees the promise settles at all. */
 export async function fetchDetail(
@@ -403,7 +403,7 @@ export async function fetchDetail(
  *  ends it as a success: the reachability probe stops, and the screens read
  *  during the outage never get the refresh it would have brought. */
 export async function fetchServerFirst<T, TKey extends QueryKey>(
-    options: FetchQueryOptions<T, Error, T, TKey>,
+    options: QueryExecuteOptions<T, Error, T, T, TKey>,
 ): Promise<T> {
     const { queryKey, queryFn } = options;
     if (typeof queryFn !== 'function') throw new Error('No query function');

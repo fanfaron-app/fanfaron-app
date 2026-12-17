@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import {
-    type FetchQueryOptions,
     hashKey,
+    type QueryExecuteOptions,
     type QueryKey,
 } from '@tanstack/svelte-query';
 import { get, writable } from 'svelte/store';
@@ -314,7 +314,7 @@ async function fetchManifest(
  *  save it on the device, for the library kept offline. Rejects when the
  *  server cannot be reached. */
 export async function warmQuery<T, TKey extends QueryKey>(
-    options: FetchQueryOptions<T, Error, T, TKey>,
+    options: QueryExecuteOptions<T, Error, T, T, TKey>,
 ): Promise<void> {
     await fetchFresh({ ...options, staleTime: 0 });
     await persister.persistQueryByKey(options.queryKey, queryClient);

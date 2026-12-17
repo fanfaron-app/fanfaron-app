@@ -1,6 +1,7 @@
 import {
-    type FetchInfiniteQueryOptions,
     type InfiniteData,
+    type InfiniteQueryExecuteOptions,
+    noop,
     onlineManager,
     type QueryKey,
 } from '@tanstack/svelte-query';
@@ -59,11 +60,12 @@ export function prefetchInfinite<
     TQueryFnData,
     TKey extends QueryKey,
     TPageParam,
+    TData = InfiniteData<TQueryFnData, TPageParam>,
 >(
-    options: FetchInfiniteQueryOptions<
+    options: InfiniteQueryExecuteOptions<
         TQueryFnData,
         Error,
-        TQueryFnData,
+        TData,
         TKey,
         TPageParam
     >,
@@ -71,7 +73,7 @@ export function prefetchInfinite<
     if (queryClient.getQueryData(options.queryKey) !== undefined) {
         return Promise.resolve();
     }
-    return queryClient.prefetchInfiniteQuery(options);
+    return queryClient.infiniteQuery(options).then(noop, noop);
 }
 
 /** The most pages warmList loads: 2,000 rows of 20. */

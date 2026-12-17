@@ -12,7 +12,7 @@ import {
     Share2,
     X,
 } from '@lucide/svelte';
-import { createQuery, type QueryKey } from '@tanstack/svelte-query';
+import { createQuery, noop, type QueryKey } from '@tanstack/svelte-query';
 import { MediaQuery } from 'svelte/reactivity';
 import { dragToScroll } from '#lib/actions/dragToScroll.ts';
 import { quickReturn } from '#lib/actions/quickReturn.ts';
@@ -854,9 +854,9 @@ function openViewer() {
 function showViewer() {
     // A failure shows when the sheet opens, which fetches again.
     if (setlistTunesOptions) {
-        queryClient.prefetchQuery(setlistTunesOptions);
+        void queryClient.query(setlistTunesOptions).catch(noop);
     } else {
-        queryClient.prefetchQuery(libraryOptions);
+        void queryClient.query(libraryOptions).catch(noop);
     }
     viewerOpen = true;
     dialogEl?.showModal();

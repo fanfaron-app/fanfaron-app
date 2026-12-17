@@ -64,8 +64,8 @@ let items = $derived(data.setlist.items as Item[]);
 // After a mutation, invalidate the setlists list (reading master body) and this
 // setlist's detail, then re-run the loader: `name`/`items` below derive from
 // data.setlist, so they only pick up added/removed tunes once the load reruns.
-// Invalidating first matters — otherwise the loader's fetchQuery would serve the
-// entry it just cached.
+// Invalidating first matters — otherwise the loader's queryClient.query would
+// serve the entry it just cached.
 async function refresh() {
     invalidateSection('setlists', 'setlist');
     await refreshAll();

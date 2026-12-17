@@ -495,7 +495,7 @@ it('never replaces the copy of every page with the pages on screen', async () =>
     const queryKey = ['pieces', 'brass', '', 'active'];
     await saveList(queryKey, allPages, persistMark());
     // Restores the first page, then saves the answer of the server.
-    await client().fetchInfiniteQuery({
+    await client().infiniteQuery({
         queryKey,
         queryFn: async () => ({ page: 9 }),
         initialPageParam: null as string | null,
@@ -532,7 +532,7 @@ it('saves every page of a list kept offline, and restores the first', async () =
     expect(await saveList(queryKey, allPages, persistMark())).toBe(true);
     expect(saved.get(storeKey('ann', queryKey))?.state.data).toEqual(allPages);
     expect(await hasKeptList(queryKey)).toBe(true);
-    const data = await client().fetchInfiniteQuery({
+    const data = await client().infiniteQuery({
         queryKey,
         queryFn: () => new Promise<{ page: number }>(() => {}),
         initialPageParam: null as string | null,

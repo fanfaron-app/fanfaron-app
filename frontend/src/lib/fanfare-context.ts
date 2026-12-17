@@ -103,7 +103,7 @@ async function restoreSaved(slug: string): Promise<FanfareContext | undefined> {
  *  The load reruns when the context changed, or when access was lost so that
  *  it can redirect. Any other failure keeps the cached copy. */
 function revalidate(slug: string, cached: FanfareContext): void {
-    queryClient.fetchQuery(contextQuery(slug)).then(
+    queryClient.query(contextQuery(slug)).then(
         () => {
             // The cache keeps the same object when nothing changed.
             if (queryClient.getQueryData(qk.fanfare(slug)) === cached) return;

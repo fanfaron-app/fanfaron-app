@@ -70,10 +70,9 @@ $effect(() => {
 function revalidate(): void {
     // Queries first (marks them stale), then the loaders: pages that still
     // read `data.x` from a load only refresh on refreshAll, and their
-    // fetchQuery would otherwise be served the entry it just cached. Only the
-    // queries on screen: the others refresh once stale, when next shown. An
-    // invalidated detail reads as changed by a write, and opening it offline
-    // would drop its copy (startDetail).
+    // queryClient.query would otherwise be served the entry it just cached.
+    // Only the queries on screen: the others refresh once stale, when next
+    // shown.
     queryClient.invalidateQueries({ type: 'active' });
     refreshAll();
 }

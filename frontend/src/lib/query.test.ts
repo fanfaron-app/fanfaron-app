@@ -126,7 +126,7 @@ describe('meta.invalidates', () => {
         queryClient.setQueryData(qk.fanfare('raced'), { name: 'Before' });
         // A read in flight when the write lands: its answer predates the write.
         void queryClient
-            .fetchQuery({
+            .query({
                 queryKey: qk.fanfare('raced'),
                 queryFn: () =>
                     new Promise((resolve) =>
@@ -152,7 +152,7 @@ describe('meta.invalidates', () => {
     it('lets a first load finish when a write invalidates its key', async () => {
         // A page load waiting for a detail that was never cached: cancelling
         // it would fail the page.
-        const load = queryClient.fetchQuery({
+        const load = queryClient.query({
             queryKey: qk.fanfare('loading'),
             queryFn: () =>
                 new Promise((resolve) =>

@@ -272,7 +272,7 @@ describe('quickAttendanceOptions', () => {
         const key = ['events', 'brass', null];
         queryClient.setQueryData(key, { status: 'old' });
         const read = queryClient
-            .fetchQuery({
+            .query({
                 queryKey: key,
                 queryFn: () =>
                     new Promise((resolve) =>
@@ -314,7 +314,7 @@ describe('showAnswerAtOnce', () => {
         const key = ['matrix', 'brass', { filter: 'upcoming' }];
         queryClient.setQueryData(key, { cell: 'old' });
         const read = queryClient
-            .fetchQuery({
+            .query({
                 queryKey: key,
                 queryFn: () =>
                     new Promise((resolve) =>
@@ -343,7 +343,7 @@ describe('showAnswerAtOnce', () => {
         const key = ['events', 'brass', { filter: 'upcoming', first: true }];
         let land: (value: unknown) => void = () => {};
         const read = queryClient
-            .fetchQuery({
+            .query({
                 queryKey: key,
                 queryFn: () => new Promise((resolve) => (land = resolve)),
             })
