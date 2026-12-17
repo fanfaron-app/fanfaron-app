@@ -1,11 +1,79 @@
+// Runs in the head of app.html, before the first paint. One file rather than
+// one per task: Chrome looks ahead of a blocking script only in a page with
+// no CSP meta tag, and SvelteKit writes one. Each file would then wait for
+// the one before it, a round trip each. It stays in ES5, so that the browser
+// check at the end still runs in the old browsers it is there for.
+
+// The theme chosen on this device, so a forced theme never flashes the system
+// one. Same key and values as src/lib/theme.ts, which theme.test.ts checks.
+(function () {
+    var mode = null;
+    try {
+        mode = localStorage.getItem('theme-mode');
+    } catch (error) {
+        // Storage blocked: the system theme applies.
+    }
+    if (mode === 'light' || mode === 'dark') {
+        document.documentElement.setAttribute('data-mode', mode);
+    }
+})();
+
+// The page's language. The app sets it again once it has loaded, but too
+// late: a browser decides whether to offer a translation from the language
+// the page first declares. Same order as the app (Paraglide's strategy): the
+// language picked on this device, then the browser's, then English.
+// lang.test.ts checks the key and the languages against Paraglide's runtime.
+(function () {
+    var locales = ['de', 'en', 'es', 'fr', 'it', 'nl', 'pt-PT'];
+    var locale = null;
+    var tags;
+    var base;
+    var link;
+    var href;
+    var i;
+    try {
+        locale = localStorage.getItem('PARAGLIDE_LOCALE');
+    } catch (error) {
+        // Storage blocked: the browser's language decides.
+    }
+    try {
+        if (locales.indexOf(locale) === -1) {
+            locale = null;
+            tags = navigator.languages || [];
+            for (i = 0; i < tags.length && !locale; i++) {
+                base = String(tags[i]).split('-')[0];
+                if (locales.indexOf(tags[i]) !== -1) locale = tags[i];
+                else if (locales.indexOf(base) !== -1) locale = base;
+            }
+        }
+        document.documentElement.lang = locale || 'en';
+        // The web app manifest in the same language, before the browser reads
+        // it (src/lib/manifest-link.ts).
+        link = document.querySelector('link[rel="manifest"]');
+        href = link && link.getAttribute('href');
+        if (href) {
+            link.setAttribute(
+                'href',
+                href.replace(
+                    /manifest-[\w-]+\.webmanifest$/,
+                    'manifest-' +
+                        document.documentElement.lang +
+                        '.webmanifest',
+                ),
+            );
+        }
+    } catch (error) {
+        // The page keeps the language it was served with. The browser check
+        // below still runs.
+    }
+})();
+
 // Shows a notice in place of the app when the browser is too old to run it.
 // The app needs Chrome 111, Firefox 128 and Safari 16.4: what Tailwind 4 needs,
-// above Vite's default build target. This file stays in ES5, so that those old
-// browsers can still run it. lang.js is not ES5, so this file picks the
-// language itself. It replaces the error page of the Android app,
-// which Capacitor showed on every WebView whose version name it could not read
-// (Cromite WebView on /e/OS reports 1.0.0). It also says when the app could
-// not start at all, in place of the loading screen of app.html.
+// above Vite's default build target. It replaces the error page of the
+// Android app, which Capacitor showed on every WebView whose version name it
+// could not read (Cromite WebView on /e/OS reports 1.0.0). It also says when
+// the app could not start at all, in place of the loading screen of app.html.
 (function () {
     var MESSAGES = {
         de: {
@@ -95,7 +163,7 @@
     }
 
     /** The language of the app: the one picked on this device, then the
-     *  browser's, then English. Same order as lang.js. */
+     *  browser's, then English. Same order as the part above. */
     function pickLocale() {
         var tags = navigator.languages || [navigator.language || ''];
         var saved = null;

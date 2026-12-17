@@ -16,10 +16,10 @@ describe('parseThemeMode', () => {
     });
 });
 
-describe('static/theme.js', () => {
+describe('static/boot.js: theme', () => {
     // It runs before the app, so it cannot import the key: it repeats it.
     const script = readFileSync(
-        join(import.meta.dirname, '../../static/theme.js'),
+        join(import.meta.dirname, '../../static/boot.js'),
         'utf-8',
     );
 

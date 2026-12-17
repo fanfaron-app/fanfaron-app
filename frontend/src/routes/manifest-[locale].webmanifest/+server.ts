@@ -5,7 +5,7 @@ import type { EntryGenerator, RequestHandler } from './$types';
 
 // One web app manifest per language, written at build time. A manifest cannot
 // translate its screenshots, so the spec suggests one file per language and a
-// page that links the right one (Web App Manifest, appendix F). static/lang.js
+// page that links the right one (Web App Manifest, appendix F). static/boot.js
 // and the root layout set the link.
 export const prerender = true;
 

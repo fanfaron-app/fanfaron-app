@@ -38,7 +38,7 @@
     },
     "overrides": [
         {
-            "includes": ["static/browser-check.js"],
+            "includes": ["static/boot.js"],
             "linter": {
                 "rules": {
                     "complexity": {

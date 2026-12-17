@@ -2,7 +2,7 @@ import type { Locale } from '#lib/paraglide/runtime.js';
 
 /**
  * The file name of a web app manifest, at the end of the link's address.
- * static/lang.js repeats it: it runs before the app and cannot import it.
+ * static/boot.js repeats it: it runs before the app and cannot import it.
  */
 export const MANIFEST_FILE = /manifest-[\w-]+\.webmanifest$/;
 

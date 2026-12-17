@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { locales, localStorageKey } from './paraglide/runtime.js';
 
 const script = readFileSync(
-    join(import.meta.dirname, '../../static/browser-check.js'),
+    join(import.meta.dirname, '../../static/boot.js'),
     'utf-8',
 );
 
@@ -92,7 +92,7 @@ function run({
     const windowListeners: Record<string, () => void> = {};
     const reload = vi.fn();
     const document = {
-        // What app.html serves, which lang.js changes only when it can run.
+        // What app.html serves, before boot.js sets the reader's language.
         documentElement: { lang: 'fr' },
         head,
         body: loading ? null : body,
@@ -139,7 +139,7 @@ function notice(body: FakeElement) {
     return shown ? shown.children.map((child) => child.textContent) : null;
 }
 
-describe('static/browser-check.js', () => {
+describe('static/boot.js: browser check', () => {
     it('leaves a recent browser alone', () => {
         const { head, body } = run();
         expect(notice(body)).toBeNull();
