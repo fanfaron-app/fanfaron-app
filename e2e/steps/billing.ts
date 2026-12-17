@@ -214,9 +214,17 @@ async function signMandate(page: Page, iban: string): Promise<void> {
     await page.getByLabel('IBAN').fill(iban);
     await fillAddress(page);
     await acceptAll(page);
+    // Signed means the server answered: a step that leaves the page next would
+    // otherwise race the request.
+    const answer = page.waitForResponse(
+        (response) =>
+            response.request().method() === 'POST' &&
+            response.url().endsWith('/direct-debit'),
+    );
     await page
         .getByRole('button', { name: 'Sign the mandate and subscribe' })
         .click();
+    await answer;
 }
 
 When(

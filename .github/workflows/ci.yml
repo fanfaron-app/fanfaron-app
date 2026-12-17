@@ -225,7 +225,7 @@ jobs:
     # Keep this tag in step with e2e/package.json's @playwright/test: the image
     # ships the browsers, and Playwright refuses to drive a build it did not
     # pin.
-    container: mcr.microsoft.com/playwright:v1.65.1-jammy@sha256:b0ee5ce5e14ac42c394c0564a0a30adbda052153c611561bb2d31263593d6dd8
+    container: mcr.microsoft.com/playwright:v1.66.0-jammy@sha256:41b22a30d6840075a1293dca2774c05b79d3fa3449459b3797c655e1c72f8904
     # A run that spends its time re-spawning servers must fail, not idle until
     # the runner's own limit.
     timeout-minutes: 30

@@ -8,8 +8,7 @@ export const DURATION_MAX = 99 * 60 + 59;
 
 /** What was typed in a duration field: seconds, none, or not a duration. */
 export type ParsedDuration =
-    | { valid: true; seconds: number | null }
-    | { valid: false };
+    { valid: true; seconds: number | null } | { valid: false };
 
 /** Read a duration typed as minutes and seconds. The separator may be a colon,
  *  a dot or a comma, so a numeric keypad is enough; minutes alone are whole

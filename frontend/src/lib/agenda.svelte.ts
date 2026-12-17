@@ -28,8 +28,7 @@ interface AgendaEvent {
 /** A line of the agenda: an event, or the Today mark, with the day it
  *  marks. */
 export type AgendaEntry<T> =
-    | { kind: 'event'; event: T }
-    | { kind: 'today'; key: 'today'; day: Date };
+    { kind: 'event'; event: T } | { kind: 'today'; key: 'today'; day: Date };
 
 /** The lines of one month, under its heading. */
 export interface AgendaMonth<T> {

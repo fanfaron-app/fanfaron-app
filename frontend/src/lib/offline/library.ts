@@ -266,9 +266,7 @@ function manifestPath(slug: string, instruments: string[] | null): string {
  * restart mid-deploy — must leave them exactly where they are, because a
  * library is the one thing here that cannot be silently re-downloaded. */
 type ManifestResult =
-    | { pieces: ManifestPiece[] }
-    | { revoked: true }
-    | { failed: true };
+    { pieces: ManifestPiece[] } | { revoked: true } | { failed: true };
 
 /**
  * What a manifest response says about this device's right to hold the files.
