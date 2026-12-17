@@ -24,7 +24,13 @@ from sqladmin.i18n import I18nConfig, gettext, lazy_gettext, ngettext
 from sqladmin.models import ModelViewMeta
 from sqlalchemy import Select, String, cast, false, inspect, or_
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
-from sqlalchemy.orm import ColumnProperty, InstrumentedAttribute, Mapper, selectinload
+from sqlalchemy.orm import (
+    ColumnProperty,
+    InstrumentedAttribute,
+    Mapper,
+    Session,
+    selectinload,
+)
 from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 from starlette.datastructures import FormData
@@ -572,7 +578,12 @@ class EventAdmin(BackofficeView, model=Event):
     column_formatters_detail = column_formatters
 
     async def on_model_change(
-        self, data: dict[str, Any], _model: Event, _is_created: bool, _request: Request
+        self,
+        data: dict[str, Any],
+        _model: Event,
+        _is_created: bool,
+        _request: Request,
+        _session: Session | AsyncSession | None = None,
     ) -> None:
         """An all-day event keeps the days typed. The app stores them at
         00:00 UTC, which the form shows as Paris time."""

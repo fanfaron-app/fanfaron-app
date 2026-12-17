@@ -242,7 +242,9 @@ def _failure_reason(details: models.PaymentDetails | Unset | None) -> str | None
 
 
 def _payment(
-    payment: models.PaymentResponse | models.ListPaymentResponse,
+    payment: models.PaymentResponse
+    | models.PaymentResponseEmbedded
+    | models.ListPaymentResponse,
 ) -> MolliePayment:
     """Our view of a payment Mollie sent."""
     status = _PAYMENT_STATUSES.get(_text(payment.status))
