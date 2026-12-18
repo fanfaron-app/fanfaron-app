@@ -401,7 +401,7 @@ async def _memberships(session: AsyncSession) -> list[tuple[datetime, datetime |
             col(Musician.fanfare_id).in_(select(Fanfare.id).where(real_band())),
         )
     )
-    return list(result.tuples())
+    return list(result.all())
 
 
 def _members_at(
@@ -434,7 +434,7 @@ async def _active_bands(
     )
     bounds = _bounds(mondays)
     bands: dict[int | None, set[UUID]] = defaultdict(set)
-    for fanfare_id, moment in result.tuples():
+    for fanfare_id, moment in result.all():
         bands[_week_of(moment, bounds)].add(fanfare_id)
     return [
         len(bands[i]) if bounds[i] >= kept_since else None for i in range(len(mondays))
@@ -556,7 +556,7 @@ async def _band_sizes(session: AsyncSession, bands: list[Fanfare]) -> dict[UUID,
         .group_by(col(Musician.fanfare_id))
     )
     sizes = dict.fromkeys((band.id for band in bands), 0)
-    sizes.update(result.tuples().all())
+    sizes.update(result.all())
     return sizes
 
 
@@ -576,7 +576,7 @@ async def _answer_rate(
             col(Event.fanfare_id).in_(list(sizes)),
         )
     )
-    held = list(events.tuples())
+    held = list(events.all())
     expected = sum(sizes[fanfare_id] for _, fanfare_id in held)
     if not expected:
         return None
@@ -608,7 +608,7 @@ async def _read_rate(
             col(Announcement.fanfare_id).in_(list(sizes)),
         )
     )
-    announcements = {row[0]: row for row in published.tuples()}
+    announcements = {row[0]: row for row in published.all()}
     expected = sum(sizes[fanfare_id] for _, fanfare_id, _ in announcements.values())
     if not expected:
         return None
@@ -620,7 +620,7 @@ async def _read_rate(
     )
     in_time = sum(
         1
-        for announcement_id, read_at in reads.tuples()
+        for announcement_id, read_at in reads.all()
         if read_at <= announcements[announcement_id][2] + READ_WITHIN
     )
     return min(in_time / expected, 1.0)
@@ -662,7 +662,7 @@ async def _platforms(session: AsyncSession, now: datetime) -> list[Share]:
         .group_by(col(ClientVersion.platform))
         .order_by(accounts.desc(), col(ClientVersion.platform))
     )
-    return [Share(name=platform, count=count) for platform, count in result.tuples()]
+    return [Share(name=platform, count=count) for platform, count in result.all()]
 
 
 async def _logins(session: AsyncSession) -> list[Share]:
@@ -672,7 +672,7 @@ async def _logins(session: AsyncSession) -> list[Share]:
             real_user(), used_the_app()
         )
     )
-    kinds = Counter(result.tuples())
+    kinds = Counter((email, phone) for email, phone in result.all())
     return [
         Share(gettext("E-mail only"), kinds[True, False]),
         Share(gettext("Phone only"), kinds[False, True]),

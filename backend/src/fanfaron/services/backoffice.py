@@ -285,7 +285,7 @@ async def _last_activities(
         .where(col(Activity.fanfare_id).in_(fanfare_ids))
         .group_by(col(Activity.fanfare_id))
     )
-    return dict(result.tuples().all())
+    return dict(result.all())
 
 
 async def new_bands_with_steps_left(

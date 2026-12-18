@@ -204,6 +204,14 @@ class BackofficeConverter(ModelConverter):
         """A datetime typed and shown at Paris time, stored in UTC."""
         return TimezoneAwareDateTimeField(display_timezone=PARIS, **kwargs)
 
+    @converts("Float")  # type: ignore[untyped-decorator]
+    def conv_float(
+        self, model: type, prop: ColumnProperty[Any], kwargs: dict[str, Any]
+    ) -> Any:
+        """A float, as sqladmin shows any number. Since SQLAlchemy 2.1, Float is
+        no longer a Numeric, the type sqladmin looks for."""
+        return self.conv_decimal(model, prop, kwargs)
+
 
 def _as_uuid(term: str) -> UUID | None:
     """The id a search term gives, if it is one."""

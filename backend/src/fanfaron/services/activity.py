@@ -580,7 +580,8 @@ async def _claim_counts(
             .where(col(Expense.event_id).in_(event_ids), *extra)
             .group_by(col(Expense.event_id))
         )
-        counts.update({row[0]: row[1] for row in result.all()})
+        # The filter above leaves out claims with no event.
+        counts.update({cast(UUID, row[0]): row[1] for row in result.all()})
     return counts
 
 
