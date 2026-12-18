@@ -118,6 +118,50 @@ html[data-nav-tab] .vt-tabs {
     animation: md-fade-in 200ms both;
 }
 
+/* Each pill of the bottom bar has a name of its own (AppNav). The page
+   freezes while the next one renders: on a phone, for about 150 ms. The
+   pill's CSS transition goes on meanwhile, unseen, so the first frame after
+   the freeze showed it already grown. Its group starts from the size taken
+   before the freeze and follows the live pill, so the growth stays on screen.
+   As for the bar, only the live image shows. The groups stay at the bar's
+   level: an open sheet is painted after the bar, so it stays above them. */
+::view-transition-group(fanfaron-pill-activity),
+::view-transition-group(fanfaron-pill-events),
+::view-transition-group(fanfaron-pill-partitions),
+::view-transition-group(fanfaron-pill-more) {
+    animation-duration: 200ms;
+    z-index: 1;
+}
+
+::view-transition-old(fanfaron-pill-activity),
+::view-transition-old(fanfaron-pill-events),
+::view-transition-old(fanfaron-pill-partitions),
+::view-transition-old(fanfaron-pill-more) {
+    display: none;
+}
+
+::view-transition-new(fanfaron-pill-activity),
+::view-transition-new(fanfaron-pill-events),
+::view-transition-new(fanfaron-pill-partitions),
+::view-transition-new(fanfaron-pill-more) {
+    animation: none;
+}
+
+::view-transition-old(fanfaron-pill-activity):only-child,
+::view-transition-old(fanfaron-pill-events):only-child,
+::view-transition-old(fanfaron-pill-partitions):only-child,
+::view-transition-old(fanfaron-pill-more):only-child {
+    display: block;
+    animation: md-fade-out 200ms both;
+}
+
+::view-transition-new(fanfaron-pill-activity):only-child,
+::view-transition-new(fanfaron-pill-events):only-child,
+::view-transition-new(fanfaron-pill-partitions):only-child,
+::view-transition-new(fanfaron-pill-more):only-child {
+    animation: md-fade-in 200ms both;
+}
+
 /* --- A move made from the rail leaves the rail live --------------------- */
 /* A click on a rail entry is a top-level move, and the pointer is still on
    that entry. A snapshot of the rail cannot keep its hover state: the

@@ -357,9 +357,9 @@ const startItem = $derived.by(() => {
 
 <!-- Each bar tab keeps its own pill, as in MD3: the pill of the new tab grows
      in place from its centre while the old one shrinks back. It never travels
-     between tabs. -->
-{#snippet barPill(active: boolean)}
-    <span class="nav-pill bar-pill" class:on={active}></span>
+     between tabs. Its class gives it a view transition name of its own. -->
+{#snippet barPill(active: boolean, tab: string)}
+    <span class="nav-pill bar-pill pill-{tab}" class:on={active}></span>
 {/snippet}
 
 {#snippet navTrigger(item: (typeof mobileItems)[number], extraClass: string, bar: boolean)}
@@ -371,7 +371,7 @@ const startItem = $derived.by(() => {
     >
         <span class="nav-indicator relative">
             {#if bar}
-                {@render barPill(isActive(item.href))}
+                {@render barPill(isActive(item.href), item.href.split('/').pop() ?? '')}
             {:else if isActive(item.href)}
                 {@render navPill()}
             {/if}
@@ -498,7 +498,7 @@ const startItem = $derived.by(() => {
             onclick={openDrawer}
         >
             <span class="nav-indicator relative">
-                {@render barPill(moreActive)}
+                {@render barPill(moreActive, 'more')}
                 <Ellipsis size={22} />
                 {@render iconBadge(moreBadge)}
                 <!-- The drawer holds the getting started entry: a dot says so,
@@ -786,6 +786,26 @@ const startItem = $derived.by(() => {
     /* MD3 active indicator (Material Components' NavigationBarItemView): the
        width goes from 40% to full over motionDurationLong2 on the emphasized
        curve. It fades in over the first fifth, and out over the last fifth. */
+    /* A name for each pill: a view transition animates it from its size
+       before the page froze (view-transitions.css). Fixed names rather than
+       `match-element`: before Chrome 137 and Safari 18.4, that keyword is a
+       plain name, and the same name on every pill cancels the transition. */
+    .pill-activity {
+        view-transition-name: fanfaron-pill-activity;
+    }
+
+    .pill-events {
+        view-transition-name: fanfaron-pill-events;
+    }
+
+    .pill-partitions {
+        view-transition-name: fanfaron-pill-partitions;
+    }
+
+    .pill-more {
+        view-transition-name: fanfaron-pill-more;
+    }
+
     .bar-pill {
         opacity: 0;
         transform: scaleX(0.4);
@@ -802,20 +822,21 @@ const startItem = $derived.by(() => {
             opacity 100ms linear;
     }
 
-    /* A press on a bar tab starts its pill, lighter, in place of the grey: one
+    /* A press on a bar tab shows its pill, lighter, in place of the grey: one
        shape and one colour from the finger down to the new page. If the press
-       is cancelled, the pill shrinks back. "More" opens a drawer and selects
-       nothing, so it keeps the grey. */
+       is cancelled, the pill fades. "More" opens a drawer and selects
+       nothing, so it keeps the grey.
+
+       The pill grows only once its tab is selected, as in MD3. A pill that
+       grew under the finger was cut short by the freeze of the view
+       transition, then jumped ahead (view-transitions.css). */
     :global(a) .nav-indicator:has(.bar-pill)::before {
         content: none;
     }
 
     :global(a:active) .bar-pill:not(.on) {
         opacity: 0.1;
-        transform: none;
-        transition:
-            transform 500ms var(--md-emphasized),
-            opacity 100ms linear;
+        transition: opacity 100ms linear;
     }
 
     /* On the active tab, a press deepens the pill instead of adding grey. */
