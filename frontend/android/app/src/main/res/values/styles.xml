@@ -17,10 +17,13 @@
 
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash</item>
+        <item name="android:background">@drawable/splash_screen</item>
         <!-- Android 12 and later draw their own splash screen, white unless told
              otherwise. The night blue of the icon and of the start screen in
              app.html keeps one color until the first page shows. -->
         <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <!-- Left unset, the splash shows the launcher icon, a bitmap drawn
+             nearly twice its size: blurry. -->
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_animated</item>
     </style>
 </resources>

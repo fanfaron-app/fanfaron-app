@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- splash_icon, as an animated drawable that does not move. Android 12 and
+     later draw a still splash icon small and then scale it up, which blurs
+     it; an animated one they draw at its real size. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/splash_icon" />

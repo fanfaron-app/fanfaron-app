@@ -17,18 +17,25 @@
     background: #1b2440;
 }
 
+/* The logo of the Android splash screen, at the same size and place, so the
+   app goes from one to the other without a jump. Android 12 and later draw the
+   launcher icon 288dp wide, and the logo fills 60/108 of it: 160dp. The
+   drawing fills 21.2 of the 24 units of the viewBox, so 181px. A CSS px is a
+   dp in the web view. In px rather than rem, so the font size changes nothing. */
 #boot svg {
-    width: 6rem;
-    height: 6rem;
+    width: 181px;
+    height: 181px;
 }
 
 /* The track of a Material linear progress indicator, as LinearProgress draws
-   it. It shows after 200 ms only, so a quick start shows the logo alone. */
+   it. It shows after 200 ms only, so a quick start shows the logo alone. Out
+   of the flow and under the logo, so the logo stays in the middle. */
 #boot .boot-track {
-    position: relative;
+    position: absolute;
+    top: calc(50% + 90.5px + 2rem);
+    left: calc(50% - 5rem);
     width: 10rem;
     height: 0.25rem;
-    margin-top: 2rem;
     overflow: hidden;
     border-radius: 9999px;
     background: rgba(242, 178, 51, 0.2);
@@ -73,6 +80,13 @@
 /* When the app could not start (browser-check.js): a short text and a filled
    button in place of the bar. Night blue 100 and brass, as in the notice of
    browser-check.css. */
+/* No splash to match by then: a smaller logo leaves room for the button, even
+   on a short landscape screen. */
+#boot[data-failed] svg {
+    width: 6rem;
+    height: 6rem;
+}
+
 #boot p {
     max-width: 20rem;
     margin: 2rem 1.5rem 0;
