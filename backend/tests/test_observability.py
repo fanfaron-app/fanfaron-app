@@ -210,6 +210,16 @@ def test_redact_replaces_secrets_and_contact_details(monkeypatch):
     assert redact(text) == f"POST by {SCRUBBED} ({SCRUBBED}) with {SCRUBBED}"
 
 
+def test_redact_hides_the_token_of_an_invitation_link():
+    text = (
+        "GET /api/invitations/link/Tok_1-x/redeem https://fanfaron.app/join/Tok_1-x?a=1"
+    )
+    assert redact(text) == (
+        f"GET /api/invitations/link/{SCRUBBED}/redeem "
+        f"https://fanfaron.app/join/{SCRUBBED}?a=1"
+    )
+
+
 def test_redact_hides_the_token_of_every_calendar_feed_url():
     text = (
         "GET https://fanfaron.app/api/calendar/user/AbC_d-1.ics "
