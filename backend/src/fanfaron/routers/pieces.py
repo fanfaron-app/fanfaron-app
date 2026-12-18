@@ -44,6 +44,7 @@ from fanfaron.routers.dependencies import (
     BandMusician,
     CurrentUser,
     DbSession,
+    EmptyFormFields,
     RequestModel,
     require_feature,
 )
@@ -1104,11 +1105,13 @@ async def create_piece(
 async def edit_piece(
     piece_id: UUID,
     body: Annotated[PieceEditForm, Form(media_type="multipart/form-data")],
+    empty: EmptyFormFields,
     fanfare: BandFanfare,
     musician: BandMusician,
     session: DbSession,
 ) -> PieceResponse:
     """Edit a piece: rename, reassign, remove/add parts and attachments."""
+    body = body.with_empty_values(empty)
     result = await session.execute(_piece_query().where(Piece.id == piece_id))
     piece = result.scalar_one_or_none()
 

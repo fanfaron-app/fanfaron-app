@@ -1,0 +1,13 @@
+POST /api/auth/profile/avatar the `file` request property `format` changed from `none` to `binary`
+POST /api/fanfare/{slug}/announcements the `files/items` request property `format` changed from `none` to `binary`
+PATCH /api/fanfare/{slug}/announcements/{announcement_id} the `files/items` request property `format` changed from `none` to `binary`
+POST /api/fanfare/{slug}/event-groups/{group_id}/attachments the `files/items` request property `format` changed from `none` to `binary`
+POST /api/fanfare/{slug}/events/{event_id}/attachments the `files/items` request property `format` changed from `none` to `binary`
+POST /api/fanfare/{slug}/expenses the `files/items` request property `format` changed from `none` to `binary`
+PATCH /api/fanfare/{slug}/expenses/{expense_id} the `files/items` request property `format` changed from `none` to `binary`
+POST /api/fanfare/{slug}/logo the `file` request property `format` changed from `none` to `binary`
+POST /api/fanfare/{slug}/pieces the `attachments/items` request property `format` changed from `none` to `binary`
+POST /api/fanfare/{slug}/pieces the `files/items` request property `format` changed from `none` to `binary`
+PATCH /api/fanfare/{slug}/pieces/{piece_id} the `attachments/items` request property `format` changed from `none` to `binary`
+PATCH /api/fanfare/{slug}/pieces/{piece_id} the `files/items` request property `format` changed from `none` to `binary`
+POST /api/fanfares the `logo/anyOf[subschema #1]` request property `format` changed from `none` to `binary`

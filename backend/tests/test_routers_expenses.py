@@ -1259,6 +1259,31 @@ async def test_edit_expense(
 
 
 @pytest.mark.asyncio
+async def test_an_empty_value_the_field_refuses_is_a_validation_error(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """An empty value is read as sent, so an empty event id is refused as
+    before rather than taken for a missing one."""
+    fanfare, _, musician = await _setup_member(
+        async_session, fake_redis, test_client, is_board=False
+    )
+    event = await _create_event(async_session, fanfare.id)
+    expense = ExpenseFactory(
+        fanfare_id=event.fanfare_id, event_id=event.id, musician_id=musician.id
+    )
+    async_session.add(expense)
+    await async_session.commit()
+
+    response = await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/expenses/{expense.id}",
+        data={"amount": "2500", "event_id": "", "spent_on": "2026-12-01"},
+    )
+    assert response.status_code == 422
+    [error] = response.json()["detail"]
+    assert error["loc"] == ["body", "event_id"]
+
+
+@pytest.mark.asyncio
 async def test_edit_expense_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):

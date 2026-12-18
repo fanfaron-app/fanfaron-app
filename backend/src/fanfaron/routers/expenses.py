@@ -30,6 +30,7 @@ from fanfaron.routers.dependencies import (
     BandMusician,
     CurrentUser,
     DbSession,
+    EmptyFormFields,
     RequestModel,
     require_board,
     require_feature,
@@ -882,12 +883,14 @@ async def create_expense(
 async def edit_expense(
     expense_id: UUID,
     body: Annotated[ExpenseEditForm, Form(media_type="multipart/form-data")],
+    empty: EmptyFormFields,
     fanfare: BandFanfare,
     musician: BandMusician,
     session: DbSession,
 ) -> ExpenseResponse:
     """Edit an expense claim. Its musician edits it while pending. The board
     edits any, and may give it to another musician."""
+    body = body.with_empty_values(empty)
     result = await session.execute(_expense_query().where(Expense.id == expense_id))
     expense = result.scalar_one_or_none()
 

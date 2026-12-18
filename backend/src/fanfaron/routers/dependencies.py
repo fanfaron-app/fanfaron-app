@@ -1,11 +1,12 @@
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from ipaddress import ip_address, ip_network
-from typing import Annotated, NamedTuple
+from typing import Annotated, Any, NamedTuple, Self
 from uuid import UUID
 
 from fastapi import BackgroundTasks, Cookie, Depends, HTTPException, Request, status
-from pydantic import ConfigDict
+from fastapi.exceptions import RequestValidationError
+from pydantic import ConfigDict, ValidationError
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
@@ -57,6 +58,35 @@ class RequestModel(DocModel):
     """
 
     model_config = ConfigDict(use_attribute_docstrings=True, extra="forbid")
+
+    def with_empty_values(self, empty: frozenset[str]) -> Self:
+        """This form as the client sent it, empty values included.
+
+        FastAPI reads an empty form value as a missing one. Some routes give
+        "empty" a meaning of its own, "clear this field", and installed clients
+        send it that way. They pass the fields sent empty here.
+        """
+        names = empty & self.__class__.model_fields.keys()
+        if not names:
+            return self
+        data: dict[str, Any] = {
+            name: getattr(self, name) for name in self.model_fields_set
+        } | dict.fromkeys(names, "")
+        try:
+            return self.model_validate(data)
+        except ValidationError as error:
+            raise RequestValidationError(
+                [{**e, "loc": ("body", *e["loc"])} for e in error.errors()]
+            ) from error
+
+
+async def empty_form_fields(request: Request) -> frozenset[str]:
+    """The form fields the client sent empty. The form is already parsed."""
+    form = await request.form()
+    return frozenset(key for key, value in form.multi_items() if value == "")
+
+
+EmptyFormFields = Annotated[frozenset[str], Depends(empty_form_fields)]
 
 
 async def get_redis(request: Request) -> Redis:
