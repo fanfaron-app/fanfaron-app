@@ -55,7 +55,7 @@
     "devDependencies": {
         "@biomejs/biome": "^2.6.11",
         "@inlang/paraglide-js": "^3.5.1",
-        "@lucide/svelte": "^1.93.0",
+        "@lucide/svelte": "^1.94.0",
         "@skeletonlabs/skeleton": "^5.0.7",
         "@skeletonlabs/skeleton-svelte": "^5.0.7",
         "@sveltejs/adapter-static": "^4.0.1",
