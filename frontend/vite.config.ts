@@ -395,6 +395,14 @@ export default defineConfig(({ mode }) => ({
                 precompress: !mode.startsWith('mobile'),
             }),
             paths: { relative: false },
+            // The mobile app reads its files through Capacitor's local server,
+            // and each file costs about the same there whatever its size: on the
+            // FP4, 227 files took 425 ms where the same bytes in 12 files took
+            // 30 ms. One bundle shows the first page 0.4 s sooner. The web
+            // keeps split files, so a visit downloads only the pages it opens.
+            output: {
+                bundleStrategy: mode.startsWith('mobile') ? 'single' : 'split',
+            },
             // SvelteKit would register the worker from an inline script in the
             // shell, which the packaged app loads too — and inside the WebView the
             // bundle is already local, so a worker there is a moving part with
