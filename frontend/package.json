@@ -36,7 +36,7 @@
         "@capacitor/preferences": "^9.0.2",
         "@capacitor/push-notifications": "^9.0.2",
         "@capacitor/share": "^9.0.2",
-        "@capawesome-team/capacitor-file-opener": "^8.1.1",
+        "@capawesome-team/capacitor-file-opener": "^9.0.0",
         "@ebarooni/capacitor-calendar": "^9.0.0",
         "@sentry/sveltekit": "^11.27.0",
         "@tanstack/query-persist-client-core": "5.108.7",
