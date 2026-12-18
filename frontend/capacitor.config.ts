@@ -4,6 +4,10 @@ const config: CapacitorConfig = {
     appId: 'app.fanfaron',
     appName: 'Fanfaron.app',
     webDir: 'build',
+    // The web view shows this color until the page draws. It is the night
+    // blue of the splash screen and of the start screen in app.html, so the
+    // app does not flash white between them.
+    backgroundColor: '#1b2440',
     plugins: {
         SystemBars: {
             insetsHandling: 'css',
