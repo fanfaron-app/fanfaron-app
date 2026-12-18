@@ -288,7 +288,14 @@ When('I open that short link', async ({ page }) => {
 
 // --- After the login ---
 
-Given(/^(?:I am logged out|my session ends)$/, async ({ page }) => {
+Given('I am logged out', async ({ page }) => {
+    await page.context().clearCookies();
+});
+
+When('my session ends', async ({ page }) => {
+    // The session ends on a page at rest. A request still running when the
+    // cookies go would get a 401 and send the login back to that page.
+    await page.waitForLoadState('networkidle');
     await page.context().clearCookies();
 });
 
