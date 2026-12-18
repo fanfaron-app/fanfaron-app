@@ -2,7 +2,7 @@
 # (periodiq) containers; they differ only by their Exec command in the Quadlets.
 # Build context is the repository's backend/ directory:
 #   podman build -f containers/backend.Containerfile -t fanfaron-backend backend
-FROM python:3.14-slim@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d
 
 # Pinned, not :latest — CI reuses the layer cache across builds, and a tag that
 # moves upstream invalidates every layer below it on a random day.

@@ -3,7 +3,7 @@ name = "fanfaron"
 version = "0.1.0"
 description = "Brass band management application"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 license = "MIT"
 dependencies = [
     "fastapi>=0.115.0",
@@ -62,7 +62,7 @@ build-backend = "hatchling.build"
 packages = ["src/fanfaron"]
 
 [tool.ruff]
-target-version = "py314"
+target-version = "py315"
 line-length = 88
 src = ["src", "tests"]
 
@@ -97,7 +97,7 @@ ignore = [
 known-first-party = ["fanfaron", "tests"]
 
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.15"
 strict = true
 # The SQLModel plugin types model attributes as SQLAlchemy expressions. It
 # must come first: pydantic.mypy would otherwise take SQLModel classes for

@@ -8,7 +8,7 @@ fanfaron.app helps brass bands organise themselves: events, attendance, sheet mu
 
 The repository has four parts:
 
-- `backend/`: Python 3.14, FastAPI, SQLModel, Alembic, dramatiq workers. Managed with uv.
+- `backend/`: Python 3.15, FastAPI, SQLModel, Alembic, dramatiq workers. Managed with uv.
 - `frontend/`: SvelteKit 2 with Svelte 5 runes, Tailwind 4, Skeleton, Paraglide, TanStack Query, and Capacitor for the Android app. Managed with pnpm on Node 24.
 - `e2e/`: Playwright tests written with playwright-bdd. The scenarios live in `features/`.
 - `containers/`: the Containerfiles of the backend and frontend images that the CI publishes. The deployment lives in a separate, private repository.

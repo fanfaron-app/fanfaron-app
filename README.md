@@ -10,7 +10,7 @@ This README is for developers who want to run the app on their machine and contr
 
 The development setup needs the following tools:
 
-- [uv](https://docs.astral.sh/uv/), which also installs Python 3.14.
+- [uv](https://docs.astral.sh/uv/), which also installs Python 3.15.
 - Node.js 24 and [pnpm](https://pnpm.io/) 11.
 - [just](https://just.systems/), which runs the project tasks.
 - [prek](https://prek.j178.dev/), which runs the Git hooks.
