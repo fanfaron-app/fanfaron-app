@@ -149,6 +149,11 @@ _MIN_SECRET_LENGTH = 8
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 # Identifiers are normalized to E.164 before they are stored (services.identifier).
 _PHONE_RE = re.compile(r"\+\d{8,15}")
+# A calendar feed URL holds its token in the path, where no name can deny it.
+# The URL is the whole credential: anyone who reads it can subscribe.
+_CALENDAR_TOKEN_RE = re.compile(
+    r"(/api/calendar/(?:user|fanfare|public)/)[^/.?#\s\"']+"
+)
 
 
 def model_repr(value: object) -> str | None:
@@ -180,9 +185,11 @@ def secret_values() -> tuple[str, ...]:
 
 
 def redact(text: str) -> str:
-    """Replace known secrets and contact details in one serialized string."""
+    """Replace known secrets, calendar tokens and contact details in one
+    serialized string."""
     for secret in secret_values():
         text = text.replace(secret, SCRUBBED)
+    text = _CALENDAR_TOKEN_RE.sub(rf"\g<1>{SCRUBBED}", text)
     return _PHONE_RE.sub(SCRUBBED, _EMAIL_RE.sub(SCRUBBED, text))
 
 

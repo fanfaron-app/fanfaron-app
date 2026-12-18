@@ -210,6 +210,19 @@ def test_redact_replaces_secrets_and_contact_details(monkeypatch):
     assert redact(text) == f"POST by {SCRUBBED} ({SCRUBBED}) with {SCRUBBED}"
 
 
+def test_redact_hides_the_token_of_every_calendar_feed_url():
+    text = (
+        "GET https://fanfaron.app/api/calendar/user/AbC_d-1.ics "
+        "webcal://fanfaron.app/api/calendar/user/AbC_d-1/confirmed.ics "
+        "/api/calendar/fanfare/XyZ9.ics?x=1 /api/calendar/public/Pub-2.ics"
+    )
+    assert redact(text) == (
+        f"GET https://fanfaron.app/api/calendar/user/{SCRUBBED}.ics "
+        f"webcal://fanfaron.app/api/calendar/user/{SCRUBBED}/confirmed.ics "
+        f"/api/calendar/fanfare/{SCRUBBED}.ics?x=1 /api/calendar/public/{SCRUBBED}.ics"
+    )
+
+
 def _frame(module, **variables):
     return {"module": module, "vars": variables}
 
