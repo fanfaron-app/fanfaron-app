@@ -22,6 +22,7 @@ from fanfaron.observability import (
     model_repr,
     redact,
     scrub_event,
+    scrub_span,
     secret_values,
 )
 
@@ -119,24 +120,31 @@ def test_init_sentry_with_dsn(monkeypatch):
     assert captured["dsn"].startswith("https://")
     assert captured["environment"] == "production"
     assert captured["release"] == "b42fe1e7"
-    assert captured["send_default_pii"] is False
+    assert captured["data_collection"]["user_info"] is False
 
 
 def test_init_sentry_installs_every_scrubbing_layer(monkeypatch):
-    """`send_default_pii=False` covers cookies and the client IP, nothing more."""
+    """The SDK collects more than we send: each layer narrows it."""
     monkeypatch.setattr(settings, "sentry_dsn", "https://x@o1.ingest.sentry.io/1")
     captured: dict = {}
     monkeypatch.setattr(
         observability.sentry_sdk, "init", lambda **kw: captured.update(kw)
     )
     init_sentry()
-    scrubber = captured["event_scrubber"]
-    assert scrubber.recursive is True
-    assert {"code", "identifier", "password"} <= set(scrubber.denylist)
+    collection = captured["data_collection"]
+    # Outgoing bodies would carry an SMS: a phone number and a login code.
+    assert collection["http_bodies"] == ["incoming_request"]
+    assert collection["queues"] is False
+    assert collection["database_query_data"] is False
+    assert collection["stack_frame_variables"] == {"mode": "denylist"}
+    assert collection["cookies"] == {"mode": "off"}
+    assert captured["attach_stacktrace"] is False
+    # SDK 3 no longer enables it by itself: logged errors would be lost.
+    assert [type(i) for i in captured["integrations"]] == [LoggingIntegration]
     assert captured["custom_repr"] is model_repr
-    # A transaction goes through a hook of its own, and none is sampled today.
+    # A span goes through a hook of its own, and none is sampled today.
     assert captured["before_send"] is scrub_event
-    assert captured["before_send_transaction"] is scrub_event
+    assert captured["before_send_span"] is scrub_span
 
 
 @pytest.fixture(autouse=True)
@@ -233,6 +241,60 @@ def test_scrub_event_survives_an_event_without_frames():
     }
 
 
+def test_scrub_event_hides_denied_names_at_any_depth(monkeypatch):
+    """SDK 3 filters the top-level locals only, and by substring."""
+    for name in observability._SECRET_SETTINGS:
+        monkeypatch.setattr(settings, name, "")
+    event = {
+        "request": {"data": {"identifier": "x", "nested": {"Password": "p"}}},
+        "extra": {"status_code": 403, "items": [{"code": "4839"}]},
+    }
+    scrubbed = scrub_event(event, {})
+    assert scrubbed["request"]["data"] == {
+        "identifier": SCRUBBED,
+        "nested": {"Password": SCRUBBED},
+    }
+    assert scrubbed["extra"] == {"status_code": 403, "items": [{"code": SCRUBBED}]}
+
+
+def test_scrub_span_hides_names_and_values(monkeypatch):
+    for name in observability._SECRET_SETTINGS:
+        monkeypatch.setattr(settings, name, "")
+    span = {
+        "name": "GET /invite?to=jean@example.org",
+        "attributes": {"token": "abcdef", "http.request.method": "GET"},
+    }
+    scrubbed = scrub_span(span, {})  # type: ignore[arg-type]
+    assert scrubbed["name"] == f"GET /invite?to={SCRUBBED}"
+    assert scrubbed["attributes"] == {
+        "token": SCRUBBED,
+        "http.request.method": "GET",
+    }
+
+
+def test_scrub_span_hides_names_inside_a_request_body(monkeypatch):
+    """SDK 3 puts the body of a sampled request on its span as one JSON text."""
+    for name in observability._SECRET_SETTINGS:
+        monkeypatch.setattr(settings, name, "")
+    body = json.dumps({"identifier": "+33612345678", "code": "483920", "n": 2})
+    span = {
+        "name": "POST /api/auth/verify",
+        "attributes": {
+            "http.request.body.data": body,
+            "note": "{not json",
+            "count": 3,
+        },
+    }
+    attributes = scrub_span(span, {})["attributes"]  # type: ignore[arg-type,typeddict-item]
+    assert json.loads(attributes["http.request.body.data"]) == {
+        "identifier": SCRUBBED,
+        "code": SCRUBBED,
+        "n": 2,
+    }
+    assert attributes["note"] == "{not json"
+    assert attributes["count"] == 3
+
+
 def test_scrub_event_walks_nested_structures_and_keeps_scalars(monkeypatch):
     for name in observability._SECRET_SETTINGS:
         monkeypatch.setattr(settings, name, "")
@@ -275,11 +337,11 @@ def sentry_events(monkeypatch):
     real_init(
         **captured,
         transport=_CaptureTransport(events),
-        # Framework integrations patch globally and take no part in the scrubbing;
-        # the logging one does carry events, and is what the services rely on.
+        # Framework integrations patch globally and take no part in the
+        # scrubbing. The logging one comes from init_sentry: it carries events,
+        # and the services rely on it.
         default_integrations=False,
         auto_enabling_integrations=False,
-        integrations=[LoggingIntegration()],
     )
     yield events
     real_init(dsn="")
@@ -338,3 +400,8 @@ def test_a_log_message_naming_a_recipient_is_scrubbed_too(sentry_events, monkeyp
     payload = json.dumps(sentry_events)
     assert "jean@example.org" not in payload
     assert "Failed to send email to [Filtered]" in payload
+
+
+def test_a_warning_does_not_become_an_event(sentry_events):
+    logging.getLogger("fanfaron.test").warning("Retrying the delivery")
+    assert sentry_events == []

@@ -19,10 +19,10 @@ from typing import TYPE_CHECKING, Any, cast
 
 import sentry_sdk
 from pydantic import BaseModel
-from sentry_sdk.scrubber import DEFAULT_DENYLIST, EventScrubber
+from sentry_sdk.integrations.logging import LoggingIntegration
 
 if TYPE_CHECKING:
-    from sentry_sdk.types import Event, Hint
+    from sentry_sdk.types import DataCollectionUserOptions, Event, Hint, SpanJSON
 
 from fanfaron.config import settings
 
@@ -88,19 +88,33 @@ def configure_logging(*, with_handlers: bool = True) -> None:
 
 SCRUBBED = "[Filtered]"
 
-# `send_default_pii=False` is not the privacy switch it reads as: it drops
-# cookies, the user context and the client IP, and nothing else. Local variables
-# are attached to every error event by default, request bodies too, and the SDK
-# stopped truncating values in 2.61. Keeping the locals — they are what makes a
-# stack trace worth reading — therefore means scrubbing them on purpose: by name
-# (1), by frame (2) and by value (3), plus `model_repr` below for the fields a
-# model prints when a name tells nothing.
+# The SDK collects a lot by default: local variables on every error event,
+# request bodies, file paths, the user. Keeping the locals — they are what makes
+# a stack trace worth reading — therefore means scrubbing them on purpose: by
+# name (1), by frame (2) and by value (3), plus `model_repr` below for the
+# fields a model prints when a name tells nothing.
 
-# 1. Names the SDK denylist does not know. It matches keys exactly, so these
-# reach frame locals and JSON request bodies alike, but never what a value holds.
-# Model instances are left out on purpose: they are handled by `model_repr`
-# below, which keeps the class and the id rather than dropping the variable.
-_EXTRA_DENYLIST = ["code", "raw", "to_sign", "identifier", "iban"]
+# 1. Names whose value never leaves the process, wherever they appear in an
+# event: frame locals, request bodies, nested dicts. Compared in lower case, and
+# as whole keys, so `code` hides a login code without hiding `status_code`.
+# Up to `remote_addr`, these are the two lists of the SDK 2 scrubber, which SDK
+# 3 removed. Model instances are left out on purpose: they are handled by
+# `model_repr` below, which keeps the class and the id rather than dropping the
+# variable.
+_DENYLIST = frozenset(
+    name.lower()
+    for name in (
+        *("password", "passwd", "secret", "api_key", "apikey", "auth"),
+        *("credentials", "mysql_pwd", "privatekey", "private_key", "token"),
+        *("session", "csrftoken", "sessionid", "x_csrftoken", "set_cookie"),
+        *("cookie", "authorization", "proxy-authorization", "x_api_key"),
+        *("aiohttp_session", "connect.sid", "csrf_token", "csrf", "_csrf"),
+        *("_csrf_token", "PHPSESSID", "_session", "symfony", "user_session"),
+        *("_xsrf", "XSRF-TOKEN"),
+        *("x_forwarded_for", "x_real_ip", "ip_address", "remote_addr"),
+        *("code", "raw", "to_sign", "identifier", "iban"),
+    )
+)
 
 # 2. Frames whose locals hold a credential or a login code under names far too
 # common to deny globally: `body`, `message`, `headers`, `info`.
@@ -181,6 +195,20 @@ def _drop_secret_frame_locals(event: dict[str, Any]) -> None:
             frame.pop("vars", None)
 
 
+def _deny_names(node: Any) -> Any:
+    """Rebuild a serialized payload with the value of every denied key hidden."""
+    if isinstance(node, dict):
+        return {
+            key: SCRUBBED
+            if isinstance(key, str) and key.lower() in _DENYLIST
+            else _deny_names(value)
+            for key, value in node.items()
+        }
+    if isinstance(node, list):
+        return [_deny_names(value) for value in node]
+    return node
+
+
 def _map_strings(node: Any, replace: Callable[[str], str]) -> Any:
     """Rebuild a serialized payload with every string passed through `replace`."""
     if isinstance(node, str):
@@ -196,20 +224,62 @@ def scrub_event(event: "Event", _hint: "Hint") -> "Event":
     """Last pass before an event leaves the process.
 
     Sentry serializes the payload before calling this, so every value here is a
-    primitive. Substring replacement therefore reaches what the name-based
-    scrubber cannot: third-party frames, exception messages, log records.
+    primitive. Substring replacement therefore reaches what names cannot:
+    third-party frames, exception messages, log records.
     """
     payload = cast(dict[str, Any], event)
     _drop_secret_frame_locals(payload)
-    return cast("Event", _map_strings(payload, redact))
+    return cast("Event", _map_strings(_deny_names(payload), redact))
+
+
+def _deny_names_in_json(value: object) -> object:
+    """A JSON text with the value of every denied key hidden. Anything else
+    is returned as is."""
+    if not isinstance(value, str) or not value.startswith(("{", "[")):
+        return value
+    try:
+        parsed = json.loads(value)
+    except ValueError:
+        return value
+    return json.dumps(_deny_names(parsed))
+
+
+def scrub_span(span: "SpanJSON", _hint: "Hint") -> "SpanJSON":
+    """The same pass for a span: its name and attributes can carry a value.
+
+    A request body reaches a span as one JSON text, `http.request.body.data`,
+    where the names are inside the string.
+    """
+    payload = cast(dict[str, Any], _deny_names(span))
+    payload["attributes"] = {
+        key: _deny_names_in_json(value)
+        for key, value in (payload.get("attributes") or {}).items()
+    }
+    return cast("SpanJSON", _map_strings(payload, redact))
+
+
+# What the SDK may collect. Its defaults include the user, the bodies of
+# outgoing requests (an SMS to OVH carries a phone number and a login code), SQL
+# parameters and Dramatiq messages. The header and query terms are the ones the
+# SDK lists to match its former `send_default_pii=False`. SDK 2 sent no cookie.
+_CLIENT_TERMS = ["forwarded", "-ip", "remote-", "via", "-user"]
+DATA_COLLECTION: "DataCollectionUserOptions" = {
+    "user_info": False,
+    "http_bodies": ["incoming_request"],
+    "database_query_data": False,
+    "queues": False,
+    "stack_frame_variables": {"mode": "denylist"},
+    "http_headers": {"request": {"mode": "denylist", "terms": _CLIENT_TERMS}},
+    "cookies": {"mode": "off"},
+    "url_query_params": {"mode": "denylist", "terms": _CLIENT_TERMS},
+}
 
 
 def init_sentry() -> None:
     """Enable Sentry error tracking when a DSN is configured (prod/staging).
 
-    Both integrations we rely on hook in by patching at creation time, so this
-    must run before the FastAPI app is built and before the Dramatiq broker is.
-    The FastAPI and Dramatiq integrations auto-enable.
+    The FastAPI integration hooks in by patching at creation time, so this must
+    run before the app is built. It auto-enables; the logging one does not.
     """
     if not settings.sentry_dsn:
         return
@@ -218,13 +288,15 @@ def init_sentry() -> None:
         environment=settings.sentry_environment or None,
         release=settings.fanfaron_version or None,
         traces_sample_rate=settings.sentry_traces_sample_rate,
-        send_default_pii=False,
-        event_scrubber=EventScrubber(
-            denylist=DEFAULT_DENYLIST + _EXTRA_DENYLIST, recursive=True
-        ),
+        data_collection=DATA_COLLECTION,
+        # SDK 3 attaches a stack trace, with its locals, to every message.
+        attach_stacktrace=False,
+        # Errors logged at ERROR become events, as SDK 2 did by default. The
+        # records are not sent as Sentry logs: `level=None`.
+        integrations=[LoggingIntegration(level=None, event_level=logging.ERROR)],
         custom_repr=model_repr,
-        # Transactions go through a hook of their own. None are sampled today,
-        # and raising traces_sample_rate must not quietly bypass the scrubbing.
+        # Spans go through a hook of their own. None are sampled today, and
+        # raising traces_sample_rate must not quietly bypass the scrubbing.
         before_send=scrub_event,
-        before_send_transaction=scrub_event,
+        before_send_span=scrub_span,
     )
