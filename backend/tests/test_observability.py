@@ -3,10 +3,14 @@ import json
 import logging.config
 from datetime import UTC, datetime
 
+import dramatiq
 import pytest
 import sentry_sdk
+from dramatiq.brokers.stub import StubBroker
+from dramatiq.middleware import AsyncIO
 from pydantic import BaseModel
 from sentry_sdk.envelope import Envelope
+from sentry_sdk.integrations.dramatiq import DramatiqIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 from sentry_sdk.transport import Transport
 
@@ -139,8 +143,11 @@ def test_init_sentry_installs_every_scrubbing_layer(monkeypatch):
     assert collection["stack_frame_variables"] == {"mode": "denylist"}
     assert collection["cookies"] == {"mode": "off"}
     assert captured["attach_stacktrace"] is False
-    # SDK 3 no longer enables it by itself: logged errors would be lost.
-    assert [type(i) for i in captured["integrations"]] == [LoggingIntegration]
+    # SDK 3 enables neither: logged errors and failed tasks would be lost.
+    assert [type(i) for i in captured["integrations"]] == [
+        LoggingIntegration,
+        DramatiqIntegration,
+    ]
     assert captured["custom_repr"] is model_repr
     # A span goes through a hook of its own, and none is sampled today.
     assert captured["before_send"] is scrub_event
@@ -405,3 +412,38 @@ def test_a_log_message_naming_a_recipient_is_scrubbed_too(sentry_events, monkeyp
 def test_a_warning_does_not_become_an_event(sentry_events):
     logging.getLogger("fanfaron.test").warning("Retrying the delivery")
     assert sentry_events == []
+
+
+def test_a_failed_task_is_one_event_named_after_its_actor(sentry_events):
+    """The worker logs a failed task with its arguments in the text. The
+    integration's event takes the place of that log, and Dramatiq's own frames
+    keep no locals: they hold the message and its arguments."""
+    broker = StubBroker()
+    broker.add_middleware(AsyncIO())
+    broker.emit_after("process_boot")
+
+    @dramatiq.actor(broker=broker, max_retries=0)
+    async def notify_left(name: str) -> None:
+        raise RuntimeError("push refused")
+
+    notify_left.send("Jean Dupont")
+    worker = dramatiq.Worker(broker, worker_timeout=50)
+    worker.start()
+    broker.join(notify_left.queue_name, fail_fast=False)
+    worker.join()
+    worker.stop()
+
+    [event] = sentry_events
+    assert event["exception"]["values"][0]["mechanism"]["type"] == "dramatiq"
+    assert event["transaction"] == "notify_left"
+    # The worker's log line, "Failed to process message notify_left('Jean
+    # Dupont')", is not the event.
+    assert "logentry" not in event
+    frames = event["exception"]["values"][0]["stacktrace"]["frames"]
+    dramatiq_frames = [f for f in frames if f["module"].startswith("dramatiq.")]
+    assert {f["module"] for f in dramatiq_frames} >= {
+        "dramatiq.worker",
+        "dramatiq.actor",
+        "dramatiq.asyncio",
+    }
+    assert "Jean Dupont" not in json.dumps(dramatiq_frames)

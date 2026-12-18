@@ -54,7 +54,7 @@ logger = logging.getLogger(__name__)
 # The `dramatiq` and `periodiq` CLIs load this module, not `main`, so this is
 # where the worker and the scheduler get their observability. Handlers are left
 # to the Dramatiq CLI, and Sentry must be initialised before the broker exists:
-# its (auto-enabled) integration hooks in when the broker is created.
+# its Dramatiq integration hooks in when the broker is created.
 configure_logging(with_handlers=False)
 init_sentry()
 

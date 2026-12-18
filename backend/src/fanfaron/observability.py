@@ -19,7 +19,8 @@ from typing import TYPE_CHECKING, Any, cast
 
 import sentry_sdk
 from pydantic import BaseModel
-from sentry_sdk.integrations.logging import LoggingIntegration
+from sentry_sdk.integrations.dramatiq import DramatiqIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration, ignore_logger_for_events
 
 if TYPE_CHECKING:
     from sentry_sdk.types import DataCollectionUserOptions, Event, Hint, SpanJSON
@@ -117,8 +118,12 @@ _DENYLIST = frozenset(
 )
 
 # 2. Frames whose locals hold a credential or a login code under names far too
-# common to deny globally: `body`, `message`, `headers`, `info`.
+# common to deny globally: `body`, `message`, `headers`, `info`. Dramatiq's own
+# frames hold the failed task's message and arguments, names included.
 _SECRET_MODULES = (
+    "dramatiq.actor",
+    "dramatiq.asyncio",
+    "dramatiq.worker",
     "fanfaron.services.email",
     "fanfaron.services.notifications",
     "fanfaron.services.otp",
@@ -275,14 +280,23 @@ DATA_COLLECTION: "DataCollectionUserOptions" = {
 }
 
 
+# The logger a Dramatiq worker thread reports a failed message under.
+_DRAMATIQ_WORKER_LOGGER = "dramatiq.worker.WorkerThread"
+
+
 def init_sentry() -> None:
     """Enable Sentry error tracking when a DSN is configured (prod/staging).
 
     The FastAPI integration hooks in by patching at creation time, so this must
-    run before the app is built. It auto-enables; the logging one does not.
+    run before the app is built. It auto-enables; the logging and Dramatiq ones
+    do not. The Dramatiq one adds its middleware when a broker is created.
     """
     if not settings.sentry_dsn:
         return
+    # A failed task is reported by the Dramatiq integration, under its actor's
+    # name. The worker also logs it, with the task's arguments in the text:
+    # that log would come first and take the event's place.
+    ignore_logger_for_events(_DRAMATIQ_WORKER_LOGGER)
     sentry_sdk.init(
         dsn=settings.sentry_dsn,
         environment=settings.sentry_environment or None,
@@ -293,7 +307,10 @@ def init_sentry() -> None:
         attach_stacktrace=False,
         # Errors logged at ERROR become events, as SDK 2 did by default. The
         # records are not sent as Sentry logs: `level=None`.
-        integrations=[LoggingIntegration(level=None, event_level=logging.ERROR)],
+        integrations=[
+            LoggingIntegration(level=None, event_level=logging.ERROR),
+            DramatiqIntegration(),
+        ],
         custom_repr=model_repr,
         # Spans go through a hook of their own. None are sampled today, and
         # raising traces_sample_rate must not quietly bypass the scrubbing.
