@@ -121,8 +121,11 @@ const fileUpload = useFileUpload(() => ({
     maxFiles,
     disabled: busy,
     onFileAccept: (details) => {
-        void accepted(details.files);
+        // Clearing calls back with no files. It must come first: Zag ignores
+        // it once the dropzone is disabled, which preparing the files does.
+        if (details.files.length === 0) return;
         fileUpload().clearFiles();
+        void accepted(details.files);
     },
     onFileReject: (details) => {
         rejectError = describeReject(details.files);
@@ -138,8 +141,9 @@ const cameraUpload = useFileUpload(() => ({
     capture: 'environment',
     disabled: busy,
     onFileAccept: (details) => {
-        void accepted(details.files);
+        if (details.files.length === 0) return;
         cameraUpload().clearFiles();
+        void accepted(details.files);
     },
     onFileReject: (details) => {
         rejectError = describeReject(details.files);
