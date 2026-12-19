@@ -1410,6 +1410,7 @@
     "apiError_fileTypeNotAllowed": "{name}: este tipo de archivo no está permitido.",
     "apiError_pdfRequired": "{name} no es un archivo PDF.",
     "apiError_tooManyAttachments": "{max} archivos adjuntos como máximo.",
+    "apiError_storageQuotaExceeded": "El almacenamiento de la banda está lleno ({quota_gb} GB). Borra archivos que ya no hagan falta.",
     "apiError_tooManyArrangers": "{max} arreglistas como máximo.",
     "apiError_tooManyParts": "{max} particellas como máximo.",
     "apiError_partNeedsInstrument": "Cada particella debe estar asignada al menos a un instrumento.",

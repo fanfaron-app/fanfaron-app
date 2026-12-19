@@ -55,6 +55,7 @@ from fanfaron.services.attachments import AttachmentResponse, read_valid_files
 from fanfaron.services.held_notifications import hold, hold_change, release
 from fanfaron.services.search import title_matches
 from fanfaron.services.storage import private_files, window_start
+from fanfaron.services.storage_quota import ensure_room, received
 from fanfaron.services.thumbnails import remove as remove_thumbnail
 from fanfaron.services.thumbnails import thumbnail_url
 from fanfaron.services.visibility import visible_avatar, visible_name
@@ -684,6 +685,7 @@ async def _save_attachments(
                 filename=filename,
                 original_name=original_name or "attachment",
                 content_type=ctype,
+                size=len(data),
             )
         )
 
@@ -1063,6 +1065,7 @@ async def create_piece(
     await _add_instrument_kinds(session, fanfare.id, metas, instruments_by_id)
     file_contents = await _read_valid_files(body.files)
     attachment_contents = await _read_valid_attachments(body.attachments)
+    await ensure_room(session, fanfare.id, received(file_contents, attachment_contents))
 
     piece = Piece(
         id=piece_id,
@@ -1203,6 +1206,13 @@ async def edit_piece(
 
     file_contents = await _read_valid_files(body.files)
     attachment_contents = await _read_valid_attachments(body.attachments)
+    await ensure_room(
+        session,
+        fanfare.id,
+        received(file_contents, attachment_contents),
+        freed=sum(parts_by_id[i].size for i in remove_ids)
+        + sum(attachments_by_id[i].size for i in remove_att_ids),
+    )
 
     for part in piece.parts:
         if part.id in remove_ids:

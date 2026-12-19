@@ -47,6 +47,7 @@ from fanfaron.services.attachments import (
 from fanfaron.services.held_notifications import hold
 from fanfaron.services.roster import has_left
 from fanfaron.services.storage import private_files
+from fanfaron.services.storage_quota import ensure_room, received
 from fanfaron.services.thumbnails import remove as remove_thumbnail
 from fanfaron.services.visibility import visible_identity, visible_name
 from fanfaron.tasks import schedule_held, schedule_thumbnail
@@ -207,6 +208,7 @@ async def _save_attachments(
             filename=filename,
             original_name=original_name or "attachment",
             content_type=ctype,
+            size=len(data),
         )
         session.add(attachment)
         created.append(attachment)
@@ -431,6 +433,7 @@ async def create_announcement(
         )
 
     file_contents = await read_valid_files(body.files, ALLOWED_ATTACHMENT_TYPES)
+    await ensure_room(session, fanfare.id, received(file_contents))
 
     announcement = Announcement(
         fanfare_id=fanfare.id,
@@ -505,6 +508,12 @@ async def update_announcement(
             params={"max": MAX_ATTACHMENTS},
         )
     file_contents = await read_valid_files(body.files, ALLOWED_ATTACHMENT_TYPES)
+    await ensure_room(
+        session,
+        fanfare.id,
+        received(file_contents),
+        freed=sum(a.size for a in announcement.attachments if a.id in remove_ids),
+    )
 
     for att in announcement.attachments:
         if att.id in remove_ids:

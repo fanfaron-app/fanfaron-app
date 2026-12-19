@@ -5682,6 +5682,49 @@ async def test_add_event_attachments(
 
 
 @pytest.mark.asyncio
+async def test_add_event_attachments_record_their_size(
+    test_client: AsyncClient,
+    async_session: AsyncSession,
+    fake_redis,
+    private_storage_dir,
+):
+    """Each stored file keeps its size, which the band's quota counts."""
+    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+
+    response = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
+        files=[("files", ("contract.pdf", BytesIO(files.PDF), "application/pdf"))],
+    )
+
+    assert response.status_code == 201
+    stored = (await async_session.execute(select(EventAttachment))).scalar_one()
+    assert stored.size == len(files.PDF)
+
+
+@pytest.mark.asyncio
+async def test_add_event_attachments_past_the_storage_quota(
+    test_client: AsyncClient,
+    async_session: AsyncSession,
+    fake_redis,
+    private_storage_dir,
+    monkeypatch,
+):
+    """A file that would take the band past its quota is refused, and nothing
+    is stored."""
+    monkeypatch.setattr(settings, "band_storage_quota", len(files.PDF) - 1)
+    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+
+    response = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
+        files=[("files", ("contract.pdf", BytesIO(files.PDF), "application/pdf"))],
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "storage_quota_exceeded"
+    assert not list(private_storage_dir.iterdir())
+
+
+@pytest.mark.asyncio
 async def test_add_event_attachments_clean_the_uploader_s_name(
     test_client: AsyncClient,
     async_session: AsyncSession,

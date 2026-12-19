@@ -1398,6 +1398,7 @@
     "apiError_fileTypeNotAllowed": "{name}: questo tipo di file non è consentito.",
     "apiError_pdfRequired": "{name} non è un file PDF.",
     "apiError_tooManyAttachments": "Al massimo {max} allegati.",
+    "apiError_storageQuotaExceeded": "Lo spazio della banda è pieno ({quota_gb} GB). Elimina i file che non le servono più.",
     "apiError_tooManyArrangers": "Al massimo {max} arrangiatori.",
     "apiError_tooManyParts": "Al massimo {max} parti.",
     "apiError_partNeedsInstrument": "Ogni parte deve essere associata ad almeno uno strumento.",

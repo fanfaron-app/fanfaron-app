@@ -33,6 +33,8 @@ from tests.factories import (
     InvitationFactory,
     MusicianFactory,
     OTPCodeFactory,
+    PartFactory,
+    PieceFactory,
     UserFactory,
 )
 
@@ -97,6 +99,7 @@ async def test_an_empty_home_says_nothing_waits(client):
     assert "Demo bands" in response.text
     assert "Bands with cover" not in response.text
     assert "Search results" not in response.text
+    assert "No band stores a file." in response.text
 
 
 async def test_the_home_lists_what_waits_for_the_team(
@@ -396,3 +399,33 @@ async def test_a_list_with_no_searchable_column_searches_by_id(session_maker):
         assert list(by_text.scalars()) == []
     assert MusicianAdmin().search_placeholder() == "ID"
     assert ClientVersionAdmin.column_searchable_list == []
+
+
+async def test_the_home_shows_what_the_bands_store(client, session_maker, monkeypatch):
+    """The largest bands, with their files, their size and their share of the
+    quota, flagged once nearly full; then the total."""
+    monkeypatch.setattr(settings, "band_storage_quota", 10 * 1024**2)
+    full = FanfareFactory(name="Brass Hoarders")
+    light = FanfareFactory(name="Light Brass")
+    full_piece = PieceFactory(fanfare_id=full.id)
+    light_piece = PieceFactory(fanfare_id=light.id)
+    await _add(
+        session_maker,
+        full,
+        light,
+        full_piece,
+        light_piece,
+        PartFactory(piece_id=full_piece.id, size=9 * 1024**2),
+        PartFactory(piece_id=light_piece.id, size=512),
+    )
+
+    response = await client.get("/admin/")
+
+    text = response.text
+    assert "Quota: 10 MB per band" in text
+    assert text.index("Brass Hoarders") < text.index("Light Brass")
+    assert "9 MB" in text
+    assert "90%" in text
+    assert "0.5 kB" in text
+    assert text.count("Nearly full") == 1
+    assert "9 MB in all, across 2 bands." in text

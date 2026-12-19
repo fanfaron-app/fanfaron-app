@@ -1398,6 +1398,7 @@
     "apiError_fileTypeNotAllowed": "{name} : ce type de fichier n’est pas accepté.",
     "apiError_pdfRequired": "{name} n’est pas un fichier PDF.",
     "apiError_tooManyAttachments": "{max} pièces jointes au maximum.",
+    "apiError_storageQuotaExceeded": "Le stockage de la fanfare est plein ({quota_gb} Go). Supprimez des fichiers dont elle n’a plus besoin.",
     "apiError_tooManyArrangers": "{max} arrangeurs au maximum.",
     "apiError_tooManyParts": "{max} parties au maximum.",
     "apiError_partNeedsInstrument": "Chaque partie doit viser au moins un instrument.",

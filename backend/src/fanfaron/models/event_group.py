@@ -81,6 +81,8 @@ class EventGroupAttachment(TimestampMixin, table=True):
     filename: str
     original_name: str
     content_type: str
+    # Counts toward the band's storage quota (services/storage_quota.py).
+    size: int = Field(default=0)
     position: int = Field(default=0)
 
     group: EventGroup = Relationship(back_populates="attachments")

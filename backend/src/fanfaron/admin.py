@@ -45,7 +45,9 @@ from fanfaron.admin_format import (
     days_ago,
     days_left,
     euros,
+    file_size,
     long_day,
+    percent,
 )
 from fanfaron.admin_labels import COLUMN_LABELS
 from fanfaron.backoffice_text import BackofficeError
@@ -140,6 +142,7 @@ from fanfaron.services.notification_samples import SAMPLES as NOTIFICATION_SAMPL
 from fanfaron.services.notifications import render_body
 from fanfaron.services.search import holds
 from fanfaron.services.storage import private_files
+from fanfaron.services.storage_quota import storage_overview
 from fanfaron.team_time import PARIS
 
 TEMPLATES_DIR = Path(__file__).parent / "admin_templates"
@@ -1704,6 +1707,7 @@ class FanfaronAdmin(Admin):
                 "billing": await billing_alerts(session, now),
                 "adoption": await adoption(session, now),
                 "builds": await seen_builds(session, now),
+                "storage": await storage_overview(session),
             }
         context["more_builds"] = len(context["builds"]) - BUILDS_SHOWN
         context["builds"] = context["builds"][:BUILDS_SHOWN]
@@ -1720,6 +1724,8 @@ class FanfaronAdmin(Admin):
             "days_left": days_left,
             "is_quiet": is_quiet,
             "euros": euros,
+            "file_size": file_size,
+            "percent": percent,
             "grace": GRACE,
         }
         return await self.templates.TemplateResponse(

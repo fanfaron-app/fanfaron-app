@@ -70,6 +70,7 @@ from fanfaron.services.event_groups import (
     require_group_editor,
 )
 from fanfaron.services.storage import private_files
+from fanfaron.services.storage_quota import ensure_room, received
 from fanfaron.services.thumbnails import remove as remove_thumbnail
 from fanfaron.tasks import schedule_thumbnail
 
@@ -599,6 +600,7 @@ async def add_group_attachments(
             params={"max": MAX_ATTACHMENTS},
         )
     contents = await read_valid_files(files, ALLOWED_ATTACHMENT_TYPES)
+    await ensure_room(session, fanfare.id, received(contents))
     # Every refusal first, then every write, as for an event's files.
     prepared = [
         (name, *await images.downscale(content, ctype, images.ATTACHMENT_MAX_EDGE))
@@ -617,6 +619,7 @@ async def add_group_attachments(
                 filename=filename,
                 original_name=original_name or "attachment",
                 content_type=ctype,
+                size=len(data),
                 position=start + offset,
             )
         )

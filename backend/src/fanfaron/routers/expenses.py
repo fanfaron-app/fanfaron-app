@@ -65,6 +65,7 @@ from fanfaron.services.held_notifications import hold
 from fanfaron.services.notifications import settlement
 from fanfaron.services.roster import has_left
 from fanfaron.services.storage import private_files
+from fanfaron.services.storage_quota import ensure_room, received
 from fanfaron.services.visibility import display_name, visible_avatar, visible_name
 from fanfaron.tasks import schedule_held, send_expenses_settled
 
@@ -412,6 +413,7 @@ async def _save_attachments(
                 filename=filename,
                 original_name=original_name or "attachment",
                 content_type=ctype,
+                size=len(data),
             )
         )
 
@@ -824,6 +826,7 @@ async def create_expense(
 
     # Validate files before saving anything
     file_contents = await read_valid_files(body.files, ALLOWED_ATTACHMENT_TYPES)
+    await ensure_room(session, fanfare.id, received(file_contents))
     category = await _resolve_category(session, fanfare.id, body.category_id)
 
     # Board members can submit on behalf of another musician
@@ -940,6 +943,12 @@ async def edit_expense(
             params={"max": MAX_ATTACHMENTS_PER_EXPENSE},
         )
     file_contents = await read_valid_files(body.files, ALLOWED_ATTACHMENT_TYPES)
+    await ensure_room(
+        session,
+        fanfare.id,
+        received(file_contents),
+        freed=sum(a.size for a in expense.attachments if a.id in remove_ids),
+    )
     # Left out by a client from before categories: the claim keeps its own.
     if body.category_id is not None:
         expense.category = await _resolve_category(

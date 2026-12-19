@@ -404,4 +404,37 @@
     </div>
   </div>
 </div>
+
+<div class="col-12">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Storage") }}</h3>
+      <span class="card-subtitle ms-auto">{{ _("Quota: %(quota)s per band", quota=file_size(storage.quota)) }}</span>
+    </div>
+    {% if storage.largest %}
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead><tr><th>{{ _("Band") }}</th><th>{{ _("Files") }}</th><th>{{ _("Used") }}</th><th>{{ _("Of the quota") }}</th></tr></thead>
+        <tbody>
+          {% for band in storage.largest %}
+          {% set share = band.used / storage.quota %}
+          <tr>
+            <td>{{ band_link(band.fanfare) }}</td>
+            <td>{{ band.files }}</td>
+            <td>{{ file_size(band.used) }}</td>
+            <td>{{ percent(share) }}{% if share >= 0.8 %}<span class="badge bg-red-lt ms-2">{{ _("Nearly full") }}</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="card-body text-secondary">{{ _("No band stores a file.") }}</div>
+    {% endif %}
+    <div class="card-footer text-secondary">
+      {{ ngettext("%(size)s in all, across %(num)d band.", "%(size)s in all, across %(num)d bands.", storage.bands, size=file_size(storage.total)) }}
+      {{ _("Not counting the demo bands.") }}
+    </div>
+  </div>
+</div>
 {% endblock %}

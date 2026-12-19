@@ -113,6 +113,7 @@ from fanfaron.services.playability import (
 )
 from fanfaron.services.roster import band_access_clauses, has_left, on_roster_clauses
 from fanfaron.services.storage import logo_url, private_files
+from fanfaron.services.storage_quota import ensure_room, received
 from fanfaron.services.thumbnails import remove as remove_thumbnail
 from fanfaron.services.visibility import (
     visible_diet,
@@ -2258,6 +2259,7 @@ async def _save_event_attachments(
             filename=filename,
             original_name=original_name or "attachment",
             content_type=ctype,
+            size=len(data),
             position=start_position + offset,
         )
         session.add(attachment)
@@ -2316,6 +2318,7 @@ async def add_event_attachments(
         )
 
     file_contents = await read_valid_files(files, ALLOWED_ATTACHMENT_TYPES)
+    await ensure_room(session, fanfare.id, received(file_contents))
     start = max((a.position for a in event.attachments), default=-1) + 1
     await _save_event_attachments(session, event.id, file_contents, start)
     await session.commit()

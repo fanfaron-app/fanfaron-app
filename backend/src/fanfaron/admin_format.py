@@ -1,4 +1,5 @@
-"""How the backoffice writes dates and durations, in the language it shows.
+"""How the backoffice writes dates, durations, amounts and sizes, in the
+language it shows.
 
 The language is sqladmin's, set for each request from the browser: French or
 English. Dates are in Paris time, where the team works.
@@ -7,6 +8,7 @@ English. Dates are in Paris time, where the team works.
 from datetime import date, datetime
 
 from babel import Locale, dates, numbers
+from babel.units import format_unit
 from sqladmin.i18n import get_locale, gettext, ngettext
 
 from fanfaron.team_time import PARIS
@@ -77,3 +79,25 @@ def days_left(moment: datetime, now: datetime) -> str:
 def euros(cents: int) -> str:
     """An amount in cents, in euros, such as “€10.00”."""
     return numbers.format_currency(cents / 100, "EUR", locale=get_locale())
+
+
+_UNITS = (
+    (1024**3, "digital-gigabyte"),
+    (1024**2, "digital-megabyte"),
+    (1024, "digital-kilobyte"),
+)
+
+
+def file_size(size: int) -> str:
+    """A size in bytes, such as “12.5 MB” or “1.2 GB”."""
+    step, unit = next(
+        ((step, unit) for step, unit in _UNITS if size >= step), _UNITS[-1]
+    )
+    return format_unit(
+        size / step, unit, length="short", format="#,##0.#", locale=get_locale()
+    )
+
+
+def percent(share: float) -> str:
+    """A share, such as “45%”."""
+    return numbers.format_percent(share, locale=get_locale())

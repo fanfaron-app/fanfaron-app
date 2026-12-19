@@ -99,6 +99,13 @@ msgstr[1] "%(section)s : utilisée par %(part)d sur %(num)d fanfares"
 msgstr[2] "%(section)s : utilisée par %(part)d sur %(num)d fanfares"
 
 #, python-format
+msgid "%(size)s in all, across %(num)d band."
+msgid_plural "%(size)s in all, across %(num)d bands."
+msgstr[0] "%(size)s en tout, pour %(num)d fanfare."
+msgstr[1] "%(size)s en tout, pour %(num)d fanfares."
+msgstr[2] "%(size)s en tout, pour %(num)d fanfares."
+
+#, python-format
 msgid "%(title)s, week by week from %(week)s: from %(first)d to %(last)s, at most %(most)d"
 msgstr "%(title)s, semaine par semaine depuis le %(week)s : de %(first)d à %(last)s, au plus %(most)d"
 
@@ -509,6 +516,9 @@ msgstr "Fanfare"
 msgid "Fanfares"
 msgstr "Fanfares"
 
+msgid "Files"
+msgstr "Fichiers"
+
 msgid "Find an account or a band"
 msgstr "Trouver un compte ou une fanfare"
 
@@ -728,6 +738,9 @@ msgstr "Nom"
 msgid "Name, e-mail or phone"
 msgstr "Nom, e-mail ou téléphone"
 
+msgid "Nearly full"
+msgstr "Presque plein"
+
 msgid "New accounts"
 msgstr "Nouveaux comptes"
 
@@ -776,6 +789,9 @@ msgstr "Aucun compte ni aucune fanfare ne correspond."
 msgid "No app seen in 30 days."
 msgstr "Aucune app vue en 30 jours."
 
+msgid "No band stores a file."
+msgstr "Aucune fanfare n’a de fichier."
+
 #, python-format
 msgid "No band was created, nobody could be invited. %(reasons)s"
 msgstr "Aucune fanfare n’a été créée, personne n’a pu être invité. %(reasons)s"
@@ -807,6 +823,9 @@ msgstr "Non annoncé"
 
 msgid "Not counted"
 msgstr "Non compté"
+
+msgid "Not counting the demo bands."
+msgstr "Sans compter les fanfares de démo."
 
 msgid "Not invited:"
 msgstr "Non invités :"
@@ -849,6 +868,9 @@ msgid_plural "Of %(num)d bands"
 msgstr[0] "Sur %(num)d fanfare"
 msgstr[1] "Sur %(num)d fanfares"
 msgstr[2] "Sur %(num)d fanfares"
+
+msgid "Of the quota"
+msgstr "Part du quota"
 
 msgid "Offer"
 msgstr "Offrir"
@@ -983,6 +1005,10 @@ msgstr "Notifications push"
 msgid "Quick actions"
 msgstr "Actions rapides"
 
+#, python-format
+msgid "Quota: %(quota)s per band"
+msgstr "Quota : %(quota)s par fanfare"
+
 msgid "Read a login code"
 msgstr "Lire un code de connexion"
 
@@ -1104,6 +1130,9 @@ msgstr "État"
 
 msgid "Status"
 msgstr "Statut"
+
+msgid "Storage"
+msgstr "Stockage"
 
 msgid "Subscription"
 msgstr "Abonnement"
@@ -1228,6 +1257,9 @@ msgstr "Entrez le prix en euros, par exemple 12 ou 12,50."
 
 msgid "Unknown action."
 msgstr "Action inconnue."
+
+msgid "Used"
+msgstr "Utilisé"
 
 msgid "Used in 30 days"
 msgstr "Utilisée en 30 jours"

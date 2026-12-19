@@ -50,6 +50,7 @@ class ErrorCode(StrEnum):
     FILE_TYPE_NOT_ALLOWED = "file_type_not_allowed"
     PDF_REQUIRED = "pdf_required"
     TOO_MANY_ATTACHMENTS = "too_many_attachments"
+    STORAGE_QUOTA_EXCEEDED = "storage_quota_exceeded"
 
     # Pieces, instruments, events, expenses
     TOO_MANY_ARRANGERS = "too_many_arrangers"

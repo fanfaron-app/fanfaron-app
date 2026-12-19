@@ -1,0 +1,141 @@
+"""How much a band stores, against the quota every band has."""
+
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from fastapi import status
+from sqlalchemy import Subquery, union_all
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import col, func, select
+
+from fanfaron.config import settings
+from fanfaron.errors import ApiError, ErrorCode
+from fanfaron.models import (
+    Announcement,
+    AnnouncementAttachment,
+    Event,
+    EventAttachment,
+    EventGroup,
+    EventGroupAttachment,
+    Expense,
+    ExpenseAttachment,
+    Fanfare,
+    Part,
+    Piece,
+    PieceAttachment,
+)
+
+GIB = 1024**3
+
+
+def _files() -> Subquery:
+    """Every stored file, as its band and its size."""
+    pairs: list[tuple[Any, Any, Any, Any]] = [
+        (Part, Piece, Part.piece_id, Piece.fanfare_id),
+        (PieceAttachment, Piece, PieceAttachment.piece_id, Piece.fanfare_id),
+        (EventAttachment, Event, EventAttachment.event_id, Event.fanfare_id),
+        (
+            EventGroupAttachment,
+            EventGroup,
+            EventGroupAttachment.group_id,
+            EventGroup.fanfare_id,
+        ),
+        (
+            AnnouncementAttachment,
+            Announcement,
+            AnnouncementAttachment.announcement_id,
+            Announcement.fanfare_id,
+        ),
+        (ExpenseAttachment, Expense, ExpenseAttachment.expense_id, Expense.fanfare_id),
+    ]
+    return union_all(
+        *(
+            select(col(band).label("fanfare_id"), col(file.size).label("size"))
+            .select_from(file)
+            .join(parent, col(parent.id) == col(link))
+            for file, parent, link, band in pairs
+        )
+    ).subquery()
+
+
+def received(*uploads: list[tuple[str, bytes, str]]) -> int:
+    """The bytes of validated uploads, as `read_valid_files` returns them."""
+    return sum(len(content) for files in uploads for _, content, _ in files)
+
+
+async def band_usage(session: AsyncSession, fanfare_id: UUID) -> int:
+    """The bytes a band stores."""
+    files = _files()
+    used = await session.scalar(
+        select(func.coalesce(func.sum(files.c.size), 0)).where(
+            files.c.fanfare_id == fanfare_id
+        )
+    )
+    return int(used or 0)
+
+
+async def ensure_room(
+    session: AsyncSession, fanfare_id: UUID, added: int, freed: int = 0
+) -> None:
+    """Refuse an upload that would take the band past its quota.
+
+    `freed` is what the same request removes. Two uploads at the same moment can
+    pass a little over the quota: each checks before the other is stored.
+    """
+    if added <= 0:
+        return
+    quota = settings.band_storage_quota
+    if await band_usage(session, fanfare_id) - freed + added <= quota:
+        return
+    raise ApiError(
+        status.HTTP_400_BAD_REQUEST,
+        ErrorCode.STORAGE_QUOTA_EXCEEDED,
+        "The band has no room left for these files",
+        params={"quota_gb": round(quota / GIB, 1)},
+    )
+
+
+@dataclass(frozen=True)
+class BandStorage:
+    """What one band stores."""
+
+    fanfare: Fanfare
+    files: int
+    used: int
+
+
+@dataclass(frozen=True)
+class StorageOverview:
+    """What the bands store, for the backoffice."""
+
+    largest: list[BandStorage]
+    """The bands that store the most, largest first."""
+    total: int
+    """The bytes all real bands store."""
+    bands: int
+    """How many real bands store at least one file."""
+    quota: int
+
+
+async def storage_overview(session: AsyncSession, shown: int = 10) -> StorageOverview:
+    """The bands that store the most, and what all of them store. Demo bands
+    are left out: they are rebuilt from the same seed files."""
+    files = _files()
+    used = func.coalesce(func.sum(files.c.size), 0)
+    rows = (
+        await session.execute(
+            select(Fanfare, func.count(), used)
+            .join(files, files.c.fanfare_id == Fanfare.id)
+            .where(col(Fanfare.demo_owner_id).is_(None))
+            .group_by(col(Fanfare.id))
+            .order_by(used.desc(), col(Fanfare.name))
+        )
+    ).all()
+    bands = [BandStorage(fanfare, count, int(size)) for fanfare, count, size in rows]
+    return StorageOverview(
+        largest=bands[:shown],
+        total=sum(band.used for band in bands),
+        bands=len(bands),
+        quota=settings.band_storage_quota,
+    )

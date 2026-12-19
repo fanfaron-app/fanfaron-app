@@ -1362,6 +1362,7 @@
     "apiError_fileTypeNotAllowed": "{name}: Dieser Dateityp ist nicht erlaubt.",
     "apiError_pdfRequired": "{name} ist keine PDF-Datei.",
     "apiError_tooManyAttachments": "Höchstens {max} Anhänge.",
+    "apiError_storageQuotaExceeded": "Der Speicher der Band ist voll ({quota_gb} GB). Lösche Dateien, die sie nicht mehr braucht.",
     "apiError_tooManyArrangers": "Höchstens {max} Arrangeure.",
     "apiError_tooManyParts": "Höchstens {max} Stimmen.",
     "apiError_partNeedsInstrument": "Jede Stimme muss mindestens einem Instrument zugeordnet sein.",

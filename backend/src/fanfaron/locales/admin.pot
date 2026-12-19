@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-19 12:16+0100\n"
+"POT-Creation-Date: 2026-12-19 12:47+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -86,6 +86,12 @@ msgstr ""
 #, python-format
 msgid "%(section)s: used by %(part)d of %(num)d band"
 msgid_plural "%(section)s: used by %(part)d of %(num)d bands"
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
+msgid "%(size)s in all, across %(num)d band."
+msgid_plural "%(size)s in all, across %(num)d bands."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -498,6 +504,9 @@ msgstr ""
 msgid "Fanfares"
 msgstr ""
 
+msgid "Files"
+msgstr ""
+
 msgid "Find an account or a band"
 msgstr ""
 
@@ -715,6 +724,9 @@ msgstr ""
 msgid "Name, e-mail or phone"
 msgstr ""
 
+msgid "Nearly full"
+msgstr ""
+
 msgid "New accounts"
 msgstr ""
 
@@ -763,6 +775,9 @@ msgstr ""
 msgid "No app seen in 30 days."
 msgstr ""
 
+msgid "No band stores a file."
+msgstr ""
+
 #, python-format
 msgid "No band was created, nobody could be invited. %(reasons)s"
 msgstr ""
@@ -793,6 +808,9 @@ msgid "Not announced"
 msgstr ""
 
 msgid "Not counted"
+msgstr ""
+
+msgid "Not counting the demo bands."
 msgstr ""
 
 msgid "Not invited:"
@@ -834,6 +852,9 @@ msgid "Of %(num)d band"
 msgid_plural "Of %(num)d bands"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "Of the quota"
+msgstr ""
 
 msgid "Offer"
 msgstr ""
@@ -966,6 +987,10 @@ msgstr ""
 msgid "Quick actions"
 msgstr ""
 
+#, python-format
+msgid "Quota: %(quota)s per band"
+msgstr ""
+
 msgid "Read a login code"
 msgstr ""
 
@@ -1086,6 +1111,9 @@ msgid "State"
 msgstr ""
 
 msgid "Status"
+msgstr ""
+
+msgid "Storage"
 msgstr ""
 
 msgid "Subscription"
@@ -1209,6 +1237,9 @@ msgid "Type the price in euros, such as 12 or 12.50."
 msgstr ""
 
 msgid "Unknown action."
+msgstr ""
+
+msgid "Used"
 msgstr ""
 
 msgid "Used in 30 days"

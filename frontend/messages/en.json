@@ -1362,6 +1362,7 @@
     "apiError_fileTypeNotAllowed": "{name}: this file type is not allowed.",
     "apiError_pdfRequired": "{name} is not a PDF file.",
     "apiError_tooManyAttachments": "At most {max} attachments.",
+    "apiError_storageQuotaExceeded": "The band's storage is full ({quota_gb} GB). Delete files it no longer needs.",
     "apiError_tooManyArrangers": "At most {max} arrangers.",
     "apiError_tooManyParts": "At most {max} parts.",
     "apiError_partNeedsInstrument": "Each part must target at least one instrument.",

@@ -238,6 +238,8 @@ class Settings(BaseSettings):
 
     # Uploads
     max_attachment_size: int = 10_485_760  # 10 MB
+    # What a band may store in all: its parts and every attachment.
+    band_storage_quota: int = 5 * 1024**3  # 5 GiB
 
     # Storage: "local" (dev/test — files on disk under UPLOADS_DIR) or "s3"
     # (prod — S3-compatible object storage, e.g. Garage).

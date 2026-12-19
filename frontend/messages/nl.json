@@ -1362,6 +1362,7 @@
     "apiError_fileTypeNotAllowed": "{name}: dit bestandstype is niet toegestaan.",
     "apiError_pdfRequired": "{name} is geen pdf-bestand.",
     "apiError_tooManyAttachments": "Maximaal {max} bijlagen.",
+    "apiError_storageQuotaExceeded": "De opslag van het orkest is vol ({quota_gb} GB). Verwijder bestanden die het niet meer nodig heeft.",
     "apiError_tooManyArrangers": "Maximaal {max} arrangeurs.",
     "apiError_tooManyParts": "Maximaal {max} partijen.",
     "apiError_partNeedsInstrument": "Elke partij moet voor minstens één instrument zijn.",

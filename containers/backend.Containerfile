@@ -25,11 +25,13 @@ COPY README.md ./
 # rather than copying the directory: the others seed a database with invented
 # people, and an image that carries them to production is an image where a
 # mistyped command does that. `generate_thumbnails` backfills what the upload
-# path draws by itself; `backfill_part_sizes` does the same for the size column
-# on rows that predate it; `move_uploads_to_private` is a one-off. All three are
-# meant to be run with `podman run --rm ... python scripts/<name>.py`.
+# path draws by itself; `backfill_part_sizes` and `backfill_attachment_sizes`
+# do the same for the size columns on rows that predate them;
+# `move_uploads_to_private` is a one-off. All are meant to be run with
+# `podman run --rm ... python scripts/<name>.py`.
 COPY scripts/generate_thumbnails.py scripts/backfill_part_sizes.py \
-     scripts/move_uploads_to_private.py ./scripts/
+     scripts/backfill_attachment_sizes.py scripts/move_uploads_to_private.py \
+     ./scripts/
 RUN uv sync --frozen --no-dev
 # The translations the server reads, compiled from the catalogs in src.
 RUN pybabel -q compile

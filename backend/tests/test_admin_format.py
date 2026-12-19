@@ -8,8 +8,10 @@ from fanfaron.admin_format import (
     day_and_time,
     days_ago,
     days_left,
+    file_size,
     long_day,
     month,
+    percent,
 )
 
 NOW = datetime(2026, 12, 3, 12, tzinfo=UTC)
@@ -82,3 +84,23 @@ def test_days_left(moment, text):
     """A coming moment in plain words, counted in Paris days as the date
     shown next to it."""
     assert days_left(moment, NOW) == text
+
+
+@pytest.mark.parametrize(
+    ("size", "shown"),
+    [
+        (0, "0 kB"),
+        (512, "0.5 kB"),
+        (12 * 1024**2 + 512 * 1024, "12.5 MB"),
+        (5 * 1024**3, "5 GB"),
+    ],
+)
+def test_file_size(size, shown):
+    """A size in the largest unit it reaches, to one decimal at most."""
+    assert file_size(size) == shown
+
+
+def test_file_size_and_percent_in_the_backoffice_language(german):
+    """Sizes and shares follow the backoffice's language."""
+    assert file_size(12 * 1024**2 + 512 * 1024) == "12,5 MB"
+    assert percent(0.9) == "90\u00a0%"

@@ -43,6 +43,8 @@ const MESSAGES = {
     pdf_required: (x) => m.apiError_pdfRequired({ name: fileName(x) }),
     too_many_attachments: (x) =>
         m.apiError_tooManyAttachments({ max: p(x, 'max') }),
+    storage_quota_exceeded: (x) =>
+        m.apiError_storageQuotaExceeded({ quota_gb: p(x, 'quota_gb') }),
     too_many_arrangers: (x) =>
         m.apiError_tooManyArrangers({ max: p(x, 'max') }),
     too_many_parts: (x) => m.apiError_tooManyParts({ max: p(x, 'max') }),

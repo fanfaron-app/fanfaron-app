@@ -1398,6 +1398,7 @@
     "apiError_fileTypeNotAllowed": "{name}: este tipo de ficheiro não é permitido.",
     "apiError_pdfRequired": "{name} não é um ficheiro PDF.",
     "apiError_tooManyAttachments": "No máximo {max} anexos.",
+    "apiError_storageQuotaExceeded": "O armazenamento da banda está cheio ({quota_gb} GB). Apague ficheiros que já não sejam necessários.",
     "apiError_tooManyArrangers": "No máximo {max} arranjadores.",
     "apiError_tooManyParts": "No máximo {max} partes.",
     "apiError_partNeedsInstrument": "Cada parte tem de se destinar a pelo menos um instrumento.",

@@ -1,0 +1,160 @@
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from fanfaron.config import settings
+from fanfaron.errors import ApiError, ErrorCode
+from fanfaron.models import (
+    AnnouncementAttachment,
+    EventAttachment,
+    EventGroup,
+    EventGroupAttachment,
+)
+from fanfaron.services.storage_quota import (
+    band_usage,
+    ensure_room,
+    received,
+    storage_overview,
+)
+from tests.factories import (
+    AnnouncementFactory,
+    EventFactory,
+    ExpenseAttachmentFactory,
+    ExpenseFactory,
+    FanfareFactory,
+    MusicianFactory,
+    PartFactory,
+    PieceAttachmentFactory,
+    PieceFactory,
+    UserFactory,
+)
+
+
+async def _band_with_files(session: AsyncSession, *sizes: int, **band):
+    """A band with one file of each kind, of the sizes given in turn."""
+    fanfare = FanfareFactory(**band)
+    user = UserFactory()
+    session.add_all([fanfare, user])
+    await session.flush()
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
+    session.add(musician)
+    await session.flush()
+    piece = PieceFactory(fanfare_id=fanfare.id)
+    event = EventFactory(fanfare_id=fanfare.id)
+    group = EventGroup(fanfare_id=fanfare.id, name="Carnival")
+    announcement = AnnouncementFactory(fanfare_id=fanfare.id, author_id=musician.id)
+    expense = ExpenseFactory(fanfare_id=fanfare.id, musician_id=musician.id)
+    session.add_all([piece, event, group, announcement, expense])
+    await session.flush()
+    part, piece_file, event_file, group_file, notice_file, receipt = sizes
+    session.add_all(
+        [
+            PartFactory(piece_id=piece.id, size=part),
+            PieceAttachmentFactory(piece_id=piece.id, size=piece_file),
+            EventAttachment(
+                event_id=event.id,
+                filename=f"event-{event.id}.pdf",
+                original_name="map.pdf",
+                content_type="application/pdf",
+                size=event_file,
+            ),
+            EventGroupAttachment(
+                group_id=group.id,
+                filename=f"group-{group.id}.pdf",
+                original_name="plan.pdf",
+                content_type="application/pdf",
+                size=group_file,
+            ),
+            AnnouncementAttachment(
+                announcement_id=announcement.id,
+                filename=f"announcement-{announcement.id}.pdf",
+                original_name="flyer.pdf",
+                content_type="application/pdf",
+                size=notice_file,
+            ),
+            ExpenseAttachmentFactory(expense_id=expense.id, size=receipt),
+        ]
+    )
+    await session.commit()
+    return fanfare
+
+
+async def test_a_band_stores_its_parts_and_every_attachment(async_session):
+    """The usage adds the parts and the five kinds of attachments of the band,
+    and nothing of another band."""
+    band = await _band_with_files(async_session, 1, 2, 4, 8, 16, 32)
+    await _band_with_files(async_session, 100, 100, 100, 100, 100, 100)
+
+    assert await band_usage(async_session, band.id) == 63
+
+
+async def test_a_band_without_files_stores_nothing(async_session):
+    """A band with no file stores zero bytes."""
+    band = FanfareFactory()
+    async_session.add(band)
+    await async_session.commit()
+
+    assert await band_usage(async_session, band.id) == 0
+
+
+def test_received_adds_the_bytes_of_every_upload():
+    """The bytes received are those of every validated file, in every list."""
+    parts = [("a.pdf", b"12345", "application/pdf")]
+    attachments = [("b.mp3", b"123", "audio/mpeg"), ("c.mp3", b"", "audio/mpeg")]
+
+    assert received(parts, attachments) == 8
+
+
+@pytest.mark.parametrize(
+    ("added", "freed"),
+    [(0, 0), (37, 0), (40, 3)],
+    ids=["nothing", "up to the quota", "room freed by the same request"],
+)
+async def test_an_upload_within_the_quota_passes(
+    async_session, monkeypatch, added, freed
+):
+    """An upload that keeps the band within its quota passes, counting what
+    the same request removes."""
+    monkeypatch.setattr(settings, "band_storage_quota", 100)
+    band = await _band_with_files(async_session, 1, 2, 4, 8, 16, 32)
+
+    await ensure_room(async_session, band.id, added, freed)
+
+
+async def test_an_upload_past_the_quota_is_refused(async_session, monkeypatch):
+    """An upload that would take the band past its quota is refused with a
+    stable code and the quota in gigabytes."""
+    monkeypatch.setattr(settings, "band_storage_quota", 5 * 1024**3)
+    band = await _band_with_files(async_session, 1, 2, 4, 8, 16, 32)
+
+    with pytest.raises(ApiError) as error:
+        await ensure_room(async_session, band.id, 5 * 1024**3)
+
+    assert error.value.code == ErrorCode.STORAGE_QUOTA_EXCEEDED
+    assert error.value.params == {"quota_gb": 5.0}
+
+
+async def test_the_overview_lists_the_largest_real_bands(async_session, monkeypatch):
+    """The backoffice sees the bands that store the most, largest first, with
+    their count of files, and the total of all real bands. A demo band and a
+    band without files are left out."""
+    monkeypatch.setattr(settings, "band_storage_quota", 1000)
+    small = await _band_with_files(async_session, 1, 1, 1, 1, 1, 1, name="Small")
+    large = await _band_with_files(async_session, 10, 10, 10, 10, 10, 10, name="Large")
+    middle = await _band_with_files(async_session, 5, 5, 5, 5, 5, 5, name="Middle")
+    owner = UserFactory()
+    async_session.add(owner)
+    await async_session.commit()
+    await _band_with_files(
+        async_session, 900, 0, 0, 0, 0, 0, name="Demo", demo_owner_id=owner.id
+    )
+    async_session.add(FanfareFactory(name="Empty"))
+    await async_session.commit()
+
+    overview = await storage_overview(async_session, shown=2)
+
+    assert [(b.fanfare.id, b.files, b.used) for b in overview.largest] == [
+        (large.id, 6, 60),
+        (middle.id, 6, 30),
+    ]
+    assert (overview.total, overview.bands, overview.quota) == (96, 3, 1000)
+    assert small.id not in {b.fanfare.id for b in overview.largest}
