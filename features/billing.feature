@@ -28,10 +28,11 @@ Feature: Band cover and read-only bands
 
   Rule: The native apps do not lead to a subscription
 
-    The app stores do not allow an app to send its users to pay elsewhere. The
-    Android app names the website in plain text, without a link. The iOS app
-    only says that the details went to the board. The website tells
-    the board how to reopen the band.
+    The app stores do not allow an app to send its users to pay elsewhere.
+    The Android and iOS apps say nothing of the subscription: no subscription
+    page, nothing in the settings, and a read-only band only says that the
+    details went to the board. The website tells the board how to reopen the
+    band.
 
     The legal pages of the native apps say nothing of the subscription either:
     not the free months and the read-only band of the terms of use, not the
@@ -75,8 +76,8 @@ Feature: Band cover and read-only bands
   Rule: A read-only band stays readable, but nobody can change it
 
     A banner says so on every page of the band. Members are told that its
-    subscription expired and that the board can renew it; the iOS app, which
-    says nothing of payment, only tells them to contact the board. On the website, the board is told how to reopen the band. Every
+    subscription expired and that the board can renew it; the native apps,
+    which say nothing of payment, only tell them to contact the board. On the website, the board is told how to reopen the band. Every
     control that would change the band is greyed out, and a tap on one says
     why. The invitation links are frozen. Each musician still manages what is
     theirs: profile, notifications, language, leaving the band. The board can

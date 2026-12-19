@@ -32,7 +32,6 @@ import {
     onItsWay,
     openCheckout,
     parseTotal,
-    paysHere,
     quoteOptions,
     RECENT_MS,
     type Rhythm,
@@ -66,8 +65,6 @@ const CHOOSE_AGAIN_S = 30;
 const slug = $derived(page.params.slug as string);
 const band = $derived(page.data.fanfare.name as string);
 const base = $derived(subscriptionHref(slug));
-// The Android app only shows where the subscription stands (+layout.ts).
-const web = paysHere();
 
 let waitingSince: number | null = null;
 let slow = $state(false);
@@ -103,9 +100,7 @@ function abandoned(checkout: Checkout | null): boolean {
 /** Whether a payment started on Mollie's page has no answer yet. */
 function waiting(billing: Billing | undefined): boolean {
     const checkout = recentCheckout(billing);
-    return (
-        web && !!checkout && onItsWay(checkout.status) && !abandoned(checkout)
-    );
+    return !!checkout && onItsWay(checkout.status) && !abandoned(checkout);
 }
 
 /** Whether the last payment of this kind failed, or was left, a moment
@@ -144,7 +139,6 @@ const billingQuery = createQuery(() => ({
 const billing = $derived(billingQuery.data);
 const invoicesQuery = createQuery(() => ({
     ...invoicesOptions(slug),
-    enabled: web,
 }));
 const invoices = $derived(invoicesQuery.data ?? []);
 // Mollie sends the invoices by e-mail: the person who pays needs an address.
@@ -197,7 +191,6 @@ const check = createMutation(() => ({
 $effect(() => {
     const checkout = recentCheckout(billing);
     if (
-        !web ||
         !checkout ||
         !onItsWay(checkout.status) ||
         asked === checkout.created_at
@@ -226,8 +219,7 @@ $effect(() => {
 $effect(() => () => chooseAgainWait.stop());
 
 const notCompleted = $derived(
-    web &&
-        subscription?.status === 'pending' &&
+    subscription?.status === 'pending' &&
         justFailed(checkout, ['verification', 'first']),
 );
 const cardChanging = $derived(
@@ -249,7 +241,7 @@ const amountDuePaying = $derived(
         waiting(billing) &&
         !dismissed,
 );
-const transferWaiting = $derived(web && !!billing && transferAwaited(billing));
+const transferWaiting = $derived(!!billing && transferAwaited(billing));
 // Covered with no end, by the team: nothing to pay.
 const nothingToPay = $derived(
     !!billing &&
@@ -258,8 +250,7 @@ const nothingToPay = $derived(
         billing.covered_until === null,
 );
 const offering = $derived(
-    web &&
-        !!billing &&
+    !!billing &&
         !nothingToPay &&
         !confirming &&
         (!subscription || subscription.status === 'pending'),
@@ -587,7 +578,7 @@ const rowClass =
 				{#if pastDue}
 					<div class="card preset-tonal-error p-3 space-y-3 text-sm" role="alert">
 						<div class="space-y-1">
-							{#if web && subscription.amount_due_cents !== null}
+							{#if subscription.amount_due_cents !== null}
 								<p class="font-semibold">{m.subscription_pastDue({ amount: formatPrice(subscription.amount_due_cents) })}</p>
 							{:else}
 								<p class="font-semibold">{m.subscription_pastDueNoAmount()}</p>
@@ -599,9 +590,7 @@ const rowClass =
 								<p>{m.subscription_amountDueRefused()}</p>
 							{/if}
 						</div>
-						{#if !web}
-							<p>{m.subscription_onWebsite()}</p>
-						{:else if amountDuePaying}
+						{#if amountDuePaying}
 							<p role="status">{m.subscription_paymentConfirming()}</p>
 						{:else if subscription.amount_due_cents !== null}
 							<button type="button" class="btn preset-filled-primary-500" use:offlineGuard onclick={() => act(payDue)} disabled={busy}>
@@ -626,11 +615,9 @@ const rowClass =
 							</p>
 							<p>{m.subscription_cancelledHint()}</p>
 						</div>
-						{#if web}
-							<button type="button" class="btn preset-filled-primary-500" use:offlineGuard onclick={() => act(resume)} disabled={busy}>
-								{m.subscription_resume()}
-							</button>
-						{/if}
+						<button type="button" class="btn preset-filled-primary-500" use:offlineGuard onclick={() => act(resume)} disabled={busy}>
+							{m.subscription_resume()}
+						</button>
 					</div>
 				{/if}
 
@@ -643,7 +630,7 @@ const rowClass =
 				<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
 					<dt class="text-surface-600-400">{m.subscription_plan()}</dt>
 					<dd>{subscription.rhythm === 'monthly' ? m.subscription_planMonthly() : m.subscription_planYearly()}</dd>
-					{#if web && subscription.next_support_cents > 0}
+					{#if subscription.next_support_cents > 0}
 						<dt class="text-surface-600-400">{m.subscription_amount()}</dt>
 						<dd>
 							{m.subscription_amountWithSupport({
@@ -655,10 +642,8 @@ const rowClass =
 					{#if !pastDue && !cancelled}
 						<dt class="text-surface-600-400">{m.subscription_nextPayment()}</dt>
 						<dd>
-							{web
-								? m.subscription_amountOn({ amount: formatPrice(subscription.next_payment_cents ?? subscription.amount_cents), date: formatDay(subscription.next_due_on, true) })
-								: formatDay(subscription.next_due_on, true)}
-							{#if web && subscription.later_amount_cents !== null && subscription.later_on}
+							{m.subscription_amountOn({ amount: formatPrice(subscription.next_payment_cents ?? subscription.amount_cents), date: formatDay(subscription.next_due_on, true) })}
+							{#if subscription.later_amount_cents !== null && subscription.later_on}
 								<span class="block text-surface-600-400">
 									{m.subscription_laterAmount({ amount: formatPrice(subscription.later_amount_cents), date: formatDay(subscription.later_on, true) })}
 								</span>
@@ -679,19 +664,15 @@ const rowClass =
 					{/if}
 				</dl>
 
-				{#if !web && !pastDue}
-					<p class="text-sm text-surface-700-300">{m.subscription_onWebsite()}</p>
-				{/if}
-
 				<!-- Seen by the board only, here: nothing else in the app shows it. -->
-				{#if web && subscription.next_support_cents > 0}
+				{#if subscription.next_support_cents > 0}
 					<p class="border-t border-surface-200-800 pt-3 text-sm text-surface-700-300">{m.subscription_thanks()}</p>
 				{/if}
 			</section>
 
 			<!-- The actions sit under the card, as rows of the settings. Cancelling,
 			     which cannot be undone, stands apart at the end. -->
-			{#if web && !pastDue && !cancelled}
+			{#if !pastDue && !cancelled}
 				<ul class="text-sm">
 					<li>
 						<button type="button" class={rowClass} use:offlineGuard onclick={() => act(changeCard)} disabled={busy}>
@@ -765,7 +746,7 @@ const rowClass =
 				<div class="card preset-filled-error-500 p-3 text-sm" role="alert">{error}</div>
 			{/if}
 
-			{#if web && (!cancelled || subscription.cancel_refunds)}
+			{#if !cancelled || subscription.cancel_refunds}
 				<ul class="text-sm">
 					<li>
 						<a href={`${base}/cancel`} class="{rowClass} text-error-700-300">
@@ -778,9 +759,6 @@ const rowClass =
 			{/if}
 		{:else if nothingToPay}
 			<p class="card preset-filled-surface-100-900 p-4 text-sm">{m.subscription_coveredNoEnd({ band })}</p>
-		{:else if !web}
-			{@render cover(billing)}
-			<p class="text-sm text-surface-700-300">{m.subscription_onWebsite()}</p>
 		{/if}
 
 		{#if offering}
@@ -906,7 +884,7 @@ const rowClass =
 			</form>
 		{/if}
 
-		{#if web && invoices.length > 0}
+		{#if invoices.length > 0}
 			<section class="space-y-1">
 				<h2 class="text-base font-semibold">{m.subscription_invoicesHeading()}</h2>
 				<ul class="text-sm">

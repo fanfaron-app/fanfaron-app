@@ -17,9 +17,9 @@ interface Props {
 const { band, slug, isBoard }: Props = $props();
 
 // The app stores do not let an app lead its users to pay elsewhere: the
-// Android app names the website without a link, the iOS app says nothing of
-// it. Only the website tells the board how to reopen the band.
-const platform = Capacitor.getPlatform();
+// native apps say nothing of it. Only the website tells the board how to
+// reopen the band.
+const native = Capacitor.isNativePlatform();
 
 // On the subscription page, the button would lead to the page shown.
 const onSubscriptionPage = $derived(
@@ -36,22 +36,20 @@ const onSubscriptionPage = $derived(
 		<Lock size={20} aria-hidden="true" class="shrink-0 text-surface-700-300" />
 		<p class="text-surface-700-300">
 			<strong class="font-semibold text-surface-950-50">{m.readOnly_bannerTitle({ band })}</strong>
-			<!-- The musicians learn why, and who can change it: on iOS, where the
-			     app says nothing of payment, only who to ask. -->
-			{#if !isBoard && platform === 'ios'}
-				{m.readOnly_bannerMemberIos()}
+			<!-- The musicians learn why, and who can change it: in the native
+			     apps, which say nothing of payment, only who to ask. -->
+			{#if !isBoard && native}
+				{m.readOnly_bannerMemberNative()}
 			{:else if !isBoard}
 				{m.readOnly_bannerMember()}
-			{:else if platform === 'android'}
-				{m.readOnly_bannerBoardAndroid()}
-			{:else if platform === 'ios'}
-				{m.readOnly_bannerBoardIos()}
+			{:else if native}
+				{m.readOnly_bannerBoardNative()}
 			{:else}
 				{m.readOnly_bannerBoardWeb()}
 			{/if}
 		</p>
 	</div>
-	{#if isBoard && platform === 'web' && !onSubscriptionPage}
+	{#if isBoard && !native && !onSubscriptionPage}
 		<a class="btn preset-filled-primary-500 self-start ml-8 medium:ml-0 medium:self-center shrink-0" href={subscriptionHref(slug)}>{m.subscription_manage()}</a>
 	{/if}
 </section>

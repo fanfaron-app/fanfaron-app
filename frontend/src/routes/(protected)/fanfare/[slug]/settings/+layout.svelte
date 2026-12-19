@@ -1,5 +1,4 @@
 <script lang="ts">
-import { Capacitor } from '@capacitor/core';
 import type { LucideIcon } from '@lucide/svelte';
 import {
     Bell,
@@ -16,6 +15,7 @@ import {
     UserRound,
     Users,
 } from '@lucide/svelte';
+import { paysHere } from '#lib/billing.ts';
 import BandHeader from '#lib/components/BandHeader.svelte';
 import { featureAvailable } from '#lib/features.ts';
 import { placeInBand } from '#lib/members.ts';
@@ -62,12 +62,10 @@ const isNested = $derived(
 
 // The reader's membership of the band, which carries its cover.
 const membership = $derived($userFanfares.find((f) => f.slug === slug));
-// The subscription shows once bands pay, on the website and in the Android
-// app: the iOS app says nothing of payment. A demo band is never billed.
+// The subscription shows once bands pay, on the website only: the native
+// apps say nothing of payment. A demo band is never billed.
 const billingShown = $derived(
-    configState.billingLaunched &&
-        Capacitor.getPlatform() !== 'ios' &&
-        !membership?.is_demo,
+    configState.billingLaunched && paysHere() && !membership?.is_demo,
 );
 const expired = $derived(isReadOnly(membership));
 // The musician's place in the band, under the title.

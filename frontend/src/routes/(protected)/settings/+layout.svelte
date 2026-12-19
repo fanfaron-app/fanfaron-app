@@ -143,9 +143,9 @@ function roleLabel(role: 'MEMBER' | 'BOARD' | 'GUEST'): string {
     return m.musicians_roleMember();
 }
 
-// The iOS app says nothing of payment, so there an expired subscription is
-// only a read-only band, for the board too.
-const ios = Capacitor.getPlatform() === 'ios';
+// The native apps say nothing of payment, so there an expired subscription
+// is only a read-only band, for the board too.
+const native = Capacitor.isNativePlatform();
 
 const newBandActive = $derived(isCurrent('/settings/new-band'));
 // The demo band's pane, open to every account: a look at a band in use,
@@ -221,7 +221,7 @@ const demoActive = $derived(isCurrent('/settings/demo'));
 							<span class="block truncate text-surface-600-400">{roleLabel(band.role)}</span>
 						</span>
 						{#if readOnly}
-							<span class="badge preset-tonal-error shrink-0">{band.is_board && !ios ? m.subscription_expired() : m.settings_readOnly()}</span>
+							<span class="badge preset-tonal-error shrink-0">{band.is_board && !native ? m.subscription_expired() : m.settings_readOnly()}</span>
 						{/if}
 						<ChevronRight size={16} class="shrink-0 text-surface-400" />
 					</a>
