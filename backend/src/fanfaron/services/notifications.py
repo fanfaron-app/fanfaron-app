@@ -115,9 +115,9 @@ async def send_fcm(
 
     creds, project_id = creds_result
 
-    # Refresh token if needed
+    # The refresh is a blocking HTTP call: run it off the event loop.
     if not creds.valid:
-        creds.refresh(Request())
+        await asyncio.to_thread(creds.refresh, Request())
 
     message: dict[str, Any] = {
         "message": {
