@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
+from sqladmin.exceptions import ModelValidationError
 from sqlalchemy import inspect
 from starlette.datastructures import FormData
 
@@ -9,8 +10,9 @@ from fanfaron.admin import (
     FIXED_AFTER_CREATION,
     BackofficeView,
     EventAdmin,
+    UserAdmin,
 )
-from fanfaron.models import Event
+from fanfaron.models import Event, User
 from fanfaron.team_time import PARIS
 
 
@@ -126,3 +128,57 @@ def test_an_all_day_event_shows_its_days():
     assert (
         view._list_formatters["start_date"](timed, "start_date") == "Jul 1, 2026, 02:00"
     )
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored"),
+    [
+        (
+            {"email": " Nadia.Durand@Example.COM ", "phone": "06 12 34 56 78"},
+            {"email": "nadia.durand@example.com", "phone": "+33612345678"},
+        ),
+        ({"email": "", "phone": None}, {"email": None, "phone": None}),
+        ({"name": "Nadia"}, {"name": "Nadia"}),
+    ],
+)
+async def test_an_account_keeps_the_email_and_phone_the_app_signs_in_with(
+    typed, stored
+):
+    """The backoffice stores an email in lower case and a phone in E.164, as
+    the app does. An empty field stores nothing, and a missing one is left
+    alone."""
+    await UserAdmin().on_model_change(typed, User(), True, None)
+
+    assert typed == stored
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        {"email": "not an address"},
+        {"email": "0612345678"},
+        {"phone": "12"},
+        {"phone": "nadia@example.com"},
+    ],
+)
+async def test_an_account_refuses_an_invalid_email_or_phone(typed):
+    """An email or a phone the app could not sign in with is refused."""
+    with pytest.raises(ModelValidationError) as error:
+        await UserAdmin().on_model_change(typed, User(), False, None)
+
+    assert set(error.value.field_errors) == set(typed)
+
+
+async def test_an_account_keeps_an_identifier_left_as_it_was():
+    """An edit keeps an email or a phone left as it was, even one the app
+    would refuse, such as those of a demo musician."""
+    account = User(email="Ines@demo.invalid", phone="+33639980001")
+    typed = {"email": "Ines@demo.invalid", "phone": "+33639980001", "name": "Inès"}
+
+    await UserAdmin().on_model_change(typed, account, False, None)
+
+    assert typed == {
+        "email": "Ines@demo.invalid",
+        "phone": "+33639980001",
+        "name": "Inès",
+    }

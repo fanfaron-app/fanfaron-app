@@ -1193,8 +1193,14 @@ msgstr "Cette fanfare a déjà une couverture sans fin."
 msgid "This cover is not there to take back."
 msgstr "Cette couverture n’est pas là pour être reprise."
 
+msgid "This email address is not valid."
+msgstr "Cette adresse e-mail n’est pas valide."
+
 msgid "This form was already sent. Nothing was done again."
 msgstr "Ce formulaire a déjà été envoyé. Rien n’a été refait."
+
+msgid "This phone number is not valid."
+msgstr "Ce numéro de téléphone n’est pas valide."
 
 msgid "This price is not there."
 msgstr "Ce prix n’existe pas."

@@ -17,6 +17,7 @@ from redis.asyncio import Redis
 from sqladmin import Admin, BaseView, ModelView, expose
 from sqladmin import i18n as sqladmin_i18n
 from sqladmin.authentication import login_required
+from sqladmin.exceptions import ModelValidationError
 from sqladmin.fields import TimezoneAwareDateTimeField
 from sqladmin.formatters import BASE_FORMATTERS
 from sqladmin.forms import ModelConverter, converts
@@ -127,6 +128,7 @@ from fanfaron.services.cover import (
     revoke,
 )
 from fanfaron.services.email import Mail, send_mail
+from fanfaron.services.identifier import InvalidIdentifierError, normalize_identifier
 from fanfaron.services.mail_samples import SAMPLES
 from fanfaron.services.notification_kinds import (
     KINDS,
@@ -362,6 +364,35 @@ class UserAdmin(BackofficeView, model=User):
     name_plural = lazy_gettext("Users")
     icon = "fa-solid fa-users"
     category = lazy_gettext("Accounts")
+
+    async def on_model_change(
+        self,
+        data: dict[str, Any],
+        model: User,
+        _is_created: bool,
+        _request: Request,
+        _session: Session | AsyncSession | None = None,
+    ) -> None:
+        """Stores the email and the phone as the app does, so the person can
+        sign in with them. An empty field stores nothing. A value left as it
+        was is kept, such as the made-up address of a demo musician."""
+        for key, message in (
+            ("email", gettext("This email address is not valid.")),
+            ("phone", gettext("This phone number is not valid.")),
+        ):
+            if key not in data or data[key] == getattr(model, key):
+                continue
+            value = (data[key] or "").strip()
+            if not value:
+                data[key] = None
+                continue
+            # normalize_identifier tells the two apart by the "@".
+            if ("@" in value) != (key == "email"):
+                raise ModelValidationError(**{key: message})
+            try:
+                data[key] = normalize_identifier(value)
+            except InvalidIdentifierError:
+                raise ModelValidationError(**{key: message}) from None
 
     # The made-up musicians of demo bands are left out: 15 per demo would bury
     # the real accounts. The list's total is counted on this query too.
