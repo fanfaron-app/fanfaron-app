@@ -242,10 +242,14 @@ async def told_lately(
 
 def subscription_url(slug: str | None) -> str:
     """Where the board manages the band's subscription. The app's home for a
-    band deleted since."""
+    band deleted since.
+
+    The link opens in the browser, where the board can pay. The Android app
+    opens the links under /fanfare/, and it says nothing of payment.
+    """
     if slug is None:
         return settings.app_url
-    return f"{settings.app_url}/fanfare/{slug}/settings/subscription"
+    return f"{settings.app_url}/billing/manage/{slug}"
 
 
 def _method(notice: Notice) -> Bound | None:

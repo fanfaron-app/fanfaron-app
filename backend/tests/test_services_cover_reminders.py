@@ -186,7 +186,7 @@ async def test_month_reminder_mails_the_board_only(async_session, launched, send
     to, subject, body, html = email.await_args.args
     assert to == "board@example.com"
     assert subject == "Brass Band passera en lecture seule le 1 juillet 2027"
-    assert "/settings/subscription" in body
+    assert "/billing/manage/" in body
     assert "par mois pour toute la fanfare" not in body
     assert "Gérer l’abonnement de Brass Band" in html
     sms.assert_not_awaited()
@@ -255,7 +255,7 @@ async def test_a_board_member_with_no_email_gets_an_sms(
     to, message, _redis = sms.await_args.args
     assert to == "+33612345678"
     assert "1 juillet 2027" in message
-    assert "/settings/subscription" in message
+    assert "/billing/manage/" in message
 
 
 @pytest.mark.asyncio

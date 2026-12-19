@@ -39,6 +39,9 @@ Feature: Band cover and read-only bands
     payment provider and the invoices of the privacy policy, and no link to
     the sales terms.
 
+    The links of the billing e-mails and text messages open in the browser,
+    even on a phone where the Android app is installed.
+
   Rule: The prices are public
 
     The website shows the prices to anyone, with no account: the free

@@ -156,7 +156,7 @@ async def test_a_payment_received_gets_its_invoice(
         f"Abonnement Fanfaron du {first:%d/%m/%Y} au {last:%d/%m/%Y}. "
         "TVA non applicable, art. L. 233-3 du CIBS"
     )
-    page = f"{settings.app_url}/fanfare/{band.fanfare.slug}/settings/subscription"
+    page = f"{settings.app_url}/billing/manage/{band.fanfare.slug}"
     assert page in body["emailDetails"]["body"]
     assert await invoicing.band_documents(async_session, band.fanfare.id) == [invoice]
     assert str(invoice) == "I-00001, Brass Band"

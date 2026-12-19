@@ -36,6 +36,7 @@ from fanfaron.models import (
     User,
 )
 from fanfaron.services import mollie
+from fanfaron.services.billing_notices import subscription_url
 from fanfaron.services.email import Mail
 from fanfaron.services.mollie import InvoiceLine, InvoiceRecipient, MollieInvoice
 from fanfaron.services.notifications import recipient_locale
@@ -126,11 +127,7 @@ def invoice_mail(
 ) -> Mail:
     """The e-mail Mollie sends with the invoice, text only. A year paid by
     transfer has no subscription to cancel."""
-    link = (
-        f"{settings.app_url}/fanfare/{slug}/settings/subscription"
-        if slug
-        else settings.app_url
-    )
+    link = subscription_url(slug)
     return Mail(
         _SUBJECT.render(locale, band=band_name),
         (_BODY if subscribed else _BODY_YEAR).render(locale, band=band_name, link=link),

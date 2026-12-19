@@ -95,7 +95,7 @@ async def test_subscribing_confirms_the_next_payment(
     assert mail.subject == "L’abonnement de Brass Band est confirmé"
     assert "10,00 €" in mail.text
     assert "Prélèvement SEPA" in mail.text
-    assert "/fanfare/" in mail.text and "/settings/subscription" in mail.text
+    assert "/billing/manage/" in mail.text
     (notice,) = await notices(async_session)
     assert notice.due_on == subscription.next_due_on
     assert notice.sent_at is not None

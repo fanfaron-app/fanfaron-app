@@ -30,6 +30,7 @@ from fanfaron.models import (
     User,
 )
 from fanfaron.services.billing import monthly_price
+from fanfaron.services.billing_notices import subscription_url
 from fanfaron.services.cover import (
     CoverState,
     cover_from,
@@ -123,11 +124,6 @@ class Due:
     kind: ReminderKind
     price_cents: int | None = None
     """The monthly price today, None while none is set."""
-
-
-def subscription_url(slug: str) -> str:
-    """Where the board manages the band's subscription, on the website."""
-    return f"{settings.app_url}/fanfare/{slug}/settings/subscription"
 
 
 def cover_end(
