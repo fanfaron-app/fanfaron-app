@@ -33,6 +33,11 @@ Feature: Band cover and read-only bands
     only says that the details went to the board. The website tells
     the board how to reopen the band.
 
+    The legal pages of the native apps say nothing of the subscription either:
+    not the free months and the read-only band of the terms of use, not the
+    payment provider and the invoices of the privacy policy, and no link to
+    the sales terms.
+
   Rule: The prices are public
 
     The website shows the prices to anyone, with no account: the free

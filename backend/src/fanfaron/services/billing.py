@@ -64,7 +64,7 @@ from fanfaron.team_time import PARIS
 
 logger = logging.getLogger(__name__)
 
-SALES_TERMS_VERSION = "2026-12-09"
+SALES_TERMS_VERSION = "2026-12-19"
 """The date of the sales terms on /sales-terms."""
 MANDATE_TEXT_VERSION = "2026-12-08"
 """The version of the SEPA mandate text the form shows."""

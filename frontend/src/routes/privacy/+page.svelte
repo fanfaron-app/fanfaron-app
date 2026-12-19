@@ -1,20 +1,29 @@
 <script lang="ts">
+import { Capacitor } from '@capacitor/core';
 import PublicFooter from '#lib/components/PublicFooter.svelte';
 import PublicPageHeader from '#lib/components/PublicPageHeader.svelte';
 import * as m from '#lib/paraglide/messages.js';
+
+// The native apps say nothing of payment, not even who handles it: the app
+// stores forbid it.
+const withBilling = (body: () => string, billing: () => string) => () =>
+    Capacitor.isNativePlatform() ? body() : `${body()}\n${billing()}`;
 
 const sections = [
     { title: m.privacy_controller_title, body: m.privacy_controller_body },
     { title: m.privacy_data_title, body: m.privacy_data_body, list: true },
     {
         title: m.privacy_sharing_title,
-        body: m.privacy_sharing_body,
+        body: withBilling(m.privacy_sharing_body, m.privacy_sharing_billing),
         list: true,
     },
     { title: m.privacy_notrack_title, body: m.privacy_notrack_body },
     {
         title: m.privacy_retention_title,
-        body: m.privacy_retention_body,
+        body: withBilling(
+            m.privacy_retention_body,
+            m.privacy_retention_billing,
+        ),
         list: true,
     },
     { title: m.privacy_storage_title, body: m.privacy_storage_body },

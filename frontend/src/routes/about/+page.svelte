@@ -45,13 +45,13 @@ const links = [
                   icon: BadgeEuro,
                   external: false,
               },
+              {
+                  href: '/sales-terms',
+                  label: () => m.about_salesTerms(),
+                  icon: Receipt,
+                  external: false,
+              },
           ]),
-    {
-        href: '/sales-terms',
-        label: () => m.about_salesTerms(),
-        icon: Receipt,
-        external: false,
-    },
     {
         href: '/legal',
         label: () => m.legal_link(),

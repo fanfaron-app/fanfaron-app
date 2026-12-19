@@ -1,10 +1,15 @@
 <script lang="ts">
+import { Capacitor } from '@capacitor/core';
 import PublicFooter from '#lib/components/PublicFooter.svelte';
 import PublicPageHeader from '#lib/components/PublicPageHeader.svelte';
 import * as m from '#lib/paraglide/messages.js';
 
 const sections = [
     { title: m.terms_service_title, body: m.terms_service_body },
+    // The native apps say nothing of subscriptions: the app stores forbid it.
+    ...(!Capacitor.isNativePlatform()
+        ? [{ title: m.terms_bands_title, body: m.terms_bands_body }]
+        : []),
     { title: m.terms_use_title, body: m.terms_use_body, list: true },
     { title: m.terms_content_title, body: m.terms_content_body },
     { title: m.terms_availability_title, body: m.terms_availability_body },

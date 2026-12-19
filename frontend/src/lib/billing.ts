@@ -9,7 +9,7 @@ import { parseDecimal } from '#lib/reimburse.ts';
 /** The date of the sales terms on /sales-terms. The server refuses a
  *  subscription whose terms are another version: an app kept in cache may
  *  show older ones. Kept equal to the server's by a backend test. */
-export const SALES_TERMS_VERSION = '2026-12-09';
+export const SALES_TERMS_VERSION = '2026-12-19';
 
 /** The version of the mandate text the direct debit form shows. Kept equal
  *  to the server's by a backend test. */

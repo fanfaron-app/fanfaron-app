@@ -1,4 +1,5 @@
 <script lang="ts">
+import { Capacitor } from '@capacitor/core';
 import PublicFooter from '#lib/components/PublicFooter.svelte';
 import PublicPageHeader from '#lib/components/PublicPageHeader.svelte';
 import { CONTACT_EMAIL } from '#lib/contact.ts';
@@ -18,7 +19,10 @@ const notes = [
         body: () => m.legal_notice_body({ email: CONTACT_EMAIL }),
     },
     { title: m.legal_privacy_title, body: m.legal_privacy_body },
-    { title: m.legal_sales_title, body: m.legal_sales_body },
+    // The native apps say nothing of payment.
+    ...(!Capacitor.isNativePlatform()
+        ? [{ title: m.legal_sales_title, body: m.legal_sales_body }]
+        : []),
     { title: m.legal_source_title, body: m.legal_source_body },
 ];
 </script>
