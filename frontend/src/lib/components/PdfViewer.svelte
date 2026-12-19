@@ -178,6 +178,22 @@ let renderedUrl: string | null = null;
 let renderedWidth = 0;
 let renderToken = 0;
 let lastWidth = 0;
+// The render in progress, so that a newer one can stop it at once rather than
+// let it finish its page and its download.
+let renderLoading: PDFDocumentLoadingTask | null = null;
+let renderTask: RenderTask | null = null;
+
+/** Stop the render in progress: its pages are no longer wanted. */
+function stopRender(): void {
+    renderToken++;
+    renderTask?.cancel();
+    renderTask = null;
+    const loading = renderLoading;
+    renderLoading = null;
+    loading?.destroy().catch((error: unknown) => {
+        console.error('Could not stop the PDF worker', error);
+    });
+}
 
 /** Put `pages` on screen, retiring whatever they replace. */
 function showPages(
@@ -478,7 +494,8 @@ $effect(() => {
 });
 
 async function renderPdf(el: HTMLDivElement, width: number) {
-    const token = ++renderToken;
+    stopRender();
+    const token = renderToken;
     // Pin the document for the whole render: `url` is reactive, so a navigation
     // mid-render would otherwise have the pages stamped with their successor.
     const src = url;
@@ -508,6 +525,8 @@ async function renderPdf(el: HTMLDivElement, width: number) {
     // loading task is destroyed. The task is destroyed rather than the
     // document, so that the worker also stops when loading fails.
     let loadingTask: PDFDocumentLoadingTask | null = null;
+    const canvases: HTMLCanvasElement[] = [];
+    let shown = false;
     try {
         const pdfjs = await loadPdfjs();
 
@@ -515,6 +534,7 @@ async function renderPdf(el: HTMLDivElement, width: number) {
         // to the network URL. Fresh bytes each render — the buffer is transferred
         // to the worker and detached, so it must never be reused.
         const bytes = await getBytes(src);
+        if (token !== renderToken) return;
         // One request for the whole file. With ranges, pdf.js asks for parts
         // of the file while the full download goes on, so the same bytes come
         // twice over a slow link. Production never sees it: the file comes
@@ -524,6 +544,7 @@ async function renderPdf(el: HTMLDivElement, width: number) {
                 ? { data: bytes, ...PDF_ASSETS }
                 : { url: src, disableRange: true, ...PDF_ASSETS },
         );
+        renderLoading = loadingTask;
         let opened = false;
         loadingTask.onProgress = ({
             loaded,
@@ -543,7 +564,6 @@ async function renderPdf(el: HTMLDivElement, width: number) {
 
         const dpr = window.devicePixelRatio || 1;
         const ceiling = canvasPixelCeiling();
-        const canvases: HTMLCanvasElement[] = [];
 
         for (let n = 1; n <= doc.numPages; n++) {
             const pageObj = await doc.getPage(n);
@@ -570,17 +590,20 @@ async function renderPdf(el: HTMLDivElement, width: number) {
             canvas.dataset.pdfUrl = src;
             canvas.dataset.pdfWidth = String(target);
             canvases.push(canvas);
-            await pageObj.render({
+            renderTask = pageObj.render({
                 canvas,
                 canvasContext: ctx,
                 viewport,
                 transform:
                     scale !== 1 ? [scale, 0, 0, scale, 0, 0] : undefined,
-            }).promise;
+            });
+            await renderTask.promise;
             if (token !== renderToken) return;
             progress = pdfProgress(1, n, doc.numPages);
         }
+        renderTask = null;
         showPages(el, canvases, src, target);
+        shown = true;
         loading = false;
         onsettled?.(src);
     } catch (error) {
@@ -593,9 +616,17 @@ async function renderPdf(el: HTMLDivElement, width: number) {
             onsettled?.(src);
         }
     } finally {
-        loadingTask?.destroy().catch((error: unknown) => {
-            console.error('Could not stop the PDF worker', src, error);
-        });
+        if (token === renderToken) {
+            renderTask = null;
+            renderLoading = null;
+        }
+        // Pages never shown, from a render stopped or failed halfway.
+        if (!shown) for (const canvas of canvases) dropCanvas(canvas);
+        if (loadingTask && !loadingTask.destroyed) {
+            loadingTask.destroy().catch((error: unknown) => {
+                console.error('Could not stop the PDF worker', src, error);
+            });
+        }
     }
 }
 
@@ -613,7 +644,7 @@ $effect(() => {
     const el = container;
     return () => {
         // A render still running would draw for a viewer that is gone.
-        renderToken++;
+        stopRender();
         clearDetails();
         releaseDetailDocument();
         if (!el || !renderedUrl) return;
