@@ -8,6 +8,8 @@ const { Given, When, Then } = createBdd(test);
 const fanfareSlug = getFanfareSlug();
 
 // Above the probe's 30 s ceiling, plus the time to reload what it refreshes.
+// It is longer than the default test timeout, so the scenarios that wait for
+// the probe are tagged @slow.
 const PROBE_WAIT_MS = 40_000;
 
 /** A header action, an answer chip: whatever carries this accessible name and is

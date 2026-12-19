@@ -348,7 +348,7 @@ Feature: Offline access
       When I go offline
       Then the "Present" action is turned off
 
-    @member
+    @member @slow
     Scenario: Writing comes back by itself once the server answers again
       Given I am logged in as a member
       And I open the band creation page
@@ -381,7 +381,7 @@ Feature: Offline access
       When I go offline
       Then the "Share event" action is available
 
-    @board @offline-refresh
+    @board @offline-refresh @slow
     Scenario: A page read during the outage refreshes once the server answers
       Given I am logged in as a board member
       And there is an event "Summer Gig"
@@ -440,7 +440,7 @@ Feature: Offline access
       Then I see the heading "Summer Gig"
       And the "Present" action is turned off
 
-    @member
+    @member @slow
     Scenario: Writing comes back by itself once the server is up again
       Given I am logged in as a member
       And I open the band creation page
