@@ -724,4 +724,7 @@ async def serialize_feed(
             ),
         )
         for a in items
+        # The band is loaded by a second query. A band deleted in between
+        # leaves its entries without one, and they go with it.
+        if a.fanfare is not None
     ]

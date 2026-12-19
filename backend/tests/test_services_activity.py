@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.attributes import set_committed_value
 from sqlmodel import col, func, select
 
 from fanfaron.models import (
@@ -744,3 +745,37 @@ async def test_an_event_held_without_claims_counts_none(async_session):
     _, empty, piece = await _held_feed(async_session, board=True)
     assert empty.claim_count == 0
     assert piece.claim_count is None
+
+
+async def test_the_feed_leaves_out_the_entries_of_a_band_just_deleted(async_session):
+    """A band deleted while the feed loads takes its entries with it."""
+    session = async_session
+    fanfare = FanfareFactory()
+    session.add(fanfare)
+    await session.commit()
+    reader = await _member(session, fanfare.id)
+    for title in ("Kept", "Gone"):
+        activity_service.record_piece_added(
+            session,
+            piece=await _persist(session, Piece(title=title, fanfare_id=fanfare.id)),
+            actor_id=reader.user_id,
+        )
+    await session.commit()
+    items, _ = await activity_service.list_activity(
+        session,
+        all_fanfare_ids=[fanfare.id],
+        board_fanfare_ids=[],
+        user_id=reader.user_id,
+    )
+    # As when the second query of the load no longer finds the band.
+    set_committed_value(items[0], "fanfare", None)
+
+    feed = await activity_service.serialize_feed(
+        session,
+        items,
+        reader_musician_ids=[reader.id],
+        board_fanfare_ids=[],
+        seen_by_fanfare={},
+    )
+
+    assert [e.id for e in feed] == [items[1].id]
