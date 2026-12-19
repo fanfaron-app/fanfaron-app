@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nothing of the app leaves the phone: its storage holds the session, which
+     must not open on another device. allowBackup="false" stops the cloud
+     backup, but some makers still copy the app in a device-to-device transfer
+     on Android 12 and later; these rules stop both. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+    </device-transfer>
+</data-extraction-rules>
