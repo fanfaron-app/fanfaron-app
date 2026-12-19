@@ -48,6 +48,7 @@ const notes = [
 				<dt>{m.legal_siren()}</dt>
 				<dd>{publisher.siren}</dd>
 			</dl>
+			<p>{m.pricing_vat()}</p>
 		</section>
 
 		<section class="space-y-2">
