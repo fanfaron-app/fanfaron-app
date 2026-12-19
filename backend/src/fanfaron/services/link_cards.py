@@ -16,6 +16,7 @@ from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
+from fanfaron.config import settings
 from fanfaron.formatting import day_text, moment_text
 from fanfaron.i18n import Msg, Plural
 from fanfaron.models import Announcement, Event, Fanfare, Piece, SetlistItem
@@ -28,8 +29,8 @@ from fanfaron.services.share_links import (
     find_target,
 )
 
-# The bands that use the app are French, and a card has no reader to ask.
-CARD_TIME_ZONE = ZoneInfo("Europe/Paris")
+# A card has no reader to ask for a time zone.
+CARD_TIME_ZONE = ZoneInfo(settings.default_user_timezone)
 
 _CANCELLED = Msg("Cancelled: {title}")
 _SHEET_MUSIC = Msg("Sheet music of {band}")

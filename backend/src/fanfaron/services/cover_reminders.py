@@ -44,7 +44,7 @@ from fanfaron.services.sms import send_sms
 
 logger = logging.getLogger(__name__)
 
-BOARD_TIME_ZONE = ZoneInfo("Europe/Paris")
+BOARD_TIME_ZONE = ZoneInfo(settings.default_user_timezone)
 
 MONTH_LEFT = timedelta(days=30)
 WEEK_LEFT = timedelta(days=7)
