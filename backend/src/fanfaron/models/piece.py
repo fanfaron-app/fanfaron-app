@@ -110,8 +110,10 @@ class PieceAttachment(SQLModel, table=True):
     filename: str
     original_name: str
     content_type: str
-    # Counts toward the band's storage quota (services/storage_quota.py).
-    size: int = Field(default=0)
+    # Counts toward the band's storage quota (services/storage_quota.py). The
+    # server default lets an older API insert rows during a deploy or after a
+    # rollback. Zero means the size is not known yet.
+    size: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC), sa_type=TZDateTime
     )

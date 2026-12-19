@@ -26,17 +26,14 @@ TABLES = (
 
 
 def upgrade() -> None:
-    # As for part.size (2eb886435b2c): the server default lets PostgreSQL add a
-    # NOT NULL column to tables that have rows, and is dropped straight away so
-    # the column matches the model. Zero means "unknown" until
-    # scripts/backfill_attachment_sizes.py has run.
+    # The server default stays: the API still running during the deploy, or an
+    # older one after a rollback, inserts attachments without a size. Zero means
+    # "unknown" until scripts/backfill_attachment_sizes.py has run.
     for table in TABLES:
         with op.batch_alter_table(table, schema=None) as batch_op:
             batch_op.add_column(
                 sa.Column("size", sa.Integer(), nullable=False, server_default="0")
             )
-        with op.batch_alter_table(table, schema=None) as batch_op:
-            batch_op.alter_column("size", server_default=None)
 
 
 def downgrade() -> None:
