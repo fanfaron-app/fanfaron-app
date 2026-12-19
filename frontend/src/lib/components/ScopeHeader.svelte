@@ -102,7 +102,7 @@ $effect(() => {
 				</a>
 			{/if}
 			<div class="min-w-0">
-				<h1 class="text-lg font-bold leading-tight truncate">{title}</h1>
+				<h1 class="text-lg font-bold leading-tight truncate min-h-lh">{title}</h1>
 				<p class="text-xs text-surface-500 truncate">{subtitle ?? m.nav_allBands()}</p>
 			</div>
 		</div>

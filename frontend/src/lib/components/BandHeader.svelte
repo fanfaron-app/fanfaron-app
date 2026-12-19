@@ -142,7 +142,9 @@ const isDemo = $derived(
 </script>
 
 {#snippet titleLine()}
-	<h1 class="text-lg font-bold leading-tight truncate">{effectiveTitle}{#if effectiveTitleSuffix}{' '}<span class="ml-1.5 text-sm font-normal text-surface-500">{effectiveTitleSuffix}</span>{/if}</h1>
+	<!-- min-h-lh: a title still loading keeps its line, so the subtitle
+	     below does not move when the title arrives. -->
+	<h1 class="text-lg font-bold leading-tight truncate min-h-lh">{effectiveTitle}{#if effectiveTitleSuffix}{' '}<span class="ml-1.5 text-sm font-normal text-surface-500">{effectiveTitleSuffix}</span>{/if}</h1>
 	{#if effectiveBadge}
 		<span class="badge preset-tonal-surface text-xs shrink-0">{effectiveBadge}</span>
 	{/if}

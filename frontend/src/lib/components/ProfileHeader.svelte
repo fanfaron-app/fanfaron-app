@@ -93,7 +93,7 @@ const lifted = $derived(scrollY > 0 && !headerAtRest());
 				</span>
 			{/if}
 			<div class="min-w-0">
-				<h1 class="text-lg font-bold leading-tight truncate">{effectiveTitle}</h1>
+				<h1 class="text-lg font-bold leading-tight truncate min-h-lh">{effectiveTitle}</h1>
 				{#if !detail && name}
 					<p class="text-xs text-surface-500 truncate">{name}</p>
 				{/if}
