@@ -471,7 +471,7 @@ async def _send_board_invitation(
     result = await session.execute(
         select(Invitation)
         .where(col(Invitation.id) == held.subject_id)
-        .options(selectinload(Invitation.invited_by))
+        .options(selectinload(Invitation.invited_by), selectinload(Invitation.fanfare))
     )
     invitation = result.scalar_one_or_none()
     if invitation is None or not invitation.is_pending:
@@ -482,6 +482,7 @@ async def _send_board_invitation(
         session,
         invitation.musician_id,
         display_name(invitation.invited_by),
+        invitation.fanfare.slug,
     )
 
 

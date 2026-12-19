@@ -64,7 +64,8 @@ Feature: Push notifications
   - a setlist created or copied: the setlist;
   - an expense claim submitted: the claim;
   - expense claims reimbursed: the musician's claims;
-  - an export of the band ready: the exports page.
+  - an export of the band ready: the exports page;
+  - an invitation onto the board: the invitation.
   Any other notification opens the app. When the app is already open, it goes
   to the page without reloading. When the thing is gone, the app shows its
   list instead: the events, the announcements, the pieces. Tapping a

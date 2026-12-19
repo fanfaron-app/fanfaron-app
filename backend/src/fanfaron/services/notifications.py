@@ -711,15 +711,19 @@ _BOARD_INVITATION_BODY = Msg("{name} invites you to join the board")
 
 
 async def notify_board_invitation(
-    session: AsyncSession, target_musician_id: UUID, inviter_name: str
+    session: AsyncSession,
+    target_musician_id: UUID,
+    inviter_name: str,
+    fanfare_slug: str,
 ) -> None:
-    """Tell a member they are invited onto the board. The app shows the
-    invitation at the top of the feed, where they answer it."""
+    """Tell a member they are invited onto the board. A tap opens the
+    invitation, where they answer it."""
     await notify_musicians(
         session,
         [target_musician_id],
         BOARD_INVITATION,
         _BOARD_INVITATION_BODY.bind(name=inviter_name),
+        page=f"activity/invitation/{fanfare_slug}",
     )
 
 

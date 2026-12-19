@@ -1717,8 +1717,8 @@ async def test_a_library_change_reaches_the_line_up_but_its_author(
             "Brass deletion has been cancelled",
         ),
         (
-            lambda session, _fanfare, musician: notify_board_invitation(
-                session, musician.id, "Alice"
+            lambda session, fanfare, musician: notify_board_invitation(
+                session, musician.id, "Alice", fanfare.slug
             ),
             "Brass · Board invitation",
             "Alice invites you to join the board",
@@ -1761,6 +1761,31 @@ async def test_a_held_notification_reaches_a_board_member(
     _token, sent_title, sent_body = mock_fcm.call_args.args[:3]
     assert sent_title == title
     assert body is None or sent_body == body
+
+
+@pytest.mark.asyncio
+async def test_a_board_invitation_opens_the_invitation(async_session: AsyncSession):
+    """A tap on a board invitation opens the invitation, where it is answered."""
+    user = UserFactory(locale="en")
+    fanfare = FanfareFactory(name="Brass")
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
+    async_session.add_all(
+        [musician, PushSubscriptionFactory(user_id=user.id, token="tok-board")]
+    )
+    await async_session.commit()
+
+    with patch(
+        "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
+    ) as mock_fcm:
+        mock_fcm.return_value = True
+        await notify_board_invitation(async_session, musician.id, "Alice", fanfare.slug)
+
+    data = mock_fcm.call_args.args[3]
+    assert data == {
+        "link": f"/fanfare/{fanfare.slug}/activity/invitation/{fanfare.slug}"
+    }
 
 
 @pytest.mark.asyncio

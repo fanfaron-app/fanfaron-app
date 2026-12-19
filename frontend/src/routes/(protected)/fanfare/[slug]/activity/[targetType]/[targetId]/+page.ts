@@ -92,12 +92,17 @@ export async function load({
         // runs alongside the layout's sign-in check: on a reload, the bands
         // are not loaded yet, so it waits for them (at once when they are).
         // Answered or withdrawn, the invitation leads back to the feed.
+        const invited = () =>
+            get(userFanfares).some(
+                (f) =>
+                    f.slug === targetId &&
+                    (f.is_pending || !!f.board_invitation),
+            );
         await auth.check();
-        const fanfare = get(userFanfares).find(
-            (f) =>
-                f.slug === targetId && (f.is_pending || !!f.board_invitation),
-        );
-        if (!fanfare) throw redirect(302, back);
+        // A notification can tell of an invitation newer than the bands the
+        // app holds, so ask the server before giving up.
+        if (!invited()) await auth.check(true);
+        if (!invited()) throw redirect(302, back);
         return { kind: 'invitation' as const, slug: targetId, back };
     }
 

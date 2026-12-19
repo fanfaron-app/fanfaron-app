@@ -355,7 +355,7 @@ async def test_a_board_invitation_is_told_while_it_stands(
     )
 
     assert notify.await_args_list == (
-        [((async_session, member.id, actor.name),)] if sent else []
+        [((async_session, member.id, actor.name, fanfare.slug),)] if sent else []
     )
 
 
