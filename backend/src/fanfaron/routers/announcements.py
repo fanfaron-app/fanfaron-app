@@ -433,7 +433,7 @@ async def create_announcement(
         )
 
     file_contents = await read_valid_files(body.files, ALLOWED_ATTACHMENT_TYPES)
-    await ensure_room(session, fanfare.id, received(file_contents))
+    await ensure_room(session, fanfare, received(file_contents))
 
     announcement = Announcement(
         fanfare_id=fanfare.id,
@@ -510,7 +510,7 @@ async def update_announcement(
     file_contents = await read_valid_files(body.files, ALLOWED_ATTACHMENT_TYPES)
     await ensure_room(
         session,
-        fanfare.id,
+        fanfare,
         received(file_contents),
         freed=sum(a.size for a in announcement.attachments if a.id in remove_ids),
     )

@@ -10,7 +10,8 @@ from fanfaron.models import (
     EventGroupAttachment,
 )
 from fanfaron.services.storage_quota import (
-    band_usage,
+    band_quota,
+    band_storage,
     ensure_room,
     received,
     storage_overview,
@@ -78,13 +79,17 @@ async def _band_with_files(session: AsyncSession, *sizes: int, **band):
     return fanfare
 
 
-async def test_a_band_stores_its_parts_and_every_attachment(async_session):
+async def test_a_band_stores_its_parts_and_every_attachment(async_session, monkeypatch):
     """The usage adds the parts and the five kinds of attachments of the band,
     and nothing of another band."""
+    monkeypatch.setattr(settings, "band_storage_quota", 252)
     band = await _band_with_files(async_session, 1, 2, 4, 8, 16, 32)
     await _band_with_files(async_session, 100, 100, 100, 100, 100, 100)
 
-    assert await band_usage(async_session, band.id) == 63
+    stored = await band_storage(async_session, band)
+
+    assert (stored.files, stored.used, stored.quota) == (6, 63, 252)
+    assert stored.share == 0.25
 
 
 async def test_a_band_without_files_stores_nothing(async_session):
@@ -93,7 +98,21 @@ async def test_a_band_without_files_stores_nothing(async_session):
     async_session.add(band)
     await async_session.commit()
 
-    assert await band_usage(async_session, band.id) == 0
+    stored = await band_storage(async_session, band)
+
+    assert (stored.files, stored.used) == (0, 0)
+
+
+@pytest.mark.parametrize(
+    ("own", "quota"),
+    [(None, 1000), (3 * 1024**3, 3 * 1024**3)],
+    ids=["the default", "its own"],
+)
+def test_a_band_has_the_default_quota_or_its_own(monkeypatch, own, quota):
+    """A band without a quota of its own has the one every band has."""
+    monkeypatch.setattr(settings, "band_storage_quota", 1000)
+
+    assert band_quota(FanfareFactory(storage_quota=own)) == quota
 
 
 def test_received_adds_the_bytes_of_every_upload():
@@ -117,7 +136,7 @@ async def test_an_upload_within_the_quota_passes(
     monkeypatch.setattr(settings, "band_storage_quota", 100)
     band = await _band_with_files(async_session, 1, 2, 4, 8, 16, 32)
 
-    await ensure_room(async_session, band.id, added, freed)
+    await ensure_room(async_session, band, added, freed)
 
 
 async def test_an_upload_past_the_quota_is_refused(async_session, monkeypatch):
@@ -127,10 +146,39 @@ async def test_an_upload_past_the_quota_is_refused(async_session, monkeypatch):
     band = await _band_with_files(async_session, 1, 2, 4, 8, 16, 32)
 
     with pytest.raises(ApiError) as error:
-        await ensure_room(async_session, band.id, 5 * 1024**3)
+        await ensure_room(async_session, band, 5 * 1024**3)
 
     assert error.value.code == ErrorCode.STORAGE_QUOTA_EXCEEDED
     assert error.value.params == {"quota_gb": 5.0}
+
+
+async def test_a_band_is_held_to_its_own_quota(async_session, monkeypatch):
+    """A band with a quota of its own may go past the default one, and is
+    refused past its own, which the message gives."""
+    monkeypatch.setattr(settings, "band_storage_quota", 100)
+    band = await _band_with_files(
+        async_session, 1, 2, 4, 8, 16, 32, storage_quota=2 * 1024**3
+    )
+
+    await ensure_room(async_session, band, 1024**3)
+    with pytest.raises(ApiError) as error:
+        await ensure_room(async_session, band, 2 * 1024**3)
+
+    assert error.value.params == {"quota_gb": 2.0}
+
+
+@pytest.mark.parametrize(("added", "freed"), [(10, 20), (20, 20)])
+async def test_a_band_past_its_quota_may_still_replace_a_file(
+    async_session, monkeypatch, added, freed
+):
+    """A band past a lowered quota may replace a file with one no larger."""
+    monkeypatch.setattr(settings, "band_storage_quota", 100)
+    band = await _band_with_files(async_session, 1, 2, 4, 8, 16, 32, storage_quota=50)
+
+    await ensure_room(async_session, band, added, freed)
+
+    with pytest.raises(ApiError):
+        await ensure_room(async_session, band, freed + 1, freed)
 
 
 async def test_the_overview_lists_the_largest_real_bands(async_session, monkeypatch):
@@ -140,7 +188,9 @@ async def test_the_overview_lists_the_largest_real_bands(async_session, monkeypa
     monkeypatch.setattr(settings, "band_storage_quota", 1000)
     small = await _band_with_files(async_session, 1, 1, 1, 1, 1, 1, name="Small")
     large = await _band_with_files(async_session, 10, 10, 10, 10, 10, 10, name="Large")
-    middle = await _band_with_files(async_session, 5, 5, 5, 5, 5, 5, name="Middle")
+    middle = await _band_with_files(
+        async_session, 5, 5, 5, 5, 5, 5, name="Middle", storage_quota=60
+    )
     owner = UserFactory()
     async_session.add(owner)
     await async_session.commit()
@@ -152,9 +202,8 @@ async def test_the_overview_lists_the_largest_real_bands(async_session, monkeypa
 
     overview = await storage_overview(async_session, shown=2)
 
-    assert [(b.fanfare.id, b.files, b.used) for b in overview.largest] == [
-        (large.id, 6, 60),
-        (middle.id, 6, 30),
-    ]
+    assert [
+        (b.fanfare.id, b.files, b.used, b.quota, b.share) for b in overview.largest
+    ] == [(large.id, 6, 60, 1000, 0.06), (middle.id, 6, 30, 60, 0.5)]
     assert (overview.total, overview.bands, overview.quota) == (96, 3, 1000)
     assert small.id not in {b.fanfare.id for b in overview.largest}

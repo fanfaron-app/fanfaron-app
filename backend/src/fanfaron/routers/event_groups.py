@@ -600,7 +600,7 @@ async def add_group_attachments(
             params={"max": MAX_ATTACHMENTS},
         )
     contents = await read_valid_files(files, ALLOWED_ATTACHMENT_TYPES)
-    await ensure_room(session, fanfare.id, received(contents))
+    await ensure_room(session, fanfare, received(contents))
     # Every refusal first, then every write, as for an event's files.
     prepared = [
         (name, *await images.downscale(content, ctype, images.ATTACHMENT_MAX_EDGE))

@@ -1,8 +1,7 @@
-"""How much a band stores, against the quota every band has."""
+"""How much a band stores, against its quota."""
 
 from dataclasses import dataclass
 from typing import Any
-from uuid import UUID
 
 from fastapi import status
 from sqlalchemy import Subquery, union_all
@@ -64,36 +63,11 @@ def received(*uploads: list[tuple[str, bytes, str]]) -> int:
     return sum(len(content) for files in uploads for _, content, _ in files)
 
 
-async def band_usage(session: AsyncSession, fanfare_id: UUID) -> int:
-    """The bytes a band stores."""
-    files = _files()
-    used = await session.scalar(
-        select(func.coalesce(func.sum(files.c.size), 0)).where(
-            files.c.fanfare_id == fanfare_id
-        )
-    )
-    return int(used or 0)
-
-
-async def ensure_room(
-    session: AsyncSession, fanfare_id: UUID, added: int, freed: int = 0
-) -> None:
-    """Refuse an upload that would take the band past its quota.
-
-    `freed` is what the same request removes. Two uploads at the same moment can
-    pass a little over the quota: each checks before the other is stored.
-    """
-    if added <= 0:
-        return
-    quota = settings.band_storage_quota
-    if await band_usage(session, fanfare_id) - freed + added <= quota:
-        return
-    raise ApiError(
-        status.HTTP_400_BAD_REQUEST,
-        ErrorCode.STORAGE_QUOTA_EXCEEDED,
-        "The band has no room left for these files",
-        params={"quota_gb": round(quota / GIB, 1)},
-    )
+def band_quota(fanfare: Fanfare) -> int:
+    """The bytes a band may store: its own quota, or the one every band has."""
+    if fanfare.storage_quota is None:
+        return settings.band_storage_quota
+    return fanfare.storage_quota
 
 
 @dataclass(frozen=True)
@@ -103,6 +77,48 @@ class BandStorage:
     fanfare: Fanfare
     files: int
     used: int
+    quota: int
+
+    @property
+    def share(self) -> float:
+        """The share of its quota the band uses."""
+        return self.used / self.quota
+
+
+async def band_storage(session: AsyncSession, fanfare: Fanfare) -> BandStorage:
+    """What a band stores, against its quota."""
+    files = _files()
+    count, used = (
+        await session.execute(
+            select(func.count(), func.coalesce(func.sum(files.c.size), 0)).where(
+                files.c.fanfare_id == fanfare.id
+            )
+        )
+    ).one()
+    return BandStorage(fanfare, count, int(used), band_quota(fanfare))
+
+
+async def ensure_room(
+    session: AsyncSession, fanfare: Fanfare, added: int, freed: int = 0
+) -> None:
+    """Refuse an upload that would take the band past its quota.
+
+    `freed` is what the same request removes. A change that adds no more than
+    it frees always passes, even for a band already past a lowered quota. Two
+    uploads at the same moment can pass a little over the quota: each checks
+    before the other is stored.
+    """
+    if added <= freed:
+        return
+    stored = await band_storage(session, fanfare)
+    if stored.used - freed + added <= stored.quota:
+        return
+    raise ApiError(
+        status.HTTP_400_BAD_REQUEST,
+        ErrorCode.STORAGE_QUOTA_EXCEEDED,
+        "The band has no room left for these files",
+        params={"quota_gb": round(stored.quota / GIB, 1)},
+    )
 
 
 @dataclass(frozen=True)
@@ -116,6 +132,7 @@ class StorageOverview:
     bands: int
     """How many real bands store at least one file."""
     quota: int
+    """The quota every band has, unless the team sets another."""
 
 
 async def storage_overview(session: AsyncSession, shown: int = 10) -> StorageOverview:
@@ -132,7 +149,10 @@ async def storage_overview(session: AsyncSession, shown: int = 10) -> StorageOve
             .order_by(used.desc(), col(Fanfare.name))
         )
     ).all()
-    bands = [BandStorage(fanfare, count, int(size)) for fanfare, count, size in rows]
+    bands = [
+        BandStorage(fanfare, count, int(size), band_quota(fanfare))
+        for fanfare, count, size in rows
+    ]
     return StorageOverview(
         largest=bands[:shown],
         total=sum(band.used for band in bands),

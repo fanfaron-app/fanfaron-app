@@ -183,6 +183,7 @@ COLUMN_LABELS = {
     "spent_on": "Spent on",
     "start_date": "Start",
     "status": "Status",
+    "storage_quota": "Storage quota",
     "street": "Street",
     "subscription": "Subscription",
     "subscription_id": "Subscription ID",

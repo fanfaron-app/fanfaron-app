@@ -10,9 +10,10 @@ from fanfaron.admin import (
     FIXED_AFTER_CREATION,
     BackofficeView,
     EventAdmin,
+    FanfareAdmin,
     UserAdmin,
 )
-from fanfaron.models import Event, User
+from fanfaron.models import Event, Fanfare, User
 from fanfaron.team_time import PARIS
 
 
@@ -182,3 +183,51 @@ async def test_an_account_keeps_an_identifier_left_as_it_was():
         "phone": "+33639980001",
         "name": "Inès",
     }
+
+
+GIB = 1024**3
+
+
+async def test_a_band_quota_is_shown_in_gigabytes():
+    """The band's form shows its quota in gigabytes, and nothing when it has
+    the quota every band has."""
+    form = await FanfareAdmin().scaffold_form(FanfareAdmin.form_edit_rules)
+
+    assert form(obj=Fanfare(storage_quota=12 * GIB)).storage_quota._value() == "12"
+    assert form(obj=Fanfare()).storage_quota._value() == ""
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored"), [("12", 12 * GIB), ("", None)], ids=["12 GB", "empty"]
+)
+async def test_a_band_quota_is_typed_in_gigabytes(typed, stored):
+    """A quota is typed in whole gigabytes and stored in bytes. An empty field
+    gives the band the quota every band has."""
+    form = await FanfareAdmin().scaffold_form(FanfareAdmin.form_edit_rules)
+
+    typed_form = form(formdata=FormData([("storage_quota", typed)]))
+
+    assert typed_form.storage_quota.validate(typed_form)
+    assert typed_form.storage_quota.data == stored
+
+
+@pytest.mark.parametrize("typed", ["0", "-3", "1.5", "lots"])
+async def test_a_band_quota_is_one_gigabyte_or_more(typed):
+    """A quota under 1 GB or not a whole number is refused, and the field
+    shows what was typed."""
+    form = await FanfareAdmin().scaffold_form(FanfareAdmin.form_edit_rules)
+
+    typed_form = form(formdata=FormData([("storage_quota", typed)]))
+
+    assert not typed_form.storage_quota.validate(typed_form)
+    assert typed_form.storage_quota.data is None
+    assert typed_form.storage_quota._value() == typed
+
+
+async def test_a_band_quota_is_kept_when_the_form_lacks_it():
+    """A form sent without the field leaves the band's quota as it was."""
+    form = await FanfareAdmin().scaffold_form(FanfareAdmin.form_edit_rules)
+
+    typed_form = form(formdata=FormData([]), obj=Fanfare(storage_quota=2 * GIB))
+
+    assert typed_form.storage_quota.data == 2 * GIB

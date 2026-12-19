@@ -106,6 +106,10 @@ msgstr[1] "%(size)s en tout, pour %(num)d fanfares."
 msgstr[2] "%(size)s en tout, pour %(num)d fanfares."
 
 #, python-format
+msgid "%(size)s, as every band"
+msgstr "%(size)s, comme toutes les fanfares"
+
+#, python-format
 msgid "%(title)s, week by week from %(week)s: from %(first)d to %(last)s, at most %(most)d"
 msgstr "%(title)s, semaine par semaine depuis le %(week)s : de %(first)d à %(last)s, au plus %(most)d"
 
@@ -435,6 +439,10 @@ msgstr "Créé"
 msgid "Debug mode: the mail to %(address)s only went to the logs."
 msgstr "Mode debug : l’e-mail pour %(address)s n’est parti que dans les journaux."
 
+#, python-format
+msgid "Default quota: %(quota)s per band"
+msgstr "Quota par défaut : %(quota)s par fanfare"
+
 msgid "Delay"
 msgstr "Délai"
 
@@ -577,6 +585,9 @@ msgid_plural "In 30 days, of %(num)d accounts"
 msgstr[0] "En 30 jours, sur %(num)d compte"
 msgstr[1] "En 30 jours, sur %(num)d comptes"
 msgstr[2] "En 30 jours, sur %(num)d comptes"
+
+msgid "In GB. Leave empty for the quota every band has."
+msgstr "En Go. Laisser vide pour le quota de toutes les fanfares."
 
 msgid "In effect"
 msgstr "En vigueur"
@@ -1005,10 +1016,6 @@ msgstr "Notifications push"
 msgid "Quick actions"
 msgstr "Actions rapides"
 
-#, python-format
-msgid "Quota: %(quota)s per band"
-msgstr "Quota : %(quota)s par fanfare"
-
 msgid "Read a login code"
 msgstr "Lire un code de connexion"
 
@@ -1134,6 +1141,13 @@ msgstr "Statut"
 msgid "Storage"
 msgstr "Stockage"
 
+#, python-format
+msgid "Stores %(size)s in %(num)d file, %(share)s of its quota."
+msgid_plural "Stores %(size)s in %(num)d files, %(share)s of its quota."
+msgstr[0] "Stocke %(size)s en %(num)d fichier, %(share)s de son quota."
+msgstr[1] "Stocke %(size)s en %(num)d fichiers, %(share)s de son quota."
+msgstr[2] "Stocke %(size)s en %(num)d fichiers, %(share)s de son quota."
+
 msgid "Subscription"
 msgstr "Abonnement"
 
@@ -1249,6 +1263,9 @@ msgstr "Déclencheur"
 msgid "Turned on"
 msgstr "Activée"
 
+msgid "Type a whole number of GB, 1 or more."
+msgstr "Saisir un nombre entier de Go, 1 ou plus."
+
 msgid "Type an e-mail address."
 msgstr "Saisissez une adresse e-mail."
 
@@ -1357,6 +1374,10 @@ msgstr "sans fin"
 
 msgid "none"
 msgstr "aucun"
+
+#, python-format
+msgid "of %(quota)s"
+msgstr "sur %(quota)s"
 
 #, python-format
 msgid "of %(whole)d"

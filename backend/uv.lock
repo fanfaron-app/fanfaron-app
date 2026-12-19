@@ -616,6 +616,7 @@ dependencies = [
     { name = "sqladmin" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "sqlmodel" },
+    { name = "wtforms" },
 ]
 
 [package.optional-dependencies]
@@ -681,6 +682,7 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1.10" },
     { name = "sqlmodel", specifier = ">=0.0.22" },
     { name = "sqlmodel-mypy-plugin", marker = "extra == 'dev'", specifier = ">=0.21.2" },
+    { name = "wtforms", specifier = ">=3.2.2" },
 ]
 provides-extras = ["dev"]
 

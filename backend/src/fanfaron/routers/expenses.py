@@ -826,7 +826,7 @@ async def create_expense(
 
     # Validate files before saving anything
     file_contents = await read_valid_files(body.files, ALLOWED_ATTACHMENT_TYPES)
-    await ensure_room(session, fanfare.id, received(file_contents))
+    await ensure_room(session, fanfare, received(file_contents))
     category = await _resolve_category(session, fanfare.id, body.category_id)
 
     # Board members can submit on behalf of another musician
@@ -945,7 +945,7 @@ async def edit_expense(
     file_contents = await read_valid_files(body.files, ALLOWED_ATTACHMENT_TYPES)
     await ensure_room(
         session,
-        fanfare.id,
+        fanfare,
         received(file_contents),
         freed=sum(a.size for a in expense.attachments if a.id in remove_ids),
     )

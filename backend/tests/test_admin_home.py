@@ -4,10 +4,12 @@ import fakeredis.aioredis
 import pytest
 from httpx2 import ASGITransport, AsyncClient
 from sqlmodel import select
+from starlette.requests import Request
 
 from fanfaron.admin import (
     ClientVersionAdmin,
     EventAdmin,
+    FanfareAdmin,
     MusicianAdmin,
     OTPCodeAdmin,
     UserAdmin,
@@ -422,10 +424,59 @@ async def test_the_home_shows_what_the_bands_store(client, session_maker, monkey
     response = await client.get("/admin/")
 
     text = response.text
-    assert "Quota: 10 MB per band" in text
+    assert "Default quota: 10 MB per band" in text
     assert text.index("Brass Hoarders") < text.index("Light Brass")
     assert "9 MB" in text
     assert "90%" in text
     assert "0.5 kB" in text
     assert text.count("Nearly full") == 1
     assert "9 MB in all, across 2 bands." in text
+    assert "of 10 MB" not in text
+
+
+async def test_the_home_shows_a_band_against_its_own_quota(
+    client, session_maker, monkeypatch
+):
+    """A band with a quota of its own has its share counted against it, and
+    the quota shown beside the share."""
+    monkeypatch.setattr(settings, "band_storage_quota", 10 * 1024**2)
+    band = FanfareFactory(name="Small Brass", storage_quota=1024)
+    piece = PieceFactory(fanfare_id=band.id)
+    await _add(session_maker, band, piece, PartFactory(piece_id=piece.id, size=900))
+
+    text = (await client.get("/admin/")).text
+
+    assert "88%" in text
+    assert "of 1 kB" in text
+    assert text.count("Nearly full") == 1
+
+
+@pytest.mark.parametrize(
+    ("own", "shown"),
+    [(None, "10 MB, as every band"), (2 * 1024**3, "2 GB")],
+    ids=["the default", "its own"],
+)
+async def test_a_band_page_shows_its_quota(monkeypatch, own, shown):
+    """The band's page gives its quota, and says when it is the default."""
+    monkeypatch.setattr(settings, "band_storage_quota", 10 * 1024**2)
+
+    _, formatted = await FanfareAdmin().get_detail_value(
+        FanfareFactory(storage_quota=own), "storage_quota"
+    )
+
+    assert formatted == shown
+
+
+async def test_a_band_page_shows_what_the_band_stores(session_maker, monkeypatch):
+    """The band's page gives its files and their size against its quota."""
+    monkeypatch.setattr(settings, "band_storage_quota", 10 * 1024**2)
+    band = FanfareFactory()
+    piece = PieceFactory(fanfare_id=band.id)
+    await _add(session_maker, band, piece, PartFactory(piece_id=piece.id, size=1024**2))
+    request = Request({"type": "http", "path_params": {"pk": str(band.id)}})
+
+    context = await FanfareAdmin().details_context(request)
+
+    storage = context["storage"]
+    assert (storage.files, storage.used, storage.quota) == (1, 1024**2, 10 * 1024**2)
+    assert context["percent"](storage.share) == "10%"

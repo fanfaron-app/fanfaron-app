@@ -1,0 +1,8 @@
+{% extends "sqladmin/details.html" %}
+{% block details_table %}
+{{ super() }}
+<p class="mt-3 mb-0">
+  {{ ngettext("Stores %(size)s in %(num)d file, %(share)s of its quota.", "Stores %(size)s in %(num)d files, %(share)s of its quota.", storage.files, size=file_size(storage.used), share=percent(storage.share)) }}
+  {% if storage.share >= 0.8 %}<span class="badge bg-red-lt ms-2">{{ _("Nearly full") }}</span>{% endif %}
+</p>
+{% endblock %}

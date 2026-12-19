@@ -38,6 +38,7 @@ from starlette.datastructures import FormData
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
+from wtforms import IntegerField
 
 from fanfaron.admin_format import (
     day,
@@ -142,7 +143,12 @@ from fanfaron.services.notification_samples import SAMPLES as NOTIFICATION_SAMPL
 from fanfaron.services.notifications import render_body
 from fanfaron.services.search import holds
 from fanfaron.services.storage import private_files
-from fanfaron.services.storage_quota import storage_overview
+from fanfaron.services.storage_quota import (
+    GIB,
+    band_quota,
+    band_storage,
+    storage_overview,
+)
 from fanfaron.team_time import PARIS
 
 TEMPLATES_DIR = Path(__file__).parent / "admin_templates"
@@ -216,6 +222,35 @@ class BackofficeConverter(ModelConverter):
         """A float, as sqladmin shows any number. Since SQLAlchemy 2.1, Float is
         no longer a Numeric, the type sqladmin looks for."""
         return self.conv_decimal(model, prop, kwargs)
+
+
+# WTForms has no type hints, which makes its fields untyped classes.
+class GigabytesField(IntegerField):  # type: ignore[misc]
+    """A size typed in whole gigabytes and stored in bytes."""
+
+    data: int | None
+
+    def _value(self) -> str:
+        """What was typed, or the size in gigabytes."""
+        if self.raw_data:
+            return str(self.raw_data[0])
+        if self.data is None:
+            return ""
+        return str(self.data // GIB)
+
+    def process_formdata(self, valuelist: list[Any]) -> None:
+        """Read whole gigabytes, 1 or more, as bytes. A form without the field
+        keeps the band's quota."""
+        if not valuelist:
+            return
+        self.data = None
+        try:
+            gigabytes = int(valuelist[0])
+        except ValueError:
+            raise ValueError(gettext("Type a whole number of GB, 1 or more.")) from None
+        if gigabytes < 1:
+            raise ValueError(gettext("Type a whole number of GB, 1 or more."))
+        self.data = gigabytes * GIB
 
 
 def _as_uuid(term: str) -> UUID | None:
@@ -417,6 +452,15 @@ def _real_bands() -> SelectOfScalar[Fanfare]:
     )
 
 
+def _storage_quota(model: Fanfare, _attribute: str) -> str:
+    """The band's quota, saying when it is the one every band has."""
+    if model.storage_quota is None:
+        return gettext("%(size)s, as every band") % {
+            "size": file_size(band_quota(model))
+        }
+    return file_size(model.storage_quota)
+
+
 class FanfareAdmin(BackofficeView, model=Fanfare):
     column_list = [
         Fanfare.id,
@@ -439,6 +483,17 @@ class FanfareAdmin(BackofficeView, model=Fanfare):
         "created_at",
         "updated_at",
     ]
+    form_overrides = {"storage_quota": GigabytesField}
+    form_args = {
+        "storage_quota": {
+            "description": lazy_gettext(
+                "In GB. Leave empty for the quota every band has."
+            )
+        }
+    }
+    form_widget_args = {"storage_quota": {"min": 1, "step": 1}}
+    column_formatters_detail = {Fanfare.storage_quota: _storage_quota}
+    details_template = "sqladmin/fanfare_details.html"
     can_create = True
     can_edit = True
     form_edit_rules = own_columns(Fanfare)
@@ -448,6 +503,13 @@ class FanfareAdmin(BackofficeView, model=Fanfare):
     name_plural = lazy_gettext("Fanfares")
     icon = "fa-solid fa-music"
     category = lazy_gettext("Bands")
+
+    async def details_context(self, request: Request) -> dict[str, Any]:
+        """What the band stores, against its quota."""
+        async with async_session() as session:
+            fanfare = await session.get_one(Fanfare, UUID(request.path_params["pk"]))
+            storage = await band_storage(session, fanfare)
+        return {"storage": storage, "file_size": file_size, "percent": percent}
 
 
 class MusicianAdmin(BackofficeView, model=Musician):

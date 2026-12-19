@@ -2318,7 +2318,7 @@ async def add_event_attachments(
         )
 
     file_contents = await read_valid_files(files, ALLOWED_ATTACHMENT_TYPES)
-    await ensure_room(session, fanfare.id, received(file_contents))
+    await ensure_room(session, fanfare, received(file_contents))
     start = max((a.position for a in event.attachments), default=-1) + 1
     await _save_event_attachments(session, event.id, file_contents, start)
     await session.commit()

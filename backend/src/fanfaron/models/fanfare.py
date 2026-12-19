@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
 
-from sqlalchemy import Index, false, text, true
+from sqlalchemy import BigInteger, Index, false, text, true
 from sqlmodel import Field, Relationship
 
 from fanfaron.models.base import new_calendar_token
@@ -80,6 +80,9 @@ class Fanfare(TimestampMixin, table=True):
     public_calendar_token: str = Field(
         default_factory=new_calendar_token, unique=True, index=True
     )
+    # The bytes the band may store, set by the team. Empty means the quota
+    # every band has (settings.band_storage_quota).
+    storage_quota: int | None = Field(default=None, sa_type=BigInteger)
 
     # passive_deletes: on delete, the database cascades through the ON DELETE of
     # each foreign key. Without it the ORM first sets the children's fanfare_id

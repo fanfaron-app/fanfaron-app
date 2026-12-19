@@ -1065,7 +1065,7 @@ async def create_piece(
     await _add_instrument_kinds(session, fanfare.id, metas, instruments_by_id)
     file_contents = await _read_valid_files(body.files)
     attachment_contents = await _read_valid_attachments(body.attachments)
-    await ensure_room(session, fanfare.id, received(file_contents, attachment_contents))
+    await ensure_room(session, fanfare, received(file_contents, attachment_contents))
 
     piece = Piece(
         id=piece_id,
@@ -1208,7 +1208,7 @@ async def edit_piece(
     attachment_contents = await _read_valid_attachments(body.attachments)
     await ensure_room(
         session,
-        fanfare.id,
+        fanfare,
         received(file_contents, attachment_contents),
         freed=sum(parts_by_id[i].size for i in remove_ids)
         + sum(attachments_by_id[i].size for i in remove_att_ids),

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-19 12:47+0100\n"
+"POT-Creation-Date: 2026-12-19 15:36+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -94,6 +94,10 @@ msgid "%(size)s in all, across %(num)d band."
 msgid_plural "%(size)s in all, across %(num)d bands."
 msgstr[0] ""
 msgstr[1] ""
+
+#, python-format
+msgid "%(size)s, as every band"
+msgstr ""
 
 #, python-format
 msgid "%(title)s, week by week from %(week)s: from %(first)d to %(last)s, at most %(most)d"
@@ -423,6 +427,10 @@ msgstr ""
 msgid "Debug mode: the mail to %(address)s only went to the logs."
 msgstr ""
 
+#, python-format
+msgid "Default quota: %(quota)s per band"
+msgstr ""
+
 msgid "Delay"
 msgstr ""
 
@@ -564,6 +572,9 @@ msgid "In 30 days, of %(num)d account"
 msgid_plural "In 30 days, of %(num)d accounts"
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "In GB. Leave empty for the quota every band has."
+msgstr ""
 
 msgid "In effect"
 msgstr ""
@@ -987,10 +998,6 @@ msgstr ""
 msgid "Quick actions"
 msgstr ""
 
-#, python-format
-msgid "Quota: %(quota)s per band"
-msgstr ""
-
 msgid "Read a login code"
 msgstr ""
 
@@ -1116,6 +1123,12 @@ msgstr ""
 msgid "Storage"
 msgstr ""
 
+#, python-format
+msgid "Stores %(size)s in %(num)d file, %(share)s of its quota."
+msgid_plural "Stores %(size)s in %(num)d files, %(share)s of its quota."
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "Subscription"
 msgstr ""
 
@@ -1230,6 +1243,9 @@ msgstr ""
 msgid "Turned on"
 msgstr ""
 
+msgid "Type a whole number of GB, 1 or more."
+msgstr ""
+
 msgid "Type an e-mail address."
 msgstr ""
 
@@ -1336,6 +1352,10 @@ msgid "no end"
 msgstr ""
 
 msgid "none"
+msgstr ""
+
+#, python-format
+msgid "of %(quota)s"
 msgstr ""
 
 #, python-format
