@@ -321,6 +321,16 @@ jobs:
         working-directory: e2e
         env:
           E2E_SKIP_BUILD: ${{ steps.spa.outputs.cache-hit == 'true' && '1' || '' }}
+      # A retried test leaves a trace, even when the retry passes. So the flaky
+      # tests of a green run can be read too, with `pnpm exec playwright
+      # show-trace`.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-traces
+          path: e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 7
 
   # The prek hook audit, for the pull requests of contributors who do not run
   # it. The CI also runs the online audits, which the hook skips without a
