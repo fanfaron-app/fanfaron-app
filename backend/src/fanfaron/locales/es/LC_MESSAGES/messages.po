@@ -452,6 +452,9 @@ msgstr "El logotipo de Fanfaron.app"
 msgid "The archive holds all the data of {band}: members, events, sheet music, expenses and their files."
 msgstr "El archivo contiene todos los datos de {band}: miembros, eventos, partituras, gastos y sus ficheros."
 
+msgid "The band is scheduled for deletion"
+msgstr "La eliminación de la banda está programada"
+
 #, python-brace-format
 msgid "The board asked for {band} to be deleted: its subscription is cancelled, and nothing more will be charged."
 msgstr "La junta ha pedido eliminar {band}: su suscripción está cancelada, y no se cobrará nada más."
@@ -461,6 +464,9 @@ msgstr "Los datos de contacto de los miembros son datos personales. Guarda este 
 
 msgid "The dates and the amount stay the same. Here is the next payment."
 msgstr "Las fechas y el importe no cambian. Este es el próximo pago."
+
+msgid "The deletion of the band has been cancelled"
+msgstr "Se ha cancelado la eliminación de la banda"
 
 #, python-brace-format
 msgid "The export of {band} is ready"
@@ -556,17 +562,14 @@ msgstr "Forma de pago"
 msgid "Yearly"
 msgstr "Anual"
 
-#, python-brace-format
-msgid "You are now a board member of {fanfare}"
-msgstr "Ahora eres miembro de la junta de {fanfare}"
+msgid "You are now a board member"
+msgstr "Ahora eres miembro de la junta"
 
-#, python-brace-format
-msgid "You are now a guest of {fanfare}, and no longer notified of the band's activity"
-msgstr "Ahora eres invitado de {fanfare} y ya no recibirás notificaciones de la actividad de la banda"
+msgid "You are now a guest, and no longer notified of the band's activity"
+msgstr "Ahora eres invitado y ya no recibirás notificaciones de la actividad de la banda"
 
-#, python-brace-format
-msgid "You are now a member of {fanfare}"
-msgstr "Ahora eres miembro de {fanfare}"
+msgid "You are now a member"
+msgstr "Ahora eres miembro"
 
 msgid "You can change it, or go back to the price, at any time in the subscription settings."
 msgstr "Puede cambiarlo, o volver al precio, en cualquier momento en los ajustes de la suscripción."
@@ -685,16 +688,8 @@ msgid "{fanfare} becomes read-only on {date}. The details went to the board."
 msgstr "{fanfare} quedará en solo lectura el {date}. Los detalles se han enviado a la junta directiva."
 
 #, python-brace-format
-msgid "{fanfare} deletion has been cancelled"
-msgstr "Se ha cancelado la eliminación de {fanfare}"
-
-#, python-brace-format
 msgid "{fanfare} is now read-only. The details went to the board."
 msgstr "{fanfare} ya está en solo lectura. Los detalles se han enviado a la junta directiva."
-
-#, python-brace-format
-msgid "{fanfare} is scheduled for deletion"
-msgstr "La eliminación de {fanfare} está programada"
 
 #. TRANSLATORS: a text message. Use only letters of the GSM 7-bit alphabet
 #. (no á, í, ó, ú, ã, õ, ê, ç…): a single other letter halves its length and

@@ -361,7 +361,6 @@ async def _send_member_role(session: AsyncSession, held: PendingNotification) ->
             notify_musician_role_changed,
             session,
             musician.id,
-            musician.fanfare.name,
             musician.role,
         )
     return None
@@ -495,7 +494,7 @@ async def _send_band_deletion(session: AsyncSession, held: PendingNotification) 
     if requested == held.before:
         return None
     notify = notify_deletion_requested if requested else notify_deletion_cancelled
-    return partial(notify, session, fanfare.id, fanfare.name, held.actor_user_id)
+    return partial(notify, session, fanfare.id, held.actor_user_id)
 
 
 _SENDERS: dict[HeldTopic, Sender] = {

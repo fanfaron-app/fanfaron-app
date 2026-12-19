@@ -380,7 +380,7 @@ async def test_a_deletion_of_the_band_is_told_when_it_stands(
         async_session, HeldTopic.BAND_DELETION, fanfare.id, change, sender
     )
 
-    notify.assert_awaited_once_with(async_session, fanfare.id, fanfare.name, actor.id)
+    notify.assert_awaited_once_with(async_session, fanfare.id, actor.id)
 
 
 async def test_a_deletion_of_the_band_cancelled_at_once_reaches_nobody(

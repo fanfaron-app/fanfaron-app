@@ -2876,7 +2876,7 @@ async def test_a_role_changed_twice_announces_the_last_one(
         await debounced.settle(async_session)
 
     notify.assert_awaited_once()
-    assert notify.await_args.args[3] == MusicianRole.GUEST
+    assert notify.await_args.args[2] == MusicianRole.GUEST
 
 
 @pytest.mark.asyncio

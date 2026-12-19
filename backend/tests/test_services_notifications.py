@@ -980,9 +980,7 @@ async def test_notify_deletion_requested(async_session: AsyncSession):
         "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
     ) as mock_fcm:
         mock_fcm.return_value = True
-        await notify_deletion_requested(
-            async_session, fanfare.id, fanfare.name, uuid7()
-        )
+        await notify_deletion_requested(async_session, fanfare.id, uuid7())
         mock_fcm.assert_called_once()
         # Nothing of its own to open: a tap opens the app.
         assert mock_fcm.call_args[0][3] is None
@@ -1008,9 +1006,7 @@ async def test_notify_musician_role_changed(async_session: AsyncSession):
         "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
     ) as mock_fcm:
         mock_fcm.return_value = True
-        await notify_musician_role_changed(
-            async_session, m.id, fanfare.name, MusicianRole.BOARD
-        )
+        await notify_musician_role_changed(async_session, m.id, MusicianRole.BOARD)
         mock_fcm.assert_called_once()
 
 
@@ -1711,10 +1707,10 @@ async def test_a_library_change_reaches_the_line_up_but_its_author(
     [
         (
             lambda session, fanfare, _musician: notify_deletion_cancelled(
-                session, fanfare.id, fanfare.name, uuid7()
+                session, fanfare.id, uuid7()
             ),
             "Brass · Deletion cancelled",
-            "Brass deletion has been cancelled",
+            "The deletion of the band has been cancelled",
         ),
         (
             lambda session, fanfare, musician: notify_board_invitation(

@@ -620,14 +620,14 @@ async def notify_library_change(
     )
 
 
-_DELETION_REQUESTED_BODY = Msg("{fanfare} is scheduled for deletion")
-_DELETION_CANCELLED_BODY = Msg("{fanfare} deletion has been cancelled")
+# The title starts with the band's name: the bodies do not repeat it.
+_DELETION_REQUESTED_BODY = Msg("The band is scheduled for deletion")
+_DELETION_CANCELLED_BODY = Msg("The deletion of the band has been cancelled")
 
 
 async def notify_deletion_requested(
     session: AsyncSession,
     fanfare_id: UUID,
-    fanfare_name: str,
     actor_user_id: UUID,
 ) -> None:
     """Notify all active musicians that fanfare deletion was requested."""
@@ -636,7 +636,7 @@ async def notify_deletion_requested(
         session,
         musician_ids,
         DELETION_REQUESTED,
-        _DELETION_REQUESTED_BODY.bind(fanfare=fanfare_name),
+        _DELETION_REQUESTED_BODY,
         exclude_user_ids=(actor_user_id,),
     )
 
@@ -644,7 +644,6 @@ async def notify_deletion_requested(
 async def notify_deletion_cancelled(
     session: AsyncSession,
     fanfare_id: UUID,
-    fanfare_name: str,
     actor_user_id: UUID,
 ) -> None:
     """Notify all active musicians that fanfare deletion was cancelled."""
@@ -653,7 +652,7 @@ async def notify_deletion_cancelled(
         session,
         musician_ids,
         DELETION_CANCELLED,
-        _DELETION_CANCELLED_BODY.bind(fanfare=fanfare_name),
+        _DELETION_CANCELLED_BODY,
         exclude_user_ids=(actor_user_id,),
     )
 
@@ -682,11 +681,10 @@ async def notify_board_attendance_set(
 
 
 _ROLE_MESSAGES = {
-    MusicianRole.BOARD: Msg("You are now a board member of {fanfare}"),
-    MusicianRole.MEMBER: Msg("You are now a member of {fanfare}"),
+    MusicianRole.BOARD: Msg("You are now a board member"),
+    MusicianRole.MEMBER: Msg("You are now a member"),
     MusicianRole.GUEST: Msg(
-        "You are now a guest of {fanfare}, and no longer notified"
-        " of the band's activity"
+        "You are now a guest, and no longer notified of the band's activity"
     ),
 }
 
@@ -694,7 +692,6 @@ _ROLE_MESSAGES = {
 async def notify_musician_role_changed(
     session: AsyncSession,
     target_musician_id: UUID,
-    fanfare_name: str,
     new_role: MusicianRole,
 ) -> None:
     """Notify a musician their role changed. One field, one notification: this
@@ -703,7 +700,7 @@ async def notify_musician_role_changed(
         session,
         [target_musician_id],
         ROLE_CHANGED,
-        _ROLE_MESSAGES[new_role].bind(fanfare=fanfare_name),
+        _ROLE_MESSAGES[new_role],
     )
 
 
