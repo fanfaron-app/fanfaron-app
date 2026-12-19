@@ -23,6 +23,7 @@ const rates = $derived(
 
 const points = [
     m.pricing_perBand,
+    m.pricing_storage,
     m.pricing_methods,
     m.pricing_cancel,
     m.pricing_readOnly,
