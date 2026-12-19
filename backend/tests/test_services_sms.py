@@ -1,11 +1,17 @@
 import json
+from datetime import date
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis.aioredis
 import pytest
 
 from fanfaron.config import settings
-from fanfaron.services.sms import send_otp_sms, send_sms
+from fanfaron.formatting import Day
+from fanfaron.i18n import SUPPORTED_LOCALES
+from fanfaron.services.billing_notices import _SMS_FAILED
+from fanfaron.services.cover_reminders import _SMS_ENDING, _SMS_READ_ONLY
+from fanfaron.services.invitations import _BOARD_SMS, _SMS
+from fanfaron.services.sms import _GSM7, _OTP_SMS, gsm7, send_otp_sms, send_sms
 
 
 @pytest.fixture
@@ -298,3 +304,50 @@ async def test_send_otp_sms_fits_sms_retriever_on_staging(redis):
     )
 
     assert len(message.encode()) <= 140
+
+
+def test_gsm7_drops_the_accents_the_alphabet_lacks():
+    """A letter outside the GSM alphabet loses its accent, one inside keeps it."""
+    assert gsm7("Ação não é Über façade") == "Acao nao é Über facade"
+
+
+def test_gsm7_writes_typography_with_plain_signs():
+    """Curly quotes, French quotes, dashes and the ellipsis have plain twins."""
+    text = "l\u2019abonnement «\u00a0Brass\u00a0» \u2014 cœur\u2026"
+    assert gsm7(text) == 'l\'abonnement "Brass" - coeur...'
+
+
+def test_gsm7_keeps_what_has_no_twin():
+    """An emoji has no GSM equivalent: it stays, and the SMS goes as UCS-2."""
+    assert gsm7("Brass 🎺") == "Brass 🎺"
+
+
+@pytest.mark.parametrize("locale", SUPPORTED_LOCALES)
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        (_OTP_SMS, {"host": "fanfaron.app", "code": "123456", "minutes": 10}),
+        (_SMS, {"band": "Brass", "url": "https://fanfaron.app"}),
+        (_BOARD_SMS, {"band": "Brass", "url": "https://fanfaron.app"}),
+        (_SMS_READ_ONLY, {"band": "Brass", "url": "https://fanfaron.app"}),
+        (
+            _SMS_ENDING,
+            {
+                "band": "Brass",
+                "date": Day(date(2027, 8, 1), weekday=False, year=True),
+                "url": "https://fanfaron.app",
+            },
+        ),
+        (
+            _SMS_FAILED,
+            {
+                "band": "Brass",
+                "date": Day(date(2027, 8, 1), weekday=False, year=True),
+                "url": "https://fanfaron.app",
+            },
+        ),
+    ],
+)
+def test_every_text_message_fits_the_gsm_alphabet(locale, text, values):
+    """Every SMS the app sends, in every language, goes at the GSM price."""
+    assert set(gsm7(text.render(locale, **values))) <= _GSM7

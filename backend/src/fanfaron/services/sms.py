@@ -2,6 +2,7 @@ import hashlib
 import json
 import logging
 import time
+import unicodedata
 
 import httpx2
 from redis.asyncio import Redis
@@ -13,6 +14,52 @@ from fanfaron.services.rate_limit import check_sms_allowed, record_sms_send
 logger = logging.getLogger(__name__)
 
 _SMS_TIMEOUT = 10.0
+
+# The GSM 7-bit alphabet and its extension table (3GPP TS 23.038 §6.2.1). A
+# message written in it holds 160 characters a segment. A single other
+# character sends the whole message as UCS-2, 70 characters a segment.
+_GSM7 = frozenset(
+    "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?"
+    "¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"
+    "^{}\\[~]|€\f"
+)
+_GSM7_LOOKALIKES = str.maketrans(
+    {
+        "\u00a0": " ",
+        "\u202f": " ",
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "«": '"',
+        "»": '"',
+        "\u2013": "-",
+        "\u2014": "-",
+        "\u2026": "...",
+        "œ": "oe",
+        "Œ": "OE",
+    }
+)
+
+
+def _closest_gsm7(char: str) -> str:
+    """The character, or the same letter without its accent if only that one
+    is in the GSM alphabet."""
+    if char in _GSM7:
+        return char
+    bare = "".join(
+        c for c in unicodedata.normalize("NFD", char) if not unicodedata.combining(c)
+    )
+    return bare if bare and all(c in _GSM7 for c in bare) else char
+
+
+def gsm7(message: str) -> str:
+    """The message in the GSM 7-bit alphabet as far as it goes: ã becomes a,
+    ’ becomes ', « becomes ". What has no close character, such as an emoji,
+    stays."""
+    for space in ("\u00a0", "\u202f"):
+        message = message.replace(f"«{space}", "«").replace(f"{space}»", "»")
+    return "".join(_closest_gsm7(c) for c in message.translate(_GSM7_LOOKALIKES))
 
 
 def _sign_headers(method: str, url: str, body: str, timestamp: str) -> dict[str, str]:
@@ -78,9 +125,8 @@ async def send_sms(to: str, message: str, redis: Redis) -> bool:
         logger.warning(f"SMS to {to} refused: {check.reason}")
         return False
 
-    # A no-break space is outside the GSM 7-bit alphabet: one of them sends the
-    # whole message as UCS-2, 70 characters a segment instead of 160.
-    message = message.replace("\u00a0", " ").replace("\u202f", " ")
+    # Short of a letter with an accent, a message costs three times more.
+    message = gsm7(message)
 
     # Counted before delivery, like the OTP counters: a caller hammering a
     # provider that times out must not get an unbounded budget out of it.
