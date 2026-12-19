@@ -411,12 +411,12 @@
       <h3 class="card-title">{{ _("Storage") }}</h3>
       <span class="card-subtitle ms-auto">{{ _("Default quota: %(quota)s per band", quota=file_size(storage.quota)) }}</span>
     </div>
-    {% if storage.largest %}
+    {% if storage.fullest %}
     <div class="table-responsive">
       <table class="table table-vcenter card-table">
         <thead><tr><th>{{ _("Band") }}</th><th>{{ _("Files") }}</th><th>{{ _("Used") }}</th><th>{{ _("Of the quota") }}</th></tr></thead>
         <tbody>
-          {% for band in storage.largest %}
+          {% for band in storage.fullest %}
           <tr>
             <td>{{ band_link(band.fanfare) }}</td>
             <td>{{ band.files }}</td>

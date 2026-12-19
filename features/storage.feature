@@ -14,9 +14,10 @@ Feature: Storage of a band's files
 
   Rule: The team sees what the bands store
 
-    The backoffice home lists the bands that store the most, with their number
-    of files, their size and their share of their quota. A band past 80% of it
-    is marked as nearly full, and a quota of its own is shown beside the share.
+    The backoffice home lists the bands that use the largest share of their
+    quota, fullest first, with their number of files, their size and that
+    share. A band past 80% of its quota is marked as nearly full, and a quota
+    of its own is shown beside the share.
     The total of all bands closes the list. Demo bands are not counted. The
     band's page shows the same figures.
 

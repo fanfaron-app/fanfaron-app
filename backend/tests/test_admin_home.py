@@ -404,7 +404,7 @@ async def test_a_list_with_no_searchable_column_searches_by_id(session_maker):
 
 
 async def test_the_home_shows_what_the_bands_store(client, session_maker, monkeypatch):
-    """The largest bands, with their files, their size and their share of the
+    """The fullest bands, with their files, their size and their share of the
     quota, flagged once nearly full; then the total."""
     monkeypatch.setattr(settings, "band_storage_quota", 10 * 1024**2)
     full = FanfareFactory(name="Brass Hoarders")

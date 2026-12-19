@@ -181,10 +181,10 @@ async def test_a_band_past_its_quota_may_still_replace_a_file(
         await ensure_room(async_session, band, freed + 1, freed)
 
 
-async def test_the_overview_lists_the_largest_real_bands(async_session, monkeypatch):
-    """The backoffice sees the bands that store the most, largest first, with
-    their count of files, and the total of all real bands. A demo band and a
-    band without files are left out."""
+async def test_the_overview_lists_the_fullest_real_bands(async_session, monkeypatch):
+    """The backoffice sees the bands that use the largest share of their
+    quota, fullest first, with their count of files, and the total of all
+    real bands. A demo band and a band without files are left out."""
     monkeypatch.setattr(settings, "band_storage_quota", 1000)
     small = await _band_with_files(async_session, 1, 1, 1, 1, 1, 1, name="Small")
     large = await _band_with_files(async_session, 10, 10, 10, 10, 10, 10, name="Large")
@@ -203,7 +203,7 @@ async def test_the_overview_lists_the_largest_real_bands(async_session, monkeypa
     overview = await storage_overview(async_session, shown=2)
 
     assert [
-        (b.fanfare.id, b.files, b.used, b.quota, b.share) for b in overview.largest
-    ] == [(large.id, 6, 60, 1000, 0.06), (middle.id, 6, 30, 60, 0.5)]
+        (b.fanfare.id, b.files, b.used, b.quota, b.share) for b in overview.fullest
+    ] == [(middle.id, 6, 30, 60, 0.5), (large.id, 6, 60, 1000, 0.06)]
     assert (overview.total, overview.bands, overview.quota) == (96, 3, 1000)
-    assert small.id not in {b.fanfare.id for b in overview.largest}
+    assert small.id not in {b.fanfare.id for b in overview.fullest}

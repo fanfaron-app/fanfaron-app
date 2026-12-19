@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from fastapi import status
-from sqlalchemy import Subquery, union_all
+from sqlalchemy import Float, Subquery, cast, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, func, select
 
@@ -125,8 +125,8 @@ async def ensure_room(
 class StorageOverview:
     """What the bands store, for the backoffice."""
 
-    largest: list[BandStorage]
-    """The bands that store the most, largest first."""
+    fullest: list[BandStorage]
+    """The bands that use the largest share of their quota, fullest first."""
     total: int
     """The bytes all real bands store."""
     bands: int
@@ -136,17 +136,20 @@ class StorageOverview:
 
 
 async def storage_overview(session: AsyncSession, shown: int = 10) -> StorageOverview:
-    """The bands that store the most, and what all of them store. Demo bands
-    are left out: they are rebuilt from the same seed files."""
+    """The fullest bands, and what all of them store. Demo bands are left
+    out: they are rebuilt from the same seed files."""
     files = _files()
     used = func.coalesce(func.sum(files.c.size), 0)
+    quota = func.coalesce(Fanfare.storage_quota, settings.band_storage_quota)
     rows = (
         await session.execute(
             select(Fanfare, func.count(), used)
             .join(files, files.c.fanfare_id == Fanfare.id)
             .where(col(Fanfare.demo_owner_id).is_(None))
             .group_by(col(Fanfare.id))
-            .order_by(used.desc(), col(Fanfare.name))
+            .order_by(
+                (cast(used, Float) / quota).desc(), used.desc(), col(Fanfare.name)
+            )
         )
     ).all()
     bands = [
@@ -154,7 +157,7 @@ async def storage_overview(session: AsyncSession, shown: int = 10) -> StorageOve
         for fanfare, count, size in rows
     ]
     return StorageOverview(
-        largest=bands[:shown],
+        fullest=bands[:shown],
         total=sum(band.used for band in bands),
         bands=len(bands),
         quota=settings.band_storage_quota,
