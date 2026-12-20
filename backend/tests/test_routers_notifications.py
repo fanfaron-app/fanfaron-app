@@ -28,11 +28,14 @@ from tests.factories import (
 
 @pytest.fixture
 async def fake_redis():
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 
 @pytest.fixture
 async def test_client(async_session: AsyncSession, fake_redis):
+    """A client of the app, on the test database and Redis."""
+
     async def override_session():
         yield async_session
 
@@ -84,6 +87,7 @@ async def _setup_member(
 async def test_subscribe_creates_push_subscription(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Subscribing saves the device token and its transport for the user."""
     _fanfare, user, _musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -107,6 +111,7 @@ async def test_subscribe_creates_push_subscription(
 async def test_subscribe_upserts_existing_token(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Subscribing twice with the same token keeps a single subscription."""
     _fanfare, user, _musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -240,6 +245,7 @@ async def test_subscribe_refuses_a_malformed_web_push_token(
 async def test_unsubscribe_removes_subscription(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Unsubscribing deletes the subscription for that token."""
     _fanfare, user, _musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -266,6 +272,7 @@ async def test_unsubscribe_removes_subscription(
 async def test_unsubscribe_nonexistent_token_no_error(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Unsubscribing an unknown token still succeeds."""
     await _setup_member(async_session, fake_redis, test_client)
 
     response = await test_client.request(
@@ -280,6 +287,7 @@ async def test_unsubscribe_nonexistent_token_no_error(
 async def test_vapid_key_returned(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The client gets the VAPID public key when one is set."""
     await _setup_member(async_session, fake_redis, test_client)
 
     with patch("fanfaron.routers.notifications.settings") as mock_settings:
@@ -294,6 +302,7 @@ async def test_vapid_key_returned(
 async def test_vapid_key_not_configured(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Asking for the VAPID key answers 404 when none is set."""
     await _setup_member(async_session, fake_redis, test_client)
 
     with patch("fanfaron.routers.notifications.settings") as mock_settings:
@@ -305,6 +314,7 @@ async def test_vapid_key_not_configured(
 
 @pytest.mark.asyncio
 async def test_subscribe_requires_auth(test_client: AsyncClient):
+    """Subscribing to push needs a signed-in user."""
     response = await test_client.post(
         "/api/push/subscribe",
         json={"transport": "FCM", "token": "tok"},
@@ -321,6 +331,7 @@ async def test_subscribe_requires_auth(test_client: AsyncClient):
 async def test_get_preferences_default_values(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member with no saved preferences gets every notification kind turned on."""
     fanfare, _user, _musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -343,6 +354,7 @@ async def test_get_preferences_default_values(
 async def test_update_preferences_creates_row(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member's first change saves their preferences and keeps the others on."""
     fanfare, _user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -370,6 +382,7 @@ async def test_update_preferences_creates_row(
 async def test_update_preferences_partial_update(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A later change only touches the preferences it sends."""
     fanfare, _user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -454,5 +467,6 @@ async def test_get_preferences_with_existing_row(
 
 @pytest.mark.asyncio
 async def test_preferences_require_auth(test_client: AsyncClient):
+    """Notification preferences need a signed-in user."""
     response = await test_client.get("/api/fanfare/some-slug/notification-preferences")
     assert response.status_code == 401

@@ -24,6 +24,7 @@ def _pdf(pages: int = 1, width: int = 200, height: int = 300) -> bytes:
 
 
 def test_thumbnail_name_derives_from_the_file_it_belongs_to():
+    """The thumbnail name is the file name with a .thumb.webp suffix."""
     assert thumbnails.thumbnail_name("piece-abc.pdf") == "piece-abc.pdf.thumb.webp"
 
 
@@ -37,10 +38,12 @@ def test_thumbnail_name_derives_from_the_file_it_belongs_to():
     ],
 )
 def test_is_thumbnailable_only_accepts_pdfs(content_type, expected):
+    """Only a PDF can get a thumbnail."""
     assert thumbnails.is_thumbnailable(content_type) is expected
 
 
 def test_render_draws_the_first_page_at_the_thumbnail_width():
+    """The thumbnail is a WebP of the first page, at the set width and page shape."""
     drawn = thumbnails.render(_pdf())
 
     assert drawn is not None
@@ -52,10 +55,12 @@ def test_render_draws_the_first_page_at_the_thumbnail_width():
 
 
 def test_render_gives_up_on_something_that_is_not_a_pdf():
+    """A file that only looks like a PDF gets no thumbnail."""
     assert thumbnails.render(b"%PDF-1.4\nnot really") is None
 
 
 def test_render_gives_up_on_a_pdf_with_no_page():
+    """A PDF with no page gets no thumbnail."""
     assert thumbnails.render(_pdf(pages=0)) is None
 
 
@@ -229,6 +234,7 @@ def test_the_render_context_is_reused(monkeypatch):
 
 
 def test_generate_stores_the_thumbnail_beside_its_source(private_storage_dir):
+    """The thumbnail is stored next to its source file."""
     private_files.sync.save(_pdf(), "piece-abc.pdf")
 
     thumbnails.generate("piece-abc.pdf")
@@ -237,12 +243,14 @@ def test_generate_stores_the_thumbnail_beside_its_source(private_storage_dir):
 
 
 def test_generate_ignores_a_source_that_is_not_stored(private_storage_dir):
+    """A source file that is not stored gets no thumbnail."""
     thumbnails.generate("piece-gone.pdf")
 
     assert not (private_storage_dir / "piece-gone.pdf.thumb.webp").exists()
 
 
 def test_generate_stores_nothing_for_a_file_it_cannot_draw(private_storage_dir):
+    """A file that cannot be drawn gets no thumbnail."""
     private_files.sync.save(b"%PDF-1.4\nnot really", "piece-broken.pdf")
 
     thumbnails.generate("piece-broken.pdf")

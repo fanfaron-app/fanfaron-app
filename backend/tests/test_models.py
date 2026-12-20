@@ -35,17 +35,20 @@ from tests.factories import (
 
 
 def test_generate_slug_format():
+    """A slug is the band name in lowercase kebab case, followed by a random suffix."""
     slug = generate_slug("Ma Super Fanfare")
     assert slug.startswith("ma-super-fanfare-")
     assert len(slug) > len("ma-super-fanfare-")
 
 
 def test_generate_slug_removes_accents():
-    slug = generate_slug("Cafe Creme")
+    """A slug drops the accents and joins the lowercase words with hyphens."""
+    slug = generate_slug("Café Crème")
     assert "cafe-creme-" in slug
 
 
 def test_generate_slug_unique():
+    """Slugs for the same name differ from one another."""
     slugs = [generate_slug("Test") for _ in range(100)]
     assert len(set(slugs)) == 100
 
@@ -55,6 +58,7 @@ def test_generate_slug_unique():
 
 @pytest.mark.asyncio
 async def test_create_user(async_session: AsyncSession):
+    """A user can be saved with a name and an e-mail."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
@@ -89,6 +93,7 @@ def test_user_str_without_name_nor_contact():
 
 @pytest.mark.asyncio
 async def test_create_fanfare(async_session: AsyncSession):
+    """A band can be saved with a name and a slug."""
     fanfare = FanfareFactory()
     async_session.add(fanfare)
     await async_session.commit()
@@ -100,6 +105,7 @@ async def test_create_fanfare(async_session: AsyncSession):
 
 
 def test_fanfare_str():
+    """A band shows as its name."""
     fanfare = FanfareFactory(name="Les Joyeux Lurons")
     assert str(fanfare) == "Les Joyeux Lurons"
 
@@ -109,6 +115,7 @@ def test_fanfare_str():
 
 @pytest.mark.asyncio
 async def test_create_instrument(async_session: AsyncSession):
+    """An instrument can be saved in a band."""
     fanfare = FanfareFactory()
     async_session.add(fanfare)
     await async_session.commit()
@@ -123,6 +130,7 @@ async def test_create_instrument(async_session: AsyncSession):
 
 
 def test_instrument_str():
+    """An instrument shows as the label of its kind."""
     # TROMBONE's label is identical in en/fr, so the localized __str__ is
     # deterministic regardless of the system locale.
     instrument = InstrumentFactory(kind="TROMBONE")
@@ -130,27 +138,32 @@ def test_instrument_str():
 
 
 def test_piece_str():
+    """A piece shows as its title."""
     piece = PieceFactory(title="Caravan")
     assert str(piece) == "Caravan"
 
 
 def test_piece_arranger_str_uses_the_written_name():
+    """An arranger with a written name shows as that name."""
     arranger = PieceArrangerFactory(name="Serge Karamasov")
     assert str(arranger) == "Serge Karamasov"
 
 
 def test_piece_arranger_str_falls_back_to_the_member():
+    """An arranger without a written name shows as the musician's id."""
     musician = MusicianFactory()
     arranger = PieceArrangerFactory(musician_id=musician.id)
     assert str(arranger) == str(musician.id)
 
 
 def test_part_str():
+    """A part shows as the name of its uploaded file."""
     part = PartFactory(original_name="Caravan - Trumpet.pdf")
     assert str(part) == "Caravan - Trumpet.pdf"
 
 
 def test_piece_attachment_str():
+    """A piece attachment shows as the name of its uploaded file."""
     attachment = PieceAttachmentFactory(original_name="Caravan - Conductor.mscz")
     assert str(attachment) == "Caravan - Conductor.mscz"
 
@@ -160,6 +173,7 @@ def test_piece_attachment_str():
 
 @pytest.mark.asyncio
 async def test_create_musician(async_session: AsyncSession):
+    """A musician saved as a plain member is not on the board."""
     user = UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
@@ -179,6 +193,7 @@ async def test_create_musician(async_session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_musician_with_instrument(async_session: AsyncSession):
+    """A musician can have a main instrument."""
     user = UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
@@ -202,6 +217,7 @@ async def test_musician_with_instrument(async_session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_musician_board_member(async_session: AsyncSession):
+    """A musician with the board role is on the board."""
     user = UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
@@ -246,6 +262,7 @@ def test_invitation_str():
 
 
 def test_invitation_is_pending_until_answered():
+    """An invitation is pending until it gets an answer."""
     invitation = InvitationFactory()
     assert invitation.is_pending
     invitation.resolved_at = datetime.now(UTC)
@@ -287,6 +304,7 @@ def test_musician_str():
 
 @pytest.mark.asyncio
 async def test_create_pupitre(async_session: AsyncSession):
+    """A section can be saved with the minimum number of players it needs."""
     fanfare = FanfareFactory()
     async_session.add(fanfare)
     await async_session.commit()
@@ -331,6 +349,7 @@ def test_invitation_link_str():
 
 @pytest.mark.asyncio
 async def test_create_event(async_session: AsyncSession):
+    """An event can be saved in a band."""
     fanfare = FanfareFactory()
     async_session.add(fanfare)
     await async_session.commit()
@@ -346,6 +365,7 @@ async def test_create_event(async_session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_event_with_type(async_session: AsyncSession):
+    """An event keeps its type."""
     fanfare = FanfareFactory()
     async_session.add(fanfare)
     await async_session.commit()
@@ -371,6 +391,7 @@ def test_event_str():
 
 @pytest.mark.asyncio
 async def test_create_attendance(async_session: AsyncSession):
+    """An attendance can be saved for a musician at an event."""
     user = UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
@@ -397,6 +418,7 @@ async def test_create_attendance(async_session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_attendance_statuses(async_session: AsyncSession):
+    """An attendance can be saved with each status."""
     user = UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])

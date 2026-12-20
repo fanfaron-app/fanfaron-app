@@ -44,11 +44,14 @@ from tests.factories import (
 
 @pytest.fixture
 async def fake_redis():
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 
 @pytest.fixture
 async def test_client(async_session: AsyncSession, fake_redis):
+    """An HTTP client on the app, wired to the test session and fake Redis."""
+
     async def override_session():
         yield async_session
 
@@ -106,6 +109,7 @@ async def _create_event(session: AsyncSession, fanfare_id):
 async def test_create_expense(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member files an expense for an event, and it starts out pending."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -133,6 +137,7 @@ async def test_create_expense(
 async def test_create_expense_with_attachments(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A receipt sent with an expense is kept and stored as WebP."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -160,6 +165,7 @@ async def test_create_expense_with_attachments(
 async def test_create_expense_invalid_event(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An expense for an unknown event is refused with a 404."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -179,6 +185,7 @@ async def test_create_expense_invalid_event(
 async def test_create_expense_invalid_file_type(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An expense with a file type that is not allowed is refused."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -225,6 +232,7 @@ async def test_create_expense_file_too_large(
 async def test_create_expense_too_many_files(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An expense with more than 10 files is refused."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -325,6 +333,7 @@ async def test_list_expenses_board_sees_all(
 async def test_list_expenses_filter_status(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The list filters on the valid statuses given and ignores unknown ones."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -401,6 +410,7 @@ async def test_list_expenses_filter_multiple_statuses(
 async def test_list_expenses_empty(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A band with no expense gives an empty list."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -596,6 +606,7 @@ async def test_list_expenses_invalid_cursor(
 async def test_get_expense(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member can read their own expense."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -618,6 +629,7 @@ async def test_get_expense(
 async def test_get_expense_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An unknown expense gives a 404."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -829,6 +841,7 @@ async def test_get_expense_neighbors_member_scope(
 async def test_cancel_expense(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member can delete their own expense."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -904,6 +917,7 @@ async def test_cancel_expense_not_pending(
 async def test_cancel_expense_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Deleting an unknown expense gives a 404."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -921,6 +935,7 @@ async def test_cancel_expense_not_found(
 async def test_batch_reimburse(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The board reimburses several expenses at once, each with its own amount."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1054,6 +1069,7 @@ async def test_batch_reimburse_above_amount(
 async def test_batch_reimburse_non_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board cannot reimburse expenses."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -1069,6 +1085,7 @@ async def test_batch_reimburse_non_board(
 async def test_batch_reimburse_not_pending(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An expense that is no longer pending cannot be reimbursed."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1094,6 +1111,7 @@ async def test_batch_reimburse_not_pending(
 async def test_batch_reimburse_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Reimbursing an unknown expense gives a 404."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1287,6 +1305,7 @@ async def test_an_empty_value_the_field_refuses_is_a_validation_error(
 async def test_edit_expense_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Editing an unknown expense gives a 404."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )

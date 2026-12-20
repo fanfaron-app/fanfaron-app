@@ -9,6 +9,7 @@ from fanfaron.services.email import SMTP_TIMEOUT, send_email, send_otp_email
 
 @pytest.mark.asyncio
 async def test_send_email_debug_mode():
+    """In debug, sending an e-mail reports success without an SMTP server."""
     with patch("fanfaron.services.email.settings") as mock_settings:
         mock_settings.debug = True
         mock_settings.smtp_user = ""
@@ -46,6 +47,7 @@ async def test_send_email_relays_without_credentials():
 
 @pytest.mark.asyncio
 async def test_send_email_real_smtp_success():
+    """With credentials, the e-mail goes out over STARTTLS with a Message-ID."""
     with (
         patch("fanfaron.services.email.settings") as mock_settings,
         patch(
@@ -77,6 +79,7 @@ async def test_send_email_real_smtp_success():
 
 @pytest.mark.asyncio
 async def test_send_email_real_smtp_failure():
+    """An SMTP error makes the send report failure instead of raising."""
     with (
         patch("fanfaron.services.email.settings") as mock_settings,
         patch(
@@ -124,6 +127,7 @@ async def test_send_email_smtp_without_auth():
 
 @pytest.mark.asyncio
 async def test_send_otp_email():
+    """The login e-mail has the band name in its subject and the code in its body."""
     with patch("fanfaron.services.email.send_email") as mock_send:
         mock_send.return_value = True
 
@@ -139,6 +143,7 @@ async def test_send_otp_email():
 
 @pytest.mark.asyncio
 async def test_send_otp_email_localized_fr():
+    """The login e-mail is written in French when the locale is French."""
     with patch("fanfaron.services.email.send_email") as mock_send:
         mock_send.return_value = True
 

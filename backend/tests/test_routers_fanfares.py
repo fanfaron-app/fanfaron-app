@@ -27,11 +27,14 @@ from tests.files import GIF, PNG
 
 @pytest.fixture
 async def fake_redis():
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 
 @pytest.fixture
 async def test_client(async_session: AsyncSession, fake_redis):
+    """A client of the app, on the test database and Redis."""
+
     async def override_session():
         yield async_session
 

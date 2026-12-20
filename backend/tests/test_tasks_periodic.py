@@ -35,6 +35,7 @@ def _task_session(async_session, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_purge_old_activities_impl_removes_stale(async_session, _task_session):
+    """The job deletes feed entries past the retention period and keeps recent ones."""
     fanfare = FanfareFactory()
     async_session.add(fanfare)
     await async_session.flush()
@@ -110,6 +111,7 @@ async def test_purge_deleted_fanfares_impl_only_takes_the_overdue(
 
 @pytest.mark.asyncio
 async def test_purge_expired_otps_impl_removes_expired(async_session, _task_session):
+    """The job deletes expired login codes and keeps valid ones."""
     expired = OTPCode(
         identifier="a@b.co",
         code="111111",

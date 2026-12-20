@@ -33,6 +33,7 @@ def _size(content: bytes) -> tuple[int, int]:
     ],
 )
 async def test_downscale_caps_the_longest_edge_and_keeps_the_ratio(max_edge, expected):
+    """A large image shrinks to its edge limit, keeps its ratio and becomes WebP."""
     content, content_type = await images.downscale(
         _png(4000, 3000), "image/png", max_edge
     )
@@ -72,6 +73,7 @@ async def test_downscale_passes_through_a_webp_already_within_the_cap():
 
 
 async def test_downscale_still_shrinks_an_oversized_webp():
+    """A WebP larger than the limit is still shrunk."""
     content, content_type = await images.downscale(
         _webp(4000, 3000), images.WEBP_TYPE, images.ATTACHMENT_MAX_EDGE
     )
@@ -97,6 +99,7 @@ async def test_downscale_re_encodes_a_small_webp_that_still_carries_orientation(
 
 
 async def test_downscale_never_enlarges():
+    """An image smaller than the limit keeps its size."""
     content, _ = await images.downscale(_png(64, 48), "image/png", images.LOGO_MAX_EDGE)
 
     assert _size(content) == (64, 48)
@@ -117,6 +120,7 @@ async def test_downscale_applies_exif_orientation():
 
 
 async def test_downscale_converts_an_unsupported_mode():
+    """A palette image is converted to WebP at the same size."""
     content, content_type = await images.downscale(
         _png(800, 600, mode="P"), "image/png", images.LOGO_MAX_EDGE
     )

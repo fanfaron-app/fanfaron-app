@@ -21,6 +21,7 @@ def _aws_region(monkeypatch):
 
 
 def test_local_roundtrip(tmp_path):
+    """A file saved on disk can be read, measured, linked under /uploads and deleted."""
     store = SyncStorage(
         FileSystemStorage(path=str(tmp_path)), local_url_prefix="/uploads"
     )
@@ -54,6 +55,7 @@ async def test_async_roundtrip(tmp_path):
 
 
 def test_local_delete_missing_is_noop(tmp_path):
+    """Deleting a file that is not on disk does nothing."""
     store = SyncStorage(
         FileSystemStorage(path=str(tmp_path)), local_url_prefix="/uploads"
     )
@@ -79,6 +81,7 @@ def test_the_two_local_stores_do_not_share_a_place():
 
 @mock_aws
 def test_public_s3_uses_custom_domain():
+    """A public S3 file links through the custom domain."""
     boto3.client("s3").create_bucket(Bucket="public-bucket")
 
     class _Public(S3Storage):
@@ -140,6 +143,7 @@ def test_public_s3_without_custom_domain_falls_back_to_the_endpoint():
 
 @mock_aws
 def test_private_s3_returns_presigned_url():
+    """A private S3 file gets a signed URL."""
     boto3.client("s3").create_bucket(Bucket="private-bucket")
 
     class _Private(S3Storage):
@@ -228,6 +232,7 @@ def _signed_at(monkeypatch, when: float) -> str:
 
 
 def test_window_start_is_the_boundary_below():
+    """A signing window starts at the last boundary at or before the given time."""
     assert storage_module.window_start(AT_BOUNDARY) == AT_BOUNDARY
     assert storage_module.window_start(LATE_IN_WINDOW) == AT_BOUNDARY
     assert storage_module.window_start(NEXT_WINDOW) == NEXT_WINDOW
@@ -342,12 +347,14 @@ def test_s3_size_propagates_anything_that_is_not_a_missing_object():
 
 
 def test_url_helpers_none_when_unset():
+    """A missing avatar or logo has no URL."""
     assert avatar_url(None) is None
     assert logo_url(None) is None
 
 
 @mock_aws
 def test_build_selects_s3_backend(monkeypatch):
+    """With the S3 backend, both stores give absolute URLs."""
     monkeypatch.setattr(storage_module.settings, "storage_backend", "s3")
 
     public, private = storage_module._build()
@@ -376,6 +383,7 @@ def test_s3_open_reads_an_object_back():
 
 @mock_aws
 def test_s3_open_of_a_missing_object_raises_file_not_found():
+    """Opening a file that is not in S3 raises FileNotFoundError."""
     boto3.client("s3").create_bucket(Bucket="public-bucket")
 
     class _Public(storage_module._SharedS3):

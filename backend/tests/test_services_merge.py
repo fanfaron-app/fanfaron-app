@@ -365,6 +365,7 @@ async def test_merge_keeps_the_running_invitation_over_a_lapsed_one(
 async def test_merge_hands_over_the_invitations_an_account_sent(
     async_session, fake_redis
 ):
+    """Invitations sent by the merged account now show the kept one as sender."""
     initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
     absorbed = UserFactory(name="Bob", email=None, phone="+33600000001")
     invitee = UserFactory()

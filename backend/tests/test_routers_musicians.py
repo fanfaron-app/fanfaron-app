@@ -48,11 +48,14 @@ from tests.factories import (
 
 @pytest.fixture
 async def fake_redis():
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 
 @pytest.fixture
 async def test_client(async_session: AsyncSession, fake_redis):
+    """A client of the app, on the test database and Redis."""
+
     async def override_session():
         yield async_session
 
@@ -146,6 +149,7 @@ async def test_list_musicians_as_board(
 async def test_list_musicians_includes_instrument(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The musician list shows each musician's main instrument."""
     user = UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
@@ -480,6 +484,8 @@ async def test_invite_normalizes_the_identifier(
 async def test_invite_rejects_an_identifier_that_is_neither(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An invitation to something that is neither an e-mail nor a phone number is
+    refused."""
     fanfare = await _board_client(test_client, async_session, fake_redis)
     response = await test_client.post(
         f"/api/fanfare/{fanfare.slug}/musicians/invite",
@@ -908,6 +914,7 @@ async def test_accept_no_invitation(
 async def test_accept_fanfare_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Accepting an invitation to a band that does not exist answers 404."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
@@ -977,6 +984,7 @@ async def test_decline_no_invitation(
 async def test_decline_fanfare_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Declining an invitation to a band that does not exist answers 404."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
@@ -1161,6 +1169,7 @@ async def test_cancel_invitation_not_board(
 async def test_board_role_invites_the_member(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Putting a member on the board only invites them, once, for two weeks at most."""
     board_user = UserFactory()
     target_user = UserFactory()
     fanfare = FanfareFactory()
@@ -1211,6 +1220,7 @@ async def test_board_role_invites_the_member(
 async def test_demote_from_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A board member can move another board member back to a plain member."""
     board_user1 = UserFactory()
     board_user2 = UserFactory()
     fanfare = FanfareFactory()
@@ -1244,6 +1254,7 @@ async def test_demote_from_board(
 async def test_demote_last_board_member(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The last board member cannot step down to a plain member."""
     board_user = UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([board_user, fanfare])
@@ -1271,6 +1282,7 @@ async def test_demote_last_board_member(
 async def test_update_status(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The board can make a member a guest."""
     board_user = UserFactory()
     target_user = UserFactory()
     fanfare = FanfareFactory()
@@ -1300,6 +1312,7 @@ async def test_update_status(
 async def test_update_instrument(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The board can change a musician's main instrument."""
     board_user = UserFactory()
     target_user = UserFactory()
     fanfare = FanfareFactory()
@@ -1333,6 +1346,7 @@ async def test_update_instrument(
 async def test_update_invalid_instrument(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An instrument the band does not have is refused."""
 
     board_user = UserFactory()
     target_user = UserFactory()
@@ -1363,6 +1377,7 @@ async def test_update_invalid_instrument(
 async def test_update_not_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member who is not on the board cannot edit another musician."""
     user = UserFactory()
     target_user = UserFactory()
     fanfare = FanfareFactory()
@@ -1387,6 +1402,7 @@ async def test_update_not_board(
 async def test_update_musician_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Editing a musician who does not exist answers 404."""
 
     board_user = UserFactory()
     fanfare = FanfareFactory()
@@ -2343,6 +2359,7 @@ async def test_left_musician_cannot_access_fanfare(
 
 @pytest.mark.asyncio
 async def test_requires_auth(test_client: AsyncClient, async_session: AsyncSession):
+    """The musician list needs a signed-in user."""
     response = await test_client.get("/api/fanfare/test/musicians")
     assert response.status_code == 401
 
@@ -3337,6 +3354,7 @@ async def test_removal_refuses_a_pending_invitation(
 async def test_removal_is_not_repeatable(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A musician already removed cannot be removed again."""
     fanfare, _board, (target, _spare) = await _band_with(
         async_session, fake_redis, test_client, members=2
     )
@@ -3353,6 +3371,7 @@ async def test_removal_is_not_repeatable(
 async def test_removal_of_an_unknown_musician(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Removing a musician who does not exist answers 404."""
     fanfare, _board, _others = await _band_with(
         async_session, fake_redis, test_client, members=2
     )
@@ -3368,6 +3387,7 @@ async def test_removal_of_an_unknown_musician(
 async def test_removal_forbidden_for_a_plain_member(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A plain member cannot remove another musician."""
     fanfare, _board, (target, spare) = await _band_with(
         async_session, fake_redis, test_client, members=2
     )
@@ -3583,6 +3603,7 @@ async def test_invite_to_the_board(
 async def test_invite_to_the_board_without_notifying_is_refused(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An invitation to the board must notify the person, since they have to consent."""
     fanfare = await _board_client(test_client, async_session, fake_redis)
 
     response = await test_client.post(
@@ -3624,6 +3645,7 @@ async def _invited(session, role=MusicianRole.MEMBER, *, board=True, **fields):
 async def test_join_as_a_member_instead_of_the_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A person invited to the board can join as a plain member instead."""
     user, fanfare = await _invited(async_session, MusicianRole.BOARD)
 
     await _auth_client(test_client, fake_redis, user.id)
@@ -3683,6 +3705,7 @@ async def test_a_lapsed_invitation_cannot_be_cancelled(
 async def test_accepting_takes_the_board_seat_offered(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A person invited to the board who accepts it joins the board."""
     user, fanfare = await _invited(async_session, MusicianRole.BOARD)
 
     await _auth_client(test_client, fake_redis, user.id)
@@ -3698,6 +3721,7 @@ async def test_accepting_takes_the_board_seat_offered(
 async def test_a_member_invitation_gives_no_board_seat(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A person invited as a member cannot accept a board role."""
     user, fanfare = await _invited(async_session)
 
     await _auth_client(test_client, fake_redis, user.id)
@@ -3713,6 +3737,7 @@ async def test_a_member_invitation_gives_no_board_seat(
 async def test_a_lapsed_invitation_cannot_be_accepted(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An expired invitation cannot be accepted."""
     user, fanfare = await _invited(
         async_session, expires_at=datetime.now(UTC) - timedelta(minutes=1)
     )
@@ -3797,6 +3822,7 @@ async def test_the_board_sees_lapsed_invitations_on_request(
 async def test_a_member_gets_no_lapsed_invitations(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A plain member who asks for expired invitations gets none."""
     user, fanfare = await _invited(async_session)
     async_session.add(MusicianFactory(user_id=user.id, fanfare_id=fanfare.id))
     await async_session.commit()
@@ -3876,6 +3902,7 @@ async def test_the_board_offers_a_member_place_instead(
 async def test_a_lapsed_invitation_keeps_its_role(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The role of an expired invitation cannot be changed."""
     fanfare, invitation = await _pending_seat(
         test_client,
         async_session,
@@ -3896,6 +3923,7 @@ async def test_a_lapsed_invitation_keeps_its_role(
 async def test_changing_the_role_of_an_unknown_invitation(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Changing the role of an invitation that does not exist answers 404."""
     fanfare = await _board_client(test_client, async_session, fake_redis)
 
     response = await test_client.patch(

@@ -80,6 +80,7 @@ async def _count(session) -> int:
 
 
 async def test_record_fanfare_created(async_session):
+    """A new band adds an entry for everyone, with no target and no payload."""
     fid, actor = await _band(async_session), await _account(async_session)
     activity_service.record_fanfare_created(
         async_session, fanfare_id=fid, actor_id=actor
@@ -95,6 +96,7 @@ async def test_record_fanfare_created(async_session):
 
 
 async def test_record_event_created(async_session):
+    """A new event adds an entry for everyone that points at the event."""
     fid, actor = await _band(async_session), await _account(async_session)
     event = await _persist(
         async_session, Event(name="Street Show", start_date=START, fanfare_id=fid)
@@ -111,6 +113,7 @@ async def test_record_event_created(async_session):
 
 
 async def test_record_event_status_confirmed(async_session):
+    """A confirmed event adds an event confirmed entry."""
     event = await _persist(
         async_session,
         Event(
@@ -133,6 +136,7 @@ async def test_record_event_status_confirmed(async_session):
 
 
 async def test_record_event_status_cancelled(async_session):
+    """A cancelled event adds an event cancelled entry."""
     event = await _persist(
         async_session,
         Event(
@@ -153,6 +157,7 @@ async def test_record_event_status_cancelled(async_session):
 
 
 async def test_record_event_status_pending_skipped(async_session):
+    """An event still pending adds no entry."""
     event = Event(name="Gig", start_date=START, fanfare_id=uuid.uuid4())
     result = activity_service.record_event_status_change(
         async_session, event=event, actor_id=uuid.uuid4()
@@ -250,6 +255,7 @@ async def test_record_held_events_skips_ongoing_and_long_over_events(async_sessi
 
 
 async def test_record_piece_added(async_session):
+    """A new piece adds an entry that points at the piece, with its title."""
     piece = await _persist(
         async_session, Piece(title="Caravan", fanfare_id=await _band(async_session))
     )
@@ -266,6 +272,7 @@ async def test_record_piece_added(async_session):
 
 
 async def test_record_announcement_published_without_title(async_session):
+    """An announcement with no title gets an empty subject and a short excerpt."""
     fid = await _band(async_session)
     announcement = await _persist(
         async_session,
@@ -288,6 +295,7 @@ async def test_record_announcement_published_without_title(async_session):
 
 
 async def test_announcement_excerpt_strips_markdown(async_session):
+    """The announcement excerpt keeps the text and drops the Markdown marks."""
     fid = await _band(async_session)
     announcement = await _persist(
         async_session,
@@ -313,6 +321,7 @@ async def test_announcement_excerpt_strips_markdown(async_session):
 
 
 async def test_record_expense_submitted_is_board_visible(async_session):
+    """A new expense adds an entry for the board, with its amount."""
     fid, actor = await _band(async_session), await _account(async_session)
     expense = await _claim(async_session, fid, comment="Gas", amount=2400)
     activity_service.record_expense_submitted(
@@ -330,6 +339,7 @@ async def test_record_expense_submitted_is_board_visible(async_session):
 
 
 async def test_record_expense_reimbursed_uses_reimbursed_amount(async_session):
+    """A reimbursed expense adds an entry for its owner, with the amount paid back."""
     fid, owner = await _band(async_session), await _account(async_session)
     expense = await _claim(
         async_session,
@@ -381,6 +391,7 @@ async def test_record_expense_settled_keeps_the_note(async_session):
 
 
 async def test_record_expense_decision_pending_skipped(async_session):
+    """An expense still pending adds no entry."""
     expense = Expense(
         amount=100,
         fanfare_id=uuid.uuid4(),
@@ -400,6 +411,7 @@ async def test_record_expense_decision_pending_skipped(async_session):
 
 
 async def test_record_member_joined_and_left(async_session):
+    """A member joining and leaving adds one entry each, in that order."""
     fid = await _band(async_session)
     actor = await _account(async_session)
     mid = (await _member(async_session, fid)).id
@@ -423,6 +435,7 @@ async def test_record_member_joined_and_left(async_session):
 
 
 async def test_record_board_change_granted(async_session):
+    """A member joining the board adds a board granted entry."""
     fid = await _band(async_session)
     activity_service.record_board_change(
         async_session,
@@ -438,6 +451,7 @@ async def test_record_board_change_granted(async_session):
 
 
 async def test_record_board_change_revoked(async_session):
+    """A member leaving the board adds a board revoked entry."""
     fid = await _band(async_session)
     activity_service.record_board_change(
         async_session,
@@ -465,6 +479,7 @@ def _stage(session, fanfare_id, **kw):
 
 
 async def test_list_activity_filters_by_audience(async_session):
+    """The list holds only the entries the user may see, newest first."""
     me, other = await _account(async_session), await _account(async_session)
     f1 = await _band(async_session)
     f2 = await _band(async_session)
@@ -500,6 +515,7 @@ async def test_list_activity_filters_by_audience(async_session):
 
 
 async def test_list_activity_pagination(async_session):
+    """The list comes in pages that cover every entry once, newest first."""
     me, f1 = uuid.uuid4(), await _band(async_session)
     for i in range(5):
         _stage(async_session, f1, payload={"i": i})
@@ -536,6 +552,7 @@ async def test_list_activity_pagination(async_session):
 
 
 async def test_list_activity_no_bands(async_session):
+    """A user with no band gets an empty list and no cursor."""
     items, cursor = await activity_service.list_activity(
         async_session, all_fanfare_ids=[], board_fanfare_ids=[], user_id=uuid.uuid4()
     )
@@ -544,6 +561,7 @@ async def test_list_activity_no_bands(async_session):
 
 
 async def test_count_unseen_respects_audience_and_since(async_session):
+    """The unseen count covers the entries the user may see, after the given date."""
     me = await _account(async_session)
     other = await _account(async_session)
     f1 = await _band(async_session)
@@ -641,6 +659,7 @@ async def test_an_entry_cannot_be_about_two_things(async_session):
 
 
 async def test_purge_old_activities(async_session):
+    """Entries older than the cutoff are deleted, and newer ones stay."""
     fid = await _band(async_session)
     old = _stage(async_session, fanfare_id=fid)
     recent = _stage(async_session, fanfare_id=fid)
@@ -661,6 +680,7 @@ async def test_purge_old_activities(async_session):
 
 
 def test_is_unseen_handles_mixed_timezones():
+    """An entry newer than the last seen date is unseen, with or without a time zone."""
     aware = datetime(2027, 1, 1, 12, 0, tzinfo=UTC)
     naive_after = datetime(2027, 1, 1, 13, 0)
     assert activity_service.is_unseen(aware, None) is True
@@ -669,6 +689,7 @@ def test_is_unseen_handles_mixed_timezones():
 
 
 async def test_mark_seen_sets_high_water_mark(async_session):
+    """Marking entries seen stores the current time, or the time given."""
     musician = Musician(user_id=uuid.uuid4(), fanfare_id=uuid.uuid4())
     assert musician.last_activity_seen_at is None
     activity_service.mark_seen(musician)

@@ -16,6 +16,7 @@ def _pdf() -> bytes:
 
 
 def test_generate_thumbnail_impl_draws_the_thumbnail(private_storage_dir):
+    """The task draws the thumbnail of a stored PDF next to it."""
     private_files.sync.save(_pdf(), "piece-abc.pdf")
 
     tasks.generate_thumbnail_impl("piece-abc.pdf")
@@ -24,6 +25,7 @@ def test_generate_thumbnail_impl_draws_the_thumbnail(private_storage_dir):
 
 
 def test_schedule_thumbnail_queues_a_pdf(monkeypatch):
+    """A PDF is queued for a thumbnail."""
     sent = []
     monkeypatch.setattr(
         tasks.generate_thumbnail, "send", lambda filename: sent.append(filename)
@@ -35,6 +37,7 @@ def test_schedule_thumbnail_queues_a_pdf(monkeypatch):
 
 
 def test_schedule_thumbnail_leaves_alone_what_it_cannot_draw(monkeypatch):
+    """A file that is not a PDF is not queued."""
     sent = []
     monkeypatch.setattr(
         tasks.generate_thumbnail, "send", lambda filename: sent.append(filename)
@@ -46,6 +49,8 @@ def test_schedule_thumbnail_leaves_alone_what_it_cannot_draw(monkeypatch):
 
 
 def test_schedule_thumbnail_survives_an_unreachable_broker(monkeypatch, caplog):
+    """When the broker is down, the failure is logged and nothing is raised."""
+
     def explode(filename):
         raise RuntimeError("broker down")
 

@@ -38,11 +38,14 @@ from tests.factories import (
 
 @pytest.fixture
 async def fake_redis():
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 
 @pytest.fixture
 async def test_client(async_session: AsyncSession, fake_redis):
+    """An HTTP client on the app, wired to the test session and fake Redis."""
+
     async def override_session():
         yield async_session
 
@@ -116,6 +119,7 @@ async def _activities(session, activity_type=None):
 async def test_multi_activity_filters_by_audience(
     test_client, async_session, fake_redis
 ):
+    """The feed across bands shows only the entries the user is allowed to see."""
     user = UserFactory()
     f1 = FanfareFactory()
     f2 = FanfareFactory()
@@ -208,6 +212,7 @@ async def test_multi_activity_skips_guest_bands(test_client, async_session, fake
 
 
 async def test_multi_activity_no_bands(test_client, async_session, fake_redis):
+    """A user with no band gets an empty feed."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
@@ -218,12 +223,14 @@ async def test_multi_activity_no_bands(test_client, async_session, fake_redis):
 
 
 async def test_multi_activity_invalid_cursor(test_client, async_session, fake_redis):
+    """A cursor that is not a UUID is refused with a 400."""
     _, user, _ = await _setup_member(async_session, fake_redis, test_client)
     response = await test_client.get("/api/auth/activity?cursor=not-a-uuid")
     assert response.status_code == 400
 
 
 async def test_multi_activity_marks_seen(test_client, async_session, fake_redis):
+    """Entries are new on the first read and seen on the next one."""
     fanfare, user, _ = await _setup_member(async_session, fake_redis, test_client)
     _stage(async_session, fanfare_id=fanfare.id)
     await async_session.commit()
@@ -236,6 +243,7 @@ async def test_multi_activity_marks_seen(test_client, async_session, fake_redis)
 
 
 async def test_multi_activity_pagination(test_client, async_session, fake_redis):
+    """The feed across bands comes in pages, with a cursor to the next one."""
     fanfare, user, _ = await _setup_member(async_session, fake_redis, test_client)
     for _ in range(3):
         _stage(async_session, fanfare_id=fanfare.id)
@@ -255,6 +263,7 @@ async def test_multi_activity_pagination(test_client, async_session, fake_redis)
 
 
 async def test_event_activity_carries_my_status(test_client, async_session, fake_redis):
+    """An event entry carries the user's answer, and other entries carry none."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -282,6 +291,7 @@ async def test_event_activity_carries_my_status(test_client, async_session, fake
 
 
 async def test_mono_activity_scoped_to_band(test_client, async_session, fake_redis):
+    """A band's feed shows only that band's entries, with its logo and target."""
     fanfare, user, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -317,6 +327,7 @@ async def test_mono_activity_scoped_to_band(test_client, async_session, fake_red
 async def test_mono_activity_non_board_excludes_board(
     test_client, async_session, fake_redis
 ):
+    """A band's feed hides board entries from a plain member."""
     fanfare, user, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -330,6 +341,7 @@ async def test_mono_activity_non_board_excludes_board(
 
 
 async def test_mono_activity_not_member(test_client, async_session, fake_redis):
+    """A user outside the band cannot read its feed."""
     fanfare = FanfareFactory()
     user = UserFactory()
     async_session.add_all([fanfare, user])
@@ -340,6 +352,7 @@ async def test_mono_activity_not_member(test_client, async_session, fake_redis):
 
 
 async def test_mono_activity_invalid_cursor(test_client, async_session, fake_redis):
+    """A band's feed refuses a cursor that is not a UUID with a 400."""
     fanfare, user, _ = await _setup_member(async_session, fake_redis, test_client)
     response = await test_client.get(
         f"/api/fanfare/{fanfare.slug}/activity?cursor=nope"
@@ -348,6 +361,7 @@ async def test_mono_activity_invalid_cursor(test_client, async_session, fake_red
 
 
 async def test_mono_activity_pagination(test_client, async_session, fake_redis):
+    """A band's feed comes in pages, with a cursor to the next one."""
     fanfare, user, _ = await _setup_member(async_session, fake_redis, test_client)
     for _ in range(3):
         _stage(async_session, fanfare_id=fanfare.id)
@@ -371,6 +385,7 @@ async def test_mono_activity_pagination(test_client, async_session, fake_redis):
 
 
 async def test_create_event_records_activity(test_client, async_session, fake_redis):
+    """Creating an event adds an entry to the feed."""
     fanfare, user, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -387,6 +402,7 @@ async def test_create_event_records_activity(test_client, async_session, fake_re
 async def test_confirm_event_records_activity(
     test_client, async_session, fake_redis, debounced
 ):
+    """Confirming an event adds an entry to the feed."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -407,6 +423,7 @@ async def test_confirm_event_records_activity(
 async def test_update_event_without_status_change_records_nothing(
     test_client, async_session, fake_redis
 ):
+    """Editing an event without changing its status adds no entry."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -428,6 +445,7 @@ async def test_update_event_without_status_change_records_nothing(
 async def test_expense_submitted_records_board_activity(
     test_client, async_session, fake_redis
 ):
+    """A new expense adds an entry for the board, with its amount."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -449,6 +467,7 @@ async def test_expense_submitted_records_board_activity(
 async def test_expense_reimbursed_records_owner_activity(
     test_client, async_session, fake_redis
 ):
+    """A reimbursement adds an entry that only the expense owner sees."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -479,6 +498,7 @@ async def test_expense_reimbursed_records_owner_activity(
 async def test_accept_invitation_records_activity(
     test_client, async_session, fake_redis
 ):
+    """Accepting an invitation adds a member joined entry."""
     user = UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
@@ -494,6 +514,7 @@ async def test_accept_invitation_records_activity(
 
 
 async def test_leave_band_records_activity(test_client, async_session, fake_redis):
+    """Leaving a band adds a member left entry."""
     fanfare = FanfareFactory()
     leaver = UserFactory()
     stayer = UserFactory()
@@ -517,6 +538,7 @@ async def test_leave_band_records_activity(test_client, async_session, fake_redi
 async def test_joining_the_board_records_activity(
     test_client, async_session, fake_redis, debounced
 ):
+    """A board entry is added when the member accepts the seat, not when invited."""
     fanfare = FanfareFactory()
     board_user = UserFactory()
     target_user = UserFactory()
@@ -554,6 +576,7 @@ async def test_joining_the_board_records_activity(
 async def test_demote_board_records_activity(
     test_client, async_session, fake_redis, debounced
 ):
+    """Removing a member from the board adds an entry."""
     fanfare = FanfareFactory()
     board_user = UserFactory()
     other_board = UserFactory()
@@ -588,6 +611,7 @@ async def test_demote_board_records_activity(
 async def test_update_musician_without_board_change_records_nothing(
     test_client, async_session, fake_redis, debounced
 ):
+    """Setting the role a board member already has adds no entry."""
     fanfare = FanfareFactory()
     board_user = UserFactory()
     target_user = UserFactory()
@@ -622,6 +646,7 @@ async def test_update_musician_without_board_change_records_nothing(
 async def test_create_announcement_records_activity(
     test_client, async_session, fake_redis
 ):
+    """Publishing an announcement adds an entry with its title."""
     fanfare, user, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -636,6 +661,7 @@ async def test_create_announcement_records_activity(
 
 
 async def test_create_piece_records_activity(test_client, async_session, fake_redis):
+    """Adding a piece adds an entry with its title."""
     fanfare, user, _ = await _setup_member(async_session, fake_redis, test_client)
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
     async_session.add(instrument)
@@ -665,6 +691,7 @@ async def test_create_piece_records_activity(test_client, async_session, fake_re
 async def test_badge_counts_include_unseen_activity(
     test_client, async_session, fake_redis
 ):
+    """The badge counts include the number of unseen entries."""
     fanfare, user, _ = await _setup_member(async_session, fake_redis, test_client)
     _stage(async_session, fanfare_id=fanfare.id)
     _stage(async_session, fanfare_id=fanfare.id)
@@ -706,6 +733,7 @@ async def test_badge_counts_zero_for_disabled_sections(
 
 
 async def test_delete_event_cascades_activity(test_client, async_session, fake_redis):
+    """Deleting an event deletes its entries and keeps the others."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -736,6 +764,7 @@ async def test_delete_event_cascades_activity(test_client, async_session, fake_r
 
 
 async def test_delete_piece_cascades_activity(test_client, async_session, fake_redis):
+    """Deleting a piece deletes its entries."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -759,6 +788,7 @@ async def test_delete_piece_cascades_activity(test_client, async_session, fake_r
 async def test_delete_announcement_cascades_activity(
     test_client, async_session, fake_redis
 ):
+    """Deleting an announcement deletes its entries."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -780,6 +810,7 @@ async def test_delete_announcement_cascades_activity(
 
 
 async def test_delete_expense_cascades_activity(test_client, async_session, fake_redis):
+    """Deleting an expense deletes its entries."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )

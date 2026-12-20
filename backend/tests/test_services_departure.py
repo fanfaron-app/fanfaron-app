@@ -28,6 +28,7 @@ NOW = datetime(2026, 11, 19, 18, 0, tzinfo=UTC)
 
 @pytest.fixture
 async def fake_redis():
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 

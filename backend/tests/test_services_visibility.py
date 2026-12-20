@@ -194,6 +194,7 @@ def test_display_name_never_falls_back_to_a_contact_detail():
 
 
 def test_visible_name_reads_an_active_member():
+    """An active member shows their name."""
     assert visible_name(_member()) == "A"
 
 
@@ -203,4 +204,5 @@ def test_visible_name_keeps_the_name_of_a_member_who_left():
 
 
 def test_visible_name_of_nobody():
+    """No member gives an empty name."""
     assert visible_name(None) == ""

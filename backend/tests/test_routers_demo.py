@@ -36,7 +36,7 @@ from tests.factories import (
 
 @pytest.fixture
 async def fake_redis():
-    """An in-memory Redis."""
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 

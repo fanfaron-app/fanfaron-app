@@ -116,6 +116,7 @@ async def test_a_row_whose_check_was_lost_starts_a_new_burst(async_session):
 
 
 async def test_release_says_whether_a_notification_waited(async_session):
+    """Release reports whether a notification was waiting."""
     fanfare, actor, _ = await _band(async_session)
     await _held(async_session, HeldTopic.EVENT_CREATED, fanfare.id, actor.id)
 
@@ -146,6 +147,7 @@ async def test_a_check_of_an_older_change_does_nothing(async_session):
 async def test_a_check_leaves_a_newer_change_to_its_own_check(
     async_session, monkeypatch
 ):
+    """A check that finds a newer change sends nothing and leaves it waiting."""
     fanfare, actor, _ = await _band(async_session)
     first = await _held(
         async_session, HeldTopic.BAND_DELETION, fanfare.id, actor.id, False
@@ -250,6 +252,7 @@ async def test_a_new_announcement_shows_its_text_as_it_stands(async_session):
 
 
 async def test_a_new_piece_is_told_by_its_title(async_session):
+    """A new piece is announced with its title and a link to it."""
     fanfare, actor, _ = await _band(async_session)
     piece = PieceFactory(fanfare_id=fanfare.id, title="Zombie")
     async_session.add(piece)
@@ -278,6 +281,7 @@ async def test_a_new_piece_is_told_by_its_title(async_session):
 async def test_a_copied_setlist_renamed_at_once_is_told_by_its_new_name(
     async_session,
 ):
+    """A setlist renamed while it waits is announced by its new name."""
     fanfare, actor, _ = await _band(async_session)
     setlist = Setlist(fanfare_id=fanfare.id, name="Spring Concert (copy)")
     async_session.add(setlist)
@@ -305,6 +309,7 @@ async def test_a_copied_setlist_renamed_at_once_is_told_by_its_new_name(
 
 
 async def test_a_new_expense_claim_reaches_the_board(async_session):
+    """A new expense claim is sent to the board once the wait ends."""
     fanfare, actor, member = await _band(async_session)
     expense = ExpenseFactory(fanfare_id=fanfare.id, musician_id=member.id)
     async_session.add(expense)
@@ -369,6 +374,7 @@ async def test_a_board_invitation_is_told_while_it_stands(
 async def test_a_deletion_of_the_band_is_told_when_it_stands(
     async_session, before, requested, sender
 ):
+    """A band deletion request or its cancelling is told if it holds after the wait."""
     fanfare, actor, _ = await _band(async_session)
     fanfare.deletion_requested_at = datetime.now(UTC) if requested else None
     await async_session.commit()
@@ -386,6 +392,7 @@ async def test_a_deletion_of_the_band_is_told_when_it_stands(
 async def test_a_deletion_of_the_band_cancelled_at_once_reaches_nobody(
     async_session,
 ):
+    """A band deletion requested and cancelled within the wait sends nothing."""
     fanfare, actor, _ = await _band(async_session)
     change = await _held(
         async_session, HeldTopic.BAND_DELETION, fanfare.id, actor.id, False
@@ -419,6 +426,7 @@ async def test_the_held_actor_opens_a_session(async_session, monkeypatch):
 async def test_a_held_notification_is_checked_after_the_wait(
     async_session, monkeypatch
 ):
+    """A held notification queues its check to run after the wait."""
     sent = []
     monkeypatch.setattr(
         tasks.evaluate_held, "send_with_options", lambda **kw: sent.append(kw)
@@ -577,6 +585,7 @@ async def _activities(session):
 async def test_a_status_change_is_told_when_it_stands(
     async_session, now, sender, activity
 ):
+    """A status change that still holds after the wait is told and goes to the feed."""
     fanfare, actor, _ = await _band(async_session)
     event, change = await _event_with_status(
         async_session, fanfare, actor, "PENDING", now
@@ -591,6 +600,7 @@ async def test_a_status_change_is_told_when_it_stands(
 
 
 async def test_a_status_put_back_at_once_reaches_nobody(async_session):
+    """A status put back within the wait sends nothing and adds nothing to the feed."""
     fanfare, actor, _ = await _band(async_session)
     event, change = await _event_with_status(
         async_session, fanfare, actor, "PENDING", "PENDING"
@@ -609,6 +619,7 @@ async def test_a_status_put_back_at_once_reaches_nobody(async_session):
 
 
 async def test_a_status_change_of_an_event_gone_reaches_nobody(async_session):
+    """A status change of an event deleted meanwhile sends nothing."""
     _, actor, _ = await _band(async_session)
     gone = uuid4()
     change = await _held(
@@ -645,6 +656,10 @@ async def _role_change(session, member, actor, before, now, origin, **fields):
 async def test_the_last_change_of_a_role_says_who_hears_of_it(
     async_session, origin, sender
 ):
+    """Who made the last role change decides who hears of it.
+
+    A move to guest stays out of the feed.
+    """
     fanfare, actor, member = await _band(async_session)
     change = await _role_change(
         async_session, member, actor, MusicianRole.MEMBER, MusicianRole.GUEST, origin
@@ -659,6 +674,7 @@ async def test_the_last_change_of_a_role_says_who_hears_of_it(
 
 
 async def test_a_seat_on_the_board_goes_to_the_feed(async_session):
+    """A member moved onto the board shows in the feed."""
     fanfare, actor, member = await _band(async_session)
     change = await _role_change(
         async_session, member, actor, MusicianRole.MEMBER, MusicianRole.BOARD, BY_BOARD
@@ -676,6 +692,7 @@ async def test_a_seat_on_the_board_goes_to_the_feed(async_session):
 
 
 async def test_a_role_put_back_or_a_member_gone_reaches_nobody(async_session):
+    """A role put back, a member who left or an unknown member sends nothing."""
     fanfare, actor, member = await _band(async_session)
     change = await _role_change(
         async_session, member, actor, MusicianRole.MEMBER, MusicianRole.MEMBER, BY_BOARD
@@ -721,6 +738,7 @@ async def test_a_role_put_back_or_a_member_gone_reaches_nobody(async_session):
 
 
 async def test_the_detail_follows_the_last_change(async_session):
+    """Two role changes keep the first role before and the origin of the last one."""
     fanfare, actor, member = await _band(async_session)
     await hold(
         async_session, HeldTopic.MEMBER_ROLE, member.id, actor.id, "MEMBER", BY_SELF
@@ -795,6 +813,7 @@ async def test_a_change_joins_a_creation_that_waits(async_session):
 
 
 async def test_a_change_after_the_creation_was_told_waits_on_its_own(async_session):
+    """With no creation waiting, a status change waits and is told on its own."""
     fanfare, actor, _ = await _band(async_session)
     event = await _new_event(async_session, fanfare, "CONFIRMED")
 
@@ -863,6 +882,7 @@ async def test_a_creation_whose_check_was_lost_is_told_with_the_next_change(
 async def test_a_new_event_is_told_as_it_stands(
     async_session, before, now, changed_by, told, feed
 ):
+    """After the wait, a new event is told according to its status at that time."""
     fanfare, creator, _ = await _band(async_session)
     other = await _someone(async_session)
     event = await _new_event(async_session, fanfare, now)
@@ -1045,6 +1065,7 @@ async def test_an_event_put_back_after_a_cancellation_nobody_heard_of_is_new(
 async def test_a_piece_restored_after_an_archive_nobody_heard_of_is_new(
     async_session,
 ):
+    """A piece archived before anyone heard of it, then restored, is told as new."""
     fanfare, creator, member = await _band(async_session)
     piece = PieceFactory(fanfare_id=fanfare.id, title="Zombie", is_active=False)
     async_session.add(piece)

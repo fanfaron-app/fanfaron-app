@@ -51,11 +51,14 @@ from tests.factories import (
 
 @pytest.fixture
 async def fake_redis():
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 
 @pytest.fixture
 async def test_client(async_session: AsyncSession, fake_redis):
+    """Yield an HTTP client that uses the test session and the fake Redis."""
+
     async def override_session():
         yield async_session
 
@@ -105,6 +108,7 @@ async def _setup_member(
 async def test_get_fanfare_info(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member gets the band, their board role and the band's instruments."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -125,6 +129,7 @@ async def test_get_fanfare_info(
 
 @pytest.mark.asyncio
 async def test_get_fanfare_info_not_authenticated(test_client: AsyncClient):
+    """Band info without a session returns 401."""
     response = await test_client.get("/api/fanfare/nonexistent")
     assert response.status_code == 401
 
@@ -152,6 +157,7 @@ async def test_get_fanfare_info_refused_without_a_name(
 async def test_get_fanfare_info_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Band info for an unknown band returns 404."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
@@ -167,6 +173,7 @@ async def test_get_fanfare_info_not_found(
 async def test_get_fanfare_info_pending_member(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A user with only a pending invitation cannot read the band info."""
     fanfare = FanfareFactory()
     user = UserFactory()
     async_session.add_all([fanfare, user])
@@ -190,6 +197,7 @@ async def test_get_fanfare_info_pending_member(
 async def test_get_fanfare_info_includes_tagline_and_logo(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Band info includes the tagline and the logo URL."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -210,6 +218,7 @@ async def test_get_fanfare_info_includes_tagline_and_logo(
 async def test_get_fanfare_info_null_tagline_and_logo(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A band with no tagline and no logo returns null for both."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -229,6 +238,7 @@ async def test_get_fanfare_info_null_tagline_and_logo(
 async def test_update_settings(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The board can change the band's name and tagline, and the slug stays the same."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -249,6 +259,7 @@ async def test_update_settings(
 async def test_update_settings_partial(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A settings update changes only the fields it sends."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -268,6 +279,7 @@ async def test_update_settings_partial(
 async def test_update_settings_clear_tagline(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Sending a null tagline clears it."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -288,6 +300,7 @@ async def test_update_settings_clear_tagline(
 async def test_update_settings_not_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board cannot change the band settings."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -307,6 +320,7 @@ async def test_update_settings_not_board(
 async def test_fanfare_info_includes_feature_flags(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Band info lists the band's sections, all turned on by default."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -329,6 +343,7 @@ async def test_fanfare_info_includes_feature_flags(
 async def test_update_settings_toggles_features(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The board can turn sections off, and the others stay on."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -349,6 +364,7 @@ async def test_update_settings_toggles_features(
 async def test_disabled_section_returns_403(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A turned-off section returns 403, but band info and settings stay reachable."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -376,6 +392,7 @@ async def test_disabled_section_returns_403(
 async def test_disabled_pure_router_section_returns_403(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Turned-off announcements return 403."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -398,6 +415,7 @@ async def test_upload_logo(
     storage_dir,
     monkeypatch,
 ):
+    """The board can upload a logo, and its file is saved to storage."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -433,6 +451,7 @@ async def test_upload_logo_replaces_old(
     storage_dir,
     monkeypatch,
 ):
+    """A new logo deletes the old one and its link card pictures."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -469,6 +488,7 @@ async def test_upload_logo_replaces_old(
 async def test_upload_logo_invalid_type(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A logo that is not JPEG, PNG or WebP is refused."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -486,6 +506,7 @@ async def test_upload_logo_invalid_type(
 async def test_upload_logo_too_large(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A logo larger than 2 MB is refused."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -504,6 +525,7 @@ async def test_upload_logo_too_large(
 async def test_upload_logo_not_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board cannot upload a logo."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -524,6 +546,7 @@ async def test_delete_logo(
     storage_dir,
     monkeypatch,
 ):
+    """Deleting the logo clears it and deletes its file and link card pictures."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -551,6 +574,7 @@ async def test_delete_logo(
 async def test_delete_logo_when_none(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Deleting the logo of a band that has none still succeeds."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -564,6 +588,7 @@ async def test_delete_logo_when_none(
 async def test_delete_logo_not_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board cannot delete the logo."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -580,6 +605,7 @@ async def test_delete_logo_not_board(
 async def test_create_event(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The board can create an event."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -602,6 +628,7 @@ async def test_create_event(
 async def test_create_event_with_event_type(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An event can be created with a type."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -623,6 +650,7 @@ async def test_create_event_with_event_type(
 async def test_create_event_with_private_notes(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An event can be created with private notes, and they are saved."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -649,6 +677,7 @@ async def test_create_event_with_private_notes(
 async def test_create_event_invalid_event_type(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An unknown event type is refused."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -669,6 +698,7 @@ async def test_create_event_invalid_event_type(
 async def test_create_event_non_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board cannot create an event."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -689,6 +719,7 @@ async def test_create_event_non_board(
 async def test_list_events_upcoming(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The upcoming filter returns only future events."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -720,6 +751,7 @@ async def test_list_events_upcoming(
 async def test_list_events_past(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The past filter returns only past events."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -793,6 +825,7 @@ async def test_list_events_imminent(
 async def test_list_events_all(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The all filter returns both past and future events."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -821,6 +854,7 @@ async def test_list_events_all(
 async def test_list_events_with_my_status(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The list shows my answer to each event, with no other instrument by default."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -910,6 +944,7 @@ async def test_list_events_shows_the_instrument_of_my_answer_when_not_my_main_on
 async def test_list_events_without_status(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An event I have not answered shows no answer in the list."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -1062,6 +1097,7 @@ async def test_list_events_pagination_past(
 async def test_get_event_detail(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Event details include the event fields and each answer with its musician."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -1100,6 +1136,7 @@ async def test_get_event_detail(
 async def test_get_event_private_notes_hidden_from_member(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board sees no private notes and cannot edit the event."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -1124,6 +1161,7 @@ async def test_get_event_private_notes_hidden_from_member(
 async def test_get_event_private_notes_visible_to_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The board sees the private notes and can edit the event."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1287,6 +1325,7 @@ async def test_organizer_of_another_event_sees_nothing(
 async def test_get_event_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An unknown event returns 404."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -1302,6 +1341,7 @@ async def test_get_event_not_found(
 async def test_update_event(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The board can change an event's name and location."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1329,6 +1369,7 @@ async def test_update_event(
 async def test_update_event_non_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board cannot edit an event."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -1353,6 +1394,7 @@ async def test_update_event_non_board(
 async def test_update_event_by_organizer(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An organizer outside the board can edit the event, private notes included."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -1448,6 +1490,7 @@ async def test_update_event_organizer_cannot_change_organizers(
 async def test_update_event_private_notes(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Sending null private notes clears them."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1474,6 +1517,7 @@ async def test_update_event_private_notes(
 async def test_update_event_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Editing an unknown event returns 404."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1492,6 +1536,7 @@ async def test_update_event_not_found(
 async def test_delete_event(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The board can delete an event."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1557,6 +1602,7 @@ async def test_delete_event_keeps_its_expenses(
 async def test_delete_event_cascades_attendances(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Deleting an event also deletes its answers."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1592,6 +1638,7 @@ async def test_delete_event_cascades_attendances(
 async def test_delete_event_non_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board cannot delete an event."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -1615,6 +1662,7 @@ async def test_delete_event_non_board(
 async def test_delete_event_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Deleting an unknown event returns 404."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1633,6 +1681,7 @@ async def test_delete_event_not_found(
 async def test_export_event_ics(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An event exports as an inline iCalendar file with its name and location."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -1690,6 +1739,7 @@ async def test_export_event_ics_speaks_the_reader_language(
 async def test_export_event_ics_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Exporting an unknown event returns 404."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -1710,6 +1760,7 @@ async def test_export_event_ics_not_found(
 async def test_set_attendance_create(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member can answer an event."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -1737,6 +1788,7 @@ async def test_set_attendance_create(
 async def test_set_attendance_update(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member can change their answer, and the same record is updated."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -1772,6 +1824,7 @@ async def test_set_attendance_update(
 async def test_set_attendance_with_alternate_instrument(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member can answer with another instrument than their main one."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -1801,6 +1854,7 @@ async def test_set_attendance_with_alternate_instrument(
 async def test_set_attendance_invalid_instrument(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Answering with an instrument the band does not have is refused."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -1828,6 +1882,7 @@ async def test_set_attendance_invalid_instrument(
 async def test_set_attendance_event_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Answering an unknown event returns 404."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -5661,6 +5716,7 @@ async def test_add_event_attachments(
     private_storage_dir,
     monkeypatch,
 ):
+    """The board can attach files to an event, which lists them in upload order."""
     fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
 
     response = await test_client.post(
@@ -5788,6 +5844,7 @@ async def test_add_event_attachments_writes_nothing_when_one_file_is_refused(
 async def test_add_event_attachments_not_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board cannot attach files to an event."""
     fanfare, _user, _musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -5833,6 +5890,7 @@ async def test_add_event_attachments_by_organizer(
 async def test_add_event_attachments_event_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Attaching files to an unknown event returns 404."""
     fanfare, _user, _musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -5853,6 +5911,7 @@ async def test_add_event_attachments_invalid_type(
     storage_dir,
     monkeypatch,
 ):
+    """An executable file attached to an event is refused."""
     fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
 
     response = await test_client.post(
@@ -5922,6 +5981,7 @@ async def test_add_event_attachments_too_large(
     storage_dir,
     monkeypatch,
 ):
+    """An event attachment larger than the size limit is refused."""
     monkeypatch.setattr(settings, "max_attachment_size", 100)
     fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
 
@@ -5941,6 +6001,7 @@ async def test_add_event_attachments_too_many(
     storage_dir,
     monkeypatch,
 ):
+    """Attaching more than ten files to an event is refused."""
     fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
 
     files = [
@@ -5962,6 +6023,7 @@ async def test_reorder_event_attachments(
     storage_dir,
     monkeypatch,
 ):
+    """The board can reorder an event's attachments."""
     fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
 
     add = await test_client.post(
@@ -5988,6 +6050,7 @@ async def test_reorder_event_attachments(
 async def test_reorder_event_attachments_not_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board cannot reorder an event's attachments."""
     fanfare, _user, _musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -6004,6 +6067,7 @@ async def test_reorder_event_attachments_not_board(
 async def test_reorder_event_attachments_event_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Reordering the attachments of an unknown event returns 404."""
     fanfare, _user, _musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -6024,6 +6088,7 @@ async def test_reorder_event_attachments_mismatch(
     storage_dir,
     monkeypatch,
 ):
+    """A new order that does not match the event's attachments is refused."""
     fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
 
     await test_client.post(
@@ -6047,6 +6112,7 @@ async def test_delete_event_attachment(
     private_storage_dir,
     monkeypatch,
 ):
+    """Deleting an event attachment removes its record and its file."""
     fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
 
     add = await test_client.post(
@@ -6072,6 +6138,7 @@ async def test_delete_event_attachment(
 async def test_delete_event_attachment_not_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board cannot delete an event attachment."""
     fanfare, _user, _musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -6087,6 +6154,7 @@ async def test_delete_event_attachment_not_board(
 async def test_delete_event_attachment_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Deleting an unknown event attachment returns 404."""
     fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
 
     response = await test_client.delete(
@@ -6104,6 +6172,7 @@ async def test_delete_event_removes_attachment_files(
     private_storage_dir,
     monkeypatch,
 ):
+    """Deleting an event also deletes its attachment files."""
     fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
 
     await test_client.post(
@@ -6120,6 +6189,7 @@ async def test_delete_event_removes_attachment_files(
 
 
 def test_event_attachment_str():
+    """An event attachment reads as its original file name."""
     attachment = EventAttachment(
         event_id=uuid4(),
         filename="event-x.png",
@@ -6147,6 +6217,7 @@ def captured_schedules(monkeypatch):
 async def test_set_attendance_schedules_playability_check(
     test_client, async_session, fake_redis, captured_schedules
 ):
+    """A member's answer queues a delayed playability check for the event."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -6174,6 +6245,7 @@ async def test_set_attendance_schedules_playability_check(
 async def test_set_board_attendance_schedules_playability_check(
     test_client, async_session, fake_redis, captured_schedules
 ):
+    """An answer set by the board queues a playability check for the event."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -6196,6 +6268,7 @@ async def test_set_board_attendance_schedules_playability_check(
 async def test_set_board_attendance_removal_schedules_playability_check(
     test_client, async_session, fake_redis, captured_schedules
 ):
+    """Clearing an answer from the board also queues a playability check."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -6223,6 +6296,8 @@ async def test_set_board_attendance_removal_schedules_playability_check(
 async def test_schedule_swallows_broker_error(
     test_client, async_session, fake_redis, monkeypatch
 ):
+    """An answer is saved even when the playability check cannot be queued."""
+
     def boom(**kwargs):
         raise RuntimeError("broker down")
 

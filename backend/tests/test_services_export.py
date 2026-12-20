@@ -55,6 +55,7 @@ async def _band_with_member(session: AsyncSession, user, **musician_kwargs):
 
 
 async def test_export_covers_the_account_and_its_devices(async_session: AsyncSession):
+    """The export holds the account details, its preferences and its devices."""
     user = UserFactory(
         name="Zoé Trompette",
         phone="+33600000001",
@@ -100,6 +101,7 @@ async def test_export_says_nothing_of_answers_never_given(async_session: AsyncSe
 
 
 async def test_export_never_leaks_a_device_token(async_session: AsyncSession):
+    """The export never shows the push token of a device."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()
@@ -113,6 +115,7 @@ async def test_export_never_leaks_a_device_token(async_session: AsyncSession):
 
 
 async def test_export_lists_the_membership_of_each_band(async_session: AsyncSession):
+    """Each band lists the user's role, main instrument and phone sharing."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()
@@ -181,6 +184,7 @@ async def test_export_lists_the_invitations_received(async_session: AsyncSession
 
 
 async def test_export_keeps_the_bands_the_user_has_left(async_session: AsyncSession):
+    """A band the user has left stays in the export, with the date they left."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()
@@ -196,6 +200,7 @@ async def test_export_keeps_the_bands_the_user_has_left(async_session: AsyncSess
 async def test_export_reports_notification_preferences_when_stored(
     async_session: AsyncSession,
 ):
+    """Notification preferences the user has set appear in full for the band."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()
@@ -220,6 +225,7 @@ async def test_export_reports_notification_preferences_when_stored(
 async def test_export_leaves_untouched_notification_preferences_empty(
     async_session: AsyncSession,
 ):
+    """A band where the user never set notification preferences shows none."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()
@@ -232,6 +238,7 @@ async def test_export_leaves_untouched_notification_preferences_empty(
 
 
 async def test_export_details_every_answer_to_an_event(async_session: AsyncSession):
+    """Each answer shows its event, status, comment and the instrument played."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()
@@ -274,6 +281,7 @@ async def test_export_details_every_answer_to_an_event(async_session: AsyncSessi
 
 
 async def test_export_names_the_events_the_user_organizes(async_session: AsyncSession):
+    """The export lists the events the user organizes."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()
@@ -290,6 +298,7 @@ async def test_export_names_the_events_the_user_organizes(async_session: AsyncSe
 
 
 async def test_export_names_the_groups_the_user_organizes(async_session: AsyncSession):
+    """The export lists the event groups the user organizes."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()
@@ -308,6 +317,7 @@ async def test_export_names_the_groups_the_user_organizes(async_session: AsyncSe
 async def test_export_details_expenses_and_names_their_receipts(
     async_session: AsyncSession,
 ):
+    """An expense claim shows its amount, status, board note and receipt names."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()
@@ -347,6 +357,7 @@ async def test_export_details_expenses_and_names_their_receipts(
 async def test_export_includes_announcements_written_and_read(
     async_session: AsyncSession,
 ):
+    """The export holds the announcements the user wrote and those they read."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()
@@ -391,6 +402,7 @@ async def test_export_includes_announcements_written_and_read(
 async def test_export_lists_the_sheet_music_the_user_arranged(
     async_session: AsyncSession,
 ):
+    """The export lists only the pieces the user arranged."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()
@@ -423,6 +435,7 @@ async def test_export_lists_the_sheet_music_the_user_arranged(
 async def test_export_records_invitations_by_date_without_their_token(
     async_session: AsyncSession,
 ):
+    """Invitation links the user created show their expiry date but not their token."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()
@@ -446,6 +459,7 @@ async def test_export_records_invitations_by_date_without_their_token(
 
 
 async def test_export_summarizes_the_users_own_activity(async_session: AsyncSession):
+    """The user's feed entries show their type but not the band content in them."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()
@@ -469,6 +483,7 @@ async def test_export_summarizes_the_users_own_activity(async_session: AsyncSess
 
 
 async def test_export_holds_nothing_about_other_members(async_session: AsyncSession):
+    """The export holds no answer, announcement, name or phone of other members."""
     other = UserFactory(name="Someone Else", phone="+33600000009")
     user = UserFactory()
     async_session.add_all([other, user])
@@ -503,6 +518,7 @@ async def test_export_holds_nothing_about_other_members(async_session: AsyncSess
 async def test_export_of_a_user_without_a_band_stays_valid(
     async_session: AsyncSession,
 ):
+    """A user with no band and no device gets an export with empty lists."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
@@ -516,6 +532,7 @@ async def test_export_of_a_user_without_a_band_stays_valid(
 async def test_export_gives_the_day_of_a_claim_with_no_event(
     async_session: AsyncSession,
 ):
+    """An expense claim with no event gives the day of the spending."""
     user = UserFactory()
     async_session.add(user)
     await async_session.flush()

@@ -49,11 +49,14 @@ from tests.factories import (
 
 @pytest.fixture
 async def fake_redis():
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 
 @pytest.fixture
 async def test_client(async_session: AsyncSession, fake_redis):
+    """Yield an HTTP client that uses the test session and the fake Redis."""
+
     async def override_session():
         yield async_session
 
@@ -80,6 +83,7 @@ async def test_client(async_session: AsyncSession, fake_redis):
 async def test_login_request_code_email(
     test_client: AsyncClient, async_session: AsyncSession
 ):
+    """Asking for a code with an e-mail address sends it by e-mail."""
     with patch("fanfaron.routers.auth.send_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (True, "email")
 
@@ -96,6 +100,7 @@ async def test_login_request_code_email(
 async def test_login_request_code_phone(
     test_client: AsyncClient, async_session: AsyncSession
 ):
+    """Asking for a code with a phone number sends it by SMS."""
     with patch("fanfaron.routers.auth.send_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (True, "phone")
 
@@ -112,6 +117,7 @@ async def test_login_request_code_phone(
 async def test_login_rejects_invalid_identifier(
     test_client: AsyncClient, async_session: AsyncSession
 ):
+    """Asking for a code with a malformed identifier returns 422."""
     response = await test_client.post(
         "/api/auth/login",
         json={"identifier": "not-a-valid-input"},
@@ -126,6 +132,7 @@ async def test_login_rejects_invalid_identifier(
 async def test_login_verify_rejects_invalid_identifier(
     test_client: AsyncClient, async_session: AsyncSession
 ):
+    """Checking a code with a malformed identifier returns 422."""
     response = await test_client.post(
         "/api/auth/login/verify",
         json={"identifier": "garbage", "code": "123456"},
@@ -140,6 +147,7 @@ async def test_login_verify_rejects_invalid_identifier(
 async def test_login_send_otp_failure(
     test_client: AsyncClient, async_session: AsyncSession
 ):
+    """When the code cannot be sent, login returns 500 with a stable error code."""
     with patch("fanfaron.routers.auth.send_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (False, "email")
 
@@ -157,12 +165,14 @@ async def test_login_send_otp_failure(
 
 
 def test_client_ip_present():
+    """The client IP is the address of the peer."""
     request = Mock()
     request.client = Mock(host="9.8.7.6")
     assert client_ip(request) == "9.8.7.6"
 
 
 def test_client_ip_missing():
+    """A request with no peer reports the client IP as unknown."""
     request = Mock()
     request.client = None
     assert client_ip(request) == "unknown"
@@ -172,6 +182,7 @@ def test_client_ip_missing():
 async def test_login_returns_retry_after(
     test_client: AsyncClient, async_session: AsyncSession
 ):
+    """After a code is sent, the reply gives the wait before another can be asked."""
     with patch("fanfaron.routers.auth.send_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (True, "email")
         response = await test_client.post(
@@ -186,6 +197,7 @@ async def test_login_returns_retry_after(
 async def test_login_second_request_is_rate_limited(
     test_client: AsyncClient, async_session: AsyncSession
 ):
+    """A second code request for the same address returns 429 with Retry-After."""
     with patch("fanfaron.routers.auth.send_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (True, "email")
         first = await test_client.post(
@@ -293,6 +305,7 @@ async def test_login_landline_rejected(
 async def test_login_global_sms_cap_returns_503(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Once the hourly SMS cap of the whole app is reached, phone logins return 503."""
     await fake_redis.set("sms:g:h", settings.sms_global_max_per_hour, ex=3600)
 
     response = await test_client.post(
@@ -324,6 +337,7 @@ async def test_login_sms_disabled_returns_503(
 async def test_login_verify_too_many_attempts(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """After too many wrong codes, checking a code returns 429 with Retry-After."""
     await fake_redis.set(
         "otp:verify:test@example.com", settings.otp_verify_max_attempts, ex=300
     )
@@ -422,6 +436,7 @@ async def test_login_verify_bounds_a_source_that_names_many_identifiers(
 async def test_login_verify_success_resets_limits(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A correct code clears the failed attempts and the resend wait."""
     await fake_redis.set("otp:verify:success@example.com", 2, ex=300)
     await fake_redis.set("otp:cooldown:success@example.com", "1", ex=30)
 
@@ -447,6 +462,7 @@ async def test_login_verify_success_resets_limits(
 async def test_login_verify_new_user(
     test_client: AsyncClient, async_session: AsyncSession
 ):
+    """A correct code for a new address opens a session, with no account or band yet."""
     otp = OTPCodeFactory(
         identifier="newuser@example.com",
         code="123456",
@@ -504,6 +520,7 @@ async def test_login_verify_sets_a_cookie_no_subdomain_can_forge(
 async def test_login_verify_existing_user_with_fanfares(
     test_client: AsyncClient, async_session: AsyncSession
 ):
+    """A correct code for a member says the account exists and has a band."""
     user = UserFactory(email="existing@example.com")
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
@@ -712,6 +729,7 @@ async def test_get_me_says_when_a_board_seat_is_needed(
 async def test_login_verify_invalid_code(
     test_client: AsyncClient, async_session: AsyncSession
 ):
+    """A wrong code is refused with 400."""
     response = await test_client.post(
         "/api/auth/login/verify",
         json={"identifier": "test@example.com", "code": "999999"},
@@ -755,6 +773,7 @@ async def test_login_verify_with_phone(
 async def test_get_me_success(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """/me returns the user, their bands and roles, and the right to create bands."""
     fanfare = FanfareFactory(name="My Fanfare")
     user = UserFactory(name="John", email="john@example.com")
     async_session.add_all([fanfare, user])
@@ -864,6 +883,7 @@ async def test_logout_with_bearer_token(
 
 @pytest.mark.asyncio
 async def test_get_me_no_session(test_client: AsyncClient):
+    """/me without a session cookie returns 401."""
     response = await test_client.get("/api/auth/me")
 
     assert response.status_code == 401
@@ -871,6 +891,7 @@ async def test_get_me_no_session(test_client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_get_me_invalid_session(test_client: AsyncClient):
+    """/me with an unknown session returns 401."""
     test_client.cookies.set(SESSION_COOKIE, "invalid")
 
     response = await test_client.get("/api/auth/me")
@@ -882,6 +903,7 @@ async def test_get_me_invalid_session(test_client: AsyncClient):
 async def test_get_me_user_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """/me with a session for a user who no longer exists returns 401."""
     from uuid import uuid4
 
     fake_user_id = uuid4()
@@ -900,6 +922,7 @@ async def test_get_me_user_not_found(
 async def test_logout_with_session(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Logout ends the current session."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
@@ -918,6 +941,7 @@ async def test_logout_with_session(
 
 @pytest.mark.asyncio
 async def test_logout_without_session(test_client: AsyncClient):
+    """Logout without a session still succeeds."""
     response = await test_client.post("/api/auth/logout")
 
     assert response.status_code == 200

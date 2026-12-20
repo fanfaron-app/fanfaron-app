@@ -32,18 +32,21 @@ from fanfaron.observability import (
 
 
 def test_app_log_level_prefers_the_explicit_setting(monkeypatch):
+    """An explicit log level wins over debug mode."""
     monkeypatch.setattr(settings, "log_level", "warning")
     monkeypatch.setattr(settings, "debug", True)
     assert app_log_level() == "WARNING"
 
 
 def test_app_log_level_follows_debug_when_unset(monkeypatch):
+    """Without a log level, debug mode logs at DEBUG."""
     monkeypatch.setattr(settings, "log_level", "")
     monkeypatch.setattr(settings, "debug", True)
     assert app_log_level() == "DEBUG"
 
 
 def test_app_log_level_defaults_to_info(monkeypatch):
+    """Without a log level or debug mode, the app logs at INFO."""
     monkeypatch.setattr(settings, "log_level", "")
     monkeypatch.setattr(settings, "debug", False)
     assert app_log_level() == "INFO"
@@ -71,6 +74,7 @@ def test_third_party_logger_names_match_installed_modules():
 
 
 def test_sql_echo_raises_the_engine_logger(monkeypatch):
+    """SQL echo makes the SQLAlchemy engine log at INFO."""
     monkeypatch.setattr(settings, "sql_echo", True)
     config = build_logging_config(with_handlers=False)
     assert config["loggers"]["sqlalchemy.engine"]["level"] == "INFO"
@@ -86,6 +90,7 @@ def test_config_without_handlers_leaves_them_to_the_host(monkeypatch):
 
 
 def test_config_with_handlers_owns_the_root_logger(monkeypatch):
+    """With handlers, the root logger writes to stderr at the app's level."""
     monkeypatch.setattr(settings, "log_level", "info")
     config = build_logging_config(with_handlers=True)
     assert config["root"] == {"handlers": ["console"], "level": "INFO"}
@@ -93,6 +98,7 @@ def test_config_with_handlers_owns_the_root_logger(monkeypatch):
 
 
 def test_configure_logging_applies_the_config(monkeypatch):
+    """Configuring logging applies the built config, with aiosqlite at WARNING."""
     captured: dict = {}
     monkeypatch.setattr(logging.config, "dictConfig", captured.update)
     configure_logging(with_handlers=False)
@@ -100,6 +106,7 @@ def test_configure_logging_applies_the_config(monkeypatch):
 
 
 def test_init_sentry_noop_without_dsn(monkeypatch):
+    """Without a DSN, Sentry is not started."""
     monkeypatch.setattr(settings, "sentry_dsn", "")
     called = False
 
@@ -113,6 +120,8 @@ def test_init_sentry_noop_without_dsn(monkeypatch):
 
 
 def test_init_sentry_with_dsn(monkeypatch):
+    """With a DSN, Sentry starts with the environment and release, and without user
+    info."""
     monkeypatch.setattr(settings, "sentry_dsn", "https://x@o1.ingest.sentry.io/1")
     monkeypatch.setattr(settings, "sentry_environment", "production")
     monkeypatch.setattr(settings, "fanfaron_version", "b42fe1e7")
@@ -172,6 +181,8 @@ def test_model_repr_hides_every_field():
 
 
 def test_model_repr_of_a_model_without_an_id():
+    """A model without an id shows only its class name in Sentry."""
+
     class Payload(BaseModel):
         secret_field: str
 
@@ -179,6 +190,7 @@ def test_model_repr_of_a_model_without_an_id():
 
 
 def test_model_repr_leaves_other_objects_to_sentry():
+    """Objects that are not models keep the Sentry default."""
     assert model_repr({"a": 1}) is None
 
 
@@ -190,12 +202,14 @@ def test_secret_values_extracts_the_parsed_fcm_private_key(monkeypatch):
 
 
 def test_secret_values_tolerates_a_service_account_it_cannot_parse(monkeypatch):
+    """A service account path that is not JSON does not hide the other secrets."""
     monkeypatch.setattr(settings, "fcm_service_account_json", "/etc/fcm.json")
     monkeypatch.setattr(settings, "smtp_password", "hunter2hunter2")
     assert "hunter2hunter2" in secret_values()
 
 
 def test_secret_values_ignores_unset_and_tiny_settings(monkeypatch):
+    """Empty and very short settings are not treated as secrets."""
     for name in observability._SECRET_SETTINGS:
         monkeypatch.setattr(settings, name, "")
     monkeypatch.setattr(settings, "secret_key", "short")
@@ -203,6 +217,7 @@ def test_secret_values_ignores_unset_and_tiny_settings(monkeypatch):
 
 
 def test_redact_replaces_secrets_and_contact_details(monkeypatch):
+    """Redacting hides secrets, e-mails and phone numbers."""
     for name in observability._SECRET_SETTINGS:
         monkeypatch.setattr(settings, name, "")
     monkeypatch.setattr(settings, "ovh_application_secret", "ovhsecretvalue")
@@ -211,6 +226,7 @@ def test_redact_replaces_secrets_and_contact_details(monkeypatch):
 
 
 def test_redact_hides_the_token_of_an_invitation_link():
+    """Redacting hides the token of an invitation link and keeps the rest."""
     text = (
         "GET /api/invitations/link/Tok_1-x/redeem https://fanfaron.app/join/Tok_1-x?a=1"
     )
@@ -221,6 +237,7 @@ def test_redact_hides_the_token_of_an_invitation_link():
 
 
 def test_redact_hides_the_token_of_every_calendar_feed_url():
+    """Redacting hides the token of every kind of calendar feed URL."""
     text = (
         "GET https://fanfaron.app/api/calendar/user/AbC_d-1.ics "
         "webcal://fanfaron.app/api/calendar/user/AbC_d-1/confirmed.ics "
@@ -253,6 +270,7 @@ def test_scrub_event_drops_the_locals_of_credential_handling_modules():
 
 
 def test_scrub_event_reaches_frames_carried_by_the_threads_interface():
+    """Locals are also dropped from the frames of the threads part of an event."""
     event = {
         "threads": {
             "values": [
@@ -265,6 +283,7 @@ def test_scrub_event_reaches_frames_carried_by_the_threads_interface():
 
 
 def test_scrub_event_survives_an_event_without_frames():
+    """An event without frames comes out unchanged."""
     assert scrub_event({}, {}) == {}
     assert scrub_event({"exception": {"values": [{}]}}, {}) == {
         "exception": {"values": [{}]}
@@ -288,6 +307,7 @@ def test_scrub_event_hides_denied_names_at_any_depth(monkeypatch):
 
 
 def test_scrub_span_hides_names_and_values(monkeypatch):
+    """A span hides contact details in its name and sensitive attribute values."""
     for name in observability._SECRET_SETTINGS:
         monkeypatch.setattr(settings, name, "")
     span = {
@@ -326,6 +346,7 @@ def test_scrub_span_hides_names_inside_a_request_body(monkeypatch):
 
 
 def test_scrub_event_walks_nested_structures_and_keeps_scalars(monkeypatch):
+    """Scrubbing reaches nested lists and dicts, and keeps numbers and None."""
     for name in observability._SECRET_SETTINGS:
         monkeypatch.setattr(settings, name, "")
     event = {
@@ -433,6 +454,7 @@ def test_a_log_message_naming_a_recipient_is_scrubbed_too(sentry_events, monkeyp
 
 
 def test_a_warning_does_not_become_an_event(sentry_events):
+    """A warning log is not sent to Sentry as an event."""
     logging.getLogger("fanfaron.test").warning("Retrying the delivery")
     assert sentry_events == []
 

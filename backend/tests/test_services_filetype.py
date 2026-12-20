@@ -32,6 +32,7 @@ def test_sniff_refuses_what_it_does_not_know(sample):
 
 
 def test_sniff_ignores_a_file_too_short_to_have_a_signature():
+    """A file shorter than any signature has no known type."""
     assert filetype.sniff(b"tiny") is None
 
 
@@ -68,6 +69,7 @@ def test_extension_for_covers_every_type_it_can_return():
 
 
 def test_extension_for_names_the_unrecognised_neutrally():
+    """An unknown or refused type gets the neutral .bin extension."""
     assert filetype.extension_for("text/html") == ".bin"
     assert filetype.extension_for(filetype.FALLBACK_TYPE) == ".bin"
 

@@ -162,6 +162,7 @@ class ForwardedProtoMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Use the scheme nginx received, then pass the request on."""
         if scope["type"] in ("http", "websocket"):
             for name, value in scope["headers"]:
                 if name == b"x-forwarded-proto":

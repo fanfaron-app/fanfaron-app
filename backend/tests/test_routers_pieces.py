@@ -34,11 +34,14 @@ from tests.factories import (
 
 @pytest.fixture
 async def fake_redis():
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 
 @pytest.fixture
 async def test_client(async_session: AsyncSession, fake_redis):
+    """An HTTP client on the app, wired to the test session and fake Redis."""
+
     async def override_session():
         yield async_session
 
@@ -137,6 +140,7 @@ def _meta(*instrument_id_lists, labels=None):
 
 @pytest.mark.asyncio
 async def test_list_pieces_empty(test_client, async_session, fake_redis):
+    """A band with no piece gives an empty list."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
 
     response = await test_client.get(f"/api/fanfare/{fanfare.slug}/pieces")
@@ -148,6 +152,7 @@ async def test_list_pieces_empty(test_client, async_session, fake_redis):
 async def test_list_pieces_sorted_alphabetically(
     test_client, async_session, fake_redis
 ):
+    """Pieces are listed by title, in alphabetical order."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     await _seed_piece(async_session, fanfare.id, "Zombie", [(None, [trumpet])])
@@ -161,6 +166,7 @@ async def test_list_pieces_sorted_alphabetically(
 
 @pytest.mark.asyncio
 async def test_list_pieces_search(test_client, async_session, fake_redis):
+    """A search keeps only the pieces whose title matches."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     await _seed_piece(async_session, fanfare.id, "Caravan", [(None, [trumpet])])
@@ -236,6 +242,7 @@ async def test_list_pieces_by_state(
 
 @pytest.mark.asyncio
 async def test_list_pieces_pagination(test_client, async_session, fake_redis):
+    """Pieces come in pages, with a cursor to the next one."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     for title in ["Alpha", "Bravo", "Charlie"]:
@@ -259,6 +266,7 @@ async def test_list_pieces_pagination(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_list_pieces_invalid_cursor(test_client, async_session, fake_redis):
+    """A malformed cursor is refused with a 400."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
 
     response = await test_client.get(
@@ -269,6 +277,7 @@ async def test_list_pieces_invalid_cursor(test_client, async_session, fake_redis
 
 @pytest.mark.asyncio
 async def test_list_pieces_part_count(test_client, async_session, fake_redis):
+    """Each listed piece gives its number of parts."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     tuba = await _add_instrument(async_session, fanfare.id, "Tuba")
@@ -284,6 +293,7 @@ async def test_list_pieces_part_count(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_list_pieces_requires_membership(test_client, async_session, fake_redis):
+    """A visitor who is not logged in cannot list the pieces."""
     fanfare = FanfareFactory()
     async_session.add(fanfare)
     await async_session.commit()
@@ -297,6 +307,7 @@ async def test_list_pieces_requires_membership(test_client, async_session, fake_
 
 @pytest.mark.asyncio
 async def test_pieces_manifest(test_client, async_session, fake_redis):
+    """The manifest lists each piece with its files, URLs and exact sizes."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     uploaded_bytes = len(files.PDF) + 32
@@ -326,6 +337,7 @@ async def test_pieces_manifest(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_pieces_manifest_groups_by_piece(test_client, async_session, fake_redis):
+    """The manifest groups the files under the piece they belong to."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     tuba = await _add_instrument(async_session, fanfare.id, "Tuba")
@@ -410,6 +422,7 @@ async def test_pieces_manifest_shared_part_listed_once(
 async def test_pieces_manifest_requires_membership(
     test_client, async_session, fake_redis
 ):
+    """A visitor who is not logged in cannot read the manifest."""
     fanfare = FanfareFactory()
     async_session.add(fanfare)
     await async_session.commit()
@@ -703,6 +716,7 @@ async def test_a_new_signature_window_changes_the_validator(
 
 @pytest.mark.asyncio
 async def test_get_piece_detail(test_client, async_session, fake_redis):
+    """A piece shows its parts with their labels, instruments, files and thumbnails."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -734,6 +748,7 @@ async def test_get_piece_detail(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_get_piece_neighbors(test_client, async_session, fake_redis):
+    """A piece links to the previous and next pieces in title order."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     await _seed_piece(async_session, fanfare.id, "Alpha", [(None, [trumpet])])
@@ -790,6 +805,7 @@ async def test_get_piece_neighbors_follow_its_state(
 
 @pytest.mark.asyncio
 async def test_get_piece_no_neighbors(test_client, async_session, fake_redis):
+    """The only piece of a band has no previous or next piece."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     only = await _seed_piece(async_session, fanfare.id, "Solo", [(None, [trumpet])])
@@ -803,6 +819,7 @@ async def test_get_piece_no_neighbors(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_get_piece_arranger_serialization(test_client, async_session, fake_redis):
+    """A member arranger comes with their profile, an outsider with a name only."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -837,6 +854,7 @@ async def test_get_piece_arranger_serialization(test_client, async_session, fake
 
 @pytest.mark.asyncio
 async def test_get_piece_without_arrangers(test_client, async_session, fake_redis):
+    """A piece with no arranger gives an empty list."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     piece = await _seed_piece(async_session, fanfare.id, "Legacy", [(None, [trumpet])])
@@ -850,6 +868,7 @@ async def test_get_piece_without_arrangers(test_client, async_session, fake_redi
 
 @pytest.mark.asyncio
 async def test_get_piece_not_found(test_client, async_session, fake_redis):
+    """An unknown piece gives a 404."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
 
     response = await test_client.get(f"/api/fanfare/{fanfare.slug}/pieces/{uuid4()}")
@@ -858,6 +877,7 @@ async def test_get_piece_not_found(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_get_piece_other_fanfare(test_client, async_session, fake_redis):
+    """A piece of another band gives a 404."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     other = FanfareFactory()
     async_session.add(other)
@@ -871,6 +891,7 @@ async def test_get_piece_other_fanfare(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_get_piece_board_can_edit(test_client, async_session, fake_redis):
+    """The board is told it can edit a piece."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -885,6 +906,7 @@ async def test_get_piece_board_can_edit(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_get_piece_member_cannot_edit(test_client, async_session, fake_redis):
+    """A plain member is told they cannot edit a piece."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     piece = await _seed_piece(async_session, fanfare.id, "Caravan", [(None, [trumpet])])
@@ -900,6 +922,7 @@ async def test_get_piece_member_cannot_edit(test_client, async_session, fake_red
 
 @pytest.mark.asyncio
 async def test_create_piece(test_client, async_session, fake_redis):
+    """A member adds a piece with its composer and a labelled part."""
     fanfare, _, musician = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
 
@@ -945,6 +968,7 @@ async def test_create_piece_with_notes(test_client, async_session, fake_redis):
 async def test_create_piece_multi_instrument_part(
     test_client, async_session, fake_redis
 ):
+    """A part can be for several instruments."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     alto = await _add_instrument(async_session, fanfare.id, "Alto Sax")
     tenor = await _add_instrument(async_session, fanfare.id, "Tenor Sax")
@@ -964,6 +988,7 @@ async def test_create_piece_multi_instrument_part(
 
 @pytest.mark.asyncio
 async def test_create_piece_requires_a_file(test_client, async_session, fake_redis):
+    """A piece with no file is refused."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
 
     response = await test_client.post(
@@ -977,6 +1002,7 @@ async def test_create_piece_requires_a_file(test_client, async_session, fake_red
 async def test_create_piece_too_many_parts(
     test_client, async_session, fake_redis, monkeypatch
 ):
+    """A piece with more parts than the limit is refused."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     monkeypatch.setattr(pieces, "MAX_PARTS_PER_PIECE", 1)
@@ -993,6 +1019,7 @@ async def test_create_piece_too_many_parts(
 async def test_create_piece_meta_length_mismatch(
     test_client, async_session, fake_redis
 ):
+    """A piece is refused when the part details do not match the files sent."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
 
@@ -1006,6 +1033,7 @@ async def test_create_piece_meta_length_mismatch(
 
 @pytest.mark.asyncio
 async def test_create_piece_invalid_meta_json(test_client, async_session, fake_redis):
+    """A piece is refused when the part details are not valid JSON."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
 
     response = await test_client.post(
@@ -1018,6 +1046,7 @@ async def test_create_piece_invalid_meta_json(test_client, async_session, fake_r
 
 @pytest.mark.asyncio
 async def test_create_piece_meta_not_a_list(test_client, async_session, fake_redis):
+    """A piece is refused when the part details are not a list."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
 
     response = await test_client.post(
@@ -1030,6 +1059,7 @@ async def test_create_piece_meta_not_a_list(test_client, async_session, fake_red
 
 @pytest.mark.asyncio
 async def test_create_piece_unknown_instrument(test_client, async_session, fake_redis):
+    """A part for an unknown instrument is refused."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
 
     response = await test_client.post(
@@ -1044,6 +1074,7 @@ async def test_create_piece_unknown_instrument(test_client, async_session, fake_
 async def test_create_piece_part_without_instrument(
     test_client, async_session, fake_redis
 ):
+    """A part with no instrument is refused."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
 
     response = await test_client.post(
@@ -1056,6 +1087,7 @@ async def test_create_piece_part_without_instrument(
 
 @pytest.mark.asyncio
 async def test_create_piece_rejects_non_pdf(test_client, async_session, fake_redis):
+    """A part that is not a PDF is refused, with the file name in the error."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
 
@@ -1073,6 +1105,7 @@ async def test_create_piece_rejects_non_pdf(test_client, async_session, fake_red
 async def test_create_piece_file_too_large(
     test_client, async_session, fake_redis, monkeypatch
 ):
+    """A part larger than the size limit is refused."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     monkeypatch.setattr(settings, "max_attachment_size", 10)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
@@ -1090,6 +1123,7 @@ async def test_create_piece_file_too_large(
 
 @pytest.mark.asyncio
 async def test_edit_piece_rename(test_client, async_session, fake_redis):
+    """The board changes the title and the composer of a piece."""
     fanfare, _, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1151,6 +1185,7 @@ async def test_a_partial_edit_keeps_what_it_leaves_out(
 async def test_a_partial_edit_with_an_empty_composer_removes_it(
     test_client, async_session, fake_redis
 ):
+    """A partial edit with an empty composer removes it and keeps the title."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1187,6 +1222,7 @@ async def test_edit_piece_sets_it_aside(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_edit_piece_reassign_part(test_client, async_session, fake_redis):
+    """The board changes the instrument and the label of a part."""
     fanfare, _, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1215,6 +1251,7 @@ async def test_edit_piece_reassign_part(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_edit_piece_remove_and_add(test_client, async_session, fake_redis):
+    """The board removes a part and adds a new one in the same edit."""
     fanfare, _, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1245,6 +1282,7 @@ async def test_edit_piece_remove_and_add(test_client, async_session, fake_redis)
 async def test_edit_piece_forbidden_for_a_member(
     test_client, async_session, fake_redis
 ):
+    """A plain member cannot edit a piece."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     piece = await _seed_piece(async_session, fanfare.id, "Caravan", [(None, [trumpet])])
@@ -1410,6 +1448,7 @@ async def test_duration_out_of_range_is_refused(
 
 @pytest.mark.asyncio
 async def test_edit_piece_board_can_edit_any(test_client, async_session, fake_redis):
+    """The board can edit a piece it did not add."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1425,6 +1464,7 @@ async def test_edit_piece_board_can_edit_any(test_client, async_session, fake_re
 
 @pytest.mark.asyncio
 async def test_edit_piece_not_found(test_client, async_session, fake_redis):
+    """Editing an unknown piece gives a 404."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
 
     response = await test_client.patch(
@@ -1436,6 +1476,7 @@ async def test_edit_piece_not_found(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_edit_piece_remove_unknown_part(test_client, async_session, fake_redis):
+    """Removing an unknown part gives a 404."""
     fanfare, _, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1451,6 +1492,7 @@ async def test_edit_piece_remove_unknown_part(test_client, async_session, fake_r
 
 @pytest.mark.asyncio
 async def test_edit_piece_update_unknown_part(test_client, async_session, fake_redis):
+    """Changing an unknown part gives a 404."""
     fanfare, _, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1473,6 +1515,7 @@ async def test_edit_piece_update_unknown_part(test_client, async_session, fake_r
 async def test_edit_piece_cannot_remove_all_parts(
     test_client, async_session, fake_redis
 ):
+    """An edit that removes every part is refused."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1493,6 +1536,7 @@ async def test_edit_piece_cannot_remove_all_parts(
 async def test_edit_piece_too_many_parts(
     test_client, async_session, fake_redis, monkeypatch
 ):
+    """An edit that goes over the part limit is refused."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1510,6 +1554,7 @@ async def test_edit_piece_too_many_parts(
 
 @pytest.mark.asyncio
 async def test_edit_piece_new_meta_mismatch(test_client, async_session, fake_redis):
+    """An edit is refused when the new part details do not match the files sent."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1528,6 +1573,7 @@ async def test_edit_piece_new_meta_mismatch(test_client, async_session, fake_red
 async def test_edit_piece_invalid_part_updates_json(
     test_client, async_session, fake_redis
 ):
+    """An edit is refused when the part changes are not valid JSON."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1567,6 +1613,7 @@ def _arrangers(*entries):
 
 @pytest.mark.asyncio
 async def test_edit_piece_replaces_arrangers(test_client, async_session, fake_redis):
+    """An edit with arrangers replaces the previous ones, in the order given."""
     fanfare, _, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1594,6 +1641,7 @@ async def test_edit_piece_replaces_arrangers(test_client, async_session, fake_re
 async def test_edit_piece_without_the_field_keeps_arrangers(
     test_client, async_session, fake_redis
 ):
+    """An edit without arrangers keeps the current ones."""
     fanfare, _, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1618,6 +1666,7 @@ async def test_edit_piece_without_the_field_keeps_arrangers(
 
 @pytest.mark.asyncio
 async def test_edit_piece_clears_arrangers(test_client, async_session, fake_redis):
+    """An edit with an empty arranger list removes them all."""
     fanfare, _, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1640,6 +1689,7 @@ async def test_edit_piece_clears_arrangers(test_client, async_session, fake_redi
 
 @pytest.mark.asyncio
 async def test_edit_piece_unknown_arranger(test_client, async_session, fake_redis):
+    """An arranger who is not a known musician gives a 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1657,6 +1707,7 @@ async def test_edit_piece_unknown_arranger(test_client, async_session, fake_redi
 async def test_edit_piece_arranger_from_another_band(
     test_client, async_session, fake_redis
 ):
+    """A musician of another band cannot be an arranger, and gives a 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1678,6 +1729,7 @@ async def test_edit_piece_arranger_from_another_band(
 async def test_edit_piece_drops_repeated_arrangers(
     test_client, async_session, fake_redis
 ):
+    """An arranger given twice is kept once."""
     fanfare, _, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1709,6 +1761,7 @@ async def test_edit_piece_drops_repeated_arrangers(
 async def test_edit_piece_arranger_is_a_member_or_a_name(
     test_client, async_session, fake_redis, entry
 ):
+    """An arranger must be either a member or a name, not both or neither."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1726,6 +1779,7 @@ async def test_edit_piece_arranger_is_a_member_or_a_name(
 async def test_edit_piece_too_many_arrangers(
     test_client, async_session, fake_redis, monkeypatch
 ):
+    """An edit with more arrangers than the limit is refused."""
     fanfare, _, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1750,6 +1804,7 @@ async def test_edit_piece_too_many_arrangers(
 async def test_delete_piece(
     test_client, async_session, fake_redis, private_storage_dir
 ):
+    """The board deletes a piece, and its part files go with it."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1776,6 +1831,7 @@ async def test_delete_piece(
 
 @pytest.mark.asyncio
 async def test_delete_piece_forbidden(test_client, async_session, fake_redis):
+    """A plain member cannot delete a piece."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     piece = await _seed_piece(async_session, fanfare.id, "Caravan", [(None, [trumpet])])
@@ -1788,6 +1844,7 @@ async def test_delete_piece_forbidden(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_delete_piece_not_found(test_client, async_session, fake_redis):
+    """Deleting an unknown piece gives a 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1834,6 +1891,7 @@ def _att(name: str, content_type: str = "application/octet-stream", size: int = 
 async def test_create_piece_with_attachment(
     test_client, async_session, fake_redis, private_storage_dir
 ):
+    """A file that is not a part is stored as an attachment, under its original name."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
 
@@ -1888,6 +1946,7 @@ async def test_create_piece_attachment_cannot_be_named_html(
 async def test_create_piece_too_many_attachments(
     test_client, async_session, fake_redis
 ):
+    """A piece with more attachments than the limit is refused."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     extra = [_att(f"a{i}.mscz") for i in range(pieces.MAX_ATTACHMENTS_PER_PIECE + 1)]
@@ -1906,6 +1965,7 @@ async def test_create_piece_too_many_attachments(
 async def test_create_piece_attachment_too_large(
     test_client, async_session, fake_redis, monkeypatch
 ):
+    """An attachment larger than the size limit is refused."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     monkeypatch.setattr(settings, "max_attachment_size", 50)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
@@ -1937,6 +1997,7 @@ async def test_create_piece_part_stored_with_pdf_extension(
 
 @pytest.mark.asyncio
 async def test_edit_piece_add_attachment(test_client, async_session, fake_redis):
+    """The board adds an attachment to a piece."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1994,6 +2055,7 @@ async def test_edit_piece_remove_attachment(
 async def test_edit_piece_remove_unknown_attachment(
     test_client, async_session, fake_redis
 ):
+    """Removing an unknown attachment gives a 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -2009,6 +2071,7 @@ async def test_edit_piece_remove_unknown_attachment(
 
 @pytest.mark.asyncio
 async def test_edit_piece_too_many_attachments(test_client, async_session, fake_redis):
+    """An edit that goes over the attachment limit is refused."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -2028,6 +2091,7 @@ async def test_edit_piece_too_many_attachments(test_client, async_session, fake_
 async def test_delete_piece_removes_attachment_files(
     test_client, async_session, fake_redis, private_storage_dir
 ):
+    """Deleting a piece deletes its attachment files."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )

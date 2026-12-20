@@ -76,6 +76,7 @@ async def test_an_invitation_accepted_twice_joins_once(async_session):
 
 @pytest.mark.asyncio
 async def test_an_invitation_withdrawn_meanwhile_cannot_be_declined(async_session):
+    """An invitation withdrawn by another request can no longer be declined."""
     invitation = await _invitation(async_session, identifier="ana@example.com")
     await _answered_elsewhere(async_session, invitation, InvitationOutcome.WITHDRAWN)
 
@@ -200,6 +201,7 @@ async def test_an_invitation_lasts_less_for_a_board_seat(
 
 @pytest.mark.asyncio
 async def test_a_board_seat_by_sms_says_so():
+    """An invitation to the board sent by SMS says it is for the board."""
     with patch(
         "fanfaron.services.invitations.send_sms",
         new_callable=AsyncMock,

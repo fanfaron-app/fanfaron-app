@@ -16,6 +16,7 @@ from fanfaron.services.sms import _GSM7, _OTP_SMS, gsm7, send_otp_sms, send_sms
 
 @pytest.fixture
 async def redis():
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 
@@ -46,6 +47,7 @@ def _ovh_settings(mock_settings):
 
 @pytest.mark.asyncio
 async def test_send_sms_debug_mode(redis):
+    """In debug, sending an SMS reports success without calling OVH."""
     with patch("fanfaron.services.sms.settings") as mock_settings:
         mock_settings.debug = True
         mock_settings.ovh_application_key = "AK"
@@ -78,6 +80,7 @@ async def test_send_sms_unconfigured_still_calls_ovh(redis):
 
 @pytest.mark.asyncio
 async def test_send_sms_ovh_success(redis):
+    """An SMS sent through OVH goes out as a signed job without a STOP clause."""
     response = MagicMock()
     response.status_code = 200
     response.json.return_value = {
@@ -151,6 +154,7 @@ async def test_send_sms_ovh_no_valid_receivers(redis):
 
 @pytest.mark.asyncio
 async def test_send_sms_ovh_http_error(redis):
+    """An HTTP error from OVH makes the send report failure."""
     response = MagicMock()
     response.status_code = 403
     response.text = "Forbidden"
@@ -169,6 +173,7 @@ async def test_send_sms_ovh_http_error(redis):
 
 @pytest.mark.asyncio
 async def test_send_sms_ovh_exception(redis):
+    """A network error makes the send report failure instead of raising."""
     cm, _ = _mock_ovh_client(post_side_effect=Exception("network error"))
 
     with (
@@ -201,6 +206,7 @@ async def test_send_sms_refuses_when_the_kill_switch_is_off(redis, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_send_sms_refuses_a_number_outside_the_allowed_regions(redis):
+    """A number outside the allowed regions is refused before OVH is called."""
     cm, client = _mock_ovh_client(response=MagicMock(status_code=200))
 
     with (
@@ -216,6 +222,7 @@ async def test_send_sms_refuses_a_number_outside_the_allowed_regions(redis):
 
 @pytest.mark.asyncio
 async def test_send_sms_refuses_once_the_global_cap_is_reached(redis):
+    """Once the hourly global cap is reached, no SMS goes to OVH."""
     await redis.set("sms:g:h", settings.sms_global_max_per_hour, ex=3600)
     cm, client = _mock_ovh_client(response=MagicMock(status_code=200))
 

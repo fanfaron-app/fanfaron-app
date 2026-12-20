@@ -18,22 +18,26 @@ from tests.factories import OTPCodeFactory
 
 @pytest.fixture
 async def redis():
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 
 def test_generate_otp_code_format():
+    """A login code is six digits."""
     code = generate_otp_code()
     assert len(code) == 6
     assert code.isdigit()
 
 
 def test_generate_otp_code_unique():
+    """New login codes rarely repeat."""
     codes = [generate_otp_code() for _ in range(100)]
     assert len(set(codes)) > 90  # Allow some collisions but most should be unique
 
 
 @pytest.mark.asyncio
 async def test_create_otp(async_session: AsyncSession):
+    """A new login code is stored for the identifier, with an expiry."""
     otp = await create_otp(
         session=async_session,
         identifier="test@example.com",
@@ -49,6 +53,7 @@ async def test_create_otp(async_session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_create_otp_invalidates_previous(async_session: AsyncSession):
+    """A new code for the same identifier and purpose replaces the previous one."""
     first = await create_otp(
         session=async_session,
         identifier="test@example.com",
@@ -113,6 +118,7 @@ async def test_verify_otp_refuses_another_purpose(async_session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_send_otp_email(redis):
+    """A code for an e-mail address goes out by e-mail, in English by default."""
     otp = OTPCodeFactory(identifier="test@example.com", code="123456")
 
     with patch(
@@ -128,6 +134,7 @@ async def test_send_otp_email(redis):
 
 @pytest.mark.asyncio
 async def test_send_otp_sms(redis):
+    """A code for a phone number goes out by SMS, in English by default."""
     otp = OTPCodeFactory(identifier="+33612345678", code="654321")
 
     with patch(
@@ -143,6 +150,7 @@ async def test_send_otp_sms(redis):
 
 @pytest.mark.asyncio
 async def test_send_otp_forwards_locale(redis):
+    """The code is sent in the language asked for."""
     otp = OTPCodeFactory(identifier="test@example.com", code="123456")
 
     with patch(
@@ -156,6 +164,7 @@ async def test_send_otp_forwards_locale(redis):
 
 @pytest.mark.asyncio
 async def test_verify_otp_valid(async_session: AsyncSession):
+    """A correct code that has not expired is accepted."""
     otp = OTPCodeFactory(
         identifier="test@example.com",
         code="123456",
@@ -177,6 +186,7 @@ async def test_verify_otp_valid(async_session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_verify_otp_expired(async_session: AsyncSession):
+    """An expired code is refused."""
     otp = OTPCodeFactory(
         identifier="test@example.com",
         code="123456",
@@ -197,6 +207,7 @@ async def test_verify_otp_expired(async_session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_verify_otp_wrong_code(async_session: AsyncSession):
+    """A wrong code is refused."""
     otp = OTPCodeFactory(
         identifier="test@example.com",
         code="123456",
@@ -217,6 +228,7 @@ async def test_verify_otp_wrong_code(async_session: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_verify_otp_deletes_after_use(async_session: AsyncSession):
+    """A code is deleted once it has been used."""
     otp = OTPCodeFactory(
         identifier="test@example.com",
         code="123456",

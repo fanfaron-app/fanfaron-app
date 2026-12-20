@@ -30,11 +30,14 @@ from tests.factories import (
 
 @pytest.fixture
 async def fake_redis():
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 
 @pytest.fixture
 async def test_client(async_session: AsyncSession, fake_redis):
+    """Yield an HTTP client that uses the test session and the fake Redis."""
+
     async def override_session():
         yield async_session
 
@@ -127,6 +130,7 @@ async def test_announcement_hides_the_contact_of_a_departed_author(
 async def test_create_announcement_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The board can post an announcement, and the reply shows its author."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -208,6 +212,7 @@ async def test_create_announcement_refuses_an_unknown_form_field(
 async def test_create_announcement_non_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board cannot post an announcement."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -242,6 +247,7 @@ async def test_create_announcement_no_title(
 async def test_list_announcements(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Members see the announcements of their band, with the author's name."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -266,6 +272,7 @@ async def test_list_announcements(
 async def test_list_announcements_empty(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A band with no announcements returns an empty list."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client
     )
@@ -386,6 +393,7 @@ async def test_get_announcement_not_found(
 async def test_update_announcement(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The board can change the title of an announcement."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -434,6 +442,7 @@ async def test_update_announcement_omitting_title_clears_it(
 async def test_update_announcement_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Editing an unknown announcement returns 404."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -449,6 +458,7 @@ async def test_update_announcement_not_found(
 async def test_update_announcement_non_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board cannot edit an announcement."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -468,6 +478,7 @@ async def test_update_announcement_non_board(
 async def test_delete_announcement(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """The board can delete an announcement."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -486,6 +497,7 @@ async def test_delete_announcement(
 async def test_delete_announcement_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """Deleting an unknown announcement returns 404."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -500,6 +512,7 @@ async def test_delete_announcement_not_found(
 async def test_delete_announcement_non_board(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """A member outside the board cannot delete an announcement."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=False
     )
@@ -557,6 +570,7 @@ async def test_create_announcement_with_attachments(
 async def test_create_announcement_invalid_file_type(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An announcement with an executable file attached is refused."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -573,6 +587,7 @@ async def test_create_announcement_invalid_file_type(
 async def test_create_announcement_file_too_large(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis, monkeypatch
 ):
+    """An attachment larger than the size limit is refused."""
     monkeypatch.setattr(settings, "max_attachment_size", 100)
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
@@ -590,6 +605,7 @@ async def test_create_announcement_file_too_large(
 async def test_create_announcement_too_many_files(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
+    """An announcement with more than ten attachments is refused."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -613,6 +629,7 @@ async def test_update_announcement_add_attachment(
     storage_dir,
     monkeypatch,
 ):
+    """Files sent with an edit are added to the attachments already there."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -641,6 +658,7 @@ async def test_update_announcement_remove_attachment(
     private_storage_dir,
     monkeypatch,
 ):
+    """Removing an attachment in an edit also deletes its file from storage."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -672,6 +690,7 @@ async def test_update_announcement_too_many_attachments(
     storage_dir,
     monkeypatch,
 ):
+    """An edit that brings the attachments past ten is refused."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -701,6 +720,7 @@ async def test_delete_announcement_removes_attachment_files(
     private_storage_dir,
     monkeypatch,
 ):
+    """Deleting an announcement also deletes its attachment files from storage."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -733,6 +753,7 @@ async def test_create_announcement_attachments_keep_upload_order(
     storage_dir,
     monkeypatch,
 ):
+    """Attachments keep the order in which they were uploaded."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -759,6 +780,7 @@ async def test_update_announcement_reorder_existing(
     storage_dir,
     monkeypatch,
 ):
+    """An edit can reorder the attachments already there."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -791,6 +813,7 @@ async def test_update_announcement_reorder_with_new_file(
     storage_dir,
     monkeypatch,
 ):
+    """An edit can place a new file before an existing attachment."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -850,6 +873,7 @@ async def test_update_announcement_order_ignores_bad_tokens(
     storage_dir,
     monkeypatch,
 ):
+    """Unknown or malformed entries in the attachment order are ignored."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -882,6 +906,7 @@ async def test_update_announcement_order_dedupes_tokens(
     storage_dir,
     monkeypatch,
 ):
+    """An attachment listed twice in the order appears only once."""
     fanfare, user, musician = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1069,6 +1094,7 @@ def test_announcement_str_no_title():
 
 
 def test_announcement_attachment_str():
+    """An attachment reads as its original file name."""
     att = AnnouncementAttachment(
         id=uuid7(),
         announcement_id=uuid7(),

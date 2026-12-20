@@ -26,11 +26,14 @@ from tests.factories import (
 
 @pytest.fixture
 async def fake_redis():
+    """An in-memory Redis for the test."""
     return fakeredis.aioredis.FakeRedis()
 
 
 @pytest.fixture
 async def test_client(async_session: AsyncSession, fake_redis):
+    """A client of the app, on the test database and Redis."""
+
     async def override_session():
         yield async_session
 
@@ -104,6 +107,7 @@ async def _create_event(session, fanfare_id, name="Gig"):
 
 
 def test_setlist_str():
+    """A setlist shows as its name."""
     assert str(Setlist(fanfare_id=uuid7(), name="Spring")) == "Spring"
 
 
@@ -112,6 +116,7 @@ def test_setlist_str():
 
 @pytest.mark.asyncio
 async def test_list_setlists_empty(test_client, async_session, fake_redis):
+    """A band with no setlist lists none."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     response = await test_client.get(f"/api/fanfare/{fanfare.slug}/setlists")
     assert response.status_code == 200
@@ -120,6 +125,7 @@ async def test_list_setlists_empty(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_create_and_list_setlists_sorted(test_client, async_session, fake_redis):
+    """Setlists are listed by name, case ignored, with their tune and event counts."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -136,6 +142,7 @@ async def test_create_and_list_setlists_sorted(test_client, async_session, fake_
 
 @pytest.mark.asyncio
 async def test_create_setlist_requires_board(test_client, async_session, fake_redis):
+    """A member who is not on the board cannot create a setlist."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     response = await test_client.post(
         f"/api/fanfare/{fanfare.slug}/setlists", json={"name": "Nope"}
@@ -252,6 +259,7 @@ async def test_duplicate_setlist_not_found(test_client, async_session, fake_redi
 
 @pytest.mark.asyncio
 async def test_get_setlist_detail_with_tunes(test_client, async_session, fake_redis):
+    """A setlist shows its pieces in order, with their positions and events."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -270,6 +278,7 @@ async def test_get_setlist_detail_with_tunes(test_client, async_session, fake_re
 
 @pytest.mark.asyncio
 async def test_get_setlist_not_found(test_client, async_session, fake_redis):
+    """Asking for a setlist that does not exist answers 404."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     response = await test_client.get(f"/api/fanfare/{fanfare.slug}/setlists/{uuid7()}")
     assert response.status_code == 404
@@ -277,6 +286,7 @@ async def test_get_setlist_not_found(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_get_setlist_wrong_fanfare(test_client, async_session, fake_redis):
+    """A setlist of another band answers 404."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     other = FanfareFactory()
     async_session.add(other)
@@ -296,6 +306,7 @@ async def test_get_setlist_wrong_fanfare(test_client, async_session, fake_redis)
 
 @pytest.mark.asyncio
 async def test_rename_setlist(test_client, async_session, fake_redis):
+    """The board can rename a setlist."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -405,6 +416,7 @@ async def test_copy_of_an_inactive_setlist_is_active(
 
 @pytest.mark.asyncio
 async def test_rename_setlist_not_found(test_client, async_session, fake_redis):
+    """Renaming a setlist that does not exist answers 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -416,6 +428,7 @@ async def test_rename_setlist_not_found(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_rename_setlist_requires_board(test_client, async_session, fake_redis):
+    """A member who is not on the board cannot rename a setlist."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     response = await test_client.patch(
         f"/api/fanfare/{fanfare.slug}/setlists/{uuid7()}", json={"name": "X"}
@@ -425,6 +438,7 @@ async def test_rename_setlist_requires_board(test_client, async_session, fake_re
 
 @pytest.mark.asyncio
 async def test_delete_setlist_keeps_pieces(test_client, async_session, fake_redis):
+    """Deleting a setlist keeps the pieces it held."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -444,6 +458,7 @@ async def test_delete_setlist_keeps_pieces(test_client, async_session, fake_redi
 
 @pytest.mark.asyncio
 async def test_delete_setlist_not_found(test_client, async_session, fake_redis):
+    """Deleting a setlist that does not exist answers 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -458,6 +473,7 @@ async def test_delete_setlist_not_found(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_add_duplicate_tune(test_client, async_session, fake_redis):
+    """A piece can appear more than once in a setlist."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -473,6 +489,7 @@ async def test_add_duplicate_tune(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_add_item_piece_not_found(test_client, async_session, fake_redis):
+    """Adding a piece that does not exist answers 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -486,6 +503,7 @@ async def test_add_item_piece_not_found(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_add_item_piece_other_fanfare(test_client, async_session, fake_redis):
+    """A piece of another band cannot be added to a setlist."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -504,6 +522,7 @@ async def test_add_item_piece_other_fanfare(test_client, async_session, fake_red
 
 @pytest.mark.asyncio
 async def test_add_item_setlist_not_found(test_client, async_session, fake_redis):
+    """Adding a piece to a setlist that does not exist answers 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -517,6 +536,7 @@ async def test_add_item_setlist_not_found(test_client, async_session, fake_redis
 
 @pytest.mark.asyncio
 async def test_add_item_requires_board(test_client, async_session, fake_redis):
+    """A member who is not on the board cannot add a piece to a setlist."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     response = await test_client.post(
         f"/api/fanfare/{fanfare.slug}/setlists/{uuid7()}/items",
@@ -527,6 +547,7 @@ async def test_add_item_requires_board(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_reorder_items(test_client, async_session, fake_redis):
+    """The board can reorder the pieces of a setlist."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -547,6 +568,7 @@ async def test_reorder_items(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_reorder_items_invalid(test_client, async_session, fake_redis):
+    """A new order that does not match the setlist's items is refused."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -562,6 +584,7 @@ async def test_reorder_items_invalid(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_reorder_items_requires_board(test_client, async_session, fake_redis):
+    """A member who is not on the board cannot reorder a setlist."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     response = await test_client.patch(
         f"/api/fanfare/{fanfare.slug}/setlists/{uuid7()}/items",
@@ -572,6 +595,7 @@ async def test_reorder_items_requires_board(test_client, async_session, fake_red
 
 @pytest.mark.asyncio
 async def test_remove_item(test_client, async_session, fake_redis):
+    """Removing a piece from a setlist keeps the piece itself."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -594,6 +618,7 @@ async def test_remove_item(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_remove_item_not_found(test_client, async_session, fake_redis):
+    """Removing an item that does not exist answers 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -606,6 +631,7 @@ async def test_remove_item_not_found(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_remove_item_wrong_setlist(test_client, async_session, fake_redis):
+    """An item cannot be removed through another setlist."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -623,6 +649,7 @@ async def test_remove_item_wrong_setlist(test_client, async_session, fake_redis)
 
 @pytest.mark.asyncio
 async def test_remove_item_requires_board(test_client, async_session, fake_redis):
+    """A member who is not on the board cannot remove a piece from a setlist."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     response = await test_client.delete(
         f"/api/fanfare/{fanfare.slug}/setlists/{uuid7()}/items/{uuid7()}"
@@ -635,6 +662,7 @@ async def test_remove_item_requires_board(test_client, async_session, fake_redis
 
 @pytest.mark.asyncio
 async def test_attach_setlist_to_event(test_client, async_session, fake_redis):
+    """The board can attach a setlist to an event."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -700,6 +728,7 @@ async def test_attach_setlist_by_organizer(test_client, async_session, fake_redi
 async def test_attach_same_setlist_to_several_events(
     test_client, async_session, fake_redis
 ):
+    """One setlist can be attached to several events."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -723,6 +752,7 @@ async def test_attach_same_setlist_to_several_events(
 
 @pytest.mark.asyncio
 async def test_attach_event_not_found(test_client, async_session, fake_redis):
+    """Attaching a setlist to an event that does not exist answers 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -736,6 +766,7 @@ async def test_attach_event_not_found(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_attach_setlist_not_found(test_client, async_session, fake_redis):
+    """Attaching a setlist that does not exist answers 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -749,6 +780,7 @@ async def test_attach_setlist_not_found(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_attach_duplicate(test_client, async_session, fake_redis):
+    """A setlist cannot be attached twice to the same event."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -763,6 +795,7 @@ async def test_attach_duplicate(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_attach_requires_board(test_client, async_session, fake_redis):
+    """A member who is not on the board cannot attach a setlist to an event."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     response = await test_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{uuid7()}/setlists",
@@ -773,6 +806,7 @@ async def test_attach_requires_board(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_detach_keeps_other_events(test_client, async_session, fake_redis):
+    """Detaching a setlist from one event leaves it on the other events."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -796,6 +830,7 @@ async def test_detach_keeps_other_events(test_client, async_session, fake_redis)
 
 @pytest.mark.asyncio
 async def test_detach_event_not_found(test_client, async_session, fake_redis):
+    """Detaching a setlist from an event that does not exist answers 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -808,6 +843,7 @@ async def test_detach_event_not_found(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_detach_link_not_found(test_client, async_session, fake_redis):
+    """Detaching a setlist that is not on the event answers 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -822,6 +858,7 @@ async def test_detach_link_not_found(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_detach_requires_board(test_client, async_session, fake_redis):
+    """A member who is not on the board cannot detach a setlist from an event."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     response = await test_client.delete(
         f"/api/fanfare/{fanfare.slug}/events/{uuid7()}/setlists/{uuid7()}"
@@ -831,6 +868,7 @@ async def test_detach_requires_board(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_reorder_event_setlists(test_client, async_session, fake_redis):
+    """The board can reorder the setlists of an event."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -856,6 +894,7 @@ async def test_reorder_event_setlists(test_client, async_session, fake_redis):
 
 @pytest.mark.asyncio
 async def test_reorder_event_setlists_invalid(test_client, async_session, fake_redis):
+    """A new order that does not match the event's setlists is refused."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -876,6 +915,7 @@ async def test_reorder_event_setlists_invalid(test_client, async_session, fake_r
 async def test_reorder_event_setlists_event_not_found(
     test_client, async_session, fake_redis
 ):
+    """Reordering the setlists of an event that does not exist answers 404."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -890,6 +930,7 @@ async def test_reorder_event_setlists_event_not_found(
 async def test_reorder_event_setlists_requires_board(
     test_client, async_session, fake_redis
 ):
+    """A member who is not on the board cannot reorder an event's setlists."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     response = await test_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{uuid7()}/setlists",
@@ -930,6 +971,8 @@ async def test_setlist_adds_up_the_durations_of_its_tunes(
 
 @pytest.mark.asyncio
 async def test_event_payload_shows_setlists(test_client, async_session, fake_redis):
+    """An event shows each setlist with its tune count, known duration, untimed pieces
+    and first piece."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -958,6 +1001,7 @@ async def test_event_payload_shows_setlists(test_client, async_session, fake_red
 
 @pytest.mark.asyncio
 async def test_event_payload_empty_setlist(test_client, async_session, fake_redis):
+    """An empty setlist on an event shows no tune and no first piece."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -976,6 +1020,7 @@ async def test_event_payload_empty_setlist(test_client, async_session, fake_redi
 
 @pytest.mark.asyncio
 async def test_event_payload_no_setlist(test_client, async_session, fake_redis):
+    """An event without setlists shows an empty list."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     event = await _create_event(async_session, fanfare.id)
     response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
@@ -996,6 +1041,7 @@ async def _setlist_with(test_client, async_session, fanfare, *titles):
 
 @pytest.mark.asyncio
 async def test_read_follows_setlist_order_first(test_client, async_session, fake_redis):
+    """In a setlist, the first piece leads to the next piece of the setlist."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1015,6 +1061,7 @@ async def test_read_follows_setlist_order_first(test_client, async_session, fake
 
 @pytest.mark.asyncio
 async def test_read_follows_setlist_order_last(test_client, async_session, fake_redis):
+    """In a setlist, the last piece leads back to the previous one and no further."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1033,6 +1080,7 @@ async def test_read_follows_setlist_order_last(test_client, async_session, fake_
 async def test_read_setlist_duplicate_disambiguated(
     test_client, async_session, fake_redis
 ):
+    """For a piece that appears twice, the position picks which occurrence is read."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1053,6 +1101,7 @@ async def test_read_setlist_duplicate_disambiguated(
 
 @pytest.mark.asyncio
 async def test_read_setlist_invalid_falls_back(test_client, async_session, fake_redis):
+    """An unknown setlist is ignored, and the reader follows the library order."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     caravan, pata = await _add_pieces(async_session, fanfare.id, "Caravan", "Pata Pata")
     response = await test_client.get(
@@ -1065,6 +1114,7 @@ async def test_read_setlist_invalid_falls_back(test_client, async_session, fake_
 
 @pytest.mark.asyncio
 async def test_read_setlist_pos_out_of_range(test_client, async_session, fake_redis):
+    """A position past the end of the setlist is ignored."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1079,6 +1129,7 @@ async def test_read_setlist_pos_out_of_range(test_client, async_session, fake_re
 
 @pytest.mark.asyncio
 async def test_read_setlist_pos_negative(test_client, async_session, fake_redis):
+    """A negative position in the setlist is ignored."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1093,6 +1144,7 @@ async def test_read_setlist_pos_negative(test_client, async_session, fake_redis)
 
 @pytest.mark.asyncio
 async def test_read_setlist_piece_mismatch(test_client, async_session, fake_redis):
+    """A position that holds another piece is ignored."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1108,6 +1160,7 @@ async def test_read_setlist_piece_mismatch(test_client, async_session, fake_redi
 
 @pytest.mark.asyncio
 async def test_read_setlist_without_pos(test_client, async_session, fake_redis):
+    """A setlist given without a position is ignored."""
     fanfare, _, _ = await _setup_member(
         async_session, fake_redis, test_client, is_board=True
     )
@@ -1124,6 +1177,7 @@ async def test_read_setlist_without_pos(test_client, async_session, fake_redis):
 async def test_read_setlist_other_fanfare_falls_back(
     test_client, async_session, fake_redis
 ):
+    """A setlist of another band is ignored when reading a piece."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     (caravan,) = await _add_pieces(async_session, fanfare.id, "Caravan")
     other = FanfareFactory()
