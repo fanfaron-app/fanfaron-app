@@ -1,17 +1,17 @@
 import secrets
-from base64 import b64decode, b64encode
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, Form, Query, UploadFile, status
 from pydantic import Field
 from sqlalchemy import tuple_
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
+from fanfaron.cursors import decode_time_cursor, encode_time_cursor
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Announcement,
@@ -258,24 +258,6 @@ def _apply_attachment_order(
         attachment.position = position
 
 
-def _encode_announcement_cursor(created_at: datetime, announcement_id: UUID) -> str:
-    """Encode a cursor from announcement sort fields."""
-    return b64encode(f"{created_at.isoformat()}|{announcement_id}".encode()).decode()
-
-
-def _decode_announcement_cursor(cursor: str) -> tuple[datetime, UUID]:
-    """Decode a cursor into announcement sort fields."""
-    try:
-        decoded = b64decode(cursor).decode()
-        date_str, id_str = decoded.split("|", 1)
-        return datetime.fromisoformat(date_str), UUID(id_str)
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid cursor",
-        ) from exc
-
-
 @router.get(
     "/announcements",
     summary="List announcements",
@@ -335,7 +317,7 @@ async def list_announcements(
         else:
             stmt = stmt.where(ann_tuple < ref_tuple)
     elif cursor:
-        cursor_date, cursor_id = _decode_announcement_cursor(cursor)
+        cursor_date, cursor_id = decode_time_cursor(cursor)
         cursor_tuple = (cursor_date, cursor_id)
         ann_tuple = tuple_(col(Announcement.created_at), col(Announcement.id))
         if is_newer:
@@ -361,7 +343,7 @@ async def list_announcements(
     next_cursor = None
     if has_more and announcements:
         last = announcements[-1] if not is_newer else announcements[0]
-        next_cursor = _encode_announcement_cursor(last.created_at, last.id)
+        next_cursor = encode_time_cursor(last.created_at, last.id)
 
     return AnnouncementListResponse(
         items=[

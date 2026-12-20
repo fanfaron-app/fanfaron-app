@@ -2,7 +2,6 @@ import hashlib
 import json
 import secrets
 import time
-from base64 import b64decode, b64encode
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Any, NamedTuple
@@ -26,6 +25,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
+from fanfaron.cursors import decode_title_cursor, encode_title_cursor
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     HeldTopic,
@@ -489,23 +489,6 @@ def _can_edit(musician: Musician, piece: Piece) -> bool:
     )
 
 
-def _encode_piece_cursor(title: str, piece_id: UUID) -> str:
-    """Encode a cursor from piece sort fields (title, id)."""
-    return b64encode(json.dumps([title, str(piece_id)]).encode()).decode()
-
-
-def _decode_piece_cursor(cursor: str) -> tuple[str, UUID]:
-    """Decode a cursor into piece sort fields."""
-    try:
-        title, id_str = json.loads(b64decode(cursor))
-        return str(title), UUID(id_str)
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid cursor",
-        ) from exc
-
-
 def _search_conditions(
     fanfare_id: UUID, search: str | None, active: bool | None = None
 ) -> list[Any]:
@@ -767,7 +750,7 @@ async def list_pieces(
     )
 
     if cursor:
-        cursor_title, cursor_id = _decode_piece_cursor(cursor)
+        cursor_title, cursor_id = decode_title_cursor(cursor)
         piece_tuple = tuple_(func.lower(col(Piece.title)), col(Piece.id))
         cursor_tuple = (cursor_title.lower(), cursor_id)
         stmt = stmt.where(piece_tuple > cursor_tuple)
@@ -783,7 +766,7 @@ async def list_pieces(
     next_cursor = None
     if has_more and pieces:
         last = pieces[-1]
-        next_cursor = _encode_piece_cursor(last.title, last.id)
+        next_cursor = encode_title_cursor(last.title, last.id)
 
     return PieceListResponse(
         items=[

@@ -1,9 +1,8 @@
-from base64 import b64decode, b64encode
 from datetime import UTC, datetime
 from typing import Annotated, Any, NoReturn
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from pydantic import Field
 from redis.asyncio import Redis
 from sqlalchemy import and_, case, func, or_, tuple_
@@ -12,6 +11,15 @@ from sqlalchemy.orm import contains_eager, selectinload
 from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
+from fanfaron.cursors import (
+    decode_id_cursor,
+    decode_index_cursor,
+    decode_time_cursor,
+    decode_title_cursor,
+    encode_index_cursor,
+    encode_time_cursor,
+    encode_title_cursor,
+)
 from fanfaron.database import get_session
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.i18n import negotiate_locale
@@ -58,7 +66,6 @@ from fanfaron.routers.events import (
     EventFilter,
     EventRowResponse,
     FeatureFlagsResponse,
-    _encode_event_cursor,
     _parse_event_types,
     _parse_statuses,
     alternate_kind,
@@ -74,8 +81,6 @@ from fanfaron.routers.expenses import (
     ExpenseByEventResponse,
     ExpenseByMusicianResponse,
     ExpenseResponse,
-    _decode_expense_cursor,
-    _encode_expense_cursor,
     _expense_query,
     _parse_expense_statuses,
     _serialize_expense,
@@ -84,8 +89,6 @@ from fanfaron.routers.expenses import (
 )
 from fanfaron.routers.pieces import (
     PieceSummaryResponse,
-    _decode_piece_cursor,
-    _encode_piece_cursor,
     _piece_query,
 )
 from fanfaron.routers.setlists import (
@@ -723,19 +726,6 @@ async def get_me(
     )
 
 
-def _encode_dashboard_cursor(index: int) -> str:
-    """Encode a dashboard pagination cursor."""
-    return b64encode(str(index).encode()).decode()
-
-
-def _decode_dashboard_cursor(cursor: str) -> int:
-    """Decode a dashboard pagination cursor."""
-    try:
-        return int(b64decode(cursor).decode())
-    except (ValueError, UnicodeDecodeError) as e:
-        raise HTTPException(status_code=400, detail="Invalid cursor") from e
-
-
 async def _ended_page(
     session: DbSession,
     fanfare_ids: list[UUID],
@@ -764,7 +754,7 @@ async def _ended_page(
     page = rows[:limit]
     if len(rows) <= limit:
         return page, None
-    return page, _encode_event_cursor(page[-1].start_date, page[-1].id)
+    return page, encode_time_cursor(page[-1].start_date, page[-1].id)
 
 
 def _period_query(
@@ -831,7 +821,7 @@ async def list_my_events(
     # Validate cursor early so invalid cursors always fail. The ended events
     # page by their dates instead, which `in_period` reads.
     ended = filter == EventFilter.ENDED
-    start = _decode_dashboard_cursor(cursor) if cursor and not ended else 0
+    start = decode_index_cursor(cursor) if cursor and not ended else 0
 
     statuses = _parse_statuses(status)
     types = _parse_event_types(event_type)
@@ -920,7 +910,7 @@ async def list_my_events(
 
         next_cursor = None
         if start + limit < len(display_events):
-            next_cursor = _encode_dashboard_cursor(start + limit)
+            next_cursor = encode_index_cursor(start + limit)
 
     # 5. Attendances for the page's events and for the events they clash with.
     page_ids = [e.id for e in page_events]
@@ -1140,7 +1130,7 @@ async def list_my_pieces(
         .order_by(func.lower(col(Piece.title)).asc(), col(Piece.id).asc())
     )
     if cursor:
-        cursor_title, cursor_id = _decode_piece_cursor(cursor)
+        cursor_title, cursor_id = decode_title_cursor(cursor)
         piece_tuple = tuple_(func.lower(col(Piece.title)), col(Piece.id))
         cursor_tuple = (cursor_title.lower(), cursor_id)
         stmt = stmt.where(piece_tuple > cursor_tuple)
@@ -1153,7 +1143,7 @@ async def list_my_pieces(
     next_cursor = None
     if has_more and pieces:
         last = pieces[-1]
-        next_cursor = _encode_piece_cursor(last.title, last.id)
+        next_cursor = encode_title_cursor(last.title, last.id)
 
     return MyPieceListResponse(
         items=[
@@ -1285,7 +1275,7 @@ async def list_my_expenses(
         .order_by(col(Expense.created_at).desc(), col(Expense.id).desc())
     )
     if cursor:
-        cursor_date, cursor_id = _decode_expense_cursor(cursor)
+        cursor_date, cursor_id = decode_time_cursor(cursor)
         expense_tuple = tuple_(col(Expense.created_at), col(Expense.id))
         cursor_tuple = (cursor_date, cursor_id)
         stmt = stmt.where(expense_tuple < cursor_tuple)
@@ -1298,7 +1288,7 @@ async def list_my_expenses(
     next_cursor = None
     if has_more and expenses:
         last = expenses[-1]
-        next_cursor = _encode_expense_cursor(last.created_at, last.id)
+        next_cursor = encode_time_cursor(last.created_at, last.id)
 
     items = []
     for e in expenses:
@@ -1479,14 +1469,7 @@ async def list_my_activity(
     if not musicians:
         return ActivityFeedResponse(items=[], next_cursor=None)
 
-    cursor_uuid = None
-    if cursor:
-        try:
-            cursor_uuid = UUID(cursor)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid cursor"
-            ) from exc
+    cursor_uuid = decode_id_cursor(cursor) if cursor else None
 
     all_ids = [m.fanfare_id for m in musicians]
     board_ids = [m.fanfare_id for m in musicians if m.is_board]

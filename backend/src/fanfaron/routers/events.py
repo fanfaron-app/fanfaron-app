@@ -1,5 +1,4 @@
 import secrets
-from base64 import b64decode, b64encode
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -18,6 +17,7 @@ from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
 from fanfaron.config import settings
+from fanfaron.cursors import decode_time_cursor, encode_time_cursor
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Attendance,
@@ -490,7 +490,7 @@ def in_period(
         stmt = stmt.order_by(col(Event.start_date).desc(), col(Event.id).desc())
     if not cursor:
         return stmt
-    after = _decode_event_cursor(cursor)
+    after = decode_time_cursor(cursor)
     sort_key = tuple_(col(Event.start_date), col(Event.id))
     return stmt.where(sort_key > after if ascending else sort_key < after)
 
@@ -1409,11 +1409,6 @@ async def delete_logo(
 # --- Events CRUD ---
 
 
-def _encode_event_cursor(start_date: datetime, event_id: UUID) -> str:
-    """Encode a cursor from event sort fields."""
-    return b64encode(f"{start_date.isoformat()}|{event_id}".encode()).decode()
-
-
 def answer_status(attendance: Attendance | None) -> str | None:
     """The status of an answer, or None when there is no answer."""
     return attendance.status.value if attendance else None
@@ -1431,19 +1426,6 @@ def alternate_kind(
     if attendance.alternate_instrument_id == primary_instrument_id:
         return None
     return attendance.alternate_instrument.kind
-
-
-def _decode_event_cursor(cursor: str) -> tuple[datetime, UUID]:
-    """Decode a cursor into event sort fields."""
-    try:
-        decoded = b64decode(cursor).decode()
-        date_str, id_str = decoded.split("|", 1)
-        return datetime.fromisoformat(date_str), UUID(id_str)
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid cursor",
-        ) from exc
 
 
 @router.get(
@@ -1519,7 +1501,7 @@ async def list_events(
     next_cursor = None
     if has_more and events:
         last = events[-1]
-        next_cursor = _encode_event_cursor(last.start_date, last.id)
+        next_cursor = encode_time_cursor(last.start_date, last.id)
 
     return EventListResponse(
         items=[
@@ -1681,7 +1663,7 @@ async def get_attendance_matrix(
     next_cursor = None
     if limit and len(events) > limit:
         events = events[:limit]
-        next_cursor = _encode_event_cursor(events[-1].start_date, events[-1].id)
+        next_cursor = encode_time_cursor(events[-1].start_date, events[-1].id)
 
     # 2. All attendances for these events in bulk
     event_ids = [e.id for e in events]

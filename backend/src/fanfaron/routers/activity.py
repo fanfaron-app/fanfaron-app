@@ -1,8 +1,8 @@
 from typing import Annotated
-from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Query
 
+from fanfaron.cursors import decode_id_cursor
 from fanfaron.routers.dependencies import (
     BandFanfare,
     BandMusician,
@@ -46,14 +46,7 @@ async def list_fanfare_activity(
     cursor: Annotated[str | None, Query()] = None,
 ) -> ActivityFeedResponse:
     """Return the activity feed scoped to a single fanfare."""
-    cursor_uuid = None
-    if cursor:
-        try:
-            cursor_uuid = UUID(cursor)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid cursor"
-            ) from exc
+    cursor_uuid = decode_id_cursor(cursor) if cursor else None
 
     items, next_cursor = await list_activity(
         session,

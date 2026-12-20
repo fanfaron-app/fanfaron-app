@@ -1,16 +1,16 @@
 import secrets
-from base64 import b64decode, b64encode
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, Form, Query, UploadFile, status
 from pydantic import Field, model_validator
 from sqlalchemy import func, or_, tuple_
 from sqlalchemy.orm import contains_eager, selectinload
 from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
+from fanfaron.cursors import decode_time_cursor, encode_time_cursor
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Event,
@@ -443,24 +443,6 @@ def _expense_query(event_from_join: bool = False) -> SelectOfScalar[Expense]:
     )
 
 
-def _encode_expense_cursor(created_at: datetime, expense_id: UUID) -> str:
-    """Encode a cursor from expense sort fields."""
-    return b64encode(f"{created_at.isoformat()}|{expense_id}".encode()).decode()
-
-
-def _decode_expense_cursor(cursor: str) -> tuple[datetime, UUID]:
-    """Decode a cursor into expense sort fields."""
-    try:
-        decoded = b64decode(cursor).decode()
-        date_str, id_str = decoded.split("|", 1)
-        return datetime.fromisoformat(date_str), UUID(id_str)
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid cursor",
-        ) from exc
-
-
 def _parse_expense_statuses(raw: str | None) -> list[ExpenseStatus]:
     """Parse a CSV string of expense statuses, ignoring invalid entries."""
     if not raw:
@@ -543,7 +525,7 @@ async def list_expenses(
     )
 
     if cursor:
-        cursor_date, cursor_id = _decode_expense_cursor(cursor)
+        cursor_date, cursor_id = decode_time_cursor(cursor)
         expense_tuple = tuple_(col(Expense.created_at), col(Expense.id))
         cursor_tuple = (cursor_date, cursor_id)
         stmt = stmt.where(expense_tuple < cursor_tuple)
@@ -559,7 +541,7 @@ async def list_expenses(
     next_cursor = None
     if has_more and expenses:
         last = expenses[-1]
-        next_cursor = _encode_expense_cursor(last.created_at, last.id)
+        next_cursor = encode_time_cursor(last.created_at, last.id)
 
     return ExpenseListResponse(
         items=[_serialize_expense(e) for e in expenses],
