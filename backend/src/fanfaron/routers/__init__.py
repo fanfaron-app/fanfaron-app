@@ -1,4 +1,5 @@
 from fanfaron.routers.activity import router as activity_router
+from fanfaron.routers.aggregate import router as aggregate_router
 from fanfaron.routers.announcements import router as announcements_router
 from fanfaron.routers.auth import router as auth_router
 from fanfaron.routers.band_export import router as band_export_router
@@ -33,6 +34,7 @@ from fanfaron.routers.share_links import router as share_links_router
 __all__ = [
     "activity_router",
     "announcements_router",
+    "aggregate_router",
     "auth_router",
     "band_export_router",
     "billing_prices_router",

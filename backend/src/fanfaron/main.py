@@ -19,6 +19,7 @@ from fanfaron.errors import ApiError, ErrorCode, api_error_handler
 from fanfaron.observability import configure_logging, init_sentry
 from fanfaron.routers import (
     activity_router,
+    aggregate_router,
     announcements_router,
     auth_router,
     band_export_router,
@@ -318,6 +319,7 @@ setup_admin(app, engine)
 fake_mollie.mount(app)
 
 app.include_router(auth_router)
+app.include_router(aggregate_router)
 app.include_router(activity_router)
 app.include_router(profile_router)
 app.include_router(calendar_router)
