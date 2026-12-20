@@ -3,6 +3,7 @@
 // amount or as a share of what was spent: changing one updates the other.
 // Shortcuts set the usual fractions, and a link goes back to the category's
 // share.
+import { untrack } from 'svelte';
 import SegmentedChoice from '#lib/components/SegmentedChoice.svelte';
 import Sheet from '#lib/components/Sheet.svelte';
 import { displayLocale, formatAmount, formatPercent } from '#lib/format.ts';
@@ -73,9 +74,13 @@ function setAmount(next: number) {
     shareOk = true;
 }
 
-// Each opening starts from the amount set so far.
+// Each opening starts from the amount set so far. So does a change of what was
+// spent, as the page then forgets the amount too. Anything else that changes
+// while the sheet is open leaves what the board types.
 $effect(() => {
-    if (open) setAmount(value);
+    if (!open) return;
+    void spent;
+    untrack(() => setAmount(value));
 });
 
 const picked = $derived(matchingFraction(spent, cents));
