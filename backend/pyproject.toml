@@ -80,6 +80,7 @@ select = [
     "SIM",    # flake8-simplify
     "ANN",    # flake8-annotations: no function without types, as mypy strict
     "FAST",   # FastAPI: parameters declared with Annotated
+    "ASYNC",  # flake8-async: no blocking call in an async function
 ]
 ignore = [
     "E501",   # line too long (handled by formatter)
@@ -93,6 +94,8 @@ ignore = [
     "ARG001",  # Unused fixture arguments are common in pytest
     "ANN",     # mypy does not check the tests either
 ]
+# Run by hand, with no other request to keep waiting.
+"scripts/*" = ["ASYNC"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["fanfaron", "tests"]
