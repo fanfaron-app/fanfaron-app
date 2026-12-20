@@ -1,5 +1,6 @@
 """Event playability computation from pupitres and attendances."""
 
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -103,70 +104,116 @@ def is_complete(status: str | None) -> bool:
     return status in (None, "playable")
 
 
-async def load_playability_status(session: AsyncSession, event: Event) -> str | None:
-    """Aggregate playability status for an event ("playable"/"uncertain"/"not_playable")."""
-    pupitre_result = await session.execute(
+def _status(result: PlayabilityResponse | None) -> str | None:
+    """The aggregate status of a playability result, if any."""
+    return result.status if result else None
+
+
+async def _load_pupitres(session: AsyncSession, fanfare_id: UUID) -> list[Pupitre]:
+    """Return a band's desks with their instrument."""
+    result = await session.execute(
         select(Pupitre)
-        .where(col(Pupitre.fanfare_id) == event.fanfare_id)
+        .where(col(Pupitre.fanfare_id) == fanfare_id)
         .options(selectinload(Pupitre.instrument))
     )
-    pupitres = list(pupitre_result.scalars().all())
+    return list(result.scalars().all())
+
+
+async def load_playability_status(session: AsyncSession, event: Event) -> str | None:
+    """Aggregate playability status for an event ("playable"/"uncertain"/"not_playable")."""
+    pupitres = await _load_pupitres(session, event.fanfare_id)
     att_result = await session.execute(
         select(Attendance)
         .where(col(Attendance.event_id) == event.id)
         .options(selectinload(Attendance.musician))
     )
     attendances = list(att_result.scalars().all())
-    result = compute_playability(pupitres, attendances)
-    return result.status if result else None
+    return _status(compute_playability(pupitres, attendances))
 
 
-async def _upcoming_states(
-    session: AsyncSession, fanfare_id: UUID
-) -> list[tuple[Event, bool]]:
-    """Return a band's upcoming events, each with whether it is complete."""
+@dataclass
+class LineUp:
+    """A band's upcoming events with the answers given for them."""
+
+    fanfare_id: UUID
+    events: list[Event]
+    attendances: dict[UUID, list[Attendance]]
+    before: dict[UUID, bool] = field(default_factory=dict)
+    """Whether each event was complete when the line-up was loaded."""
+
+    async def states(self, session: AsyncSession) -> dict[UUID, bool]:
+        """Return whether each event is complete with the band's desks as they
+        are now, and the answers as they were loaded."""
+        pupitres = await _load_pupitres(session, self.fanfare_id)
+        return {
+            event.id: is_complete(
+                _status(compute_playability(pupitres, self.attendances[event.id]))
+            )
+            for event in self.events
+        }
+
+
+async def load_line_up(session: AsyncSession, fanfare_id: UUID) -> LineUp:
+    """Load a band's upcoming events, their answers and whether each is
+    complete.
+
+    The events stay locked until the transaction ends. The check that announces
+    a flip waits for it, so it never mistakes a board change for an answer.
+    """
+    # key_share: FOR NO KEY UPDATE, so answers and comments can still be added
+    # to these events meanwhile. populate_existing: a row the session already
+    # holds is read again, so the lock and the state it protects come from the
+    # same read.
     result = await session.execute(
-        select(Event).where(
+        select(Event)
+        .where(
             col(Event.fanfare_id) == fanfare_id,
             upcoming_clause(datetime.now(UTC)),
         )
+        .order_by(col(Event.id))
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
     )
-    return [
-        (event, is_complete(await load_playability_status(session, event)))
-        for event in result.scalars().all()
-    ]
+    events = list(result.scalars().all())
+    attendances: dict[UUID, list[Attendance]] = {event.id: [] for event in events}
+    if events:
+        att_result = await session.execute(
+            select(Attendance)
+            .where(col(Attendance.event_id).in_(list(attendances)))
+            .options(selectinload(Attendance.musician))
+            .execution_options(populate_existing=True)
+        )
+        for attendance in att_result.scalars().all():
+            attendances[attendance.event_id].append(attendance)
+    line_up = LineUp(fanfare_id, events, attendances)
+    line_up.before = await line_up.states(session)
+    return line_up
 
 
 async def resync_baselines(session: AsyncSession, fanfare_id: UUID) -> None:
     """Set the announced playability of a band's upcoming events to their
     current state."""
-    for event, complete in await _upcoming_states(session, fanfare_id):
-        event.notified_complete = complete
+    line_up = await load_line_up(session, fanfare_id)
+    for event in line_up.events:
+        event.notified_complete = line_up.before[event.id]
     await session.commit()
 
 
-async def line_up_states(session: AsyncSession, fanfare_id: UUID) -> dict[UUID, bool]:
-    """Return whether each upcoming event of a band is complete."""
-    return {
-        event.id: complete
-        for event, complete in await _upcoming_states(session, fanfare_id)
-    }
-
-
-async def absorb_line_up_change(
-    session: AsyncSession, fanfare_id: UUID, before: dict[UUID, bool]
-) -> None:
+async def absorb_line_up_change(session: AsyncSession, line_up: LineUp) -> None:
     """Move the announced state of the events a board change flipped, so the
-    feed says nothing about it.
+    feed says nothing about it. The caller commits.
 
-    An event whose announced state already differed before the change has a
-    flip from an answer still to announce. It is left to its pending check.
+    Only the change to the desks counts: the answers are those loaded before
+    it, so an answer given meanwhile is still announced by its own check. An
+    event whose announced state already differed before the change has a flip
+    from an answer still to announce. It is left to its pending check.
     """
-    for event, complete in await _upcoming_states(session, fanfare_id):
-        was = before.get(event.id)
-        if was == event.notified_complete and complete != was:
-            event.notified_complete = complete
-    await session.commit()
+    await session.flush()
+    after = await line_up.states(session)
+    for event in line_up.events:
+        was = line_up.before[event.id]
+        if was == event.notified_complete and after[event.id] != was:
+            event.notified_complete = after[event.id]
 
 
 async def events_on_main_instrument(

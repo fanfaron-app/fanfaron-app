@@ -72,10 +72,14 @@ async def _check_playability(session: AsyncSession, event: Event) -> None:
 
 async def run_event_notification_check(session: AsyncSession, event_id: UUID) -> None:
     """Re-evaluate one event's playability and emit a debounced activity on a real change."""
+    # Locked: a board change to the desks holds the band's events while it
+    # moves their announced state, and this check must see that state.
     result = await session.execute(
         select(Event)
         .where(col(Event.id) == event_id)
         .options(selectinload(Event.fanfare))
+        .with_for_update(of=Event, key_share=True)
+        .execution_options(populate_existing=True)
     )
     event = result.scalar_one_or_none()
     if event is None:

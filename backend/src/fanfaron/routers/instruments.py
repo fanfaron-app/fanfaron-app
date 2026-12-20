@@ -23,7 +23,7 @@ from fanfaron.routers.dependencies import (
     require_board,
 )
 from fanfaron.schemas import DocModel
-from fanfaron.services.playability import absorb_line_up_change, line_up_states
+from fanfaron.services.playability import LineUp, absorb_line_up_change, load_line_up
 from fanfaron.services.roster import on_roster_clauses
 
 router = APIRouter(prefix="/api/fanfare/{slug}", tags=["instruments"])
@@ -175,7 +175,7 @@ async def create_instrument(
         )
     if body.minimum_required:
         _require_playability(fanfare)
-    before = await line_up_states(session, fanfare.id) if body.minimum_required else {}
+    line_up = await load_line_up(session, fanfare.id) if body.minimum_required else None
 
     # A catalog kind can only be activated once per fanfare
     existing = await session.execute(
@@ -219,9 +219,9 @@ async def create_instrument(
         session.add(pupitre)
         minimum_required = body.minimum_required
 
+    if line_up:
+        await absorb_line_up_change(session, line_up)
     await session.commit()
-    if minimum_required:
-        await absorb_line_up_change(session, fanfare.id, before)
     await session.refresh(instrument)
 
     return InstrumentResponse(
@@ -313,10 +313,10 @@ async def update_instrument(
     update_data = body.model_dump(exclude_unset=True)
 
     # Handle minimum_required / pupitre lifecycle
-    before: dict[UUID, bool] = {}
+    line_up: LineUp | None = None
     if "minimum_required" in update_data:
         _require_playability(fanfare)
-        before = await line_up_states(session, fanfare.id)
+        line_up = await load_line_up(session, fanfare.id)
         new_min = update_data["minimum_required"]
         pupitre_result = await session.execute(
             select(Pupitre).where(
@@ -341,9 +341,9 @@ async def update_instrument(
             if existing_pupitre:
                 await session.delete(existing_pupitre)
 
+    if line_up:
+        await absorb_line_up_change(session, line_up)
     await session.commit()
-    if "minimum_required" in update_data:
-        await absorb_line_up_change(session, fanfare.id, before)
 
     # Fetch updated pupitre state
     pupitre_result = await session.execute(
@@ -398,21 +398,24 @@ async def delete_instrument(
             detail="Instrument not found",
         )
     if instrument.on_line_up:
-        line_up = await session.execute(
+        listed = await session.execute(
             select(func.count()).where(
                 Instrument.fanfare_id == fanfare.id,
                 col(Instrument.on_line_up).is_(True),
             )
         )
-        if line_up.scalar_one() <= 1:
+        if listed.scalar_one() <= 1:
             raise ApiError(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 code=ErrorCode.LAST_INSTRUMENT,
                 detail="A band keeps at least one instrument",
             )
 
-    playability = feature_available(fanfare, "playability")
-    before = await line_up_states(session, fanfare.id) if playability else {}
+    line_up = (
+        await load_line_up(session, fanfare.id)
+        if feature_available(fanfare, "playability")
+        else None
+    )
 
     # Nullify musicians' primary_instrument_id
     musician_result = await session.execute(
@@ -451,6 +454,6 @@ async def delete_instrument(
         session.add(instrument)
     else:
         await session.delete(instrument)
+    if line_up:
+        await absorb_line_up_change(session, line_up)
     await session.commit()
-    if playability:
-        await absorb_line_up_change(session, fanfare.id, before)

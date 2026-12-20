@@ -4,6 +4,8 @@ from uuid import uuid4
 import fakeredis.aioredis
 import pytest
 from httpx2 import ASGITransport, AsyncClient
+from sqlalchemy import event as sa_event
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -20,6 +22,7 @@ from fanfaron.models import (
 )
 from fanfaron.models.instrument import kind_for_musicxml_sound
 from fanfaron.routers.dependencies import get_redis
+from fanfaron.services.playability import absorb_line_up_change, load_line_up
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests.factories import (
     AttendanceFactory,
@@ -1240,3 +1243,68 @@ async def test_a_line_up_change_leaves_a_pending_flip_to_its_check(
     assert response.status_code == 200
     await async_session.refresh(event)
     assert event.notified_complete is True
+
+
+@pytest.mark.asyncio
+async def test_an_answer_given_during_a_line_up_change_is_left_to_its_check(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """An answer saved while the board edits the desks is not taken for the
+    board's change: its own check still announces it."""
+    fanfare, _user, _board = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    event, _trumpet, _tuba = await _complete_event(
+        async_session, fanfare, notified=True
+    )
+    line_up = await load_line_up(async_session, fanfare.id)
+    # Another request saves the trumpeter's "absent" behind this session's back.
+    await async_session.execute(
+        update(Attendance)
+        .where(Attendance.event_id == event.id)
+        .values(status=AttendanceStatus.ABSENT)
+        .execution_options(synchronize_session=False)
+    )
+
+    await absorb_line_up_change(async_session, line_up)
+
+    assert event.notified_complete is True
+
+
+@pytest.mark.asyncio
+async def test_a_line_up_change_reads_the_same_whatever_the_number_of_events(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Moving the announced state costs as many queries for many events as for
+    one."""
+    fanfare, _user, _board = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    await _complete_event(async_session, fanfare, notified=True)
+    engine = async_session.bind.sync_engine
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    async def count() -> int:
+        statements.clear()
+        sa_event.listen(engine, "before_cursor_execute", record)
+        try:
+            await absorb_line_up_change(
+                async_session, await load_line_up(async_session, fanfare.id)
+            )
+        finally:
+            sa_event.remove(engine, "before_cursor_execute", record)
+        return len(statements)
+
+    one = await count()
+    async_session.add_all(
+        EventFactory(
+            fanfare_id=fanfare.id, start_date=datetime.now(UTC) + timedelta(days=day)
+        )
+        for day in range(8, 18)
+    )
+    await async_session.commit()
+
+    assert await count() == one
