@@ -11,6 +11,7 @@ from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
 from fanfaron.cursors import decode_time_cursor, encode_time_cursor
+from fanfaron.database import get_or_404
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Event,
@@ -318,20 +319,15 @@ async def _check_claimant(
     the claim would put their line in everyone's list. Nor can a member who
     left: the forms do not list them.
     """
-    result = await session.execute(
+    user_id = await get_or_404(
+        session,
         select(Musician.user_id).where(
             Musician.id == musician_id,
             Musician.fanfare_id == fanfare_id,
             col(Musician.left_at).is_(None),
-        )
+        ),
+        "Musician",
     )
-    user_id = result.scalar_one_or_none()
-    if user_id is None:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Musician not found",
-        )
     return user_id
 
 
@@ -341,15 +337,11 @@ async def _check_event(
     """404 unless the event is one of the band's. No event is fine."""
     if event_id is None:
         return
-    result = await session.execute(
-        select(Event.id).where(Event.id == event_id, Event.fanfare_id == fanfare_id)
+    await get_or_404(
+        session,
+        select(Event.id).where(Event.id == event_id, Event.fanfare_id == fanfare_id),
+        "Event",
     )
-    if result.scalar_one_or_none() is None:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Event not found",
-        )
 
 
 def _serialize_expense(expense: Expense) -> ExpenseResponse:
@@ -724,15 +716,13 @@ async def get_expense(
     musician_id: Annotated[UUID | None, Query()] = None,
 ) -> ExpenseDetailResponse:
     """Get a single expense detail with its neighbors in the filtered list."""
-    result = await session.execute(_expense_query().where(Expense.id == expense_id))
-    expense = result.scalar_one_or_none()
-
-    if not expense or expense.fanfare_id != fanfare.id:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Expense not found",
-        )
+    expense = await get_or_404(
+        session,
+        _expense_query().where(
+            Expense.id == expense_id, Expense.fanfare_id == fanfare.id
+        ),
+        "Expense",
+    )
 
     # Non-board members can only see their own expenses
     if not musician.is_board and expense.musician_id != musician.id:
@@ -879,15 +869,13 @@ async def edit_expense(
     """Edit an expense claim. Its musician edits it while pending. The board
     edits any, and may give it to another musician."""
     body = body.with_empty_values(empty)
-    result = await session.execute(_expense_query().where(Expense.id == expense_id))
-    expense = result.scalar_one_or_none()
-
-    if not expense or expense.fanfare_id != fanfare.id:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Expense not found",
-        )
+    expense = await get_or_404(
+        session,
+        _expense_query().where(
+            Expense.id == expense_id, Expense.fanfare_id == fanfare.id
+        ),
+        "Expense",
+    )
 
     if expense.musician_id != musician.id and not musician.is_board:
         raise ApiError(
@@ -990,19 +978,13 @@ async def delete_expense(
     session: DbSession,
 ) -> None:
     """Delete an expense claim. Submitter can delete pending; board can delete any."""
-    result = await session.execute(
+    expense = await get_or_404(
+        session,
         select(Expense)
-        .where(Expense.id == expense_id)
-        .options(selectinload(Expense.attachments))
+        .where(Expense.id == expense_id, Expense.fanfare_id == fanfare.id)
+        .options(selectinload(Expense.attachments)),
+        "Expense",
     )
-    expense = result.scalar_one_or_none()
-
-    if not expense or expense.fanfare_id != fanfare.id:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Expense not found",
-        )
 
     if musician.is_board:
         pass  # Board can delete any expense

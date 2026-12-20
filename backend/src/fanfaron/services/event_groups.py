@@ -17,6 +17,7 @@ from sqlalchemy import delete, exists
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from fanfaron.database import get_or_404
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Event,
@@ -33,21 +34,15 @@ async def band_group(
     session: AsyncSession, fanfare_id: UUID, group_id: UUID
 ) -> EventGroup:
     """The band's group, or a 404. A group with no event left is gone too."""
-    group = (
-        await session.execute(
-            select(EventGroup).where(
-                EventGroup.id == group_id,
-                EventGroup.fanfare_id == fanfare_id,
-                exists().where(col(Event.group_id) == col(EventGroup.id)),
-            )
-        )
-    ).scalar_one_or_none()
-    if group is None:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Group not found",
-        )
+    group = await get_or_404(
+        session,
+        select(EventGroup).where(
+            EventGroup.id == group_id,
+            EventGroup.fanfare_id == fanfare_id,
+            exists().where(col(Event.group_id) == col(EventGroup.id)),
+        ),
+        "Group",
+    )
     return group
 
 

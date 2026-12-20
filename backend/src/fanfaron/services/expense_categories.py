@@ -2,10 +2,10 @@
 
 from uuid import UUID
 
-from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import select
 
-from fanfaron.errors import ApiError, ErrorCode
+from fanfaron.database import get_or_404
 from fanfaron.i18n import Msg
 from fanfaron.models import Expense, ExpenseCategory
 
@@ -38,11 +38,11 @@ async def band_category(
     session: AsyncSession, fanfare_id: UUID, category_id: UUID
 ) -> ExpenseCategory:
     """One of the band's categories, or a 404."""
-    category = await session.get(ExpenseCategory, category_id)
-    if category is None or category.fanfare_id != fanfare_id:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Category not found",
-        )
-    return category
+    return await get_or_404(
+        session,
+        select(ExpenseCategory).where(
+            ExpenseCategory.id == category_id,
+            ExpenseCategory.fanfare_id == fanfare_id,
+        ),
+        "Category",
+    )

@@ -12,6 +12,7 @@ from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
 from fanfaron.cursors import decode_time_cursor, encode_time_cursor
+from fanfaron.database import get_or_404
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Announcement,
@@ -373,16 +374,13 @@ async def get_announcement(
     session: DbSession,
 ) -> AnnouncementResponse:
     """Get a single announcement."""
-    result = await session.execute(
-        _announcement_stmt(announcement_id).where(Announcement.fanfare_id == fanfare.id)
+    announcement = await get_or_404(
+        session,
+        _announcement_stmt(announcement_id).where(
+            Announcement.fanfare_id == fanfare.id
+        ),
+        "Announcement",
     )
-    announcement = result.scalar_one_or_none()
-    if not announcement:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Announcement not found",
-        )
 
     return _serialize_announcement(
         announcement, viewer_is_board=musician.is_board, viewer_user_id=user.id
@@ -465,16 +463,13 @@ async def update_announcement(
     session: DbSession,
 ) -> AnnouncementResponse:
     """Update an announcement and its attachments (board members only)."""
-    result = await session.execute(
-        _announcement_stmt(announcement_id).where(Announcement.fanfare_id == fanfare.id)
+    announcement = await get_or_404(
+        session,
+        _announcement_stmt(announcement_id).where(
+            Announcement.fanfare_id == fanfare.id
+        ),
+        "Announcement",
     )
-    announcement = result.scalar_one_or_none()
-    if not announcement:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Announcement not found",
-        )
 
     # Attachments: enforce the per-announcement limit, then apply removals/additions.
     remove_ids = set(body.remove_attachment_ids)
@@ -540,20 +535,15 @@ async def delete_announcement(
     session: DbSession,
 ) -> None:
     """Delete an announcement (board members only)."""
-    result = await session.execute(
+    announcement = await get_or_404(
+        session,
         select(Announcement)
         .where(
             Announcement.id == announcement_id, Announcement.fanfare_id == fanfare.id
         )
-        .options(selectinload(Announcement.attachments))
+        .options(selectinload(Announcement.attachments)),
+        "Announcement",
     )
-    announcement = result.scalar_one_or_none()
-    if not announcement:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Announcement not found",
-        )
 
     files = [att.filename for att in announcement.attachments]
     await session.delete(announcement)

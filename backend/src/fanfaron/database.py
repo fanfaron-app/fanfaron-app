@@ -6,17 +6,27 @@ from typing import Any, cast
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Connection, CursorResult, MetaData, Result, event, inspect
+from fastapi import status
+from sqlalchemy import (
+    Connection,
+    CursorResult,
+    MetaData,
+    Result,
+    event,
+    inspect,
+)
 from sqlalchemy.engine import Engine
 from sqlalchemy.engine.interfaces import DBAPIConnection
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import ConnectionPoolEntry
 from sqlmodel import SQLModel
+from sqlmodel.sql.expression import SelectOfScalar
 
 # Imported for its side effect: the models fill SQLModel.metadata, which
 # create_all reads.
 import fanfaron.models  # noqa: F401
 from fanfaron.config import settings
+from fanfaron.errors import ApiError, ErrorCode
 
 ALEMBIC_INI = Path(__file__).resolve().parents[2] / "alembic.ini"
 
@@ -30,6 +40,18 @@ def affected_rows(result: Result[Any]) -> int:
     # The session is typed to return a plain Result. An UPDATE or a DELETE
     # returns a CursorResult, which has the row count.
     return cast("CursorResult[Any]", result).rowcount
+
+
+async def get_or_404[T](session: AsyncSession, stmt: SelectOfScalar[T], what: str) -> T:
+    """The one row the statement selects, or a 404 that says what was not found."""
+    row = (await session.execute(stmt)).scalar_one_or_none()
+    if row is None:
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail=f"{what} not found",
+        )
+    return row
 
 
 def _sqlite_unaccent(value: str | None) -> str | None:

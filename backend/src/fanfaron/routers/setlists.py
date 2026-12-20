@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
+from fanfaron.database import get_or_404
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Event,
@@ -251,14 +252,13 @@ async def _get_setlist_or_404(
     session: AsyncSession, fanfare_id: UUID, setlist_id: UUID
 ) -> Setlist:
     """Load a setlist of this fanfare or raise 404."""
-    result = await session.execute(_setlist_query().where(Setlist.id == setlist_id))
-    setlist = result.scalar_one_or_none()
-    if not setlist or setlist.fanfare_id != fanfare_id:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Setlist not found",
-        )
+    setlist = await get_or_404(
+        session,
+        _setlist_query().where(
+            Setlist.id == setlist_id, Setlist.fanfare_id == fanfare_id
+        ),
+        "Setlist",
+    )
     return setlist
 
 
@@ -399,14 +399,11 @@ async def add_setlist_item(
 
     setlist = await _get_setlist_or_404(session, fanfare.id, setlist_id)
 
-    piece_result = await session.execute(select(Piece).where(Piece.id == body.piece_id))
-    piece = piece_result.scalar_one_or_none()
-    if not piece or piece.fanfare_id != fanfare.id:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Piece not found",
-        )
+    piece = await get_or_404(
+        session,
+        select(Piece).where(Piece.id == body.piece_id, Piece.fanfare_id == fanfare.id),
+        "Piece",
+    )
 
     max_pos_result = await session.execute(
         select(func.coalesce(func.max(SetlistItem.position), -1)).where(
@@ -485,14 +482,11 @@ async def _get_event_or_404(
     session: AsyncSession, fanfare_id: UUID, event_id: UUID
 ) -> Event:
     """Load an event of this fanfare or raise 404."""
-    result = await session.execute(select(Event).where(Event.id == event_id))
-    event = result.scalar_one_or_none()
-    if not event or event.fanfare_id != fanfare_id:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Event not found",
-        )
+    event = await get_or_404(
+        session,
+        select(Event).where(Event.id == event_id).where(Event.fanfare_id == fanfare_id),
+        "Event",
+    )
     return event
 
 

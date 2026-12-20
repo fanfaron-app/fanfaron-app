@@ -19,6 +19,7 @@ from sqlalchemy import delete, or_, update
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
+from fanfaron.database import get_or_404
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Attendance,
@@ -645,20 +646,14 @@ async def delete_group_attachment(
     """Delete one file of a group."""
     group = await band_group(session, fanfare.id, group_id)
     await require_group_editor(session, group.id, musician)
-    attachment = (
-        await session.execute(
-            select(EventGroupAttachment).where(
-                EventGroupAttachment.id == attachment_id,
-                EventGroupAttachment.group_id == group.id,
-            )
-        )
-    ).scalar_one_or_none()
-    if attachment is None:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Attachment not found",
-        )
+    attachment = await get_or_404(
+        session,
+        select(EventGroupAttachment).where(
+            EventGroupAttachment.id == attachment_id,
+            EventGroupAttachment.group_id == group.id,
+        ),
+        "Attachment",
+    )
     filename = attachment.filename
     await session.delete(attachment)
     await session.commit()

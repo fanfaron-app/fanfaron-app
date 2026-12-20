@@ -26,6 +26,7 @@ from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
 from fanfaron.cursors import decode_title_cursor, encode_title_cursor
+from fanfaron.database import get_or_404
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     HeldTopic,
@@ -993,15 +994,11 @@ async def get_piece(
     pos: Annotated[int | None, Query()] = None,
 ) -> PieceDetailResponse:
     """Get a piece with its parts and neighbors (library or setlist order)."""
-    result = await session.execute(_piece_query().where(Piece.id == piece_id))
-    piece = result.scalar_one_or_none()
-
-    if not piece or piece.fanfare_id != fanfare.id:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Piece not found",
-        )
+    piece = await get_or_404(
+        session,
+        _piece_query().where(Piece.id == piece_id, Piece.fanfare_id == fanfare.id),
+        "Piece",
+    )
 
     if setlist is not None and pos is not None:
         neighbors = await _setlist_neighbors(session, fanfare.id, piece, setlist, pos)
@@ -1134,15 +1131,11 @@ async def edit_piece(
 ) -> PieceResponse:
     """Edit a piece: rename, reassign, remove/add parts and attachments."""
     body = body.with_empty_values(empty)
-    result = await session.execute(_piece_query().where(Piece.id == piece_id))
-    piece = result.scalar_one_or_none()
-
-    if not piece or piece.fanfare_id != fanfare.id:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Piece not found",
-        )
+    piece = await get_or_404(
+        session,
+        _piece_query().where(Piece.id == piece_id, Piece.fanfare_id == fanfare.id),
+        "Piece",
+    )
 
     if not _can_edit(musician, piece):
         raise ApiError(
@@ -1269,24 +1262,18 @@ async def delete_piece(
     session: DbSession,
 ) -> None:
     """Delete a piece and all its parts. Author or board only."""
-    result = await session.execute(
+    piece = await get_or_404(
+        session,
         select(Piece)
-        .where(Piece.id == piece_id)
+        .where(Piece.id == piece_id, Piece.fanfare_id == fanfare.id)
         .options(
             selectinload(Piece.parts).selectinload(Part.instruments),
             selectinload(Piece.attachments),
             # Read by _can_edit: a lazy load cannot run on an async session.
             selectinload(Piece.arrangers),
-        )
+        ),
+        "Piece",
     )
-    piece = result.scalar_one_or_none()
-
-    if not piece or piece.fanfare_id != fanfare.id:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Piece not found",
-        )
 
     if not _can_edit(musician, piece):
         raise ApiError(

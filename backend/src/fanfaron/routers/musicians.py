@@ -10,6 +10,7 @@ from sqlalchemy.orm import aliased, selectinload
 from sqlmodel import col, delete, select
 
 from fanfaron.config import settings
+from fanfaron.database import get_or_404
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.i18n import negotiate_locale
 from fanfaron.models import (
@@ -990,23 +991,17 @@ async def update_invitation(
     """Offer a board seat instead of a member's place, or the other way round.
     Board only. Nobody is told: the person sees the new role on the invitation.
     """
-    invitation = (
-        await session.execute(
-            select(Invitation)
-            .where(
-                Invitation.id == invitation_id,
-                Invitation.fanfare_id == fanfare.id,
-                Invitation.kind == InvitationKind.BAND,
-            )
-            .options(selectinload(Invitation.invited_by))
+    invitation = await get_or_404(
+        session,
+        select(Invitation)
+        .where(
+            Invitation.id == invitation_id,
+            Invitation.fanfare_id == fanfare.id,
+            Invitation.kind == InvitationKind.BAND,
         )
-    ).scalar_one_or_none()
-    if invitation is None:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Invitation not found",
-        )
+        .options(selectinload(Invitation.invited_by)),
+        "Invitation",
+    )
     await change_offered_role(session, invitation, body.role, user)
     await session.commit()
     return _serialize_invitation(invitation)
@@ -1055,19 +1050,13 @@ async def cancel_invitation(
     ).scalar_one_or_none()
     if not invitation:
         # A member's id: the route has always told a member from an invitation.
-        member = (
-            await session.execute(
-                select(Musician.id).where(
-                    Musician.id == musician_id, Musician.fanfare_id == fanfare.id
-                )
-            )
-        ).scalar_one_or_none()
-        if member is None:
-            raise ApiError(
-                status_code=status.HTTP_404_NOT_FOUND,
-                code=ErrorCode.NOT_FOUND,
-                detail="Musician not found",
-            )
+        await get_or_404(
+            session,
+            select(Musician.id).where(
+                Musician.id == musician_id, Musician.fanfare_id == fanfare.id
+            ),
+            "Musician",
+        )
     if not invitation or not invitation.is_pending:
         raise ApiError(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -1183,19 +1172,14 @@ async def remove_musician(
     a guest still reads everything the band has. Sets `left_at` rather than
     deleting the row, the person's answers and reimbursements pointing at it.
     """
-    result = await session.execute(
+    target = await get_or_404(
+        session,
         select(Musician).where(
             Musician.id == musician_id,
             Musician.fanfare_id == fanfare.id,
-        )
+        ),
+        "Musician",
     )
-    target = result.scalar_one_or_none()
-    if not target:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Musician not found",
-        )
 
     if target.left_at is not None:
         raise ApiError(
@@ -1264,21 +1248,16 @@ async def update_musician(
     band, whose musicians are made up, the seat is given at once. A musician
     who becomes a guest loses the invitation they had.
     """
-    result = await session.execute(
+    target = await get_or_404(
+        session,
         select(Musician)
         .where(Musician.id == musician_id, Musician.fanfare_id == fanfare.id)
         .options(
             selectinload(Musician.user),
             selectinload(Musician.primary_instrument),
-        )
+        ),
+        "Musician",
     )
-    target = result.scalar_one_or_none()
-    if not target:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Musician not found",
-        )
 
     update_data = body.model_dump(exclude_unset=True)
     old_role = target.role

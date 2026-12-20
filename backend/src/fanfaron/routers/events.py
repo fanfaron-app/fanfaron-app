@@ -18,6 +18,7 @@ from sqlmodel.sql.expression import SelectOfScalar
 
 from fanfaron.config import settings
 from fanfaron.cursors import decode_time_cursor, encode_time_cursor
+from fanfaron.database import get_or_404
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Attendance,
@@ -1766,7 +1767,8 @@ async def get_event(
     session: DbSession,
 ) -> EventDetailResponse:
     """Get event details with all attendances."""
-    result = await session.execute(
+    event = await get_or_404(
+        session,
         select(Event)
         .where(Event.id == event_id, Event.fanfare_id == fanfare.id)
         .options(
@@ -1779,15 +1781,9 @@ async def get_event(
             .selectinload(SetlistItem.piece),
             selectinload(Event.attachments),
             selectinload(Event.group),
-        )
+        ),
+        "Event",
     )
-    event = result.scalar_one_or_none()
-    if not event:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Event not found",
-        )
 
     # Every member reads this page, so the private note is filtered out here
     # rather than hidden by the client. can_edit tells the two cases apart: an
@@ -2045,16 +2041,11 @@ async def update_event(
     """Update an event (board members and its organizers)."""
     await require_event_editor(event_id, musician, session)
 
-    result = await session.execute(
-        select(Event).where(Event.id == event_id, Event.fanfare_id == fanfare.id)
+    event = await get_or_404(
+        session,
+        select(Event).where(Event.id == event_id, Event.fanfare_id == fanfare.id),
+        "Event",
     )
-    event = result.scalar_one_or_none()
-    if not event:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Event not found",
-        )
 
     old_status = event.confirmation_status
     update_data = body.model_dump(exclude_unset=True)
@@ -2149,7 +2140,8 @@ async def delete_event(
     session: DbSession,
 ) -> None:
     """Delete an event and its attendances (board members only)."""
-    result = await session.execute(
+    event = await get_or_404(
+        session,
         select(Event)
         .where(Event.id == event_id, Event.fanfare_id == fanfare.id)
         .options(
@@ -2157,15 +2149,9 @@ async def delete_event(
             selectinload(Event.organizers),
             selectinload(Event.attachments),
             selectinload(Event.group),
-        )
+        ),
+        "Event",
     )
-    event = result.scalar_one_or_none()
-    if not event:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Event not found",
-        )
 
     attachments = [att.filename for att in event.attachments]
 
@@ -2248,19 +2234,14 @@ async def _get_event_with_attachments_or_404(
     session: DbSession, fanfare_id: UUID, event_id: UUID
 ) -> Event:
     """Load an event of the fanfare with its attachments, or raise 404."""
-    result = await session.execute(
+    event = await get_or_404(
+        session,
         select(Event)
         .where(Event.id == event_id, Event.fanfare_id == fanfare_id)
         .options(selectinload(Event.attachments))
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
+        "Event",
     )
-    event = result.scalar_one_or_none()
-    if not event:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Event not found",
-        )
     return event
 
 
@@ -2330,22 +2311,17 @@ async def delete_event_attachment(
     organizers)."""
     await require_event_editor(event_id, musician, session)
 
-    result = await session.execute(
+    attachment = await get_or_404(
+        session,
         select(EventAttachment)
         .join(Event, col(EventAttachment.event_id) == col(Event.id))
         .where(
             EventAttachment.id == attachment_id,
             EventAttachment.event_id == event_id,
             Event.fanfare_id == fanfare.id,
-        )
+        ),
+        "Attachment",
     )
-    attachment = result.scalar_one_or_none()
-    if not attachment:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Attachment not found",
-        )
 
     filename = attachment.filename
     await session.delete(attachment)
@@ -2406,18 +2382,13 @@ async def export_event_ics(
     session: DbSession,
 ) -> Response:
     """Export a single event as an ICS calendar file, in the reader's language."""
-    result = await session.execute(
+    event = await get_or_404(
+        session,
         select(Event)
         .where(Event.id == event_id, Event.fanfare_id == fanfare.id)
-        .options(selectinload(Event.group))
+        .options(selectinload(Event.group)),
+        "Event",
     )
-    event = result.scalar_one_or_none()
-    if not event:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Event not found",
-        )
 
     cal = build_single_event_calendar(event, recipient_locale(user))
     return Response(
@@ -2446,15 +2417,11 @@ async def set_attendance(
     session: DbSession,
 ) -> AttendanceWriteResponse:
     """Set or update attendance for the current musician (upsert)."""
-    event_result = await session.execute(
-        select(Event).where(Event.id == event_id, Event.fanfare_id == fanfare.id)
+    await get_or_404(
+        session,
+        select(Event).where(Event.id == event_id, Event.fanfare_id == fanfare.id),
+        "Event",
     )
-    if not event_result.scalar_one_or_none():
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Event not found",
-        )
 
     await check_line_up_instrument(session, fanfare.id, body.alternate_instrument_id)
 
@@ -2528,16 +2495,11 @@ async def set_board_attendance(
             detail="Board members only",
         )
 
-    event_result = await session.execute(
-        select(Event).where(Event.id == event_id, Event.fanfare_id == fanfare.id)
+    event = await get_or_404(
+        session,
+        select(Event).where(Event.id == event_id, Event.fanfare_id == fanfare.id),
+        "Event",
     )
-    event = event_result.scalar_one_or_none()
-    if not event:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Event not found",
-        )
 
     # Guests off the line-up are deliberately markable — they get brought in for
     # one event. Somebody invited who never accepted has no membership to mark.

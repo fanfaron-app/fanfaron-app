@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
 from sqlmodel import col, select
 
+from fanfaron.database import get_or_404
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Attendance,
@@ -295,20 +296,15 @@ async def update_instrument(
     session: DbSession,
 ) -> InstrumentPupitreResponse:
     """Update an instrument's minimum_required (pupitre lifecycle)."""
-    result = await session.execute(
+    instrument = await get_or_404(
+        session,
         select(Instrument).where(
             Instrument.id == instrument_id,
             col(Instrument.on_line_up).is_(True),
             Instrument.fanfare_id == fanfare.id,
-        )
+        ),
+        "Instrument",
     )
-    instrument = result.scalar_one_or_none()
-    if not instrument:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Instrument not found",
-        )
 
     update_data = body.model_dump(exclude_unset=True)
 
@@ -384,19 +380,14 @@ async def delete_instrument(
     music remains readable. Without parts, it is deleted.
 
     A band keeps at least one instrument on its line-up: everyone plays."""
-    result = await session.execute(
+    instrument = await get_or_404(
+        session,
         select(Instrument).where(
             Instrument.id == instrument_id,
             Instrument.fanfare_id == fanfare.id,
-        )
+        ),
+        "Instrument",
     )
-    instrument = result.scalar_one_or_none()
-    if not instrument:
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Instrument not found",
-        )
     if instrument.on_line_up:
         listed = await session.execute(
             select(func.count()).where(
