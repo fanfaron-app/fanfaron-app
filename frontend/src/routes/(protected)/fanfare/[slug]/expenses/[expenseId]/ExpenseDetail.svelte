@@ -66,6 +66,7 @@ import {
 } from '#lib/format.ts';
 import { reimburseOptions } from '#lib/mutations/expenses.ts';
 import { writesBlocked } from '#lib/offline/guard.ts';
+import { FailedImages } from '#lib/offline/failed-images.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { shareForAmount, startingAmount } from '#lib/reimburse.ts';
@@ -95,6 +96,7 @@ let {
     committed = false,
     backHref: backHrefOverride,
 }: Props = $props();
+const failedImages = new FailedImages();
 
 const fanfareSlug = $derived(data.fanfare.slug);
 // Scope slug ('all' in the aggregated view, the band slug in mono): drives the
@@ -346,9 +348,10 @@ const reimbursedLabel = $derived(
                             rel="noopener noreferrer"
                             class="card preset-outlined-surface-200-800 p-3 flex items-center gap-2 hover:bg-surface-100-900 transition-colors"
                         >
-                            {#if att.content_type?.startsWith('image/')}
+                            {#if att.content_type?.startsWith('image/') && !failedImages.has(att.id)}
                                 <img
                                     use:offlineImage={apiUrl(att.filename)}
+                                    onerror={failedImages.onerror(att.id)}
                                     alt={att.original_name}
                                     class="w-10 h-10 rounded object-cover"
                                 />

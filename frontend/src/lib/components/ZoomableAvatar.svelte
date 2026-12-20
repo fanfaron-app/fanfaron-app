@@ -1,8 +1,9 @@
 <script lang="ts">
-import { Maximize2, X } from '@lucide/svelte';
+import { Maximize2, UserRound, X } from '@lucide/svelte';
 import { Dialog, Portal } from '@skeletonlabs/skeleton-svelte';
 import { apiUrl } from '#lib/api.ts';
 import { closeOnBack } from '#lib/close-on-back.svelte.ts';
+import { FailedImages } from '#lib/offline/failed-images.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { afterNavigate } from '$app/navigation';
@@ -19,10 +20,21 @@ interface Props {
 const { avatar, name, size }: Props = $props();
 
 const sizes = {
-    md: { photo: 'size-16', badge: '-right-0.5 -bottom-0.5 size-6', icon: 12 },
-    lg: { photo: 'size-28', badge: 'right-0.5 bottom-0.5 size-7', icon: 14 },
+    md: {
+        photo: 'size-16',
+        badge: '-right-0.5 -bottom-0.5 size-6',
+        icon: 12,
+        fallback: 32,
+    },
+    lg: {
+        photo: 'size-28',
+        badge: 'right-0.5 bottom-0.5 size-7',
+        icon: 14,
+        fallback: 56,
+    },
 };
 const look = $derived(sizes[size]);
+const failed = new FailedImages();
 
 let open = $state(false);
 
@@ -41,17 +53,24 @@ closeOnBack(
 );
 </script>
 
-<button
-	type="button"
-	class="relative shrink-0 rounded-full press-instant"
-	aria-label={m.memberPeek_showPhoto()}
-	onclick={() => (open = true)}
->
-	<img use:offlineImage={apiUrl(avatar)} alt="" class="{look.photo} rounded-full object-cover" />
-	<span class="absolute {look.badge} rounded-full bg-surface-50-950 border-2 border-surface-100-900 grid place-items-center" aria-hidden="true">
-		<Maximize2 size={look.icon} />
-	</span>
-</button>
+<!-- A photo that does not load has nothing to show full screen. -->
+{#if failed.has(avatar)}
+	<div class="{look.photo} shrink-0 rounded-full bg-surface-200-800 grid place-items-center text-surface-500" aria-hidden="true">
+		<UserRound size={look.fallback} />
+	</div>
+{:else}
+	<button
+		type="button"
+		class="relative shrink-0 rounded-full press-instant"
+		aria-label={m.memberPeek_showPhoto()}
+		onclick={() => (open = true)}
+	>
+		<img use:offlineImage={apiUrl(avatar)} onerror={failed.onerror(avatar)} alt="" class="{look.photo} rounded-full object-cover" />
+		<span class="absolute {look.badge} rounded-full bg-surface-50-950 border-2 border-surface-100-900 grid place-items-center" aria-hidden="true">
+			<Maximize2 size={look.icon} />
+		</span>
+	</button>
+{/if}
 
 <Dialog
 	{open}

@@ -1,6 +1,7 @@
 <script lang="ts">
 import { UserRound } from '@lucide/svelte';
 import { apiUrl } from '#lib/api.ts';
+import { FailedImages } from '#lib/offline/failed-images.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 
 interface Props {
@@ -19,11 +20,13 @@ const sizeClasses: Record<string, string> = {
 const iconSizes: Record<string, number> = { xs: 12, sm: 16, md: 32 };
 const sizeClass = $derived(sizeClasses[size]);
 const iconSize = $derived(iconSizes[size]);
+const failed = new FailedImages();
 </script>
 
-{#if avatar}
+{#if avatar && !failed.has(avatar)}
 	<img
 		use:offlineImage={apiUrl(avatar)}
+		onerror={failed.onerror(avatar)}
 		alt="{name} avatar"
 		class="{sizeClass} rounded-full object-cover flex-shrink-0"
 	/>

@@ -3,6 +3,7 @@ import { ArrowLeft } from '@lucide/svelte';
 import { apiUrl } from '#lib/api.ts';
 import Tooltip from '#lib/components/Tooltip.svelte';
 import { initial } from '#lib/initial.ts';
+import { FailedImages } from '#lib/offline/failed-images.ts';
 import { offlineGuard } from '#lib/offline/guard.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -32,6 +33,7 @@ let {
     plain = false,
     nested = false,
 }: Props = $props();
+const failed = new FailedImages();
 
 let effectiveTitle = $derived(detail ? $pageHeader.title : title);
 let effectiveActions = $derived<HeaderAction[]>(
@@ -85,8 +87,8 @@ const lifted = $derived(scrollY > 0 && !headerAtRest());
 				{/if}
 			{:else if plain}
 				<!-- The title alone. -->
-			{:else if avatar}
-				<img use:offlineImage={apiUrl(avatar)} alt={name ?? ''} class="w-10 h-10 rounded-full object-cover shrink-0" />
+			{:else if avatar && !failed.has(avatar)}
+				<img use:offlineImage={apiUrl(avatar)} onerror={failed.onerror(avatar)} alt={name ?? ''} class="w-10 h-10 rounded-full object-cover shrink-0" />
 			{:else}
 				<span class="w-10 h-10 rounded-full bg-surface-300-700 flex items-center justify-center text-sm font-bold shrink-0">
 					{initial(name ?? '?')}

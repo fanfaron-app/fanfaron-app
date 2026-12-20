@@ -19,6 +19,7 @@ import {
     deleteExpenseOptions,
     updateExpenseOptions,
 } from '#lib/mutations/expenses.ts';
+import { FailedImages } from '#lib/offline/failed-images.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -31,6 +32,7 @@ import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
 let { data } = $props();
+const failedImages = new FailedImages();
 
 const fanfareSlug = $derived(data.fanfare.slug);
 const expenseId = $derived(page.params.expenseId as string);
@@ -270,8 +272,8 @@ async function handleDelete(): Promise<string | undefined> {
                 <div class="space-y-1">
                     {#each existing as att (att.id)}
                         <div class="flex items-center gap-2 text-sm card preset-outlined-surface-200-800 px-3 py-2">
-                            {#if att.content_type?.startsWith('image/')}
-                                <img use:offlineImage={apiUrl(att.filename)} alt={att.original_name} class="w-8 h-8 rounded object-cover shrink-0" />
+                            {#if att.content_type?.startsWith('image/') && !failedImages.has(att.id)}
+                                <img use:offlineImage={apiUrl(att.filename)} onerror={failedImages.onerror(att.id)} alt={att.original_name} class="w-8 h-8 rounded object-cover shrink-0" />
                             {:else}
                                 <FileText size={14} class="text-surface-400 shrink-0" />
                             {/if}

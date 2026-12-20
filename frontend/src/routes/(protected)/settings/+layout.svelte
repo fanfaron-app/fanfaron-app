@@ -18,6 +18,7 @@ import PendingSpinner from '#lib/components/PendingSpinner.svelte';
 import ProfileHeader from '#lib/components/ProfileHeader.svelte';
 import { initial } from '#lib/initial.ts';
 import { LOCALE_NAMES } from '#lib/locales.ts';
+import { FailedImages } from '#lib/offline/failed-images.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
@@ -28,6 +29,7 @@ import { getThemeMode, THEME_CHANGE, type ThemeMode } from '#lib/theme.ts';
 import { page } from '$app/state';
 
 const { children } = $props();
+const failedImages = new FailedImages();
 
 /** Whether the logout is on its way: the row waits, and a second tap does
  *  nothing. */
@@ -167,8 +169,8 @@ const demoActive = $derived(isCurrent('/settings/demo'));
 				aria-current={personalCurrent ? 'page' : undefined}
 				class="flex items-center gap-3 rounded-xl px-3 py-3 transition-colors {personalCurrent ? 'preset-tonal-primary' : personalDefault ? 'hover:bg-surface-100-900 active:bg-surface-200-800 expanded:preset-tonal-primary' : 'hover:bg-surface-100-900 active:bg-surface-200-800'}"
 			>
-				{#if $currentUser?.avatar}
-					<img use:offlineImage={apiUrl($currentUser.avatar)} alt="" class="w-12 h-12 rounded-full object-cover shrink-0" />
+				{#if $currentUser?.avatar && !failedImages.has($currentUser.avatar)}
+					<img use:offlineImage={apiUrl($currentUser.avatar)} onerror={failedImages.onerror($currentUser.avatar)} alt="" class="w-12 h-12 rounded-full object-cover shrink-0" />
 				{:else}
 					<span class="w-12 h-12 rounded-full bg-primary-500 text-primary-contrast-500 flex items-center justify-center text-lg font-bold shrink-0">
 						{initial($currentUser?.name ?? '?')}

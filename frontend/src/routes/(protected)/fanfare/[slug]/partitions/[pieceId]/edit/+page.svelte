@@ -9,7 +9,6 @@ import {
 import { Dialog, Switch } from '@skeletonlabs/skeleton-svelte';
 import { createMutation, createQuery } from '@tanstack/svelte-query';
 import { untrack } from 'svelte';
-import { SvelteSet } from 'svelte/reactivity';
 import { apiFetch, apiUrl } from '#lib/api.ts';
 import type { Attachment, Part } from '#lib/attachments.ts';
 import { AutoSaver, refusal, type SaveBatch } from '#lib/autosave.svelte.ts';
@@ -30,6 +29,7 @@ import { formatBytes } from '#lib/format.ts';
 import { MAX_EDGE } from '#lib/image-downscale.ts';
 import { instrumentKindLabel } from '#lib/instruments.ts';
 import { writeDelete } from '#lib/mutations/write.ts';
+import { FailedImages } from '#lib/offline/failed-images.ts';
 import { writesBlocked } from '#lib/offline/guard.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -294,13 +294,7 @@ function removeEditing() {
 
 // Thumbnails that did not load, by URL: the frame falls back to an icon. A new
 // part has none until the server draws it.
-const thumbFailed = new SvelteSet<string>();
-
-/** Fall back to the icon, unless the source is merely being swapped. */
-function onThumbError(event: Event, url: string): void {
-    if (!(event.currentTarget as HTMLImageElement).getAttribute('src')) return;
-    thumbFailed.add(url);
-}
+const thumbFailed = new FailedImages();
 
 /** A part's label and instruments, as compared with what the server has. */
 function partState(p: {
@@ -1015,7 +1009,7 @@ async function handleDelete(): Promise<string | undefined> {
 {#snippet pageThumb(thumb: string | null, width: string)}
 	<span class="grid {width} shrink-0 aspect-[1/1.414] place-items-center overflow-hidden rounded border border-surface-200-800 bg-surface-100-900" aria-hidden="true">
 		{#if thumb && !thumbFailed.has(thumb)}
-			<img use:offlineImage={apiUrl(thumb)} onerror={(event) => onThumbError(event, thumb)} alt="" class="size-full bg-white object-contain" />
+			<img use:offlineImage={apiUrl(thumb)} onerror={thumbFailed.onerror(thumb)} alt="" class="size-full bg-white object-contain" />
 		{:else}
 			<FileText size={16} class="text-surface-400" />
 		{/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
 import { apiUrl } from '#lib/api.ts';
 import { initial } from '#lib/initial.ts';
+import { FailedImages } from '#lib/offline/failed-images.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
 }
 
 const { logo, name, size, alt = '', class: extra = '' }: Props = $props();
+const failed = new FailedImages();
 
 const SIZES: Record<Props['size'], string> = {
     20: 'size-5 text-[9px]',
@@ -26,9 +28,10 @@ const SIZES: Record<Props['size'], string> = {
 };
 </script>
 
-<!-- A band's logo, or its initial on a grey disc when it has none. -->
-{#if logo}
-	<img use:offlineImage={apiUrl(logo)} {alt} class="{SIZES[size]} shrink-0 rounded-full object-cover {extra}" />
+<!-- A band's logo, or its initial on a grey disc when it has none or it
+     does not load. -->
+{#if logo && !failed.has(logo)}
+	<img use:offlineImage={apiUrl(logo)} onerror={failed.onerror(logo)} {alt} class="{SIZES[size]} shrink-0 rounded-full object-cover {extra}" />
 {:else}
 	<span
 		role={alt ? 'img' : undefined}

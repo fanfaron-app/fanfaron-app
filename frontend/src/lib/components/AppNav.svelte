@@ -38,6 +38,7 @@ import { type FeatureFlags, featureAvailable } from '#lib/features.ts';
 import { tapHaptic } from '#lib/haptics.ts';
 import { initial } from '#lib/initial.ts';
 import { ALL_SCOPE, onRoster, scopeEntries, sectionHref } from '#lib/nav.ts';
+import { FailedImages } from '#lib/offline/failed-images.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 import * as m from '#lib/paraglide/messages.js';
 import {
@@ -66,6 +67,7 @@ interface Props {
 }
 
 const { fanfares, scope }: Props = $props();
+const failedImages = new FailedImages();
 
 /** Duration of a decorative animation, zeroed when the user asked for less motion. */
 function motionMs(ms: number): number {
@@ -393,8 +395,8 @@ const startItem = $derived.by(() => {
 {/snippet}
 
 {#snippet userAvatar(size: number)}
-    {#if $currentUser?.avatar}
-        <img use:offlineImage={apiUrl($currentUser.avatar)} alt="" class="rounded-full object-cover" style:width="{size}px" style:height="{size}px" />
+    {#if $currentUser?.avatar && !failedImages.has($currentUser.avatar)}
+        <img use:offlineImage={apiUrl($currentUser.avatar)} onerror={failedImages.onerror($currentUser.avatar)} alt="" class="rounded-full object-cover" style:width="{size}px" style:height="{size}px" />
     {:else}
         <span class="rounded-full bg-surface-300-700 flex items-center justify-center text-[10px] font-bold" style:width="{size}px" style:height="{size}px">
             {initial(userLabel || '?')}

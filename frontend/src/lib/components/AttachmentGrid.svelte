@@ -6,13 +6,13 @@ import {
     Music,
 } from '@lucide/svelte';
 import type { Snippet } from 'svelte';
-import { SvelteSet } from 'svelte/reactivity';
 import { apiUrl } from '#lib/api.ts';
 import type { Attachment } from '#lib/attachments.ts';
 import MediaViewer, {
     type ViewerItem,
 } from '#lib/components/MediaViewer.svelte';
 import { openFile } from '#lib/file-actions.ts';
+import { FailedImages } from '#lib/offline/failed-images.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { Pending } from '#lib/pending.svelte.ts';
@@ -61,7 +61,7 @@ const {
 // is still on it, and never gets one when it turns out to be unrenderable. A
 // picture fails offline when it was never kept. Neither is worth announcing:
 // the tile falls back to an icon for its kind.
-const thumbFailed = new SvelteSet<string>();
+const thumbFailed = new FailedImages();
 
 function isImage(att: Attachment): boolean {
     return att.content_type?.startsWith('image/') ?? false;
@@ -115,16 +115,6 @@ function drawn(att: Attachment): boolean {
     return isImage(att) || thumbSrc(att) !== null;
 }
 
-/** Fall back to the icon, unless the source is merely being swapped.
- *
- * `offlineImage` clears `src` before resolving the next one, which fires an
- * error on an image that is perfectly fine — the same reason the action guards
- * its own load handler that way. */
-function onThumbError(event: Event, att: Attachment): void {
-    if (!(event.currentTarget as HTMLImageElement).getAttribute('src')) return;
-    thumbFailed.add(att.id);
-}
-
 /** The files on their way to the device, or to the downloads. */
 const opening = new Pending();
 
@@ -172,7 +162,7 @@ async function open(att: Attachment): Promise<void> {
 {#snippet preview(att: Attachment, iconSize: number)}
 	{@const thumb = thumbSrc(att)}
 	{#if isImage(att) && !thumbFailed.has(att.id)}
-		<img use:offlineImage={apiUrl(att.filename)} onerror={(event) => onThumbError(event, att)} alt="" class="w-full h-full object-cover" />
+		<img use:offlineImage={apiUrl(att.filename)} onerror={thumbFailed.onerror(att.id)} alt="" class="w-full h-full object-cover" />
 	{:else if isImage(att)}
 		<ImageIcon size={iconSize} class="text-surface-400" />
 	{:else if thumb}
@@ -183,7 +173,7 @@ async function open(att: Attachment): Promise<void> {
 		     a box to occupy. -->
 		<img
 			use:offlineImage={apiUrl(thumb)}
-			onerror={(event) => onThumbError(event, att)}
+			onerror={thumbFailed.onerror(att.id)}
 			alt=""
 			class="w-full h-full bg-white {layout === 'list' ? 'object-contain' : 'object-cover object-top'}"
 		/>
