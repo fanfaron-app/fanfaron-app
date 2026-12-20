@@ -24,7 +24,3 @@ class OTPCode(SQLModel, table=True):
     def __str__(self) -> str:
         """The email or the phone the code was sent to. Never the code."""
         return self.identifier
-
-    @property
-    def is_expired(self) -> bool:
-        return datetime.now(UTC) > self.expires_at

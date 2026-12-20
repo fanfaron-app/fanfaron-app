@@ -41,9 +41,3 @@ def test_is_board_follows_the_role():
     assert _member(role=MusicianRole.BOARD).is_board
     assert not _member(role=MusicianRole.MEMBER).is_board
     assert not _member(role=MusicianRole.GUEST).is_board
-
-
-def test_is_guest_follows_the_role():
-    """Same for the off-line-up flag."""
-    assert _member(role=MusicianRole.GUEST).is_guest
-    assert not _member(role=MusicianRole.MEMBER).is_guest

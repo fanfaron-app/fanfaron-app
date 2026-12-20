@@ -92,8 +92,3 @@ class Musician(TimestampMixin, table=True):
         """Whether this member manages the band. Read-only: the role is the one
         source of truth, so a guest can never hold the seat by construction."""
         return self.role == MusicianRole.BOARD
-
-    @property
-    def is_guest(self) -> bool:
-        """Whether this member is off the band's line-up."""
-        return self.role == MusicianRole.GUEST

@@ -775,7 +775,7 @@ async def _manifest_validator(
     # any piece — the one change to a filtered manifest that nothing else here
     # would see.
     #
-    # `max(piece.updated_at)` is doing more work than it looks: `update_piece`
+    # `max(piece.updated_at)` is doing more work than it looks: `edit_piece`
     # stamps the piece after removing, reassigning, relabelling and adding its
     # parts, so it stands for the whole aggregate rather than the piece's own two
     # columns.

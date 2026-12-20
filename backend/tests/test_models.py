@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from uuid import uuid7
 
 import pytest
@@ -432,16 +432,6 @@ def test_otp_code_str():
     """The email or the phone, never the code."""
     otp = OTPCodeFactory(identifier="test@example.com")
     assert str(otp) == "test@example.com"
-
-
-def test_otp_code_is_expired_false():
-    otp = OTPCodeFactory(expires_at=datetime.now(UTC) + timedelta(minutes=5))
-    assert otp.is_expired is False
-
-
-def test_otp_code_is_expired_true():
-    otp = OTPCodeFactory(expires_at=datetime.now(UTC) - timedelta(minutes=1))
-    assert otp.is_expired is True
 
 
 # --- Deletion ---
