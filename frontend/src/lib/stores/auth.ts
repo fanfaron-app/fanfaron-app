@@ -407,7 +407,5 @@ function createAuthStore() {
 
 export const auth = createAuthStore();
 
-export const isAuthenticated = derived(auth, ($auth) => $auth.user !== null);
-export const isLoading = derived(auth, ($auth) => $auth.loading);
 export const currentUser = derived(auth, ($auth) => $auth.user);
 export const userFanfares = derived(auth, ($auth) => $auth.fanfares);

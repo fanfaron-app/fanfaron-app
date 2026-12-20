@@ -177,14 +177,6 @@ async function nativeRemove(key: string): Promise<void> {
 
 // ---- Public API ----
 
-export interface ViewerSrc {
-    src: string;
-    /** True when served from local storage rather than the network URL. */
-    local: boolean;
-    /** Release a blob URL once the consumer is done (web only). */
-    revoke?: () => void;
-}
-
 /** Download and store a file for offline use (durable on native). */
 export async function saveFile(url: string): Promise<void> {
     const key = keyOf(url);
@@ -205,21 +197,6 @@ export async function hasFile(url: string): Promise<boolean> {
     const key = keyOf(url);
     if (isNative()) return (await nativeUri(key)) !== null;
     return (await webBlob(key)) !== null;
-}
-
-/** A src for <img>/<a>: local when stored, else the original URL. */
-export async function getViewerSrc(url: string): Promise<ViewerSrc> {
-    const key = keyOf(url);
-    if (isNative()) {
-        const uri = await nativeUri(key);
-        return uri
-            ? { src: Capacitor.convertFileSrc(uri), local: true }
-            : { src: url, local: false };
-    }
-    const blob = await webBlob(key);
-    if (!blob) return { src: url, local: false };
-    const src = URL.createObjectURL(blob);
-    return { src, local: true, revoke: () => URL.revokeObjectURL(src) };
 }
 
 // ---- Opportunistic image cache ----

@@ -78,11 +78,3 @@ export function instrumentKindNames(value: string): string[] {
     const label = LABELS[value as InstrumentKind];
     return locales.map((locale) => (label ? label({}, { locale }) : value));
 }
-
-/** Select options shaped as { id, name } to match the generic list components. */
-export function instrumentKindOptions(): { id: string; name: string }[] {
-    return INSTRUMENT_KINDS.map((value) => ({
-        id: value,
-        name: instrumentKindLabel(value),
-    }));
-}
