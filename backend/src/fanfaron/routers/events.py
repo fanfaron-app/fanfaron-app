@@ -94,7 +94,6 @@ from fanfaron.services.event_dates import (
 )
 from fanfaron.services.event_groups import (
     band_group,
-    delete_group_files,
     drop_empty_groups,
     groups_of,
     may_put_in_group,
@@ -114,7 +113,7 @@ from fanfaron.services.playability import (
 from fanfaron.services.roster import band_access_clauses, has_left, on_roster_clauses
 from fanfaron.services.storage import logo_url, private_files
 from fanfaron.services.storage_quota import ensure_room, received
-from fanfaron.services.thumbnails import remove as remove_thumbnail
+from fanfaron.services.thumbnails import delete_private_files
 from fanfaron.services.visibility import (
     visible_diet,
     visible_identity,
@@ -1380,12 +1379,12 @@ async def delete_logo(
     session: DbSession,
 ) -> None:
     """Delete the fanfare logo (board members only)."""
-    delete_logo_files(fanfare.logo)
-
+    previous = fanfare.logo
     fanfare.logo = None
     fanfare.updated_at = datetime.now(UTC)
     session.add(fanfare)
     await session.commit()
+    delete_logo_files(previous)
 
 
 # --- Events CRUD ---
@@ -2112,7 +2111,7 @@ async def update_event(
     session.add(event)
     await session.commit()
     await session.refresh(event)
-    delete_group_files(dropped_files)
+    delete_private_files(dropped_files)
 
     if held_status is not None:
         topic, change_id = held_status
@@ -2191,10 +2190,7 @@ async def delete_event(
 
     # Files after the commit: an object left in a bucket costs storage, a row
     # pointing at a file that is already gone breaks a page.
-    for filename in attachments:
-        private_files.delete(filename)
-        remove_thumbnail(filename)
-    delete_group_files(group_files)
+    delete_private_files([*attachments, *group_files])
 
     # Before the band heard of it, only the musicians who answered present
     # know the event: they alone hear of its deletion.
@@ -2350,10 +2346,10 @@ async def delete_event_attachment(
             detail="Attachment not found",
         )
 
-    private_files.delete(attachment.filename)
-    remove_thumbnail(attachment.filename)
+    filename = attachment.filename
     await session.delete(attachment)
     await session.commit()
+    delete_private_files([filename])
 
 
 @router.patch(

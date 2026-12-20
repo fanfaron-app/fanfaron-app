@@ -1515,3 +1515,37 @@ async def test_close_account_service_bare_user(async_session, fake_redis):
     assert user.name == "Deleted user"
     assert user.email is None
     assert user.phone is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["replace", "delete"])
+async def test_a_failed_commit_keeps_the_avatar(
+    test_client: AsyncClient,
+    async_session: AsyncSession,
+    fake_redis,
+    storage_dir,
+    failing_commit,
+    change: str,
+):
+    """The avatar shown stays when its change is not saved."""
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.commit()
+    await _auth_client(test_client, fake_redis, user.id)
+    response = await test_client.post(
+        "/api/auth/profile/avatar",
+        files={"file": ("avatar.jpg", BytesIO(files.JPEG), "image/jpeg")},
+    )
+    avatar = response.json()["avatar"].removeprefix("/uploads/")
+    failing_commit()
+
+    with pytest.raises(RuntimeError):
+        if change == "replace":
+            await test_client.post(
+                "/api/auth/profile/avatar",
+                files={"file": ("other.jpg", BytesIO(files.JPEG), "image/jpeg")},
+            )
+        else:
+            await test_client.delete("/api/auth/profile/avatar")
+
+    assert (storage_dir / avatar).exists()

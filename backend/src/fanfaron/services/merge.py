@@ -35,7 +35,6 @@ from fanfaron.services.deletion import BandFiles, delete_band_rows
 from fanfaron.services.demo import demo_of
 from fanfaron.services.invitations import close_invitation, expire_invitations
 from fanfaron.services.session import delete_user_sessions
-from fanfaron.services.storage import public_files
 
 ROLE_PRIORITY = {
     MusicianRole.BOARD: 2,
@@ -254,7 +253,7 @@ async def merge_users(
 
     # 4. Delete absorbed user's avatar file if not adopted by initiator
     if absorbed_avatar and initiator.avatar != absorbed_avatar:
-        public_files.delete(absorbed_avatar)
+        dropped.public.append(absorbed_avatar)
 
     # 5. Delete absorbed user — refresh first to clear stale relationship state
     await session.refresh(absorbed)

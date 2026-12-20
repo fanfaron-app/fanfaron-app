@@ -1003,9 +1003,10 @@ async def purge_exports(session: AsyncSession, now: datetime) -> int:
             col(BandExport.expires_at) <= now,
         ),
     )
+    archives = []
     for export in expired:
         assert export.filename is not None  # a ready export has its archive
-        private_files.delete(export.filename)
+        archives.append(export.filename)
         export.status = BandExportStatus.EXPIRED
         export.filename = None
     stuck = await _all(
@@ -1027,7 +1028,9 @@ async def purge_exports(session: AsyncSession, now: datetime) -> int:
     )
     for export in failed:
         assert export.filename is not None  # selected for it
-        private_files.delete(export.filename)
+        archives.append(export.filename)
         export.filename = None
     await session.commit()
+    for archive in archives:
+        private_files.delete(archive)
     return len(expired)

@@ -179,3 +179,20 @@ async def test_closing_an_account_declines_its_invitations(
     assert accepted.outcome == InvitationOutcome.ACCEPTED
     assert waiting.identifier is None
     assert accepted.identifier is None
+
+
+@pytest.mark.asyncio
+async def test_a_failed_commit_keeps_the_avatar_of_a_closing_account(
+    async_session: AsyncSession, fake_redis, storage_dir, failing_commit
+):
+    """The avatar stays when the closing of the account is not saved."""
+    user = UserFactory(avatar="ana.jpg")
+    async_session.add(user)
+    await async_session.commit()
+    (storage_dir / "ana.jpg").write_bytes(b"img")
+    failing_commit()
+
+    with pytest.raises(RuntimeError):
+        await close_account(async_session, fake_redis, user)
+
+    assert (storage_dir / "ana.jpg").exists()

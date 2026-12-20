@@ -7,8 +7,8 @@ backed by the local filesystem and served under ``/uploads``; in production
 they map to public and private S3 buckets on Garage.
 """
 
-import contextlib
 import io
+import logging
 import mimetypes
 import time
 from datetime import UTC, datetime
@@ -17,13 +17,15 @@ from typing import Any, BinaryIO
 import boto3
 from botocore.auth import AUTH_TYPE_MAPS, SIGV4_TIMESTAMP, S3SigV4QueryAuth
 from botocore.config import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 from fastapi_storages import FileSystemStorage
 from fastapi_storages.base import BaseStorage
 from fastapi_storages.s3 import S3Storage
 
 from fanfaron.config import PRIVATE_UPLOADS_DIR, UPLOADS_DIR, settings
 from fanfaron.services.filetype import EXTENSION_BY_TYPE
+
+logger = logging.getLogger(__name__)
 
 # The backend stamps an object's Content-Type from the extension it is stored
 # under, via `mimetypes` — which is how a spoofed `.html` used to end up served
@@ -242,6 +244,9 @@ class Storage:
     Smooths over two backend quirks: ``save`` returns the stored key (not the
     absolute path that ``FileSystemStorage.write`` returns), and ``delete``
     tolerates a missing object (like ``Path.unlink(missing_ok=True)``).
+
+    ``delete`` also logs a failure instead of raising. Files are deleted after
+    the commit, so the change is already saved and the request must say so.
     """
 
     def __init__(self, backend: BaseStorage, *, local_url_prefix: str | None) -> None:
@@ -263,8 +268,14 @@ class Storage:
 
     def delete(self, name: str) -> None:
         """Delete an object, ignoring a missing file."""
-        with contextlib.suppress(FileNotFoundError):
+        try:
             self._backend.delete(name)
+        except FileNotFoundError:
+            return
+        except BotoCoreError, ClientError, OSError:
+            # An error, so that it reaches Sentry: a file left behind may hold
+            # personal data that was meant to go.
+            logger.exception("Could not delete the stored file %s", name)
 
     def url(self, name: str) -> str:
         """Client-facing URL for a stored object."""

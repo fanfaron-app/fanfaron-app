@@ -63,7 +63,6 @@ from fanfaron.services.event_dates import ended_list_clause, upcoming_list_claus
 from fanfaron.services.event_groups import (
     band_group,
     can_edit_group,
-    delete_group_files,
     drop_empty_groups,
     may_put_in_group,
     may_take_out_of_group,
@@ -71,7 +70,7 @@ from fanfaron.services.event_groups import (
 )
 from fanfaron.services.storage import private_files
 from fanfaron.services.storage_quota import ensure_room, received
-from fanfaron.services.thumbnails import remove as remove_thumbnail
+from fanfaron.services.thumbnails import delete_private_files
 from fanfaron.tasks import schedule_thumbnail
 
 router = APIRouter(
@@ -382,7 +381,7 @@ async def delete_event_group(
     )
     await session.delete(group)
     await session.commit()
-    delete_group_files(files)
+    delete_private_files(files)
 
 
 # --- Its events ---
@@ -510,7 +509,7 @@ async def add_group_events(
         session.add(event)
     files = await drop_empty_groups(session, left)
     await session.commit()
-    delete_group_files(files)
+    delete_private_files(files)
 
 
 @router.delete(
@@ -557,7 +556,7 @@ async def remove_group_event(
     session.add(event)
     files = await drop_empty_groups(session, [group.id])
     await session.commit()
-    delete_group_files(files)
+    delete_private_files(files)
 
 
 # --- Its files ---
@@ -663,8 +662,7 @@ async def delete_group_attachment(
     filename = attachment.filename
     await session.delete(attachment)
     await session.commit()
-    private_files.delete(filename)
-    remove_thumbnail(filename)
+    delete_private_files([filename])
 
 
 @router.patch(

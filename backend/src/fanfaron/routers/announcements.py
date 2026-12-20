@@ -48,7 +48,7 @@ from fanfaron.services.held_notifications import hold
 from fanfaron.services.roster import has_left
 from fanfaron.services.storage import private_files
 from fanfaron.services.storage_quota import ensure_room, received
-from fanfaron.services.thumbnails import remove as remove_thumbnail
+from fanfaron.services.thumbnails import delete_private_files
 from fanfaron.services.visibility import visible_identity, visible_name
 from fanfaron.tasks import schedule_held, schedule_thumbnail
 
@@ -515,10 +515,10 @@ async def update_announcement(
         freed=sum(a.size for a in announcement.attachments if a.id in remove_ids),
     )
 
+    dropped_files = []
     for att in announcement.attachments:
         if att.id in remove_ids:
-            private_files.delete(att.filename)
-            remove_thumbnail(att.filename)
+            dropped_files.append(att.filename)
             await session.delete(att)
 
     created = await _save_attachments(session, announcement.id, file_contents)
@@ -529,6 +529,7 @@ async def update_announcement(
     announcement.updated_at = datetime.now(UTC)
     session.add(announcement)
     await session.commit()
+    delete_private_files(dropped_files)
 
     result = await session.execute(
         _announcement_stmt(announcement.id).execution_options(populate_existing=True)
@@ -572,12 +573,10 @@ async def delete_announcement(
             detail="Announcement not found",
         )
 
-    for att in announcement.attachments:
-        private_files.delete(att.filename)
-        remove_thumbnail(att.filename)
-
+    files = [att.filename for att in announcement.attachments]
     await session.delete(announcement)
     await session.commit()
+    delete_private_files(files)
 
 
 @router.post(

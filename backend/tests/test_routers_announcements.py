@@ -1084,3 +1084,43 @@ def test_event_organizer_str():
     musician_id = uuid7()
     ec = EventOrganizer(event_id=uuid7(), musician_id=musician_id)
     assert str(ec) == str(musician_id)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["edit", "delete"])
+async def test_a_failed_commit_keeps_the_announcement_files(
+    test_client: AsyncClient,
+    async_session: AsyncSession,
+    fake_redis,
+    private_storage_dir,
+    failing_commit,
+    change: str,
+):
+    """Files removed with an announcement stay when the change is not saved."""
+    fanfare, _, _ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    body = (
+        await test_client.post(
+            f"/api/fanfare/{fanfare.slug}/announcements",
+            data={"content": "c"},
+            files=[("files", ("shot.png", BytesIO(files.PNG), "image/png"))],
+        )
+    ).json()
+    before = files.stored(private_storage_dir)
+    url = f"/api/fanfare/{fanfare.slug}/announcements/{body['id']}"
+    failing_commit()
+
+    with pytest.raises(RuntimeError):
+        if change == "edit":
+            await test_client.patch(
+                url,
+                data={
+                    "content": "c",
+                    "remove_attachment_ids": body["attachments"][0]["id"],
+                },
+            )
+        else:
+            await test_client.delete(url)
+
+    assert files.stored(private_storage_dir) == before

@@ -907,3 +907,23 @@ async def test_merge_hands_over_the_exports_asked_for(async_session, fake_redis)
 
     await async_session.refresh(export)
     assert export.requested_by_user_id == initiator.id
+
+
+@pytest.mark.asyncio
+async def test_the_absorbed_avatar_goes_after_the_commit(
+    async_session, fake_redis, storage_dir
+):
+    """The avatar of the account merged away is left for the caller to delete
+    once the merge is saved."""
+    initiator = UserFactory(email="alice@example.com", phone=None, avatar="alice.jpg")
+    absorbed = UserFactory(email=None, phone="+33600000001", avatar="bob.jpg")
+    async_session.add_all([initiator, absorbed])
+    await async_session.commit()
+    (storage_dir / "bob.jpg").write_bytes(b"img")
+
+    dropped = await merge_users(async_session, fake_redis, initiator, absorbed)
+
+    assert (storage_dir / "bob.jpg").exists()
+    await async_session.commit()
+    dropped.delete()
+    assert not (storage_dir / "bob.jpg").exists()

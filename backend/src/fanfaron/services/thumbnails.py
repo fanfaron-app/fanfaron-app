@@ -20,6 +20,7 @@ import logging
 import math
 import multiprocessing
 import resource
+from collections.abc import Iterable
 from multiprocessing.connection import Connection
 from multiprocessing.context import ForkServerContext
 from typing import NamedTuple
@@ -253,3 +254,11 @@ def generate(filename: str) -> None:
 def remove(filename: str) -> None:
     """Delete a file's thumbnail, if it has one."""
     private_files.delete(thumbnail_name(filename))
+
+
+def delete_private_files(filenames: Iterable[str]) -> None:
+    """Delete private files and their thumbnails. Call it after the commit: a
+    row pointing at a file already gone breaks a page."""
+    for filename in filenames:
+        private_files.delete(filename)
+        remove(filename)

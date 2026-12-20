@@ -75,6 +75,23 @@ def private_storage_dir(storage_dirs):
 
 
 @pytest.fixture
+def failing_commit(async_session, monkeypatch):
+    """Make the next commits fail, as when the database goes away. Call it
+    once the test has set up its rows."""
+
+    def arm() -> None:
+        """Replace the session's commit with one that fails."""
+
+        async def fail() -> None:
+            """Fail the commit."""
+            raise RuntimeError("database went away")
+
+        monkeypatch.setattr(async_session, "commit", fail)
+
+    return arm
+
+
+@pytest.fixture
 async def client() -> AsyncClient:
     """Async test client.
 

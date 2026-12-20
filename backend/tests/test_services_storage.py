@@ -426,3 +426,22 @@ def test_a_read_does_not_ask_the_server_to_be_checksummed():
 
     assert asked, "the read did not reach GetObject"
     assert "x-amz-checksum-mode" not in {k.lower() for k in asked[0]["headers"]}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ClientError({"Error": {"Code": "AccessDenied"}}, "DeleteObject"),
+        PermissionError("read-only"),
+    ],
+)
+def test_a_failed_delete_is_logged_and_not_raised(error, caplog):
+    """A failed delete is reported as an error, and the request goes on."""
+    backend = mock.Mock(spec=FileSystemStorage)
+    backend.delete.side_effect = error
+
+    Storage(backend, local_url_prefix=None).delete("a.png")
+
+    [record] = caplog.records
+    assert record.levelname == "ERROR"
+    assert record.getMessage() == "Could not delete the stored file a.png"

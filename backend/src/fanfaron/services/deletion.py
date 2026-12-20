@@ -34,8 +34,8 @@ from fanfaron.models import (
     User,
 )
 from fanfaron.services.logos import delete_logo_files
-from fanfaron.services.storage import private_files, public_files
-from fanfaron.services.thumbnails import remove as remove_thumbnail
+from fanfaron.services.storage import public_files
+from fanfaron.services.thumbnails import delete_private_files
 
 
 def deletion_due_at(fanfare: Fanfare) -> datetime | None:
@@ -137,9 +137,7 @@ class BandFiles:
     def delete(self) -> None:
         """Delete the private files, their thumbnails, the logo and the
         avatars, then those of the bands deleted with it."""
-        for name in self.private:
-            private_files.delete(name)
-            remove_thumbnail(name)
+        delete_private_files(self.private)
         delete_logo_files(self.logo)
         for name in self.public:
             public_files.delete(name)

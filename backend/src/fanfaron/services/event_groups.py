@@ -27,8 +27,6 @@ from fanfaron.models import (
     Musician,
 )
 from fanfaron.services.roster import is_on_roster
-from fanfaron.services.storage import private_files
-from fanfaron.services.thumbnails import remove as remove_thumbnail
 
 
 async def band_group(
@@ -163,14 +161,6 @@ async def drop_empty_groups(
     )
     await session.execute(delete(EventGroup).where(col(EventGroup.id).in_(empty)))
     return files
-
-
-def delete_group_files(filenames: Iterable[str]) -> None:
-    """Delete the stored files of a group, and their thumbnails. After the
-    commit: a row pointing at a file already gone breaks a page."""
-    for filename in filenames:
-        private_files.delete(filename)
-        remove_thumbnail(filename)
 
 
 async def groups_of(

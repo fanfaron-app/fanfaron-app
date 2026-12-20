@@ -691,3 +691,37 @@ async def test_a_failure_after_the_band_is_gone_deletes_the_archive(async_sessio
 
     with pytest.raises(FileNotFoundError):
         private_files.open(key)
+
+
+async def test_a_failed_purge_keeps_the_archives(async_session, failing_commit):
+    """The archives stay when the purge is not saved."""
+    fanfare = FanfareFactory()
+    async_session.add(fanfare)
+    await async_session.flush()
+    expired = private_files.save(b"zip", "band-exports/old/a.zip")
+    failed = private_files.save(b"half", "band-exports/failed/a.zip")
+    async_session.add_all(
+        [
+            BandExport(
+                fanfare_id=fanfare.id,
+                status=BandExportStatus.READY,
+                filename=expired,
+                expires_at=NOW - timedelta(minutes=1),
+                created_at=NOW - KEPT_FOR,
+            ),
+            BandExport(
+                fanfare_id=fanfare.id,
+                status=BandExportStatus.FAILED,
+                filename=failed,
+                created_at=NOW,
+            ),
+        ]
+    )
+    await async_session.commit()
+    failing_commit()
+
+    with pytest.raises(RuntimeError):
+        await purge_exports(async_session, NOW)
+
+    assert private_files.size(expired) == 3
+    assert private_files.size(failed) == 4

@@ -29,7 +29,6 @@ from fanfaron.services.departure import drop_upcoming_answers, recheck_line_ups
 from fanfaron.services.invitations import close_invitation
 from fanfaron.services.roster import board_clauses
 from fanfaron.services.session import delete_user_sessions
-from fanfaron.services.storage import public_files
 from fanfaron.services.visibility import ANONYMIZED_NAME
 
 
@@ -72,7 +71,7 @@ async def close_account(session: AsyncSession, redis: Redis, user: User) -> None
     now = datetime.now(UTC)
 
     demo = await demo_of(session, user.id)
-    demo_files = await delete_band_rows(session, demo) if demo else BandFiles()
+    files = await delete_band_rows(session, demo) if demo else BandFiles()
 
     # Sever memberships but keep the rows: expenses, announcements, organizers
     # and attendances reference the musician, so deleting it would orphan them.
@@ -134,7 +133,7 @@ async def close_account(session: AsyncSession, redis: Redis, user: User) -> None
 
     # Strip personal data, keeping the row as an anonymous tombstone.
     if user.avatar:
-        public_files.delete(user.avatar)
+        files.public.append(user.avatar)
     user.name = ANONYMIZED_NAME
     user.email = None
     user.phone = None
@@ -145,7 +144,7 @@ async def close_account(session: AsyncSession, redis: Redis, user: User) -> None
     session.add(user)
 
     await session.commit()
-    demo_files.delete()
+    files.delete()
     recheck_line_ups(dropped)
     await delete_user_sessions(redis, user.id)
     await billing_notices.follow(session, now)

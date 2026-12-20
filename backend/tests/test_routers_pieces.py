@@ -2351,3 +2351,44 @@ async def test_an_edit_that_keeps_the_piece_where_it_is_tells_nobody(
         await test_client.patch(url, data={"title": "Zombie", "is_active": "false"})
 
     schedule.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["edit", "delete"])
+async def test_a_failed_commit_keeps_the_piece_files(
+    test_client,
+    async_session,
+    fake_redis,
+    private_storage_dir,
+    failing_commit,
+    change: str,
+):
+    """Files removed with a part or a piece stay when the change is not saved."""
+    fanfare, _, _ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
+    created = (
+        await test_client.post(
+            f"/api/fanfare/{fanfare.slug}/pieces",
+            data={"title": "Caravan", "parts_meta": _meta([trumpet.id])},
+            files=[_pdf("Caravan - Trumpet.pdf"), _att("Caravan - Conductor.mscz")],
+        )
+    ).json()
+    before = files.stored(private_storage_dir)
+    url = f"/api/fanfare/{fanfare.slug}/pieces/{created['id']}"
+    failing_commit()
+
+    with pytest.raises(RuntimeError):
+        if change == "edit":
+            await test_client.patch(
+                url,
+                data={
+                    "title": "Caravan",
+                    "remove_attachment_ids": [created["attachments"][0]["id"]],
+                },
+            )
+        else:
+            await test_client.delete(url)
+
+    assert files.stored(private_storage_dir) == before

@@ -243,12 +243,12 @@ async def upload_avatar(
     ext = filetype.extension_for(content_type)
     filename = f"avatar-{user.id}-{secrets.token_hex(4)}{ext}"
 
-    if user.avatar:
-        public_files.delete(user.avatar)
-
+    previous = user.avatar
     user.avatar = public_files.save(content, filename)
     session.add(user)
     await session.commit()
+    if previous:
+        public_files.delete(previous)
 
     return AvatarResponse(avatar=_avatar_url(user.avatar))
 
@@ -264,12 +264,12 @@ async def delete_avatar(
     session: DbSession,
 ) -> None:
     """Delete the user avatar."""
-    if user.avatar:
-        public_files.delete(user.avatar)
-
+    previous = user.avatar
     user.avatar = None
     session.add(user)
     await session.commit()
+    if previous:
+        public_files.delete(previous)
 
 
 # --- Identity management ---

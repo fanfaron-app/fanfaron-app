@@ -56,8 +56,7 @@ from fanfaron.services.held_notifications import hold, hold_change, release
 from fanfaron.services.search import title_matches
 from fanfaron.services.storage import private_files, window_start
 from fanfaron.services.storage_quota import ensure_room, received
-from fanfaron.services.thumbnails import remove as remove_thumbnail
-from fanfaron.services.thumbnails import thumbnail_url
+from fanfaron.services.thumbnails import delete_private_files, thumbnail_url
 from fanfaron.services.visibility import visible_avatar, visible_name
 from fanfaron.tasks import (
     schedule_held,
@@ -1214,16 +1213,15 @@ async def edit_piece(
         + sum(attachments_by_id[i].size for i in remove_att_ids),
     )
 
+    dropped_files = []
     for part in piece.parts:
         if part.id in remove_ids:
-            private_files.delete(part.filename)
-            remove_thumbnail(part.filename)
+            dropped_files.append(part.filename)
             await session.delete(part)
 
     for attachment in piece.attachments:
         if attachment.id in remove_att_ids:
-            private_files.delete(attachment.filename)
-            remove_thumbnail(attachment.filename)
+            dropped_files.append(attachment.filename)
             await session.delete(attachment)
 
     for update in updates:
@@ -1261,6 +1259,7 @@ async def edit_piece(
     session.add(piece)
     await _drop_unused_other_instruments(session, fanfare.id)
     await session.commit()
+    delete_private_files(dropped_files)
 
     result = await session.execute(
         _piece_query()
@@ -1317,15 +1316,12 @@ async def delete_piece(
             detail="Not allowed",
         )
 
-    for part in piece.parts:
-        private_files.delete(part.filename)
-        remove_thumbnail(part.filename)
-    for attachment in piece.attachments:
-        private_files.delete(attachment.filename)
-        remove_thumbnail(attachment.filename)
-
+    files = [part.filename for part in piece.parts] + [
+        attachment.filename for attachment in piece.attachments
+    ]
     await session.delete(piece)
     await release(session, HeldTopic.PIECE_CREATED, piece.id)
     await release(session, HeldTopic.PIECE_STATE, piece.id)
     await _drop_unused_other_instruments(session, fanfare.id)
     await session.commit()
+    delete_private_files(files)

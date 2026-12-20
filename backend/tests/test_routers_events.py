@@ -7742,3 +7742,56 @@ async def test_the_band_gives_every_member_its_public_calendar(
 
     url = response.json()["fanfare"]["public_calendar_url"]
     assert url.endswith(f"/api/calendar/public/{fanfare.public_calendar_token}.ics")
+
+
+@pytest.mark.asyncio
+async def test_a_failed_commit_keeps_the_logo(
+    test_client: AsyncClient,
+    async_session: AsyncSession,
+    fake_redis,
+    storage_dir,
+    failing_commit,
+):
+    """The logo stays when its deletion is not saved."""
+    fanfare, _, _ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    (storage_dir / "logo.png").write_bytes(b"img")
+    fanfare.logo = "logo.png"
+    async_session.add(fanfare)
+    await async_session.commit()
+    # Records the version of the app now, so that the commit that fails is the
+    # route's own.
+    await test_client.get("/api/auth/me")
+    failing_commit()
+
+    with pytest.raises(RuntimeError):
+        await test_client.delete(f"/api/fanfare/{fanfare.slug}/logo")
+
+    assert files.stored(storage_dir) == ["logo.png"]
+
+
+@pytest.mark.asyncio
+async def test_a_failed_commit_keeps_the_event_attachment(
+    test_client: AsyncClient,
+    async_session: AsyncSession,
+    fake_redis,
+    private_storage_dir,
+    failing_commit,
+):
+    """An attachment's file stays when its deletion is not saved."""
+    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    add = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
+        files=[("files", ("a.png", BytesIO(files.PNG), "image/png"))],
+    )
+    attachment_id = add.json()["attachments"][0]["id"]
+    before = files.stored(private_storage_dir)
+    failing_commit()
+
+    with pytest.raises(RuntimeError):
+        await test_client.delete(
+            f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments/{attachment_id}"
+        )
+
+    assert files.stored(private_storage_dir) == before

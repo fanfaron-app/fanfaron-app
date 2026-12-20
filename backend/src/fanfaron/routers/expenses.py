@@ -955,9 +955,10 @@ async def edit_expense(
             session, fanfare.id, body.category_id
         )
 
+    dropped_files = []
     for att in expense.attachments:
         if att.id in remove_ids:
-            private_files.delete(att.filename)
+            dropped_files.append(att.filename)
             await session.delete(att)
 
     await _save_attachments(session, expense.id, file_contents)
@@ -972,6 +973,8 @@ async def edit_expense(
     expense.updated_at = datetime.now(UTC)
     session.add(expense)
     await session.commit()
+    for filename in dropped_files:
+        private_files.delete(filename)
 
     # Reload with relationships; populate_existing refreshes the cached
     # attachments collection after add/remove.
@@ -1032,12 +1035,11 @@ async def delete_expense(
             detail="Not allowed",
         )
 
-    # Delete attachment files
-    for att in expense.attachments:
-        private_files.delete(att.filename)
-
+    files = [att.filename for att in expense.attachments]
     await session.delete(expense)
     await session.commit()
+    for filename in files:
+        private_files.delete(filename)
 
 
 @router.post(

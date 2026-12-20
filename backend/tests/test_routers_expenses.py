@@ -3054,3 +3054,45 @@ async def test_report_lists_the_claims_with_no_event_on_their_day(
         (date(2025, 5, 20), "Hors événement", "Stands"),
         (date(2025, 6, 1), event.name, "Fuel"),
     ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["edit", "delete"])
+async def test_a_failed_commit_keeps_the_receipts(
+    test_client: AsyncClient,
+    async_session: AsyncSession,
+    fake_redis,
+    private_storage_dir,
+    failing_commit,
+    change: str,
+):
+    """Receipts removed with a claim stay when the change is not saved."""
+    fanfare, _, _ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=False
+    )
+    event = await _create_event(async_session, fanfare.id)
+    data = {"comment": "With receipt", "amount": "1000", "event_id": str(event.id)}
+    created = (
+        await test_client.post(
+            f"/api/fanfare/{fanfare.slug}/expenses",
+            data=data,
+            files=[("files", ("receipt.png", BytesIO(files.PNG), "image/png"))],
+        )
+    ).json()
+    before = files.stored(private_storage_dir)
+    url = f"/api/fanfare/{fanfare.slug}/expenses/{created['id']}"
+    failing_commit()
+
+    with pytest.raises(RuntimeError):
+        if change == "edit":
+            await test_client.patch(
+                url,
+                data={
+                    **data,
+                    "remove_attachment_ids": created["attachments"][0]["id"],
+                },
+            )
+        else:
+            await test_client.delete(url)
+
+    assert files.stored(private_storage_dir) == before

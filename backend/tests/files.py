@@ -9,6 +9,7 @@ else — so that what a test exercises is the route, not the codec.
 import io
 import struct
 import zlib
+from pathlib import Path
 
 from PIL import Image
 
@@ -93,3 +94,8 @@ HTML = b"<html><body><script>alert(document.domain)</script></body></html>"
 
 # The other half of the same trick, and the one people forget.
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+
+
+def stored(directory: Path) -> list[str]:
+    """The names of the files in a store's directory."""
+    return sorted(path.name for path in directory.iterdir())
