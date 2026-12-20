@@ -48,9 +48,9 @@ async def drop_upcoming_answers(
 
 
 def recheck_line_ups(event_ids: Iterable[UUID]) -> None:
-    """Queue the playability check of the events a departure took answers
-    from, once the departure is committed: a line-up that falls short is then
-    announced, as after any answer. The check itself skips a band that turned
-    playability off."""
+    """Queue the playability check of events whose line-up changed, once the
+    change is committed: a departure, or a musician's new main instrument. A
+    line-up that falls short is then announced, as after any answer. The check
+    itself skips a band that turned playability off."""
     for event_id in event_ids:
         schedule_debounced(evaluate_event_notification, str(event_id))

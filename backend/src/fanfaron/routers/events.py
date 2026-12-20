@@ -90,7 +90,6 @@ from fanfaron.services.event_dates import (
     imminent_clause,
     is_upcoming,
     past_list_clause,
-    upcoming_clause,
     upcoming_list_clause,
 )
 from fanfaron.services.event_groups import (
@@ -110,6 +109,7 @@ from fanfaron.services.playability import (
     compute_playability,
     is_complete,
     load_playability_status,
+    resync_baselines,
 )
 from fanfaron.services.roster import band_access_clauses, has_left, on_roster_clauses
 from fanfaron.services.storage import logo_url, private_files
@@ -793,26 +793,6 @@ def _schedule_event_check(fanfare: Fanfare, event_id: UUID) -> None:
     schedule_debounced(evaluate_event_notification, str(event_id))
 
 
-async def _resync_playability_baselines(session: DbSession, fanfare_id: UUID) -> None:
-    """Re-seed the notified playability state of a band's upcoming events.
-
-    Nothing keeps that reference current while playability is off, so without
-    this the first answer after switching it back on would compare against a
-    stale state and announce a flip nobody witnessed.
-    """
-    result = await session.execute(
-        select(Event).where(
-            Event.fanfare_id == fanfare_id,
-            upcoming_clause(datetime.now(UTC)),
-        )
-    )
-    for event in result.scalars().all():
-        event.notified_complete = is_complete(
-            await load_playability_status(session, event)
-        )
-    await session.commit()
-
-
 async def _validate_organizer_ids(
     organizer_ids: list[UUID], fanfare_id: UUID, session: DbSession
 ) -> None:
@@ -1348,7 +1328,7 @@ async def update_fanfare_settings(
     await session.refresh(fanfare)
 
     if not was_playable and feature_available(fanfare, "playability"):
-        await _resync_playability_baselines(session, fanfare.id)
+        await resync_baselines(session, fanfare.id)
 
     return FanfareSettingsResponse(
         id=fanfare.id,

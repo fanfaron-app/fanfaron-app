@@ -3099,6 +3099,89 @@ async def test_a_departure_rechecks_the_line_ups_it_changed(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("playability", [True, False])
+@pytest.mark.parametrize("who", ["self", "board"])
+async def test_a_new_main_instrument_rechecks_the_line_ups(
+    test_client: AsyncClient,
+    async_session: AsyncSession,
+    fake_redis,
+    debounced,
+    who,
+    playability,
+):
+    """An upcoming event where the musician's answer counts for their main
+    instrument is checked again, as after an answer. An answer given for
+    another instrument and a past event are left alone."""
+    fanfare, _board, (player, _spare) = await _band_with(
+        async_session, fake_redis, test_client, members=2
+    )
+    fanfare.playability_enabled = playability
+    trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
+    tuba = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA")
+    async_session.add_all([fanfare, trumpet, tuba])
+    await async_session.commit()
+    player.primary_instrument_id = trumpet.id
+    async_session.add(player)
+    await async_session.commit()
+    _past, upcoming = await _answered_both_ways(async_session, fanfare, player)
+    elsewhere = EventFactory(
+        fanfare_id=fanfare.id, start_date=datetime.now(UTC) + timedelta(days=4)
+    )
+    async_session.add(elsewhere)
+    await async_session.commit()
+    async_session.add(
+        AttendanceFactory(
+            event_id=elsewhere.id,
+            musician_id=player.id,
+            alternate_instrument_id=trumpet.id,
+        )
+    )
+    await async_session.commit()
+
+    if who == "self":
+        await _auth_client(test_client, fake_redis, player.user_id)
+        url = f"/api/fanfare/{fanfare.slug}/musicians/me"
+    else:
+        url = f"/api/fanfare/{fanfare.slug}/musicians/{player.id}"
+    response = await test_client.patch(
+        url, json={"primary_instrument_id": str(tuba.id)}
+    )
+
+    assert response.status_code == 200
+    checks = [q for q in debounced.queued if q[0] == "evaluate_event_notification_impl"]
+    assert checks == (
+        [("evaluate_event_notification_impl", (str(upcoming.id),))]
+        if playability
+        else []
+    )
+
+
+@pytest.mark.asyncio
+async def test_keeping_the_same_main_instrument_rechecks_nothing(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
+):
+    """Saving the profile with the same instrument changes no line-up."""
+    fanfare, _board, (player, _spare) = await _band_with(
+        async_session, fake_redis, test_client, members=2
+    )
+    trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
+    async_session.add(trumpet)
+    await async_session.commit()
+    player.primary_instrument_id = trumpet.id
+    async_session.add(player)
+    await async_session.commit()
+    await _answered_both_ways(async_session, fanfare, player)
+
+    response = await test_client.patch(
+        f"/api/fanfare/{fanfare.slug}/musicians/{player.id}",
+        json={"primary_instrument_id": str(trumpet.id)},
+    )
+
+    assert response.status_code == 200
+    assert debounced.queued == []
+
+
+@pytest.mark.asyncio
 async def test_removing_a_musician_takes_their_band_access_with_it(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):

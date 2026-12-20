@@ -23,6 +23,7 @@ from fanfaron.routers.dependencies import (
     require_board,
 )
 from fanfaron.schemas import DocModel
+from fanfaron.services.playability import absorb_line_up_change, line_up_states
 from fanfaron.services.roster import on_roster_clauses
 
 router = APIRouter(prefix="/api/fanfare/{slug}", tags=["instruments"])
@@ -174,6 +175,7 @@ async def create_instrument(
         )
     if body.minimum_required:
         _require_playability(fanfare)
+    before = await line_up_states(session, fanfare.id) if body.minimum_required else {}
 
     # A catalog kind can only be activated once per fanfare
     existing = await session.execute(
@@ -218,6 +220,8 @@ async def create_instrument(
         minimum_required = body.minimum_required
 
     await session.commit()
+    if minimum_required:
+        await absorb_line_up_change(session, fanfare.id, before)
     await session.refresh(instrument)
 
     return InstrumentResponse(
@@ -309,8 +313,10 @@ async def update_instrument(
     update_data = body.model_dump(exclude_unset=True)
 
     # Handle minimum_required / pupitre lifecycle
+    before: dict[UUID, bool] = {}
     if "minimum_required" in update_data:
         _require_playability(fanfare)
+        before = await line_up_states(session, fanfare.id)
         new_min = update_data["minimum_required"]
         pupitre_result = await session.execute(
             select(Pupitre).where(
@@ -336,6 +342,8 @@ async def update_instrument(
                 await session.delete(existing_pupitre)
 
     await session.commit()
+    if "minimum_required" in update_data:
+        await absorb_line_up_change(session, fanfare.id, before)
 
     # Fetch updated pupitre state
     pupitre_result = await session.execute(
@@ -403,6 +411,9 @@ async def delete_instrument(
                 detail="A band keeps at least one instrument",
             )
 
+    playability = feature_available(fanfare, "playability")
+    before = await line_up_states(session, fanfare.id) if playability else {}
+
     # Nullify musicians' primary_instrument_id
     musician_result = await session.execute(
         select(Musician).where(Musician.primary_instrument_id == instrument_id)
@@ -441,3 +452,5 @@ async def delete_instrument(
     else:
         await session.delete(instrument)
     await session.commit()
+    if playability:
+        await absorb_line_up_change(session, fanfare.id, before)

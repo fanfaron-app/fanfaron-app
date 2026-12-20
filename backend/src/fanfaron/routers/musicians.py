@@ -67,6 +67,7 @@ from fanfaron.services.invitations import (
     pending_invitation,
     withdraw_board_invitation,
 )
+from fanfaron.services.playability import events_on_main_instrument
 from fanfaron.services.roster import (
     board_clauses,
     has_band_access,
@@ -1094,6 +1095,21 @@ async def cancel_invitation(
     return SuccessResponse(success=True)
 
 
+async def _recheck_instrument_change(
+    session: DbSession,
+    fanfare: Fanfare,
+    musician: Musician,
+    old_instrument: UUID | None,
+) -> None:
+    """Check again the line-ups a new main instrument changed, as after an
+    answer, so a desk that falls short or fills up is announced."""
+    if musician.primary_instrument_id == old_instrument:
+        return
+    if not feature_available(fanfare, "playability"):
+        return
+    recheck_line_ups(await events_on_main_instrument(session, musician.id))
+
+
 @router.patch(
     "/musicians/me",
     summary="Update own instrument",
@@ -1138,6 +1154,7 @@ async def update_own_musician(
         session, fanfare.id, musician, update_data.get("role", old_role)
     )
 
+    old_instrument = musician.primary_instrument_id
     for field, value in update_data.items():
         setattr(musician, field, value)
     if musician.role == MusicianRole.GUEST:
@@ -1158,6 +1175,7 @@ async def update_own_musician(
         )
     session.add(musician)
     await session.commit()
+    await _recheck_instrument_change(session, fanfare, musician, old_instrument)
     await session.refresh(musician, attribute_names=["user", "primary_instrument"])
     if held_role is not None:
         await schedule_held(HeldTopic.MEMBER_ROLE, musician.id, held_role)
@@ -1327,6 +1345,7 @@ async def update_musician(
                     detail="Invalid instrument",
                 )
 
+    old_instrument = target.primary_instrument_id
     for field, value in update_data.items():
         setattr(target, field, value)
 
@@ -1357,6 +1376,7 @@ async def update_musician(
         )
     session.add(target)
     await session.commit()
+    await _recheck_instrument_change(session, fanfare, target, old_instrument)
     await session.refresh(target, attribute_names=["user", "primary_instrument"])
     if held_role is not None:
         await schedule_held(HeldTopic.MEMBER_ROLE, target.id, held_role)

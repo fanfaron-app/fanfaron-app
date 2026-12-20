@@ -1,5 +1,6 @@
 """Event playability computation from pupitres and attendances."""
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +9,7 @@ from sqlmodel import col, select
 
 from fanfaron.models import Attendance, AttendanceStatus, Event, Pupitre
 from fanfaron.schemas import DocModel
+from fanfaron.services.event_dates import upcoming_clause
 
 
 class PupitrePlayabilityResponse(DocModel):
@@ -117,3 +119,68 @@ async def load_playability_status(session: AsyncSession, event: Event) -> str | 
     attendances = list(att_result.scalars().all())
     result = compute_playability(pupitres, attendances)
     return result.status if result else None
+
+
+async def _upcoming_states(
+    session: AsyncSession, fanfare_id: UUID
+) -> list[tuple[Event, bool]]:
+    """Return a band's upcoming events, each with whether it is complete."""
+    result = await session.execute(
+        select(Event).where(
+            col(Event.fanfare_id) == fanfare_id,
+            upcoming_clause(datetime.now(UTC)),
+        )
+    )
+    return [
+        (event, is_complete(await load_playability_status(session, event)))
+        for event in result.scalars().all()
+    ]
+
+
+async def resync_baselines(session: AsyncSession, fanfare_id: UUID) -> None:
+    """Set the announced playability of a band's upcoming events to their
+    current state."""
+    for event, complete in await _upcoming_states(session, fanfare_id):
+        event.notified_complete = complete
+    await session.commit()
+
+
+async def line_up_states(session: AsyncSession, fanfare_id: UUID) -> dict[UUID, bool]:
+    """Return whether each upcoming event of a band is complete."""
+    return {
+        event.id: complete
+        for event, complete in await _upcoming_states(session, fanfare_id)
+    }
+
+
+async def absorb_line_up_change(
+    session: AsyncSession, fanfare_id: UUID, before: dict[UUID, bool]
+) -> None:
+    """Move the announced state of the events a board change flipped, so the
+    feed says nothing about it.
+
+    An event whose announced state already differed before the change has a
+    flip from an answer still to announce. It is left to its pending check.
+    """
+    for event, complete in await _upcoming_states(session, fanfare_id):
+        was = before.get(event.id)
+        if was == event.notified_complete and complete != was:
+            event.notified_complete = complete
+    await session.commit()
+
+
+async def events_on_main_instrument(
+    session: AsyncSession, musician_id: UUID
+) -> list[UUID]:
+    """Return the upcoming events where a musician's answer counts for their
+    main instrument."""
+    result = await session.execute(
+        select(Attendance.event_id).where(
+            col(Attendance.musician_id) == musician_id,
+            col(Attendance.alternate_instrument_id).is_(None),
+            col(Attendance.event_id).in_(
+                select(Event.id).where(upcoming_clause(datetime.now(UTC)))
+            ),
+        )
+    )
+    return list(result.scalars().all())

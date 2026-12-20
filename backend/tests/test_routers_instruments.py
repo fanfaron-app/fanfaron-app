@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import fakeredis.aioredis
@@ -9,6 +10,7 @@ from sqlmodel import select
 from fanfaron.database import get_session
 from fanfaron.main import app
 from fanfaron.models import (
+    Activity,
     Attendance,
     AttendanceStatus,
     InstrumentKind,
@@ -1103,3 +1105,138 @@ async def test_the_conductor_never_joins_the_line_up(
     )
 
     assert response.status_code == 400
+
+
+async def _complete_event(session: AsyncSession, fanfare, *, notified: bool):
+    """An upcoming event that one trumpeter fills, with a tuba also on the
+    line-up, and the given state last announced."""
+    trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
+    tuba = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA")
+    user = UserFactory()
+    event = EventFactory(
+        fanfare_id=fanfare.id,
+        start_date=datetime.now(UTC) + timedelta(days=7),
+        notified_complete=notified,
+    )
+    session.add_all([trumpet, tuba, user, event])
+    await session.commit()
+    player = MusicianFactory(
+        user_id=user.id, fanfare_id=fanfare.id, primary_instrument_id=trumpet.id
+    )
+    session.add_all(
+        [
+            player,
+            PupitreFactory(
+                fanfare_id=fanfare.id, instrument_id=trumpet.id, minimum_required=1
+            ),
+        ]
+    )
+    await session.commit()
+    session.add(AttendanceFactory(event_id=event.id, musician_id=player.id))
+    await session.commit()
+    return event, trumpet, tuba
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("change", "complete"),
+    [("raise", False), ("add", False), ("delete", True)],
+)
+async def test_a_line_up_change_resyncs_the_announced_state_silently(
+    test_client: AsyncClient,
+    async_session: AsyncSession,
+    fake_redis,
+    change,
+    complete,
+):
+    """A board change that flips an event moves its announced state along,
+    without a feed entry, so the next answer announces no flip it did not
+    cause."""
+    fanfare, _user, _board = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    event, trumpet, tuba = await _complete_event(
+        async_session, fanfare, notified=not complete
+    )
+    base = f"/api/fanfare/{fanfare.slug}/instruments"
+    if change == "delete":
+        # A tuba desk nobody fills: the event is incomplete until it goes.
+        async_session.add(
+            PupitreFactory(
+                fanfare_id=fanfare.id, instrument_id=tuba.id, minimum_required=1
+            )
+        )
+        await async_session.commit()
+
+    if change == "raise":
+        response = await test_client.put(
+            f"{base}/{trumpet.id}", json={"minimum_required": 2}
+        )
+    elif change == "add":
+        response = await test_client.post(
+            base, json={"kind": "TROMBONE", "minimum_required": 1}
+        )
+    else:
+        response = await test_client.delete(f"{base}/{tuba.id}")
+
+    assert response.status_code < 300
+    await async_session.refresh(event)
+    assert event.notified_complete is complete
+    activities = await async_session.execute(
+        select(Activity).where(Activity.event_id == event.id)
+    )
+    assert activities.scalars().all() == []
+
+
+@pytest.mark.asyncio
+async def test_deleting_an_instrument_without_playability_resyncs_nothing(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A band that turned playability off keeps its stored state untouched."""
+    fanfare, _user, _board = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    fanfare.playability_enabled = False
+    async_session.add(fanfare)
+    await async_session.commit()
+    event, trumpet, _tuba = await _complete_event(
+        async_session, fanfare, notified=False
+    )
+
+    response = await test_client.delete(
+        f"/api/fanfare/{fanfare.slug}/instruments/{trumpet.id}"
+    )
+
+    assert response.status_code == 204
+    await async_session.refresh(event)
+    assert event.notified_complete is False
+
+
+@pytest.mark.asyncio
+async def test_a_line_up_change_leaves_a_pending_flip_to_its_check(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """An answer made the event incomplete and its check has not run yet. A
+    board edit that does not change the event keeps the old announced state,
+    so the check still announces the flip."""
+    fanfare, _user, _board = await _setup_member(
+        async_session, fake_redis, test_client, is_board=True
+    )
+    event, trumpet, _tuba = await _complete_event(async_session, fanfare, notified=True)
+    answer = (
+        await async_session.execute(
+            select(Attendance).where(Attendance.event_id == event.id)
+        )
+    ).scalar_one()
+    answer.status = AttendanceStatus.ABSENT
+    async_session.add(answer)
+    await async_session.commit()
+
+    response = await test_client.put(
+        f"/api/fanfare/{fanfare.slug}/instruments/{trumpet.id}",
+        json={"minimum_required": 1},
+    )
+
+    assert response.status_code == 200
+    await async_session.refresh(event)
+    assert event.notified_complete is True
