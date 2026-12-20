@@ -133,7 +133,7 @@ function shape(index: number): string {
 			onclick={() => select(choice.value)}
 		>
 			<span class="answer-glyph text-lg leading-none"><AnswerGlyph status={choice.value} size={20} strokeWidth={2.5} /></span>
-			<span class="answer-label truncate">{choice.label}</span>
+			<span class="answer-label max-w-full truncate">{choice.label}</span>
 		</button>
 	{/each}
 </div>
