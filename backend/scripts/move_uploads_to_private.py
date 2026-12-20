@@ -40,7 +40,7 @@ async def _stored_names(session: AsyncSession) -> list[str]:
     """Every band-uploaded filename, each followed by its thumbnail's."""
     names: list[str] = []
     for model in SOURCES:
-        rows = await session.execute(select(model.filename))  # type: ignore[call-overload,attr-defined]
+        rows = await session.execute(select(model.filename))
         for filename in rows.scalars().all():
             names.append(filename)
             names.append(thumbnail_name(filename))

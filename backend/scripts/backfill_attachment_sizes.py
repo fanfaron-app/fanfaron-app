@@ -8,6 +8,7 @@ at zero.
 """
 
 import asyncio
+from typing import cast
 
 from sqlmodel import select
 
@@ -21,7 +22,15 @@ from fanfaron.models import (
 )
 from fanfaron.services.storage import private_files
 
-MODELS = (
+type Attachment = (
+    PieceAttachment
+    | EventAttachment
+    | EventGroupAttachment
+    | AnnouncementAttachment
+    | ExpenseAttachment
+)
+
+MODELS: tuple[type[Attachment], ...] = (
     PieceAttachment,
     EventAttachment,
     EventGroupAttachment,
@@ -34,8 +43,8 @@ async def main() -> None:
     """Give every sizeless attachment the size of the object it names."""
     async with async_session() as session:
         for model in MODELS:
-            rows = await session.execute(select(model).where(model.size == 0))  # type: ignore[arg-type]
-            attachments = list(rows.scalars().all())
+            rows = await session.execute(select(model).where(model.size == 0))
+            attachments = cast(list[Attachment], list(rows.scalars().all()))
             print(f"{model.__tablename__}: {len(attachments)} without a size")
 
             missing = 0

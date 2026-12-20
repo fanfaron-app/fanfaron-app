@@ -55,7 +55,7 @@ i18n-compile:
     cd backend && uv run pybabel -q compile
 
 check-backend:
-    cd backend && uv run ruff check src tests && uv run ruff format --check src tests && uv run mypy src
+    cd backend && uv run ruff check src tests && uv run ruff format --check src tests && uv run mypy src scripts
 
 check-frontend:
     cd frontend && pnpm check && pnpm lint

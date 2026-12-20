@@ -10,7 +10,6 @@ Not for production — fakeredis keeps everything in memory and persists nothing
 """
 
 import argparse
-import sys
 
 from fakeredis import TcpFakeServer
 
@@ -36,4 +35,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

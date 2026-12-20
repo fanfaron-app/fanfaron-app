@@ -7,7 +7,9 @@ import os
 import re
 import secrets
 import unicodedata
+from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
+from functools import partial
 from pathlib import Path
 from random import Random
 from uuid import UUID
@@ -19,6 +21,7 @@ from fanfaron.config import UPLOADS_DIR
 from fanfaron.database import async_session
 from fanfaron.i18n import system_locale
 from fanfaron.models import (
+    Activity,
     Announcement,
     Attendance,
     AttendanceStatus,
@@ -202,7 +205,9 @@ def _seed_part(
 OUTSIDE_ARRANGERS = ["Serge Karamasov", "Toshiko Akiyoshi"]
 
 
-def _seed_arrangers(index: int, musicians: list[Musician]) -> list[PieceArranger]:
+def _seed_arrangers(
+    index: int, musicians: list[Musician], piece_id: UUID
+) -> list[PieceArranger]:
     """Credit a piece, cycling through the shapes the library has to render.
 
     Every fourth piece goes uncredited, the one after it to an arranger from
@@ -211,12 +216,16 @@ def _seed_arrangers(index: int, musicians: list[Musician]) -> list[PieceArranger
     if not musicians or index % 4 == 0:
         return []
     if index % 4 == 1:
-        return [PieceArranger(position=0, name=OUTSIDE_ARRANGERS[index % 2])]
+        return [
+            PieceArranger(
+                piece_id=piece_id, position=0, name=OUTSIDE_ARRANGERS[index % 2]
+            )
+        ]
     members = [musicians[index % len(musicians)]]
     if index % 4 == 2 and len(musicians) > 1:
         members.append(musicians[(index + 1) % len(musicians)])
     return [
-        PieceArranger(position=position, musician_id=musician.id)
+        PieceArranger(piece_id=piece_id, position=position, musician_id=musician.id)
         for position, musician in enumerate(members)
     ]
 
@@ -991,18 +1000,19 @@ async def _seed_activities(
 
     # (created_at, thunk) — created in chronological order so the uuid7 primary
     # key (the feed cursor) stays aligned with the backdated timestamps.
-    specs = []
+    specs: list[tuple[datetime, Callable[[], Activity | None]]] = []
 
     for i, musician in enumerate(musicians):
         when = now - timedelta(days=90, hours=i)
         specs.append(
             (
                 when,
-                lambda m=musician: activity_service.record_member_joined(
+                partial(
+                    activity_service.record_member_joined,
                     session,
                     fanfare_id=fanfare.id,
-                    musician_id=m.id,
-                    actor_id=m.user_id,
+                    musician_id=musician.id,
+                    actor_id=musician.user_id,
                 ),
             )
         )
@@ -1012,8 +1022,11 @@ async def _seed_activities(
         specs.append(
             (
                 now - timedelta(days=25, hours=i),
-                lambda e=event: activity_service.record_event_created(
-                    session, event=e, actor_id=board.user_id
+                partial(
+                    activity_service.record_event_created,
+                    session,
+                    event=event,
+                    actor_id=board.user_id,
                 ),
             )
         )
@@ -1021,8 +1034,11 @@ async def _seed_activities(
             specs.append(
                 (
                     now - timedelta(days=20, hours=i),
-                    lambda e=event: activity_service.record_event_status_change(
-                        session, event=e, actor_id=board.user_id
+                    partial(
+                        activity_service.record_event_status_change,
+                        session,
+                        event=event,
+                        actor_id=board.user_id,
                     ),
                 )
             )
@@ -1034,8 +1050,11 @@ async def _seed_activities(
         specs.append(
             (
                 now - timedelta(days=18, hours=i),
-                lambda p=piece, a=actor: activity_service.record_piece_added(
-                    session, piece=p, actor_id=a.user_id
+                partial(
+                    activity_service.record_piece_added,
+                    session,
+                    piece=piece,
+                    actor_id=actor.user_id,
                 ),
             )
         )
@@ -1044,12 +1063,11 @@ async def _seed_activities(
         specs.append(
             (
                 announcement.created_at,
-                lambda ann=announcement, au=author: (
-                    activity_service.record_announcement_published(
-                        session,
-                        announcement=ann,
-                        actor_id=au.user_id,
-                    )
+                partial(
+                    activity_service.record_announcement_published,
+                    session,
+                    announcement=announcement,
+                    actor_id=author.user_id,
                 ),
             )
         )
@@ -1058,11 +1076,12 @@ async def _seed_activities(
         specs.append(
             (
                 expense.created_at,
-                lambda e=expense, o=owner: activity_service.record_expense_submitted(
+                partial(
+                    activity_service.record_expense_submitted,
                     session,
-                    expense=e,
+                    expense=expense,
                     fanfare_id=fanfare.id,
-                    actor_id=o.user_id,
+                    actor_id=owner.user_id,
                 ),
             )
         )
@@ -1070,12 +1089,13 @@ async def _seed_activities(
             specs.append(
                 (
                     expense.updated_at,
-                    lambda e=expense, o=owner: activity_service.record_expense_decision(
+                    partial(
+                        activity_service.record_expense_decision,
                         session,
-                        expense=e,
+                        expense=expense,
                         fanfare_id=fanfare.id,
                         actor_id=board.user_id,
-                        owner_user_id=o.user_id,
+                        owner_user_id=owner.user_id,
                     ),
                 )
             )
@@ -1147,11 +1167,11 @@ async def seed_fanfare(
 
     # Pupitres
     for kind, minimum_required in SAMPLE_PUPITRES:
-        instrument = kind_to_instrument.get(kind.value)
-        if instrument:
+        desk_instrument = kind_to_instrument.get(kind.value)
+        if desk_instrument:
             pupitre = Pupitre(
                 fanfare_id=fanfare.id,
-                instrument_id=instrument.id,
+                instrument_id=desk_instrument.id,
                 minimum_required=minimum_required,
             )
             session.add(pupitre)
@@ -1164,11 +1184,11 @@ async def seed_fanfare(
         if name not in memberships:
             continue
         instrument_key = memberships[name]
-        instrument = instruments.get(instrument_key)
+        played = instruments.get(instrument_key)
         musician = Musician(
             user_id=users[user_idx].id,
             fanfare_id=fanfare.id,
-            primary_instrument_id=instrument.id if instrument else None,
+            primary_instrument_id=played.id if played else None,
             role=MusicianRole.BOARD if member_count < 3 else MusicianRole.MEMBER,
         )
         session.add(musician)
@@ -1195,6 +1215,7 @@ async def seed_fanfare(
     now = datetime.now(UTC)
     created_events: list[Event] = []
 
+    all_events: list[EventTuple]
     if name in (LDS, TK):
         all_events = _generate_random_events(rng, now)
     else:
@@ -1203,7 +1224,7 @@ async def seed_fanfare(
         rehearsals = _generate_rehearsals(name, window_start, window_end)
         rehearsal_loc = REHEARSAL_LOCATIONS.get(name)
         gigs = _generate_gigs(rng, now)
-        all_events: list[EventTuple] = [
+        all_events = [
             (evt_name, start, end, "Rehearsal", rehearsal_loc, "CONFIRMED")
             for evt_name, start, end in rehearsals
         ] + gigs
@@ -1424,7 +1445,7 @@ async def seed_fanfare(
                 if force_pending
                 else rng.choices(["pending", "paid", "nothing"], weights=[4, 5, 1])[0]
             )
-            status = (
+            expense_status = (
                 ExpenseStatus.PENDING
                 if outcome == "pending"
                 else ExpenseStatus.REIMBURSED
@@ -1438,7 +1459,7 @@ async def seed_fanfare(
                 board_note = "Missing receipt"
             decided = (
                 None
-                if status == ExpenseStatus.PENDING
+                if expense_status == ExpenseStatus.PENDING
                 else min(created + timedelta(days=rng.randint(1, 14)), now)
             )
             # Most claims have a category; some have none.
@@ -1450,7 +1471,7 @@ async def seed_fanfare(
                 category_id=category.id if category else None,
                 amount=amount,
                 comment=comment,
-                status=status,
+                status=expense_status,
                 reimbursed_amount=reimbursed_amount,
                 board_note=board_note,
                 decided_at=decided,
@@ -1541,8 +1562,8 @@ async def seed_fanfare(
             title=title,
             composer=composer,
             duration_seconds=SAMPLE_DURATIONS.get(title),
-            arrangers=_seed_arrangers(index, musicians),
         )
+        piece.arrangers = _seed_arrangers(index, musicians, piece.id)
         session.add(piece)
         await session.flush()
         pieces_by_title[title] = piece

@@ -20,7 +20,7 @@ from fanfaron.services.storage import private_files
 async def main() -> None:
     """Give every sizeless part the size of the object it names."""
     async with async_session() as session:
-        rows = await session.execute(select(Part).where(Part.size == 0))  # type: ignore[arg-type]
+        rows = await session.execute(select(Part).where(Part.size == 0))
         parts = list(rows.scalars().all())
 
         print(f"{len(parts)} parts without a size")

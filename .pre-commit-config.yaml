@@ -12,9 +12,9 @@ repos:
     hooks:
       - id: mypy
         name: mypy
-        entry: bash -c 'cd backend && uv run mypy src'
+        entry: bash -c 'cd backend && uv run mypy src scripts'
         language: system
-        files: ^backend/src/.*\.py$
+        files: ^backend/(src|scripts)/.*\.py$
         pass_filenames: false
 
   - repo: local

@@ -42,7 +42,7 @@ async def _collect(session: AsyncSession) -> list[str]:
     """Filenames of every stored file a thumbnail could be drawn from."""
     names: list[str] = []
     for model in SOURCES:
-        rows = await session.execute(select(model.filename, model.content_type))  # type: ignore[call-overload,attr-defined]
+        rows = await session.execute(select(model.filename, model.content_type))
         names.extend(
             filename
             for filename, content_type in rows

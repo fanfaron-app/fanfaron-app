@@ -63,7 +63,7 @@ jobs:
           key: mypy-${{ github.ref_name }}-${{ hashFiles('backend/uv.lock') }}-${{ steps.mypy-day.outputs.day }}
           restore-keys: mypy-${{ github.ref_name }}-${{ hashFiles('backend/uv.lock') }}-
       - name: Mypy
-        run: uv run mypy src
+        run: uv run mypy src scripts
         working-directory: backend
       # The tests run on SQLite and on PostgreSQL 18, the version production
       # runs. Debian ships 17, so PostgreSQL comes from the PGDG repository.
