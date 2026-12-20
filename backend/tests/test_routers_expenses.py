@@ -3096,3 +3096,24 @@ async def test_a_failed_commit_keeps_the_receipts(
             await test_client.delete(url)
 
     assert files.stored(private_storage_dir) == before
+
+
+@pytest.mark.asyncio
+async def test_a_pdf_receipt_has_no_thumbnail(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """No thumbnail is drawn for a receipt, so none is offered."""
+    fanfare, _, _ = await _setup_member(
+        async_session, fake_redis, test_client, is_board=False
+    )
+    event = await _create_event(async_session, fanfare.id)
+
+    response = await test_client.post(
+        f"/api/fanfare/{fanfare.slug}/expenses",
+        data={"comment": "Train", "amount": "1000", "event_id": str(event.id)},
+        files=[("files", ("ticket.pdf", BytesIO(files.PDF), "application/pdf"))],
+    )
+
+    [receipt] = response.json()["attachments"]
+    assert receipt["content_type"] == "application/pdf"
+    assert receipt["thumbnail_url"] is None

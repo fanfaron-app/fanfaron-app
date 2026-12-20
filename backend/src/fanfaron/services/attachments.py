@@ -115,12 +115,17 @@ class AttachmentResponse(DocModel):
     created_at: datetime
 
 
-def serialize_attachment(att: AttachmentLike) -> AttachmentResponse:
-    """Serialize an attachment row for the API."""
+def serialize_attachment(
+    att: AttachmentLike, *, with_thumbnail: bool = True
+) -> AttachmentResponse:
+    """Serialize an attachment row for the API. Without a thumbnail for the
+    kinds of files that never get one drawn."""
     return AttachmentResponse(
         id=att.id,
         filename=private_files.url(att.filename),
-        thumbnail_url=thumbnail_url(att.filename, att.content_type),
+        thumbnail_url=(
+            thumbnail_url(att.filename, att.content_type) if with_thumbnail else None
+        ),
         original_name=att.original_name,
         content_type=att.content_type,
         created_at=att.created_at,

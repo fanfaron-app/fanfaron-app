@@ -375,7 +375,10 @@ def _serialize_expense(expense: Expense) -> ExpenseResponse:
         musician_id=expense.musician_id,
         musician_name=visible_name(expense.musician),
         musician_avatar=visible_avatar(expense.musician),
-        attachments=[serialize_attachment(a) for a in expense.attachments],
+        # Receipts get no thumbnail drawn.
+        attachments=[
+            serialize_attachment(a, with_thumbnail=False) for a in expense.attachments
+        ],
         created_at=expense.created_at,
     )
 
