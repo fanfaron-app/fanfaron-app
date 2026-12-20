@@ -11,17 +11,11 @@ import { featureAvailable } from '#lib/features.ts';
 import { downloadApiFile } from '#lib/file-actions.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
 const { data } = $props();
 
 const slug = $derived(page.params.slug ?? '');
-
-// Board-only page: a plain member is sent back to the settings hub.
-$effect(() => {
-    if (!data.musician.is_board) goto(`/fanfare/${slug}/settings`);
-});
 
 const period = lastYear(new Date());
 let start = $state(period.start);

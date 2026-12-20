@@ -4,7 +4,6 @@ import { apiFetch } from '#lib/api.ts';
 import ExpenseCategoryForm from '#lib/components/ExpenseCategoryForm.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import { rejectWrite, writeErrorMessage } from '#lib/errors.ts';
-import { featureAvailable } from '#lib/features.ts';
 import { writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { qk } from '#lib/query.ts';
@@ -21,14 +20,6 @@ const listHref = $derived(
 );
 
 // Board-only page, and only while the band has expenses on.
-$effect(() => {
-    if (!featureAvailable(page.data.fanfare, 'expenses')) {
-        goto(`/fanfare/${page.params.slug}/settings`);
-    } else if (!page.data.musician.is_board) {
-        goto(listHref);
-    }
-});
-
 const createCategory = createMutation(() => ({
     mutationFn: async (body: { name: string; rate: number }) => {
         const response = await apiFetch(

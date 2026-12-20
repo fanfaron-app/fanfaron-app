@@ -24,17 +24,12 @@ import * as m from '#lib/paraglide/messages.js';
 import { qk } from '#lib/query.ts';
 import { auth } from '#lib/stores/auth.ts';
 import { UploadTracker } from '#lib/upload-progress.svelte.ts';
-import { goto, refreshAll } from '$app/navigation';
+import { refreshAll } from '$app/navigation';
 import { page } from '$app/state';
 
 const { data } = $props();
 
 const slug = $derived(page.params.slug as string);
-
-// Board-only page: a plain member is sent back to the settings hub.
-$effect(() => {
-    if (!data.musician.is_board) goto(`/fanfare/${slug}/settings`);
-});
 
 // svelte-ignore state_referenced_locally
 let name = $state(data.fanfare.name);

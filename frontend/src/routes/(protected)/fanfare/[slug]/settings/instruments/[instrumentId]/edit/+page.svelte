@@ -7,7 +7,6 @@ import LoadFailure from '#lib/components/LoadFailure.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import SkeletonList from '#lib/components/SkeletonList.svelte';
 import { rejectWrite, writeErrorMessage } from '#lib/errors.ts';
-import { featureAvailable } from '#lib/features.ts';
 import { instrumentKindLabel } from '#lib/instruments.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -24,13 +23,6 @@ let notFound = $state(false);
 const instrumentsHref = $derived(
     `/fanfare/${page.params.slug}/settings/instruments`,
 );
-
-// The minimum required is all this page sets, so a band with playability off is
-// sent back to the list rather than shown a form the server would reject.
-$effect(() => {
-    if (!featureAvailable(page.data.fanfare, 'playability'))
-        goto(instrumentsHref);
-});
 
 // Same cache entry as the instruments list and the add page.
 const instrumentsQuery = createQuery(() =>

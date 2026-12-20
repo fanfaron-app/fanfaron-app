@@ -12,17 +12,11 @@ import { type BandSettings, updateBandOptions } from '#lib/mutations/band.ts';
 import { writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { auth } from '#lib/stores/auth.ts';
-import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
 const { data } = $props();
 
 const slug = $derived(page.params.slug as string);
-
-// Board-only page: a plain member is sent back to the settings hub.
-$effect(() => {
-    if (!data.musician.is_board) goto(`/fanfare/${slug}/settings`);
-});
 
 // svelte-ignore state_referenced_locally
 let features = $state<FeatureFlags>({

@@ -9,7 +9,6 @@ import LoadFailure from '#lib/components/LoadFailure.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import SkeletonList from '#lib/components/SkeletonList.svelte';
 import { rejectWrite, writeErrorMessage } from '#lib/errors.ts';
-import { featureAvailable } from '#lib/features.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { expenseCategoriesOptions } from '#lib/queries/expense-categories.ts';
@@ -28,15 +27,6 @@ const listHref = $derived(`/fanfare/${slug}/settings/expense-categories`);
 const categoryUrl = $derived(
     `/api/fanfare/${slug}/expense-categories/${page.params.categoryId}`,
 );
-
-// Board-only page, and only while the band has expenses on.
-$effect(() => {
-    if (!featureAvailable(page.data.fanfare, 'expenses')) {
-        goto(`/fanfare/${slug}/settings`);
-    } else if (!page.data.musician.is_board) {
-        goto(listHref);
-    }
-});
 
 // Same cache entry as the list, which has every category already.
 const categoriesQuery = createQuery(() => expenseCategoriesOptions(slug));

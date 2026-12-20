@@ -50,11 +50,6 @@ const detailHref = $derived(
         : `/fanfare/${slug}/partitions/setlists/${setlistId}`,
 );
 
-// Only the board edits setlists; a non-board arrival falls back to the read view.
-$effect(() => {
-    if (!data.musician?.is_board) goto(detailHref);
-});
-
 // Overridable deriveds: they track the loaded data (so navigating between
 // setlists resets them) yet can be reassigned locally for optimistic updates.
 let name = $derived(data.setlist.name as string);
