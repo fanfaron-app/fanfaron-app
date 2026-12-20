@@ -101,6 +101,7 @@ from fanfaron.services.event_groups import (
 )
 from fanfaron.services.event_mentions import event_mention, mention_args
 from fanfaron.services.held_notifications import hold, hold_change, release
+from fanfaron.services.instruments import check_line_up_instrument
 from fanfaron.services.logos import check_logo, delete_logo_files, store_logo
 from fanfaron.services.notifications import recipient_locale
 from fanfaron.services.playability import (
@@ -796,27 +797,6 @@ async def _note_board_edit(
     ):
         return None
     return await _note_board_answer(session, event_id, musician_id, before)
-
-
-async def _check_alternate_instrument(
-    session: DbSession, fanfare_id: UUID, body: AttendanceRequest
-) -> None:
-    """Refuse an instrument that is not on the band's line-up."""
-    if not body.alternate_instrument_id:
-        return
-    result = await session.execute(
-        select(Instrument).where(
-            Instrument.id == body.alternate_instrument_id,
-            Instrument.fanfare_id == fanfare_id,
-            col(Instrument.on_line_up).is_(True),
-        )
-    )
-    if not result.scalar_one_or_none():
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.INVALID_INSTRUMENT,
-            detail="Invalid instrument",
-        )
 
 
 def _schedule_event_check(fanfare: Fanfare, event_id: UUID) -> None:
@@ -2494,7 +2474,7 @@ async def set_attendance(
             detail="Event not found",
         )
 
-    await _check_alternate_instrument(session, fanfare.id, body)
+    await check_line_up_instrument(session, fanfare.id, body.alternate_instrument_id)
 
     att_result = await session.execute(
         select(Attendance).where(
@@ -2640,7 +2620,7 @@ async def set_board_attendance(
             status=AttendanceStatus.NOT_ANSWERED,
         )
 
-    await _check_alternate_instrument(session, fanfare.id, body)
+    await check_line_up_instrument(session, fanfare.id, body.alternate_instrument_id)
 
     if attendance:
         attendance.status = body.status

@@ -52,6 +52,7 @@ from fanfaron.services.billing import pays_for
 from fanfaron.services.departure import drop_upcoming_answers, recheck_line_ups
 from fanfaron.services.held_notifications import BY_BOARD, BY_SELF, hold
 from fanfaron.services.identifier import NormalizedIdentifier
+from fanfaron.services.instruments import check_line_up_instrument
 from fanfaron.services.invitations import (
     EXPIRED_SHOWN,
     BoardInvitationResponse,
@@ -920,22 +921,7 @@ async def accept_invitation(
         )
 
     instrument_id = body.primary_instrument_id if body else None
-    if instrument_id:
-        instrument = (
-            await session.execute(
-                select(Instrument).where(
-                    Instrument.id == instrument_id,
-                    Instrument.fanfare_id == fanfare.id,
-                    col(Instrument.on_line_up).is_(True),
-                )
-            )
-        ).scalar_one_or_none()
-        if not instrument:
-            raise ApiError(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                code=ErrorCode.INVALID_INSTRUMENT,
-                detail="Invalid instrument",
-            )
+    await check_line_up_instrument(session, fanfare.id, instrument_id)
 
     musician = await join_band(session, invitation, instrument_id, role)
     record_member_joined(
@@ -1130,22 +1116,9 @@ async def update_own_musician(
     """Update the authenticated member's instrument in a fanfare."""
     update_data = body.model_dump(exclude_unset=True)
 
-    if "primary_instrument_id" in update_data:
-        instrument_id = update_data["primary_instrument_id"]
-        if instrument_id is not None:
-            inst_result = await session.execute(
-                select(Instrument).where(
-                    Instrument.id == instrument_id,
-                    Instrument.fanfare_id == fanfare.id,
-                    col(Instrument.on_line_up).is_(True),
-                )
-            )
-            if not inst_result.scalar_one_or_none():
-                raise ApiError(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    code=ErrorCode.INVALID_INSTRUMENT,
-                    detail="Invalid instrument",
-                )
+    await check_line_up_instrument(
+        session, fanfare.id, update_data.get("primary_instrument_id")
+    )
 
     # Changing one's own place on the line-up leaves the same holes as leaving
     # the band, so it takes the same guards.
@@ -1328,22 +1301,9 @@ async def update_musician(
         session, fanfare.id, target, update_data.get("role", old_role)
     )
 
-    if "primary_instrument_id" in update_data:
-        instrument_id = update_data["primary_instrument_id"]
-        if instrument_id is not None:
-            inst_result = await session.execute(
-                select(Instrument).where(
-                    Instrument.id == instrument_id,
-                    Instrument.fanfare_id == fanfare.id,
-                    col(Instrument.on_line_up).is_(True),
-                )
-            )
-            if not inst_result.scalar_one_or_none():
-                raise ApiError(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    code=ErrorCode.INVALID_INSTRUMENT,
-                    detail="Invalid instrument",
-                )
+    await check_line_up_instrument(
+        session, fanfare.id, update_data.get("primary_instrument_id")
+    )
 
     old_instrument = target.primary_instrument_id
     for field, value in update_data.items():

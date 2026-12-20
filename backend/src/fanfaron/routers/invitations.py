@@ -22,6 +22,7 @@ from fanfaron.routers.dependencies import (
 )
 from fanfaron.schemas import DocModel
 from fanfaron.services.activity import record_member_joined
+from fanfaron.services.instruments import check_line_up_instrument
 from fanfaron.services.invitations import (
     band_has_board,
     join_as_member,
@@ -179,22 +180,7 @@ async def redeem_link(
     _link, fanfare = await valid_link_or_error(token, session)
 
     instrument_id = body.primary_instrument_id if body else None
-    if instrument_id:
-        instrument = (
-            await session.execute(
-                select(Instrument).where(
-                    Instrument.id == instrument_id,
-                    Instrument.fanfare_id == fanfare.id,
-                    col(Instrument.on_line_up).is_(True),
-                )
-            )
-        ).scalar_one_or_none()
-        if not instrument:
-            raise ApiError(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                code=ErrorCode.INVALID_INSTRUMENT,
-                detail="Invalid instrument",
-            )
+    await check_line_up_instrument(session, fanfare.id, instrument_id)
 
     musician = (
         await session.execute(
