@@ -14,7 +14,7 @@ same band, built by `scripts/seed_demo.py`.
 import random
 import re
 import unicodedata
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from functools import partial
@@ -449,6 +449,186 @@ async def build_demo(session: AsyncSession, owner: User, now: datetime) -> DemoB
         raise
 
 
+async def _add_pieces(
+    session: AsyncSession,
+    fanfare_id: UUID,
+    texts: Texts,
+    musicians: list[Musician],
+    instruments: dict[InstrumentKind, Instrument],
+    locale: str,
+    files: BandFiles,
+) -> dict[str, Piece]:
+    """Add the demo pieces with their parts, by slug."""
+    pieces: dict[str, Piece] = {}
+    for slug, title, composer, arranger, _added in PIECES:
+        piece = Piece(
+            fanfare_id=fanfare_id,
+            title=title,
+            composer=composer or texts.traditional,
+            duration_seconds=DURATIONS.get(slug),
+        )
+        piece.arrangers = [
+            PieceArranger(
+                piece_id=piece.id, position=0, musician_id=musicians[arranger].id
+            )
+        ]
+        session.add(piece)
+        await session.flush()
+        files.private.extend(
+            await _store_parts(session, piece, slug, instruments, locale)
+        )
+        pieces[slug] = piece
+    return pieces
+
+
+async def _add_setlist(
+    session: AsyncSession,
+    fanfare_id: UUID,
+    name: str,
+    pieces: list[Piece],
+    events: list[Event],
+) -> Setlist:
+    """Add a setlist of these pieces, played at these events."""
+    setlist = Setlist(fanfare_id=fanfare_id, name=name)
+    session.add(setlist)
+    await session.flush()
+    for position, piece in enumerate(pieces):
+        session.add(
+            SetlistItem(setlist_id=setlist.id, piece_id=piece.id, position=position)
+        )
+    for event in events:
+        session.add(EventSetlist(event_id=event.id, setlist_id=setlist.id))
+    return setlist
+
+
+async def _add_expenses(
+    session: AsyncSession,
+    fanfare_id: UUID,
+    texts: Texts,
+    locale: str,
+    musicians: list[Musician],
+    wedding: Event,
+    past_rehearsal: Event,
+    now: datetime,
+) -> list[tuple[Expense, int]]:
+    """Add the demo expense claims, each with the index of who made it."""
+    categories = await session.execute(
+        select(ExpenseCategory).where(col(ExpenseCategory.fanfare_id) == fanfare_id)
+    )
+    by_name = {category.name: category for category in categories.scalars()}
+    travel, food = (by_name[c.render(locale)] for c in DEFAULT_CATEGORIES)
+    comments = texts.expense_comments
+    # (who, event, category, cents, comment, days ago, status, days to decide)
+    claims = [
+        (HUGO, wedding, travel, 4280, comments[0], 11, ExpenseStatus.PENDING, 0),
+        (ROSA, wedding, food, 3600, comments[1], 11, ExpenseStatus.REIMBURSED, 5),
+        (BASTIEN, None, None, 2450, comments[2], 6, ExpenseStatus.PENDING, 0),
+        (LEA, wedding, travel, 900, comments[3], 10, ExpenseStatus.REFUSED, 4),
+        (MALIK, past_rehearsal, travel, 1500, comments[4], 4, ExpenseStatus.PENDING, 0),
+    ]
+    expenses = []
+    for who, spent_at, category, cents, comment, days_ago, status, wait in claims:
+        created = now - timedelta(days=days_ago, hours=2)
+        decided = created + timedelta(days=wait) if wait else None
+        expense = Expense(
+            fanfare_id=fanfare_id,
+            musician_id=musicians[who].id,
+            event_id=spent_at.id if spent_at else None,
+            spent_on=None if spent_at else created.date(),
+            # The feed reads the category later, from code that cannot query.
+            category=category,
+            amount=cents,
+            comment=comment,
+            status=status,
+            reimbursed_amount=cents if status == ExpenseStatus.REIMBURSED else None,
+            board_note=texts.refusal_note if status == ExpenseStatus.REFUSED else None,
+            decided_at=decided,
+            created_at=created,
+            updated_at=decided or created,
+        )
+        session.add(expense)
+        expenses.append((expense, who))
+    await session.flush()
+    return expenses
+
+
+def _event_history(
+    session: AsyncSession,
+    now: datetime,
+    board: UUID,
+    events: Iterable[tuple[Event, int, int | None]],
+) -> list[tuple[datetime, Callable[[], Activity | None]]]:
+    """The feed entries of the events planned, and of those confirmed since.
+
+    Each event comes with how many days ago it was created, then confirmed.
+    """
+    history: list[tuple[datetime, Callable[[], Activity | None]]] = []
+    for planned, created_days, confirmed_days in events:
+        history.append(
+            (
+                now - timedelta(days=created_days, hours=6),
+                partial(
+                    activity.record_event_created,
+                    session,
+                    event=planned,
+                    actor_id=board,
+                ),
+            )
+        )
+        if confirmed_days is not None:
+            history.append(
+                (
+                    now - timedelta(days=confirmed_days, hours=6),
+                    partial(
+                        activity.record_event_status_change,
+                        session,
+                        event=planned,
+                        actor_id=board,
+                    ),
+                )
+            )
+    return history
+
+
+def _expense_history(
+    session: AsyncSession,
+    fanfare_id: UUID,
+    expenses: list[tuple[Expense, int]],
+    users: list[User],
+    board: UUID,
+) -> list[tuple[datetime, Callable[[], Activity | None]]]:
+    """The feed entries of the expense claims and of the board's decisions."""
+    history: list[tuple[datetime, Callable[[], Activity | None]]] = []
+    for expense, who in expenses:
+        history.append(
+            (
+                expense.created_at,
+                partial(
+                    activity.record_expense_submitted,
+                    session,
+                    expense=expense,
+                    fanfare_id=fanfare_id,
+                    actor_id=users[who].id,
+                ),
+            )
+        )
+        if expense.decided_at:
+            history.append(
+                (
+                    expense.decided_at,
+                    partial(
+                        activity.record_expense_decision,
+                        session,
+                        expense=expense,
+                        fanfare_id=fanfare_id,
+                        actor_id=board,
+                        owner_user_id=users[who].id,
+                    ),
+                )
+            )
+    return history
+
+
 async def _fill_demo(
     session: AsyncSession, owner: User, now: datetime, files: BandFiles
 ) -> DemoBand:
@@ -620,25 +800,9 @@ async def _fill_demo(
             EventOrganizer(event_id=event.id, musician_id=musicians[organizer].id)
         )
 
-    pieces: dict[str, Piece] = {}
-    for slug, title, composer, arranger, _added in PIECES:
-        piece = Piece(
-            fanfare_id=fanfare.id,
-            title=title,
-            composer=composer or texts.traditional,
-            duration_seconds=DURATIONS.get(slug),
-        )
-        piece.arrangers = [
-            PieceArranger(
-                piece_id=piece.id, position=0, musician_id=musicians[arranger].id
-            )
-        ]
-        session.add(piece)
-        await session.flush()
-        files.private.extend(
-            await _store_parts(session, piece, slug, instruments, locale)
-        )
-        pieces[slug] = piece
+    pieces = await _add_pieces(
+        session, fanfare.id, texts, musicians, instruments, locale, files
+    )
 
     links = {
         **{
@@ -674,23 +838,15 @@ async def _fill_demo(
     ):
         event.notes = note.format(**links)
 
-    setlists = []
-    for name, slugs, events in (
-        (texts.old_tunes_setlist, OLD_TUNES, [street_party, market]),
-        (texts.concert_setlist, CONCERT, [festival]),
-    ):
-        setlist = Setlist(fanfare_id=fanfare.id, name=name)
-        session.add(setlist)
-        await session.flush()
-        setlists.append(setlist)
-        for position, slug in enumerate(slugs):
-            session.add(
-                SetlistItem(
-                    setlist_id=setlist.id, piece_id=pieces[slug].id, position=position
-                )
-            )
-        for event in events:
-            session.add(EventSetlist(event_id=event.id, setlist_id=setlist.id))
+    setlists = [
+        await _add_setlist(
+            session, fanfare.id, name, [pieces[s] for s in slugs], events
+        )
+        for name, slugs, events in (
+            (texts.old_tunes_setlist, OLD_TUNES, [street_party, market]),
+            (texts.concert_setlist, CONCERT, [festival]),
+        )
+    ]
     links["old_tunes"] = _cite(
         texts.old_tunes_setlist, fanfare.slug, "partitions/setlists", setlists[0].id
     )
@@ -718,42 +874,9 @@ async def _fill_demo(
         session.add(item)
         announcements.append((item, author))
 
-    categories = await session.execute(
-        select(ExpenseCategory).where(col(ExpenseCategory.fanfare_id) == fanfare.id)
+    expenses = await _add_expenses(
+        session, fanfare.id, texts, locale, musicians, wedding, past_rehearsal, now
     )
-    by_name = {category.name: category for category in categories.scalars()}
-    travel, food = (by_name[c.render(locale)] for c in DEFAULT_CATEGORIES)
-    comments = texts.expense_comments
-    # (who, event, category, cents, comment, days ago, status, days to decide)
-    claims = [
-        (HUGO, wedding, travel, 4280, comments[0], 11, ExpenseStatus.PENDING, 0),
-        (ROSA, wedding, food, 3600, comments[1], 11, ExpenseStatus.REIMBURSED, 5),
-        (BASTIEN, None, None, 2450, comments[2], 6, ExpenseStatus.PENDING, 0),
-        (LEA, wedding, travel, 900, comments[3], 10, ExpenseStatus.REFUSED, 4),
-        (MALIK, past_rehearsal, travel, 1500, comments[4], 4, ExpenseStatus.PENDING, 0),
-    ]
-    expenses = []
-    for who, spent_at, category, cents, comment, days_ago, status, wait in claims:
-        created = now - timedelta(days=days_ago, hours=2)
-        decided = created + timedelta(days=wait) if wait else None
-        expense = Expense(
-            fanfare_id=fanfare.id,
-            musician_id=musicians[who].id,
-            event_id=spent_at.id if spent_at else None,
-            spent_on=None if spent_at else created.date(),
-            category_id=category.id if category else None,
-            amount=cents,
-            comment=comment,
-            status=status,
-            reimbursed_amount=cents if status == ExpenseStatus.REIMBURSED else None,
-            board_note=texts.refusal_note if status == ExpenseStatus.REFUSED else None,
-            decided_at=decided,
-            created_at=created,
-            updated_at=decided or created,
-        )
-        session.add(expense)
-        expenses.append((expense, who))
-    await session.flush()
 
     board = owner.id
     history: list[tuple[datetime, Callable[[], Activity | None]]] = [
@@ -797,36 +920,20 @@ async def _fill_demo(
                 ),
             )
         )
-    for planned, created_days, confirmed_days in (
-        (wedding, 40, 30),
-        (street_party, 14, 3),
-        (market, 12, 10),
-        (festival, 8, None),
-        (charity_run, 2, None),
-    ):
-        history.append(
+    history.extend(
+        _event_history(
+            session,
+            now,
+            board,
             (
-                now - timedelta(days=created_days, hours=6),
-                partial(
-                    activity.record_event_created,
-                    session,
-                    event=planned,
-                    actor_id=board,
-                ),
-            )
+                (wedding, 40, 30),
+                (street_party, 14, 3),
+                (market, 12, 10),
+                (festival, 8, None),
+                (charity_run, 2, None),
+            ),
         )
-        if confirmed_days is not None:
-            history.append(
-                (
-                    now - timedelta(days=confirmed_days, hours=6),
-                    partial(
-                        activity.record_event_status_change,
-                        session,
-                        event=planned,
-                        actor_id=board,
-                    ),
-                )
-            )
+    )
     for item, author in announcements:
         history.append(
             (
@@ -839,33 +946,7 @@ async def _fill_demo(
                 ),
             )
         )
-    for expense, who in expenses:
-        history.append(
-            (
-                expense.created_at,
-                partial(
-                    activity.record_expense_submitted,
-                    session,
-                    expense=expense,
-                    fanfare_id=fanfare.id,
-                    actor_id=users[who].id,
-                ),
-            )
-        )
-        if expense.decided_at:
-            history.append(
-                (
-                    expense.decided_at,
-                    partial(
-                        activity.record_expense_decision,
-                        session,
-                        expense=expense,
-                        fanfare_id=fanfare.id,
-                        actor_id=board,
-                        owner_user_id=users[who].id,
-                    ),
-                )
-            )
+    history.extend(_expense_history(session, fanfare.id, expenses, users, board))
     for held, end in ((wedding, wedding_end), (past_rehearsal, past_rehearsal_end)):
         # As the scheduler records it, a little after the end.
         history.append(

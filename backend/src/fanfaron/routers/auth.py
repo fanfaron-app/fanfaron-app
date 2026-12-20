@@ -10,6 +10,7 @@ from sqlalchemy import and_, case, func, or_, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager, selectinload
 from sqlmodel import col, select
+from sqlmodel.sql.expression import SelectOfScalar
 
 from fanfaron.database import get_session
 from fanfaron.errors import ApiError, ErrorCode
@@ -766,6 +767,46 @@ async def _ended_page(
     return page, _encode_event_cursor(page[-1].start_date, page[-1].id)
 
 
+def _period_query(
+    fanfare_ids: list[UUID], filter: EventFilter, now: datetime
+) -> SelectOfScalar[Event]:
+    """Every event of the bands in the period of a list that is not over yet."""
+    stmt = select(Event).where(col(Event.fanfare_id).in_(fanfare_ids))
+    # The id breaks ties, as in a band's list: two events at the same time keep
+    # one order, so the pages and the swipe through them never swap them.
+    if filter == EventFilter.PAST:
+        return stmt.where(past_list_clause(now)).order_by(
+            col(Event.start_date).desc(), col(Event.id).desc()
+        )
+    if filter == EventFilter.IMMINENT:
+        return stmt.where(imminent_clause(now)).order_by(
+            col(Event.start_date).asc(), col(Event.id).asc()
+        )
+    return stmt.where(upcoming_list_clause(now, whole_groups=True)).order_by(
+        col(Event.start_date).asc(), col(Event.id).asc()
+    )
+
+
+def _cross_band_clashes(
+    events: list[Event], active_events: list[Event]
+) -> dict[UUID, list[tuple[Event, str]]]:
+    """The clashes of each active event with the active events of other bands."""
+    active_ids = {e.id for e in active_events}
+    clashes: dict[UUID, list[tuple[Event, str]]] = {}
+    for event in events:
+        if event.id not in active_ids:
+            continue
+        found: list[tuple[Event, str]] = [
+            (other, clash)
+            for other in active_events
+            if other.fanfare_id != event.fanfare_id
+            and (clash := conflict_type(event, other)) is not None
+        ]
+        if found:
+            clashes[event.id] = found
+    return clashes
+
+
 @router.get(
     "/events",
     summary="List upcoming events across all fanfares",
@@ -831,21 +872,7 @@ async def list_my_events(
         # 2. Load every event in the period (all statuses) so cancelled ones can be
         #    displayed on demand while conflict detection still sees the full set.
         now = datetime.now(UTC)
-        stmt = select(Event).where(col(Event.fanfare_id).in_(fanfare_ids))
-        # The id breaks ties, as in a band's list: two events at the same time keep
-        # one order, so the pages and the swipe through them never swap them.
-        if is_past:
-            stmt = stmt.where(past_list_clause(now)).order_by(
-                col(Event.start_date).desc(), col(Event.id).desc()
-            )
-        elif filter == EventFilter.IMMINENT:
-            stmt = stmt.where(imminent_clause(now)).order_by(
-                col(Event.start_date).asc(), col(Event.id).asc()
-            )
-        else:
-            stmt = stmt.where(upcoming_list_clause(now, whole_groups=True)).order_by(
-                col(Event.start_date).asc(), col(Event.id).asc()
-            )
+        stmt = _period_query(fanfare_ids, filter, now)
         period_events = list((await session.execute(stmt)).scalars().all())
 
         if not period_events:
@@ -877,19 +904,7 @@ async def list_my_events(
             if e.confirmation_status != ConfirmationStatus.CANCELLED
             and (filter != EventFilter.UPCOMING or not e.has_ended())
         ]
-        active_ids = {e.id for e in active_events}
-        for local_event in period_events:
-            if local_event.id not in active_ids:
-                continue
-            event_clashes: list[tuple[Event, str]] = []
-            for other_event in active_events:
-                if other_event.fanfare_id == local_event.fanfare_id:
-                    continue
-                clash = conflict_type(local_event, other_event)
-                if clash is not None:
-                    event_clashes.append((other_event, clash))
-            if event_clashes:
-                clashes[local_event.id] = event_clashes
+        clashes = _cross_band_clashes(period_events, active_events)
 
         # 4. Filter the displayed set by status and type, then paginate by offset.
         display_events = [

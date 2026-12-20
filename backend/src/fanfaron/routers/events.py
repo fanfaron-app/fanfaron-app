@@ -780,6 +780,45 @@ async def _close_board_notice(
     )
 
 
+async def _note_board_edit(
+    session: DbSession,
+    event_id: UUID,
+    musician_id: UUID,
+    body: AttendanceRequest,
+    before: Attendance | None,
+) -> UUID | None:
+    """Record a board edit to someone else's answer, unless nothing will announce it.
+
+    Clearing an answer is announced only when an edit before it is still waiting.
+    """
+    if body.status == AttendanceStatus.NOT_ANSWERED and not await session.get(
+        AttendanceNotice, (event_id, musician_id)
+    ):
+        return None
+    return await _note_board_answer(session, event_id, musician_id, before)
+
+
+async def _check_alternate_instrument(
+    session: DbSession, fanfare_id: UUID, body: AttendanceRequest
+) -> None:
+    """Refuse an instrument that is not on the band's line-up."""
+    if not body.alternate_instrument_id:
+        return
+    result = await session.execute(
+        select(Instrument).where(
+            Instrument.id == body.alternate_instrument_id,
+            Instrument.fanfare_id == fanfare_id,
+            col(Instrument.on_line_up).is_(True),
+        )
+    )
+    if not result.scalar_one_or_none():
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.INVALID_INSTRUMENT,
+            detail="Invalid instrument",
+        )
+
+
 def _schedule_event_check(fanfare: Fanfare, event_id: UUID) -> None:
     """Queue a debounced re-evaluation of an event's playability.
 
@@ -2455,24 +2494,7 @@ async def set_attendance(
             detail="Event not found",
         )
 
-    validated_instrument_id = body.alternate_instrument_id
-    if (
-        "alternate_instrument_id" in body.model_fields_set
-        and body.alternate_instrument_id
-    ):
-        inst_result = await session.execute(
-            select(Instrument).where(
-                Instrument.id == body.alternate_instrument_id,
-                Instrument.fanfare_id == fanfare.id,
-                col(Instrument.on_line_up).is_(True),
-            )
-        )
-        if not inst_result.scalar_one_or_none():
-            raise ApiError(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                code=ErrorCode.INVALID_INSTRUMENT,
-                detail="Invalid instrument",
-            )
+    await _check_alternate_instrument(session, fanfare.id, body)
 
     att_result = await session.execute(
         select(Attendance).where(
@@ -2485,7 +2507,7 @@ async def set_attendance(
     if attendance:
         attendance.status = body.status
         if "alternate_instrument_id" in body.model_fields_set:
-            attendance.alternate_instrument_id = validated_instrument_id
+            attendance.alternate_instrument_id = body.alternate_instrument_id
         if "comment" in body.model_fields_set:
             attendance.comment = body.comment
         attendance.updated_at = datetime.now(UTC)
@@ -2594,16 +2616,9 @@ async def set_board_attendance(
     if musician_id == current_musician.id:
         await _close_board_notice(session, event_id, musician_id)
     else:
-        clearing = body.status == AttendanceStatus.NOT_ANSWERED
-        waiting = (
-            await session.get(AttendanceNotice, (event_id, musician_id))
-            if clearing
-            else None
+        change_id = await _note_board_edit(
+            session, event_id, musician_id, body, attendance
         )
-        if not clearing or waiting is not None:
-            change_id = await _note_board_answer(
-                session, event_id, musician_id, attendance
-            )
 
     # NOT_ANSWERED means "remove the response"
     if body.status == AttendanceStatus.NOT_ANSWERED:
@@ -2625,29 +2640,12 @@ async def set_board_attendance(
             status=AttendanceStatus.NOT_ANSWERED,
         )
 
-    validated_instrument_id = body.alternate_instrument_id
-    if (
-        "alternate_instrument_id" in body.model_fields_set
-        and body.alternate_instrument_id
-    ):
-        inst_result = await session.execute(
-            select(Instrument).where(
-                Instrument.id == body.alternate_instrument_id,
-                Instrument.fanfare_id == fanfare.id,
-                col(Instrument.on_line_up).is_(True),
-            )
-        )
-        if not inst_result.scalar_one_or_none():
-            raise ApiError(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                code=ErrorCode.INVALID_INSTRUMENT,
-                detail="Invalid instrument",
-            )
+    await _check_alternate_instrument(session, fanfare.id, body)
 
     if attendance:
         attendance.status = body.status
         if "alternate_instrument_id" in body.model_fields_set:
-            attendance.alternate_instrument_id = validated_instrument_id
+            attendance.alternate_instrument_id = body.alternate_instrument_id
         if "comment" in body.model_fields_set:
             attendance.comment = body.comment
         attendance.updated_at = datetime.now(UTC)

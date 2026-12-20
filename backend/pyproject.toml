@@ -83,6 +83,7 @@ select = [
     "ASYNC",  # flake8-async: no blocking call in an async function
     "G004",   # no f-string in a log message: Sentry groups issues by message
     "BLE001", # no bare `except Exception`
+    "C901",   # complex functions
 ]
 ignore = [
     "E501",   # line too long (handled by formatter)
@@ -97,7 +98,12 @@ ignore = [
     "ANN",     # mypy does not check the tests either
 ]
 # Run by hand, with no other request to keep waiting.
-"scripts/*" = ["ASYNC"]
+"scripts/*" = ["ASYNC", "C901"]
+# A test double: every fake Mollie route is nested in one factory.
+"src/fanfaron/fake_mollie.py" = ["C901"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
 
 [tool.ruff.lint.isort]
 known-first-party = ["fanfaron", "tests"]

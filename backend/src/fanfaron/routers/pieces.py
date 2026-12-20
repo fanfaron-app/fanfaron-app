@@ -3,7 +3,7 @@ import json
 import secrets
 import time
 from base64 import b64decode, b64encode
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from typing import Annotated, Any, NamedTuple
 from uuid import UUID, uuid7
@@ -689,6 +689,56 @@ async def _save_attachments(
         )
 
 
+def _check_limits(parts: int, attachments: int) -> None:
+    """Refuse a piece with too many parts or too many attachments."""
+    if parts > MAX_PARTS_PER_PIECE:
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.TOO_MANY_PARTS,
+            detail=f"Maximum {MAX_PARTS_PER_PIECE} parts per piece",
+            params={"max": MAX_PARTS_PER_PIECE},
+        )
+    if attachments > MAX_ATTACHMENTS_PER_PIECE:
+        raise ApiError(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            code=ErrorCode.TOO_MANY_ATTACHMENTS,
+            detail=f"Maximum {MAX_ATTACHMENTS_PER_PIECE} attachments per piece",
+            params={"max": MAX_ATTACHMENTS_PER_PIECE},
+        )
+
+
+def _check_known(ids: Iterable[UUID], known: Iterable[UUID], what: str) -> None:
+    """Answer 404 when an id is not one of the piece's parts or attachments."""
+    if not set(ids).issubset(known):
+        raise ApiError(
+            status_code=status.HTTP_404_NOT_FOUND,
+            code=ErrorCode.NOT_FOUND,
+            detail=f"{what} not found",
+        )
+
+
+async def _drop(
+    session: DbSession, rows: Iterable[Part | PieceAttachment], ids: set[UUID]
+) -> list[str]:
+    """Delete the rows whose id is listed, and return their file names."""
+    dropped = [row for row in rows if row.id in ids]
+    for row in dropped:
+        await session.delete(row)
+    return [row.filename for row in dropped]
+
+
+def _apply_fields(piece: Piece, body: PieceEditForm) -> None:
+    """Copy the title, composer, notes and duration that the form sends."""
+    if body.title is not None:
+        piece.title = body.title
+    if not body.partial or body.composer is not None:
+        piece.composer = body.composer or None
+    if body.notes is not None:
+        piece.notes = body.notes.strip() or None
+    if "duration_seconds" in body.model_fields_set:
+        piece.duration_seconds = body.duration_seconds
+
+
 @router.get(
     "/pieces",
     summary="List sheet music pieces",
@@ -1036,20 +1086,7 @@ async def create_piece(
             code=ErrorCode.PART_REQUIRED,
             detail="At least one part is required",
         )
-    if len(body.files) > MAX_PARTS_PER_PIECE:
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.TOO_MANY_PARTS,
-            detail=f"Maximum {MAX_PARTS_PER_PIECE} parts per piece",
-            params={"max": MAX_PARTS_PER_PIECE},
-        )
-    if len(body.attachments) > MAX_ATTACHMENTS_PER_PIECE:
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.TOO_MANY_ATTACHMENTS,
-            detail=f"Maximum {MAX_ATTACHMENTS_PER_PIECE} attachments per piece",
-            params={"max": MAX_ATTACHMENTS_PER_PIECE},
-        )
+    _check_limits(len(body.files), len(body.attachments))
 
     metas = _parse_meta_list(body.parts_meta, PartMeta)
     if len(metas) != len(body.files):
@@ -1148,12 +1185,10 @@ async def edit_piece(
 
     parts_by_id = {part.id: part for part in piece.parts}
     remove_ids = set(body.remove_part_ids)
-    if not remove_ids.issubset(parts_by_id.keys()):
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Part not found",
-        )
+    _check_known(remove_ids, parts_by_id, "Part")
+    attachments_by_id = {a.id: a for a in piece.attachments}
+    remove_att_ids = set(body.remove_attachment_ids)
+    _check_known(remove_att_ids, attachments_by_id, "Attachment")
 
     remaining = len(piece.parts) - len(remove_ids) + len(body.files)
     if remaining < 1:
@@ -1162,46 +1197,18 @@ async def edit_piece(
             code=ErrorCode.PART_REQUIRED,
             detail="A piece must keep at least one part",
         )
-    if remaining > MAX_PARTS_PER_PIECE:
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.TOO_MANY_PARTS,
-            detail=f"Maximum {MAX_PARTS_PER_PIECE} parts per piece",
-            params={"max": MAX_PARTS_PER_PIECE},
-        )
-
-    attachments_by_id = {a.id: a for a in piece.attachments}
-    remove_att_ids = set(body.remove_attachment_ids)
-    if not remove_att_ids.issubset(attachments_by_id.keys()):
-        raise ApiError(
-            status_code=status.HTTP_404_NOT_FOUND,
-            code=ErrorCode.NOT_FOUND,
-            detail="Attachment not found",
-        )
-    remaining_attachments = (
-        len(piece.attachments) - len(remove_att_ids) + len(body.attachments)
+    _check_limits(
+        remaining,
+        len(piece.attachments) - len(remove_att_ids) + len(body.attachments),
     )
-    if remaining_attachments > MAX_ATTACHMENTS_PER_PIECE:
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.TOO_MANY_ATTACHMENTS,
-            detail=f"Maximum {MAX_ATTACHMENTS_PER_PIECE} attachments per piece",
-            params={"max": MAX_ATTACHMENTS_PER_PIECE},
-        )
 
     instruments_by_id = await _load_fanfare_instruments(session, fanfare.id)
     await _add_instrument_kinds(
         session, fanfare.id, [*updates, *new_metas], instruments_by_id
     )
-
-    for update in updates:
-        part = parts_by_id.get(update.id)
-        if part is None or update.id in remove_ids:
-            raise ApiError(
-                status_code=status.HTTP_404_NOT_FOUND,
-                code=ErrorCode.NOT_FOUND,
-                detail="Part not found",
-            )
+    _check_known(
+        (update.id for update in updates), parts_by_id.keys() - remove_ids, "Part"
+    )
 
     file_contents = await _read_valid_files(body.files)
     attachment_contents = await _read_valid_attachments(body.attachments)
@@ -1213,16 +1220,10 @@ async def edit_piece(
         + sum(attachments_by_id[i].size for i in remove_att_ids),
     )
 
-    dropped_files = []
-    for part in piece.parts:
-        if part.id in remove_ids:
-            dropped_files.append(part.filename)
-            await session.delete(part)
-
-    for attachment in piece.attachments:
-        if attachment.id in remove_att_ids:
-            dropped_files.append(attachment.filename)
-            await session.delete(attachment)
+    dropped_files = [
+        *await _drop(session, piece.parts, remove_ids),
+        *await _drop(session, piece.attachments, remove_att_ids),
+    ]
 
     for update in updates:
         part = parts_by_id[update.id]
@@ -1238,10 +1239,7 @@ async def edit_piece(
         session.add(part)
     await _save_attachments(session, piece.id, attachment_contents)
 
-    if body.title is not None:
-        piece.title = body.title
-    if not body.partial or body.composer is not None:
-        piece.composer = body.composer or None
+    _apply_fields(piece, body)
     held_state = None
     if body.is_active is not None and body.is_active != piece.is_active:
         held_state = await hold_change(
@@ -1253,10 +1251,6 @@ async def edit_piece(
             piece.is_active,
         )
         piece.is_active = body.is_active
-    if body.notes is not None:
-        piece.notes = body.notes.strip() or None
-    if "duration_seconds" in body.model_fields_set:
-        piece.duration_seconds = body.duration_seconds
     piece.updated_at = datetime.now(UTC)
     session.add(piece)
     await _drop_unused_other_instruments(session, fanfare.id)
