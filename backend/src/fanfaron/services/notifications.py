@@ -8,6 +8,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx2
+import requests
 from google.auth.transport.requests import Request
 from google.oauth2 import service_account
 from pydantic import BaseModel, Field, HttpUrl, ValidationError
@@ -60,6 +61,16 @@ from fanfaron.services.roster import (
 from fanfaron.services.storage import absolute_url, logo_url
 
 logger = logging.getLogger(__name__)
+
+PUSH_TIMEOUT = 10.0
+"""Seconds to wait for a push service before moving on to the next device."""
+
+WEB_PUSH_TTL = 4 * 7 * 24 * 3600
+"""Seconds a push service keeps a notification for a browser that is offline.
+
+Four weeks, as FCM does by default for the Android app. Without it, pywebpush
+sends a TTL of 0: per RFC 8030 §5.2, the service then drops the notification
+if the browser is not connected at that moment."""
 
 
 # ---------------------------------------------------------------------------
@@ -132,13 +143,17 @@ async def send_fcm(
 
     url = f"https://fcm.googleapis.com/v1/projects/{project_id}/messages:send"
 
-    async with httpx2.AsyncClient() as client:
-        response = await client.post(
-            url,
-            json=message,
-            headers={"Authorization": f"Bearer {creds.token}"},
-            timeout=10.0,
-        )
+    try:
+        async with httpx2.AsyncClient() as client:
+            response = await client.post(
+                url,
+                json=message,
+                headers={"Authorization": f"Bearer {creds.token}"},
+                timeout=PUSH_TIMEOUT,
+            )
+    except httpx2.TransportError as exc:
+        logger.warning("FCM send failed (%s)", type(exc).__name__)
+        return True
 
     if response.status_code == 404:
         logger.info("FCM token stale (404), marking for removal: %s…", token[:20])
@@ -243,7 +258,12 @@ async def send_web_push(
             data=payload,
             vapid_private_key=settings.vapid_private_key,
             vapid_claims={"sub": settings.vapid_claim_email},
+            ttl=WEB_PUSH_TTL,
+            timeout=PUSH_TIMEOUT,
         )
+        return True
+    except requests.RequestException as exc:
+        logger.warning("Web Push send failed (%s)", type(exc).__name__)
         return True
     except WebPushException as e:
         # Only the status code: the exception's own message carries the body the

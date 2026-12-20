@@ -7,8 +7,10 @@ from zoneinfo import ZoneInfo
 
 import httpx2
 import pytest
+import requests
 from pywebpush import WebPushException
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlmodel import select
 
 from fanfaron.config import settings
 from fanfaron.formatting import Day
@@ -27,6 +29,8 @@ from fanfaron.services.notification_kinds import (
     ROLE_CHANGED,
 )
 from fanfaron.services.notifications import (
+    PUSH_TIMEOUT,
+    WEB_PUSH_TTL,
     _band_logo,
     _get_attending_musician_ids,
     _get_board_musician_ids,
@@ -435,6 +439,55 @@ async def test_send_web_push_non_stale_error_with_response_returns_true():
         assert result is True
 
 
+@pytest.mark.asyncio
+async def test_send_web_push_keeps_the_notification_for_an_offline_browser():
+    """The push service keeps the notification until the browser comes back."""
+    with (
+        patch.object(settings, "vapid_private_key", "fake-key"),
+        patch("fanfaron.services.notifications.webpush") as mock_webpush,
+    ):
+        await send_web_push(_browser_subscription(), "Title", "Body")
+
+    assert mock_webpush.call_args.kwargs["ttl"] == WEB_PUSH_TTL
+    assert mock_webpush.call_args.kwargs["timeout"] == PUSH_TIMEOUT
+
+
+@pytest.mark.asyncio
+async def test_send_web_push_network_error_keeps_the_subscription():
+    """A push service that cannot be reached does not mean the browser is gone."""
+    with (
+        patch.object(settings, "vapid_private_key", "fake-key"),
+        patch(
+            "fanfaron.services.notifications.webpush",
+            side_effect=requests.Timeout("read timed out"),
+        ),
+    ):
+        assert await send_web_push(_browser_subscription(), "Title", "Body") is True
+
+
+@pytest.mark.asyncio
+async def test_send_fcm_network_error_keeps_the_token():
+    """An FCM call that times out does not mean the device is gone."""
+    fake_creds = MagicMock()
+    fake_creds.valid = True
+    fake_creds.token = "fake-token"
+
+    def handler(request):
+        raise httpx2.ConnectTimeout("timed out", request=request)
+
+    with (
+        patch(
+            "fanfaron.services.notifications._get_fcm_credentials",
+            return_value=(fake_creds, "my-project"),
+        ),
+        patch(
+            "fanfaron.services.notifications.httpx2.AsyncClient",
+            side_effect=_mock_fcm_client(handler),
+        ),
+    ):
+        assert await send_fcm("token", "Title", "Body") is True
+
+
 # ---------------------------------------------------------------------------
 # Dispatch tests (notify_musicians)
 # ---------------------------------------------------------------------------
@@ -655,6 +708,46 @@ async def test_notify_web_push_transport(async_session: AsyncSession):
             Verbatim("Body"),
         )
         mock_wp.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_notify_reaches_every_device_when_one_is_unreachable(
+    async_session: AsyncSession,
+):
+    """One device whose push service times out does not stop the others."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    async_session.add_all([user, fanfare])
+    await async_session.commit()
+
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
+    async_session.add(musician)
+    for endpoint in ("https://fcm.googleapis.com/a", "https://fcm.googleapis.com/b"):
+        async_session.add(
+            PushSubscriptionFactory(
+                user_id=user.id,
+                transport=PushTransport.WEB_PUSH,
+                token=_browser_subscription(endpoint),
+            )
+        )
+    await async_session.commit()
+
+    with (
+        patch.object(settings, "vapid_private_key", "fake-key"),
+        patch(
+            "fanfaron.services.notifications.webpush",
+            side_effect=[requests.ConnectionError("unreachable"), None],
+        ) as mock_webpush,
+    ):
+        await notify_musicians(
+            async_session, [musician.id], EVENT_CREATED, Verbatim("Body")
+        )
+
+    assert mock_webpush.call_count == 2
+    subscriptions = await async_session.execute(
+        select(PushSubscription).where(PushSubscription.user_id == user.id)
+    )
+    assert len(subscriptions.scalars().all()) == 2
 
 
 @pytest.mark.asyncio
