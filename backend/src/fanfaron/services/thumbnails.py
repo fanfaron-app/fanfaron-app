@@ -241,24 +241,18 @@ def _draw(content: bytes) -> bytes | None:
 def generate(filename: str) -> None:
     """Draw and store the thumbnail of an already-stored PDF."""
     try:
-        with private_files.open(filename) as handle:
-            content = handle.read()
+        content = private_files.sync.read(filename)
     except FileNotFoundError, OSError:
         return
     thumbnail = render(content)
     if thumbnail is None:
         return
-    private_files.save(thumbnail, thumbnail_name(filename))
+    private_files.sync.save(thumbnail, thumbnail_name(filename))
 
 
-def remove(filename: str) -> None:
-    """Delete a file's thumbnail, if it has one."""
-    private_files.delete(thumbnail_name(filename))
-
-
-def delete_private_files(filenames: Iterable[str]) -> None:
+async def delete_private_files(filenames: Iterable[str]) -> None:
     """Delete private files and their thumbnails. Call it after the commit: a
     row pointing at a file already gone breaks a page."""
     for filename in filenames:
-        private_files.delete(filename)
-        remove(filename)
+        await private_files.delete(filename)
+        await private_files.delete(thumbnail_name(filename))

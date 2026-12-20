@@ -134,15 +134,15 @@ class BandFiles:
     public: list[str] = field(default_factory=list)
     others: list["BandFiles"] = field(default_factory=list)
 
-    def delete(self) -> None:
+    async def delete(self) -> None:
         """Delete the private files, their thumbnails, the logo and the
         avatars, then those of the bands deleted with it."""
-        delete_private_files(self.private)
-        delete_logo_files(self.logo)
+        await delete_private_files(self.private)
+        await delete_logo_files(self.logo)
         for name in self.public:
-            public_files.delete(name)
+            await public_files.delete(name)
         for files in self.others:
-            files.delete()
+            await files.delete()
 
 
 async def delete_band_rows(session: AsyncSession, fanfare: Fanfare) -> BandFiles:
@@ -191,7 +191,7 @@ async def purge_fanfare(session: AsyncSession, fanfare: Fanfare) -> None:
     """Delete a band for good: its rows, its files and its thumbnails."""
     files = await delete_band_rows(session, fanfare)
     await session.commit()
-    files.delete()
+    await files.delete()
 
 
 async def _still_due(session: AsyncSession, fanfare: Fanfare, now: datetime) -> bool:

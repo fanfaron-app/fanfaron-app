@@ -925,5 +925,5 @@ async def test_the_absorbed_avatar_goes_after_the_commit(
 
     assert (storage_dir / "bob.jpg").exists()
     await async_session.commit()
-    dropped.delete()
+    await dropped.delete()
     assert not (storage_dir / "bob.jpg").exists()

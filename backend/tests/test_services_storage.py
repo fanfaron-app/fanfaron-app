@@ -11,7 +11,7 @@ from fastapi_storages.s3 import S3Storage
 from moto import mock_aws
 
 from fanfaron.services import storage as storage_module
-from fanfaron.services.storage import Storage, avatar_url, logo_url
+from fanfaron.services.storage import Storage, SyncStorage, avatar_url, logo_url
 
 
 @pytest.fixture(autouse=True)
@@ -21,7 +21,9 @@ def _aws_region(monkeypatch):
 
 
 def test_local_roundtrip(tmp_path):
-    store = Storage(FileSystemStorage(path=str(tmp_path)), local_url_prefix="/uploads")
+    store = SyncStorage(
+        FileSystemStorage(path=str(tmp_path)), local_url_prefix="/uploads"
+    )
 
     key = store.save(b"hello", "note-1.txt")
 
@@ -35,8 +37,26 @@ def test_local_roundtrip(tmp_path):
     assert not (tmp_path / "note-1.txt").exists()
 
 
-def test_local_delete_missing_is_noop(tmp_path):
+@pytest.mark.asyncio
+async def test_async_roundtrip(tmp_path):
+    """The async access stores, reads, measures and deletes like the blocking
+    one."""
     store = Storage(FileSystemStorage(path=str(tmp_path)), local_url_prefix="/uploads")
+
+    key = await store.save(b"hello", "note-1.txt")
+
+    assert key == "note-1.txt"
+    assert store.url(key) == "/uploads/note-1.txt"
+    assert await store.size(key) == 5
+    assert await store.read(key) == b"hello"
+    await store.delete(key)
+    assert not (tmp_path / "note-1.txt").exists()
+
+
+def test_local_delete_missing_is_noop(tmp_path):
+    store = SyncStorage(
+        FileSystemStorage(path=str(tmp_path)), local_url_prefix="/uploads"
+    )
 
     store.delete("never-existed.txt")  # must not raise
 
@@ -53,8 +73,8 @@ def test_the_two_local_stores_do_not_share_a_place():
     """
     public, private = storage_module._build()
 
-    assert public._local_url_prefix != private._local_url_prefix
-    assert public._backend._path != private._backend._path
+    assert public.sync._local_url_prefix != private.sync._local_url_prefix
+    assert public.sync._backend._path != private.sync._backend._path
 
 
 @mock_aws
@@ -67,7 +87,7 @@ def test_public_s3_uses_custom_domain():
         AWS_S3_BUCKET_NAME = "public-bucket"
         AWS_S3_CUSTOM_DOMAIN = "media.example.test"
 
-    store = Storage(_Public(), local_url_prefix=None)
+    store = SyncStorage(_Public(), local_url_prefix=None)
 
     key = store.save(b"data", "logo-1.png")
 
@@ -95,7 +115,7 @@ def test_public_s3_url_is_https_even_without_ssl_transport():
         AWS_S3_CUSTOM_DOMAIN = "media.example.test"
         AWS_S3_USE_SSL = False
 
-    store = Storage(_Public(), local_url_prefix=None)
+    store = SyncStorage(_Public(), local_url_prefix=None)
     store.save(b"data", "logo-1.png")
 
     assert store.url("logo-1.png") == "https://media.example.test/logo-1.png"
@@ -112,7 +132,7 @@ def test_public_s3_without_custom_domain_falls_back_to_the_endpoint():
         AWS_S3_BUCKET_NAME = "public-bucket"
         AWS_S3_CUSTOM_DOMAIN = ""
 
-    store = Storage(_Public(), local_url_prefix=None)
+    store = SyncStorage(_Public(), local_url_prefix=None)
     store.save(b"data", "logo-2.png")
 
     assert "logo-2.png" in store.url("logo-2.png")
@@ -129,7 +149,7 @@ def test_private_s3_returns_presigned_url():
         AWS_S3_SIGNATURE_VERSION = "s3v4"  # matches prod (_SharedS3)
         AWS_QUERYSTRING_AUTH = True
 
-    store = Storage(_Private(), local_url_prefix=None)
+    store = SyncStorage(_Private(), local_url_prefix=None)
 
     store.save(b"receipt", "expense-1.pdf")
     url = store.url("expense-1.pdf")
@@ -161,7 +181,7 @@ def test_private_s3_signs_for_the_host_a_browser_can_reach(monkeypatch):
         AWS_S3_ENDPOINT_URL = "garage:3900"
         AWS_S3_USE_SSL = False
 
-    url = Storage(_Private(), local_url_prefix=None).url("expense-1.pdf")
+    url = SyncStorage(_Private(), local_url_prefix=None).url("expense-1.pdf")
 
     assert url.startswith("https://s3.example.test/private-bucket/expense-1.pdf")
     assert "X-Amz-Signature" in url
@@ -179,7 +199,7 @@ def test_private_s3_falls_back_to_the_endpoint_without_a_signing_domain(monkeypa
         AWS_SECRET_ACCESS_KEY = "test"
         AWS_S3_BUCKET_NAME = "private-bucket"
 
-    store = Storage(_Private(), local_url_prefix=None)
+    store = SyncStorage(_Private(), local_url_prefix=None)
     store.save(b"receipt", "expense-2.pdf")
 
     url = store.url("expense-2.pdf")
@@ -204,7 +224,7 @@ def _signed_at(monkeypatch, when: float) -> str:
         AWS_SECRET_ACCESS_KEY = "test"
         AWS_S3_BUCKET_NAME = "private-bucket"
 
-    return str(Storage(_Private(), local_url_prefix=None).url("piece-1.pdf"))
+    return str(SyncStorage(_Private(), local_url_prefix=None).url("piece-1.pdf"))
 
 
 def test_window_start_is_the_boundary_below():
@@ -277,7 +297,7 @@ def test_an_ordinary_read_keeps_the_ordinary_signer():
         AWS_SECRET_ACCESS_KEY = "test"
         AWS_S3_BUCKET_NAME = "private-bucket"
 
-    with Storage(_Private(), local_url_prefix=None).open("piece-1.pdf") as handle:
+    with SyncStorage(_Private(), local_url_prefix=None).open("piece-1.pdf") as handle:
         assert handle.read() == b"score"
 
 
@@ -291,7 +311,7 @@ def test_s3_size_of_a_missing_object_raises_file_not_found():
         AWS_SECRET_ACCESS_KEY = "test"
         AWS_S3_BUCKET_NAME = "public-bucket"
 
-    store = Storage(_Public(), local_url_prefix=None)
+    store = SyncStorage(_Public(), local_url_prefix=None)
 
     with pytest.raises(FileNotFoundError):
         store.size("never-uploaded.pdf")
@@ -307,7 +327,7 @@ def test_s3_size_propagates_anything_that_is_not_a_missing_object():
         AWS_SECRET_ACCESS_KEY = "test"
         AWS_S3_BUCKET_NAME = "public-bucket"
 
-    store = Storage(_Public(), local_url_prefix=None)
+    store = SyncStorage(_Public(), local_url_prefix=None)
     store.save(b"data", "logo-3.png")
     denied = ClientError(
         {"Error": {"Code": "403"}, "ResponseMetadata": {"HTTPStatusCode": 403}},
@@ -333,8 +353,8 @@ def test_build_selects_s3_backend(monkeypatch):
     public, private = storage_module._build()
 
     # S3-backed stores produce absolute URLs (no local /uploads prefix).
-    assert public._local_url_prefix is None
-    assert private._local_url_prefix is None
+    assert public.sync._local_url_prefix is None
+    assert private.sync._local_url_prefix is None
 
 
 @mock_aws
@@ -347,7 +367,7 @@ def test_s3_open_reads_an_object_back():
         AWS_SECRET_ACCESS_KEY = "test"
         AWS_S3_BUCKET_NAME = "public-bucket"
 
-    store = Storage(_Public(), local_url_prefix=None)
+    store = SyncStorage(_Public(), local_url_prefix=None)
     store.save(b"a score", "piece-1.pdf")
 
     with store.open("piece-1.pdf") as handle:
@@ -363,7 +383,7 @@ def test_s3_open_of_a_missing_object_raises_file_not_found():
         AWS_SECRET_ACCESS_KEY = "test"
         AWS_S3_BUCKET_NAME = "public-bucket"
 
-    store = Storage(_Public(), local_url_prefix=None)
+    store = SyncStorage(_Public(), local_url_prefix=None)
 
     with pytest.raises(FileNotFoundError):
         store.open("never-uploaded.pdf")
@@ -379,7 +399,7 @@ def test_s3_open_propagates_anything_that_is_not_a_missing_object():
         AWS_SECRET_ACCESS_KEY = "test"
         AWS_S3_BUCKET_NAME = "public-bucket"
 
-    store = Storage(_Public(), local_url_prefix=None)
+    store = SyncStorage(_Public(), local_url_prefix=None)
     store.save(b"a score", "piece-2.pdf")
     denied = ClientError(
         {"Error": {"Code": "403"}, "ResponseMetadata": {"HTTPStatusCode": 403}},
@@ -421,7 +441,7 @@ def test_a_read_does_not_ask_the_server_to_be_checksummed():
     store._s3.meta.events.register(
         "before-call.s3.GetObject", lambda params, **_: asked.append(params)
     )
-    with Storage(store, local_url_prefix=None).open("piece-1.pdf") as handle:
+    with SyncStorage(store, local_url_prefix=None).open("piece-1.pdf") as handle:
         assert handle.read() == b"score"
 
     assert asked, "the read did not reach GetObject"
@@ -440,7 +460,7 @@ def test_a_failed_delete_is_logged_and_not_raised(error, caplog):
     backend = mock.Mock(spec=FileSystemStorage)
     backend.delete.side_effect = error
 
-    Storage(backend, local_url_prefix=None).delete("a.png")
+    SyncStorage(backend, local_url_prefix=None).delete("a.png")
 
     [record] = caplog.records
     assert record.levelname == "ERROR"

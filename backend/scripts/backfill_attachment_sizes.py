@@ -41,7 +41,7 @@ async def main() -> None:
             missing = 0
             for attachment in attachments:
                 try:
-                    attachment.size = private_files.size(attachment.filename)
+                    attachment.size = private_files.sync.size(attachment.filename)
                 except FileNotFoundError:
                     missing += 1
                     print(f"  no object for {attachment.filename}")

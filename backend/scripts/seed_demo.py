@@ -87,7 +87,7 @@ async def seed(locale: str, conflict: bool) -> dict[str, str]:
             name=texts.musicians[0],
             email=DEMO_EMAIL,
             phone=f"{FICTION_PHONES}0000",
-            avatar=draw_avatar("owner"),
+            avatar=await draw_avatar("owner"),
             garment_cut=GarmentCut.UNISEX,
             garment_size=GarmentSize.M,
             diet=Diet.OMNIVORE,
@@ -111,7 +111,7 @@ async def seed(locale: str, conflict: bool) -> dict[str, str]:
             user.demo_fanfare_id = None
             user.email = f"musician{index}@example.com"
             user.phone = f"{FICTION_PHONES}{index:04d}"
-            user.avatar = user.avatar or draw_avatar(f"extra-{index}")
+            user.avatar = user.avatar or await draw_avatar(f"extra-{index}")
 
         shown = {
             "slug": demo.fanfare.slug,
@@ -131,7 +131,7 @@ async def seed(locale: str, conflict: bool) -> dict[str, str]:
         # Same content, same name, same thumbnail: drawing it again would only
         # cost time.
         try:
-            private_files.size(thumbnails.thumbnail_name(name))
+            private_files.sync.size(thumbnails.thumbnail_name(name))
         except FileNotFoundError:
             thumbnails.generate(name)
     return shown

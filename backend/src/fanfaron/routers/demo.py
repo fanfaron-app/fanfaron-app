@@ -47,7 +47,7 @@ async def _build(
             files.others.append(built.files)
         await session.commit()
     except Exception:
-        files.delete()
+        await files.delete()
         raise
     for name in demo.files.private:
         schedule_thumbnail(name, "application/pdf")
@@ -195,7 +195,7 @@ async def add_second_demo(
         try:
             await session.commit()
         except Exception:
-            second.files.delete()
+            await second.files.delete()
             raise
     except IntegrityError:
         # Another request for the same account added it first.

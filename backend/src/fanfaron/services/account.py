@@ -144,7 +144,7 @@ async def close_account(session: AsyncSession, redis: Redis, user: User) -> None
     session.add(user)
 
     await session.commit()
-    files.delete()
+    await files.delete()
     recheck_line_ups(dropped)
     await delete_user_sessions(redis, user.id)
     await billing_notices.follow(session, now)

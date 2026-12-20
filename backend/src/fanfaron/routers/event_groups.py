@@ -381,7 +381,7 @@ async def delete_event_group(
     )
     await session.delete(group)
     await session.commit()
-    delete_private_files(files)
+    await delete_private_files(files)
 
 
 # --- Its events ---
@@ -509,7 +509,7 @@ async def add_group_events(
         session.add(event)
     files = await drop_empty_groups(session, left)
     await session.commit()
-    delete_private_files(files)
+    await delete_private_files(files)
 
 
 @router.delete(
@@ -556,7 +556,7 @@ async def remove_group_event(
     session.add(event)
     files = await drop_empty_groups(session, [group.id])
     await session.commit()
-    delete_private_files(files)
+    await delete_private_files(files)
 
 
 # --- Its files ---
@@ -610,7 +610,7 @@ async def add_group_attachments(
         filename = (
             f"group-{group.id}-{secrets.token_hex(4)}{filetype.extension_for(ctype)}"
         )
-        private_files.save(data, filename)
+        await private_files.save(data, filename)
         schedule_thumbnail(filename, ctype)
         session.add(
             EventGroupAttachment(
@@ -662,7 +662,7 @@ async def delete_group_attachment(
     filename = attachment.filename
     await session.delete(attachment)
     await session.commit()
-    delete_private_files([filename])
+    await delete_private_files([filename])
 
 
 @router.patch(

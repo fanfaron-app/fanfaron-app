@@ -409,7 +409,7 @@ async def _save_attachments(
     for original_name, data, ctype in prepared:
         ext = filetype.extension_for(ctype)
         filename = f"expense-{expense_id}-{secrets.token_hex(4)}{ext}"
-        private_files.save(data, filename)
+        await private_files.save(data, filename)
         session.add(
             ExpenseAttachment(
                 expense_id=expense_id,
@@ -977,7 +977,7 @@ async def edit_expense(
     session.add(expense)
     await session.commit()
     for filename in dropped_files:
-        private_files.delete(filename)
+        await private_files.delete(filename)
 
     # Reload with relationships; populate_existing refreshes the cached
     # attachments collection after add/remove.
@@ -1042,7 +1042,7 @@ async def delete_expense(
     await session.delete(expense)
     await session.commit()
     for filename in files:
-        private_files.delete(filename)
+        await private_files.delete(filename)
 
 
 @router.post(

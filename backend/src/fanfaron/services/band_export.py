@@ -765,7 +765,7 @@ def write_archive(
             archive.writestr(path, content, compress_type=zipfile.ZIP_DEFLATED)
         for item in files:
             try:
-                source = item.store.open(item.key)
+                source = item.store.sync.open(item.key)
             except FileNotFoundError:
                 logger.warning("Band export: %s is missing from the storage", item.key)
                 continue
@@ -914,7 +914,7 @@ def _build_and_store(
     with tempfile.TemporaryFile() as out:
         write_archive(out, texts, files)
         size = out.tell()
-        key = private_files.save_file(out, name)
+        key = private_files.sync.save_file(out, name)
     return key, size
 
 
@@ -924,7 +924,7 @@ async def _fail(session: AsyncSession, export_id: UUID, name: str) -> None:
     await session.rollback()
     export = await session.get(BandExport, export_id)
     if export is None:
-        private_files.delete(name)
+        await private_files.delete(name)
         return
     export.status = BandExportStatus.FAILED
     await session.commit()
@@ -938,7 +938,7 @@ async def _record_ready(
     the archive is deleted and nothing is recorded."""
     export = await session.get(BandExport, export_id, populate_existing=True)
     if export is None or export.status is not BandExportStatus.PREPARING:
-        private_files.delete(key)
+        await private_files.delete(key)
         return None
     finished = datetime.now(UTC)
     export.status = BandExportStatus.READY
@@ -1032,5 +1032,5 @@ async def purge_exports(session: AsyncSession, now: datetime) -> int:
         export.filename = None
     await session.commit()
     for archive in archives:
-        private_files.delete(archive)
+        await private_files.delete(archive)
     return len(expired)

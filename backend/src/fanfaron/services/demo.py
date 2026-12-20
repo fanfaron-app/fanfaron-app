@@ -240,7 +240,7 @@ class DemoBand:
     files: BandFiles
 
 
-def draw_avatar(key: str) -> str:
+async def draw_avatar(key: str) -> str:
     """Draw a new avatar at random, with a friendly face, and store it. Returns
     its file name."""
     drawing = pa.Avatar.random(
@@ -250,7 +250,7 @@ def draw_avatar(key: str) -> str:
         mouth=random.choice(MOUTHS),
         shirt_graphic=random.choice(SHIRT_GRAPHICS),
     ).render()
-    return public_files.save(drawing.encode(), f"avatar-demo-{key}.svg")
+    return await public_files.save(drawing.encode(), f"avatar-demo-{key}.svg")
 
 
 def _handle(name: str) -> str:
@@ -314,7 +314,7 @@ async def _add_musicians(
             demo_fanfare_id=fanfare.id,
         )
         if index not in WITHOUT_AVATAR:
-            user.avatar = draw_avatar(f"{fanfare.id.hex}-{index}")
+            user.avatar = await draw_avatar(f"{fanfare.id.hex}-{index}")
             files.public.append(user.avatar)
         session.add(user)
         users.append(user)
@@ -404,7 +404,7 @@ def _drawn_answers(
     ]
 
 
-def _store_parts(
+async def _store_parts(
     session: AsyncSession,
     piece: Piece,
     slug: str,
@@ -417,7 +417,7 @@ def _store_parts(
     for suffix, kinds in PARTS:
         content = (ASSETS / "scores" / f"{slug}-{suffix}.pdf").read_bytes()
         label = instrument_label(kinds[0], locale)
-        filename = private_files.save(
+        filename = await private_files.save(
             content, f"demo-{piece.fanfare_id.hex}-{slug}-{suffix}.pdf"
         )
         session.add(
@@ -445,7 +445,7 @@ async def build_demo(session: AsyncSession, owner: User, now: datetime) -> DemoB
     try:
         return await _fill_demo(session, owner, now, files)
     except Exception:
-        files.delete()
+        await files.delete()
         raise
 
 
@@ -484,7 +484,7 @@ async def _fill_demo(
     )
     instruments = {InstrumentKind(i.kind): i for i in rows.scalars()}
     logo = (ASSETS / "logo.png").read_bytes()
-    fanfare.logo = public_files.save(logo, f"logo-{fanfare.id}-demo.png")
+    fanfare.logo = await public_files.save(logo, f"logo-{fanfare.id}-demo.png")
     files.public.append(fanfare.logo)
 
     users = await _add_musicians(session, fanfare, owner, texts.musicians, files)
@@ -635,7 +635,9 @@ async def _fill_demo(
         ]
         session.add(piece)
         await session.flush()
-        files.private.extend(_store_parts(session, piece, slug, instruments, locale))
+        files.private.extend(
+            await _store_parts(session, piece, slug, instruments, locale)
+        )
         pieces[slug] = piece
 
     links = {
@@ -909,7 +911,7 @@ async def add_harbour(
     )
     instruments = {InstrumentKind(i.kind): i for i in rows.scalars()}
     logo = (ASSETS / "harbour.png").read_bytes()
-    harbour.logo = public_files.save(logo, f"logo-{harbour.id}-demo.png")
+    harbour.logo = await public_files.save(logo, f"logo-{harbour.id}-demo.png")
     return instruments
 
 
@@ -1025,7 +1027,7 @@ async def build_second_demo(
     try:
         await _fill_second_demo(session, harbour, instruments, demo, owner, now)
     except Exception:
-        files.delete()
+        await files.delete()
         raise
     return SecondDemo(harbour, files)
 
@@ -1169,5 +1171,5 @@ async def purge_stale_demos(session: AsyncSession, now: datetime) -> int:
     )
     files = BandFiles(public=[name for name in avatars.scalars() if name])
     await session.commit()
-    files.delete()
+    await files.delete()
     return purged

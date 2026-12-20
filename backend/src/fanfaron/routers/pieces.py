@@ -603,7 +603,7 @@ def _resolve_instruments(
     return resolved
 
 
-def _build_parts(
+async def _build_parts(
     piece_id: UUID,
     file_contents: list[tuple[str, bytes, str]],
     metas: list[PartMeta],
@@ -623,7 +623,7 @@ def _build_parts(
         file_contents, metas, resolved, strict=True
     ):
         filename = f"piece-{piece_id}-{secrets.token_hex(4)}{filetype.extension_for(content_type)}"
-        private_files.save(content, filename)
+        await private_files.save(content, filename)
         schedule_thumbnail(filename, content_type)
         parts.append(
             Part(
@@ -676,7 +676,7 @@ async def _save_attachments(
     for original_name, data, ctype in prepared:
         ext = filetype.extension_for(ctype)
         filename = f"piece-{piece_id}-att-{secrets.token_hex(4)}{ext}"
-        private_files.save(data, filename)
+        await private_files.save(data, filename)
         schedule_thumbnail(filename, ctype)
         session.add(
             PieceAttachment(
@@ -1078,7 +1078,7 @@ async def create_piece(
     session.add(piece)
     await session.flush()
 
-    for part in _build_parts(piece.id, file_contents, metas, instruments_by_id):
+    for part in await _build_parts(piece.id, file_contents, metas, instruments_by_id):
         session.add(part)
     await _save_attachments(session, piece.id, attachment_contents)
 
@@ -1232,7 +1232,9 @@ async def edit_piece(
         part.label = update.label
         session.add(part)
 
-    for part in _build_parts(piece.id, file_contents, new_metas, instruments_by_id):
+    for part in await _build_parts(
+        piece.id, file_contents, new_metas, instruments_by_id
+    ):
         session.add(part)
     await _save_attachments(session, piece.id, attachment_contents)
 
@@ -1259,7 +1261,7 @@ async def edit_piece(
     session.add(piece)
     await _drop_unused_other_instruments(session, fanfare.id)
     await session.commit()
-    delete_private_files(dropped_files)
+    await delete_private_files(dropped_files)
 
     result = await session.execute(
         _piece_query()
@@ -1324,4 +1326,4 @@ async def delete_piece(
     await release(session, HeldTopic.PIECE_STATE, piece.id)
     await _drop_unused_other_instruments(session, fanfare.id)
     await session.commit()
-    delete_private_files(files)
+    await delete_private_files(files)

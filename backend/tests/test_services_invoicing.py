@@ -144,7 +144,7 @@ async def test_a_payment_received_gets_its_invoice(
     await invoicing.run_invoicing(async_session, now)
     await async_session.refresh(invoice)
     assert invoice.pdf_key is not None
-    assert private_files.open(invoice.pdf_key).read().startswith(b"%PDF")
+    assert private_files.sync.open(invoice.pdf_key).read().startswith(b"%PDF")
     body = sent(mollie_app, invoice)
     assert body["recipientIdentifier"] == str(band.fanfare.id)
     assert body["recipient"]["email"] == "alice@brass.test"

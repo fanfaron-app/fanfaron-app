@@ -244,11 +244,11 @@ async def upload_avatar(
     filename = f"avatar-{user.id}-{secrets.token_hex(4)}{ext}"
 
     previous = user.avatar
-    user.avatar = public_files.save(content, filename)
+    user.avatar = await public_files.save(content, filename)
     session.add(user)
     await session.commit()
     if previous:
-        public_files.delete(previous)
+        await public_files.delete(previous)
 
     return AvatarResponse(avatar=_avatar_url(user.avatar))
 
@@ -269,7 +269,7 @@ async def delete_avatar(
     session.add(user)
     await session.commit()
     if previous:
-        public_files.delete(previous)
+        await public_files.delete(previous)
 
 
 # --- Identity management ---
@@ -427,7 +427,7 @@ async def verify_identity(
         session.add(user)
 
     await session.commit()
-    dropped.delete()
+    await dropped.delete()
     await session.refresh(user)
 
     return _profile_response(user)

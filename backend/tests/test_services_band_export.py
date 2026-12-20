@@ -88,7 +88,7 @@ async def _member(
 async def _band(session: AsyncSession) -> dict:
     """A band with a record of every kind, and the stored files they use."""
     fanfare = FanfareFactory(name="Brass Band", tagline="Loud")
-    fanfare.logo = public_files.save(b"logo", "logo-brass.png")
+    fanfare.logo = public_files.sync.save(b"logo", "logo-brass.png")
     session.add(fanfare)
     await session.flush()
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="trumpet", position=0)
@@ -130,7 +130,7 @@ async def _band(session: AsyncSession) -> dict:
     session.add(
         EventAttachment(
             event_id=event.id,
-            filename=private_files.save(b"map", "event-map.png"),
+            filename=private_files.sync.save(b"map", "event-map.png"),
             original_name="map.png",
             content_type="image/png",
         )
@@ -144,14 +144,14 @@ async def _band(session: AsyncSession) -> dict:
     await session.flush()
     first = PartFactory(
         piece_id=piece.id,
-        filename=private_files.save(b"%PDF one", "part-one.pdf"),
+        filename=private_files.sync.save(b"%PDF one", "part-one.pdf"),
         original_name="Trumpet.pdf",
         label="Trumpet 1",
         created_at=NOW - timedelta(2),
     )
     second = PartFactory(
         piece_id=piece.id,
-        filename=private_files.save(b"%PDF two", "part-two.pdf"),
+        filename=private_files.sync.save(b"%PDF two", "part-two.pdf"),
         original_name="trumpet.pdf",
         created_at=NOW - timedelta(1),
     )
@@ -162,7 +162,7 @@ async def _band(session: AsyncSession) -> dict:
     session.add(
         PieceAttachmentFactory(
             piece_id=piece.id,
-            filename=private_files.save(b"score", "piece-score.mscz"),
+            filename=private_files.sync.save(b"score", "piece-score.mscz"),
             original_name="score.mscz",
         )
     )
@@ -179,7 +179,7 @@ async def _band(session: AsyncSession) -> dict:
     session.add(
         AnnouncementAttachment(
             announcement_id=news.id,
-            filename=private_files.save(b"text", "news-notes.txt"),
+            filename=private_files.sync.save(b"text", "news-notes.txt"),
             original_name="notes.txt",
             content_type="text/plain",
         )
@@ -197,7 +197,7 @@ async def _band(session: AsyncSession) -> dict:
     session.add(
         ExpenseAttachmentFactory(
             expense_id=expense.id,
-            filename=private_files.save(b"receipt", "expense-receipt.jpg"),
+            filename=private_files.sync.save(b"receipt", "expense-receipt.jpg"),
             original_name="ticket.jpg",
         )
     )
@@ -216,7 +216,7 @@ async def _band(session: AsyncSession) -> dict:
                 number="I-00001",
                 issued_at=NOW - timedelta(60),
                 amount_cents=600,
-                pdf_key=private_files.save(b"%PDF invoice", "invoice-1.pdf"),
+                pdf_key=private_files.sync.save(b"%PDF invoice", "invoice-1.pdf"),
             ),
             Invoice(
                 kind=InvoiceKind.CREDIT_NOTE,
@@ -380,7 +380,7 @@ async def test_preparing_stores_the_archive_and_tells_who_asked(
     assert export.filename == (
         f"band-exports/{export.id}/fanfaron-{band['fanfare'].slug}-2027-03-10.zip"
     )
-    with private_files.open(export.filename) as handle:
+    with private_files.sync.open(export.filename) as handle:
         content = handle.read()
     assert export.size == len(content)
     archive = zipfile.ZipFile(io.BytesIO(content))
@@ -448,7 +448,7 @@ async def test_nobody_is_told_when_the_account_is_gone(async_session, monkeypatc
 
     await async_session.refresh(export)
     assert export.status is BandExportStatus.READY
-    with private_files.open(export.filename) as handle:
+    with private_files.sync.open(export.filename) as handle:
         archive = zipfile.ZipFile(io.BytesIO(handle.read()))
     assert archive.read("README.txt").startswith(b"This archive holds")
 
@@ -586,7 +586,7 @@ async def test_purging_deletes_the_archives_past_their_days(async_session):
     fanfare = FanfareFactory()
     async_session.add(fanfare)
     await async_session.flush()
-    old_key = private_files.save(b"zip", "band-exports/old/a.zip")
+    old_key = private_files.sync.save(b"zip", "band-exports/old/a.zip")
     old = BandExport(
         fanfare_id=fanfare.id,
         status=BandExportStatus.READY,
@@ -597,14 +597,14 @@ async def test_purging_deletes_the_archives_past_their_days(async_session):
     fresh = BandExport(
         fanfare_id=fanfare.id,
         status=BandExportStatus.READY,
-        filename=private_files.save(b"zip", "band-exports/fresh/a.zip"),
+        filename=private_files.sync.save(b"zip", "band-exports/fresh/a.zip"),
         expires_at=NOW + timedelta(days=1),
         created_at=NOW,
     )
     stuck = BandExport(
         fanfare_id=fanfare.id,
         created_at=NOW - GIVEN_UP_AFTER - timedelta(1),
-        filename=private_files.save(b"half", "band-exports/stuck/a.zip"),
+        filename=private_files.sync.save(b"half", "band-exports/stuck/a.zip"),
     )
     running = BandExport(fanfare_id=fanfare.id, created_at=NOW)
     async_session.add_all([old, fresh, stuck, running])
@@ -621,7 +621,7 @@ async def test_purging_deletes_the_archives_past_their_days(async_session):
     assert states[stuck.id] == (BandExportStatus.FAILED, None)
     assert states[running.id][0] is BandExportStatus.PREPARING
     with pytest.raises(FileNotFoundError):
-        private_files.open(old_key)
+        private_files.sync.open(old_key)
 
 
 def test_the_readme_is_in_the_language_of_who_asked():
@@ -655,13 +655,13 @@ def test_the_archive_is_named_after_the_band_and_the_day():
 
 async def test_an_archive_whose_export_is_gone_is_deleted(async_session):
     """The band was deleted while its archive was built: the archive goes."""
-    key = private_files.save(b"zip", "band-exports/gone/a.zip")
+    key = private_files.sync.save(b"zip", "band-exports/gone/a.zip")
 
     assert (
         await band_export._record_ready(async_session, BandExport().id, key, 3) is None
     )
     with pytest.raises(FileNotFoundError):
-        private_files.open(key)
+        private_files.sync.open(key)
 
 
 async def test_an_archive_of_an_export_given_up_on_is_deleted(async_session):
@@ -674,23 +674,23 @@ async def test_an_archive_of_an_export_given_up_on_is_deleted(async_session):
     )
     async_session.add(export)
     await async_session.commit()
-    key = private_files.save(b"zip", "band-exports/late/a.zip")
+    key = private_files.sync.save(b"zip", "band-exports/late/a.zip")
 
     assert await band_export._record_ready(async_session, export.id, key, 3) is None
     await async_session.refresh(export)
     assert export.status is BandExportStatus.FAILED
     with pytest.raises(FileNotFoundError):
-        private_files.open(key)
+        private_files.sync.open(key)
 
 
 async def test_a_failure_after_the_band_is_gone_deletes_the_archive(async_session):
     """Nothing is left to mark failed, so the archive it may have stored goes."""
-    key = private_files.save(b"zip", "band-exports/orphan/a.zip")
+    key = private_files.sync.save(b"zip", "band-exports/orphan/a.zip")
 
     await band_export._fail(async_session, BandExport().id, key)
 
     with pytest.raises(FileNotFoundError):
-        private_files.open(key)
+        private_files.sync.open(key)
 
 
 async def test_a_failed_purge_keeps_the_archives(async_session, failing_commit):
@@ -698,8 +698,8 @@ async def test_a_failed_purge_keeps_the_archives(async_session, failing_commit):
     fanfare = FanfareFactory()
     async_session.add(fanfare)
     await async_session.flush()
-    expired = private_files.save(b"zip", "band-exports/old/a.zip")
-    failed = private_files.save(b"half", "band-exports/failed/a.zip")
+    expired = private_files.sync.save(b"zip", "band-exports/old/a.zip")
+    failed = private_files.sync.save(b"half", "band-exports/failed/a.zip")
     async_session.add_all(
         [
             BandExport(
@@ -723,5 +723,5 @@ async def test_a_failed_purge_keeps_the_archives(async_session, failing_commit):
     with pytest.raises(RuntimeError):
         await purge_exports(async_session, NOW)
 
-    assert private_files.size(expired) == 3
-    assert private_files.size(failed) == 4
+    assert private_files.sync.size(expired) == 3
+    assert private_files.sync.size(failed) == 4

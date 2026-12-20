@@ -162,7 +162,7 @@ async def test_a_ready_export_gives_its_address(test_client, async_session, fake
     """While ready, the export has a download address."""
     fanfare, _ = await _signed_in(async_session, fake_redis, test_client)
     now = datetime.now(UTC)
-    key = private_files.save(b"zip", "band-exports/x/fanfaron-band.zip")
+    key = private_files.sync.save(b"zip", "band-exports/x/fanfaron-band.zip")
     async_session.add(
         BandExport(
             fanfare_id=fanfare.id,

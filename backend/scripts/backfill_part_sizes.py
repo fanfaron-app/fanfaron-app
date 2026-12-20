@@ -28,7 +28,7 @@ async def main() -> None:
         missing = 0
         for done, part in enumerate(parts, start=1):
             try:
-                part.size = private_files.size(part.filename)
+                part.size = private_files.sync.size(part.filename)
             except FileNotFoundError:
                 missing += 1
                 print(f"  no object for {part.filename}")

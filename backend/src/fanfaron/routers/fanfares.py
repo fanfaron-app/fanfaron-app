@@ -198,12 +198,12 @@ async def create_fanfare(
     # Stored last and removed if the commit fails, so a failed creation leaves
     # no file behind.
     if logo is not None:
-        store_logo(fanfare, logo)
+        await store_logo(fanfare, logo)
     try:
         await session.commit()
     except Exception:
         if fanfare.logo:
-            public_files.delete(fanfare.logo)
+            await public_files.delete(fanfare.logo)
         raise
     await session.refresh(fanfare)
 

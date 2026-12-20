@@ -51,7 +51,7 @@ async def test_the_daily_job_deletes_the_archives_past_their_days(
     export = await _export(
         async_session,
         status=BandExportStatus.READY,
-        filename=private_files.save(b"zip", "band-exports/a/a.zip"),
+        filename=private_files.sync.save(b"zip", "band-exports/a/a.zip"),
         expires_at=past,
     )
 

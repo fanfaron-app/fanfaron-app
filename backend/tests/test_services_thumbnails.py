@@ -10,6 +10,7 @@ from PIL import Image
 from fanfaron.config import settings
 from fanfaron.services import thumbnails
 from fanfaron.services.storage import private_files
+from tests import files
 
 
 def _pdf(pages: int = 1, width: int = 200, height: int = 300) -> bytes:
@@ -228,7 +229,7 @@ def test_the_render_context_is_reused(monkeypatch):
 
 
 def test_generate_stores_the_thumbnail_beside_its_source(private_storage_dir):
-    private_files.save(_pdf(), "piece-abc.pdf")
+    private_files.sync.save(_pdf(), "piece-abc.pdf")
 
     thumbnails.generate("piece-abc.pdf")
 
@@ -242,29 +243,33 @@ def test_generate_ignores_a_source_that_is_not_stored(private_storage_dir):
 
 
 def test_generate_stores_nothing_for_a_file_it_cannot_draw(private_storage_dir):
-    private_files.save(b"%PDF-1.4\nnot really", "piece-broken.pdf")
+    private_files.sync.save(b"%PDF-1.4\nnot really", "piece-broken.pdf")
 
     thumbnails.generate("piece-broken.pdf")
 
     assert not (private_storage_dir / "piece-broken.pdf.thumb.webp").exists()
 
 
-def test_remove_deletes_the_thumbnail_and_leaves_its_source(private_storage_dir):
-    private_files.save(_pdf(), "piece-abc.pdf")
+@pytest.mark.asyncio
+async def test_deleting_a_file_deletes_its_thumbnail(private_storage_dir):
+    """A file goes with its thumbnail, and the other files stay."""
+    private_files.sync.save(_pdf(), "piece-abc.pdf")
+    private_files.sync.save(_pdf(), "piece-def.pdf")
     thumbnails.generate("piece-abc.pdf")
 
-    thumbnails.remove("piece-abc.pdf")
+    await thumbnails.delete_private_files(["piece-abc.pdf"])
 
-    assert not (private_storage_dir / "piece-abc.pdf.thumb.webp").exists()
-    assert (private_storage_dir / "piece-abc.pdf").exists()
+    assert files.stored(private_storage_dir) == ["piece-def.pdf"]
 
 
-def test_remove_tolerates_a_file_that_never_had_a_thumbnail(private_storage_dir):
-    private_files.save(_pdf(), "piece-abc.pdf")
+@pytest.mark.asyncio
+async def test_deleting_a_file_without_a_thumbnail(private_storage_dir):
+    """A file that never had a thumbnail is deleted all the same."""
+    private_files.sync.save(b"ID3", "piece-abc.mp3")
 
-    thumbnails.remove("piece-abc.pdf")
+    await thumbnails.delete_private_files(["piece-abc.mp3"])
 
-    assert (private_storage_dir / "piece-abc.pdf").exists()
+    assert files.stored(private_storage_dir) == []
 
 
 def test_thumbnail_url_is_none_for_a_kind_that_never_has_one():

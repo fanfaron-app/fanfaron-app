@@ -58,24 +58,24 @@ def _move(name: str) -> str:
     turns it into a line to look at rather than a stuck migration.
     """
     try:
-        size = public_files.size(name)
+        size = public_files.sync.size(name)
     except FileNotFoundError:
         # Already moved, or a thumbnail that was never drawn.
         return "skipped"
 
     try:
-        with public_files.open(name) as handle:
+        with public_files.sync.open(name) as handle:
             content = handle.read()
-        private_files.save(content, name)
+        private_files.sync.save(content, name)
         # Read the copy back before dropping the original: `save` returning is
         # not proof a bucket kept the bytes, and this is the only copy there is.
-        stored = private_files.size(name)
+        stored = private_files.sync.size(name)
     except BotoCoreError, ClientError:
         return "failed"
 
     if stored != size:
         return "mismatch"
-    public_files.delete(name)
+    public_files.sync.delete(name)
     return "moved"
 
 

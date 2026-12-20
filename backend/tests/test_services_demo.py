@@ -426,7 +426,7 @@ async def test_a_merged_account_keeps_one_demo(async_session, private_storage_di
     assert set(files.public) == _avatars(dropped)
     assert all((private_storage_dir / name).exists() for name in dropped.files.private)
     await async_session.commit()
-    files.delete()
+    await files.delete()
 
     assert await demo_of(async_session, initiator.id) == kept.fanfare
     assert await _made_up(async_session, dropped) == []

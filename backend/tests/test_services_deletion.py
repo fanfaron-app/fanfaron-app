@@ -328,10 +328,10 @@ async def _populate(session: AsyncSession, user: User, name: str) -> Band:
         ],
     )
     for stored in band.public_names:
-        public_files.save(b"stored bytes", stored)
+        public_files.sync.save(b"stored bytes", stored)
     for stored in band.private_names:
-        private_files.save(b"stored bytes", stored)
-        private_files.save(b"thumbnail bytes", thumbnail_name(stored))
+        private_files.sync.save(b"stored bytes", stored)
+        private_files.sync.save(b"thumbnail bytes", thumbnail_name(stored))
     return band
 
 
@@ -495,7 +495,7 @@ async def test_purge_fanfare_deletes_its_export_archives(
     fanfare = FanfareFactory()
     async_session.add(fanfare)
     await async_session.flush()
-    key = private_files.save(b"zip", "band-exports/x/archive.zip")
+    key = private_files.sync.save(b"zip", "band-exports/x/archive.zip")
     async_session.add(BandExport(fanfare_id=fanfare.id, filename=key))
     async_session.add(BandExport(fanfare_id=fanfare.id))
     await async_session.commit()

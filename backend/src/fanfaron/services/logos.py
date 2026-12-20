@@ -61,7 +61,7 @@ async def check_logo(file: UploadFile) -> CheckedLogo:
     return CheckedLogo(content, filetype.extension_for(content_type))
 
 
-def store_logo(fanfare: Fanfare, logo: CheckedLogo) -> str | None:
+async def store_logo(fanfare: Fanfare, logo: CheckedLogo) -> str | None:
     """Store a checked logo and point the band at it.
 
     Returns the key of the logo it replaces. The caller deletes that file once
@@ -70,7 +70,7 @@ def store_logo(fanfare: Fanfare, logo: CheckedLogo) -> str | None:
     """
     previous = fanfare.logo
     filename = f"logo-{fanfare.id}-{secrets.token_hex(4)}{logo.extension}"
-    fanfare.logo = public_files.save(logo.content, filename)
+    fanfare.logo = await public_files.save(logo.content, filename)
     return previous
 
 
@@ -95,25 +95,24 @@ async def card_image(fanfare: Fanfare) -> str | None:
         return None
     name = card_image_name(fanfare.logo)
     try:
-        public_files.size(name)
+        await public_files.size(name)
         return public_files.url(name)
     except FileNotFoundError:
         pass
     try:
-        with public_files.open(fanfare.logo) as stored:
-            content = stored.read()
+        content = await public_files.read(fanfare.logo)
         picture = await images.link_card(content, urlparse(settings.app_url).netloc)
     except OSError, ApiError, Image.DecompressionBombError:
         logger.warning("No card picture of the logo %s", fanfare.logo, exc_info=True)
         return None
-    public_files.save(picture, name)
+    await public_files.save(picture, name)
     return public_files.url(name)
 
 
-def delete_logo_files(logo: str | None) -> None:
+async def delete_logo_files(logo: str | None) -> None:
     """Delete a logo and the pictures made from it for link cards."""
     if not logo:
         return
-    public_files.delete(logo)
-    public_files.delete(card_image_name(logo))
-    public_files.delete(old_card_logo_name(logo))
+    await public_files.delete(logo)
+    await public_files.delete(card_image_name(logo))
+    await public_files.delete(old_card_logo_name(logo))

@@ -1355,11 +1355,11 @@ async def upload_logo(
     session: DbSession,
 ) -> FanfareLogoResponse:
     """Upload or replace the fanfare logo (board members only)."""
-    previous = store_logo(fanfare, await check_logo(file))
+    previous = await store_logo(fanfare, await check_logo(file))
     fanfare.updated_at = datetime.now(UTC)
     session.add(fanfare)
     await session.commit()
-    delete_logo_files(previous)
+    await delete_logo_files(previous)
 
     return FanfareLogoResponse(logo=_logo_url(fanfare))
 
@@ -1384,7 +1384,7 @@ async def delete_logo(
     fanfare.updated_at = datetime.now(UTC)
     session.add(fanfare)
     await session.commit()
-    delete_logo_files(previous)
+    await delete_logo_files(previous)
 
 
 # --- Events CRUD ---
@@ -2111,7 +2111,7 @@ async def update_event(
     session.add(event)
     await session.commit()
     await session.refresh(event)
-    delete_private_files(dropped_files)
+    await delete_private_files(dropped_files)
 
     if held_status is not None:
         topic, change_id = held_status
@@ -2190,7 +2190,7 @@ async def delete_event(
 
     # Files after the commit: an object left in a bucket costs storage, a row
     # pointing at a file that is already gone breaks a page.
-    delete_private_files([*attachments, *group_files])
+    await delete_private_files([*attachments, *group_files])
 
     # Before the band heard of it, only the musicians who answered present
     # know the event: they alone hear of its deletion.
@@ -2228,7 +2228,7 @@ async def _save_event_attachments(
     for offset, (original_name, data, ctype) in enumerate(prepared):
         ext = filetype.extension_for(ctype)
         filename = f"event-{event_id}-{secrets.token_hex(4)}{ext}"
-        private_files.save(data, filename)
+        await private_files.save(data, filename)
         schedule_thumbnail(filename, ctype)
         attachment = EventAttachment(
             event_id=event_id,
@@ -2349,7 +2349,7 @@ async def delete_event_attachment(
     filename = attachment.filename
     await session.delete(attachment)
     await session.commit()
-    delete_private_files([filename])
+    await delete_private_files([filename])
 
 
 @router.patch(

@@ -201,7 +201,7 @@ async def _save_attachments(
     for original_name, data, ctype in prepared:
         ext = filetype.extension_for(ctype)
         filename = f"announcement-{announcement_id}-{secrets.token_hex(4)}{ext}"
-        private_files.save(data, filename)
+        await private_files.save(data, filename)
         schedule_thumbnail(filename, ctype)
         attachment = AnnouncementAttachment(
             announcement_id=announcement_id,
@@ -529,7 +529,7 @@ async def update_announcement(
     announcement.updated_at = datetime.now(UTC)
     session.add(announcement)
     await session.commit()
-    delete_private_files(dropped_files)
+    await delete_private_files(dropped_files)
 
     result = await session.execute(
         _announcement_stmt(announcement.id).execution_options(populate_existing=True)
@@ -576,7 +576,7 @@ async def delete_announcement(
     files = [att.filename for att in announcement.attachments]
     await session.delete(announcement)
     await session.commit()
-    delete_private_files(files)
+    await delete_private_files(files)
 
 
 @router.post(

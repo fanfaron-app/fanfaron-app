@@ -32,7 +32,7 @@ SOURCES = (Part, PieceAttachment, EventAttachment, AnnouncementAttachment)
 def _has_thumbnail(filename: str) -> bool:
     """Whether this file's thumbnail is already stored."""
     try:
-        private_files.size(thumbnails.thumbnail_name(filename))
+        private_files.sync.size(thumbnails.thumbnail_name(filename))
     except FileNotFoundError:
         return False
     return True

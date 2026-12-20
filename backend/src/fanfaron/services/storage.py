@@ -7,6 +7,7 @@ backed by the local filesystem and served under ``/uploads``; in production
 they map to public and private S3 buckets on Garage.
 """
 
+import asyncio
 import io
 import logging
 import mimetypes
@@ -238,8 +239,10 @@ class _PrivateS3Storage(_SharedS3):
         return url
 
 
-class Storage:
-    """Uniform facade over a fastapi-storages backend.
+class SyncStorage:
+    """Blocking access to a store, over a fastapi-storages backend. For code
+    that already runs off the event loop: a worker job declared sync, or a
+    function run in a thread.
 
     Smooths over two backend quirks: ``save`` returns the stored key (not the
     absolute path that ``FileSystemStorage.write`` returns), and ``delete``
@@ -293,6 +296,41 @@ class Storage:
         """Open an object in binary mode."""
         handle: BinaryIO = self._backend.open(name)
         return handle
+
+    def read(self, name: str) -> bytes:
+        """The whole content of an object."""
+        with self.open(name) as handle:
+            return handle.read()
+
+
+class Storage:
+    """Access to a store from async code. Each transfer runs in a thread, so
+    it never holds the event loop while a file goes to or comes from the
+    bucket. ``sync`` is the blocking access, for code already off the loop."""
+
+    def __init__(self, backend: BaseStorage, *, local_url_prefix: str | None) -> None:
+        self.sync = SyncStorage(backend, local_url_prefix=local_url_prefix)
+
+    async def save(self, content: bytes, name: str) -> str:
+        """Store ``content`` under ``name`` and return the stored key."""
+        return await asyncio.to_thread(self.sync.save, content, name)
+
+    async def delete(self, name: str) -> None:
+        """Delete an object, ignoring a missing file and logging a failure."""
+        await asyncio.to_thread(self.sync.delete, name)
+
+    def url(self, name: str) -> str:
+        """Client-facing URL for a stored object. Signing it reaches no
+        server, so it needs no thread."""
+        return self.sync.url(name)
+
+    async def size(self, name: str) -> int:
+        """Object size in bytes."""
+        return await asyncio.to_thread(self.sync.size, name)
+
+    async def read(self, name: str) -> bytes:
+        """The whole content of an object."""
+        return await asyncio.to_thread(self.sync.read, name)
 
 
 def _build() -> tuple[Storage, Storage]:

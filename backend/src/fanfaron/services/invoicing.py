@@ -321,7 +321,7 @@ async def store_pdf(session: AsyncSession, invoice: Invoice) -> bool:
     if content is None:
         return False
 
-    invoice.pdf_key = private_files.save(
+    invoice.pdf_key = await private_files.save(
         content, f"invoice-{invoice.mollie_invoice_id}.pdf"
     )
     await session.commit()

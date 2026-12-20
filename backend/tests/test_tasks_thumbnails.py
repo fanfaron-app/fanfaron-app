@@ -16,7 +16,7 @@ def _pdf() -> bytes:
 
 
 def test_generate_thumbnail_impl_draws_the_thumbnail(private_storage_dir):
-    private_files.save(_pdf(), "piece-abc.pdf")
+    private_files.sync.save(_pdf(), "piece-abc.pdf")
 
     tasks.generate_thumbnail_impl("piece-abc.pdf")
 

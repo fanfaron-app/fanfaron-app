@@ -54,10 +54,10 @@ def storage_dirs(tmp_path, monkeypatch):
     public.mkdir()
     private.mkdir()
     monkeypatch.setattr(
-        storage_mod.public_files, "_backend", FileSystemStorage(path=str(public))
+        storage_mod.public_files.sync, "_backend", FileSystemStorage(path=str(public))
     )
     monkeypatch.setattr(
-        storage_mod.private_files, "_backend", FileSystemStorage(path=str(private))
+        storage_mod.private_files.sync, "_backend", FileSystemStorage(path=str(private))
     )
     return SimpleNamespace(public=public, private=private)
 

@@ -181,7 +181,7 @@ def _seed_part(
 ) -> None:
     """Store a placeholder PDF and add a Part row to the session."""
     content = _make_pdf(f"{title} - {label}")
-    filename = private_files.save(
+    filename = private_files.sync.save(
         content, f"piece-{piece_id}-{secrets.token_hex(4)}.pdf"
     )
     session.add(
@@ -230,7 +230,7 @@ def _seed_attachment(
 ) -> None:
     """Store a placeholder attachment and add a PieceAttachment row."""
     ext = Path(original_name).suffix.lower()
-    filename = private_files.save(
+    filename = private_files.sync.save(
         data, f"piece-{piece_id}-att-{secrets.token_hex(4)}{ext}"
     )
     session.add(
