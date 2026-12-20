@@ -405,6 +405,7 @@ async def health_ready(session: DbSession, redis: RedisConn) -> JSONResponse:
     try:
         await session.execute(text("SELECT 1"))
         await redis.ping()
-    except Exception:
+    # Any failure means "not ready", even one nobody foresaw.
+    except Exception:  # noqa: BLE001
         return JSONResponse({"status": "unavailable"}, status_code=503)
     return JSONResponse({"status": "ready"})
