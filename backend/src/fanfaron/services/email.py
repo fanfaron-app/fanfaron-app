@@ -105,7 +105,7 @@ def _save_preview(folder: Path, html: str) -> None:
     except OSError:
         logger.warning("Could not write the mail preview", exc_info=True)
         return
-    logger.info(f"[MOCK EMAIL] HTML version: {path}")
+    logger.info("[MOCK EMAIL] HTML version: %s", path)
 
 
 async def send_email(to: str, subject: str, body: str, html: str | None = None) -> bool:
@@ -121,7 +121,7 @@ async def send_email(to: str, subject: str, body: str, html: str | None = None) 
     # visibly (False, and the OTP surfaces an error) instead of answering
     # "code sent" for a message nobody sent.
     if settings.debug:
-        logger.info(f"[MOCK EMAIL] To {to}: {subject}\n{body}")
+        logger.info("[MOCK EMAIL] To %s: %s\n%s", to, subject, body)
         if html is not None and settings.mail_preview_dir is not None:
             _save_preview(settings.mail_preview_dir, html)
         return True
@@ -152,7 +152,7 @@ async def send_email(to: str, subject: str, body: str, html: str | None = None) 
         )
         return True
     except Exception:
-        logger.exception(f"Failed to send email to {to}")
+        logger.exception("Failed to send email to %s", to)
         return False
 
 

@@ -204,7 +204,7 @@ async def follow(session: AsyncSession, payment_id: UUID, now: datetime) -> None
             await _follow(own, payment_id, now)
         except Exception:
             await own.rollback()
-            logger.exception(f"Invoicing: failed for the payment {payment_id}")
+            logger.exception("Invoicing: failed for the payment %s", payment_id)
 
 
 async def _follow(session: AsyncSession, payment_id: UUID, now: datetime) -> None:
@@ -275,7 +275,7 @@ async def _issue(session: AsyncSession, payment: Payment, invoice: Invoice) -> N
     email = payer.email if payer and payer.email else None
     recipient = _recipient(profile, email or profile.email) if profile else None
     if profile is None or recipient is None:
-        logger.error(f"Invoicing: no complete billing profile for {payment.id}")
+        logger.error("Invoicing: no complete billing profile for %s", payment.id)
         return
 
     fanfare = await session.get(Fanfare, payment.fanfare_id)
@@ -343,7 +343,7 @@ async def run_invoicing(session: AsyncSession, now: datetime) -> None:
             await _follow(session, payment_id, now)
         except Exception:
             await session.rollback()
-            logger.exception(f"Invoicing: failed for the payment {payment_id}")
+            logger.exception("Invoicing: failed for the payment %s", payment_id)
 
     result = await session.execute(
         select(Invoice.id).where(
@@ -358,7 +358,7 @@ async def run_invoicing(session: AsyncSession, now: datetime) -> None:
             await store_pdf(session, invoice)
         except Exception:
             await session.rollback()
-            logger.exception(f"Invoicing: no PDF for the invoice {invoice_id}")
+            logger.exception("Invoicing: no PDF for the invoice %s", invoice_id)
 
 
 async def _archive_new(session: AsyncSession) -> None:
@@ -378,7 +378,7 @@ async def _archive_page(session: AsyncSession, page: list[MollieInvoice]) -> boo
             new = await _archive(session, remote) or new
         except Exception:
             await session.rollback()
-            logger.exception(f"Invoicing: could not record {remote.id}")
+            logger.exception("Invoicing: could not record %s", remote.id)
 
     return new
 

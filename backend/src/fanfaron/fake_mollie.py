@@ -121,7 +121,7 @@ class FakeMollie:
         try:
             self.data.update(json.loads(store.read_text()))
         except ValueError:
-            logger.warning(f"Fake Mollie starts empty: {store} is not valid JSON")
+            logger.warning("Fake Mollie starts empty: %s is not valid JSON", store)
 
     def save(self) -> None:
         """Write the data to the store, if any, all at once."""
@@ -158,7 +158,7 @@ class FakeMollie:
             async with httpx2.AsyncClient(transport=self.webhooks) as client:
                 await client.post(url, data={"id": payment_id}, timeout=10)
         except httpx2.HTTPError:
-            logger.warning(f"Fake Mollie could not reach the webhook {url}")
+            logger.warning("Fake Mollie could not reach the webhook %s", url)
 
 
 def create_app(

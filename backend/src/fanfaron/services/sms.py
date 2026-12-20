@@ -105,7 +105,7 @@ async def _send_via_ovh(to: str, message: str) -> bool:
 
     if response.status_code >= 400:
         logger.error(
-            f"OVH SMS API error {response.status_code} for {to}: {response.text}"
+            "OVH SMS API error %s for %s: %s", response.status_code, to, response.text
         )
         return False
 
@@ -122,7 +122,7 @@ async def send_sms(to: str, message: str, redis: Redis) -> bool:
     """
     check = await check_sms_allowed(redis, to)
     if not check.allowed:
-        logger.warning(f"SMS to {to} refused: {check.reason}")
+        logger.warning("SMS to %s refused: %s", to, check.reason)
         return False
 
     # Short of a letter with an accent, a message costs three times more.
@@ -137,13 +137,13 @@ async def send_sms(to: str, message: str, redis: Redis) -> bool:
     # nobody sent. `sms_enabled` is the deliberate switch, and site.yml refuses to
     # set it without the credentials.
     if settings.debug:
-        logger.info(f"[MOCK SMS] To {to}: {message}")
+        logger.info("[MOCK SMS] To %s: %s", to, message)
         return True
 
     try:
         return await _send_via_ovh(to, message)
     except Exception:
-        logger.exception(f"Failed to send SMS to {to}")
+        logger.exception("Failed to send SMS to %s", to)
         return False
 
 

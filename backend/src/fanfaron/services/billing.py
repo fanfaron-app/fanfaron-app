@@ -1144,7 +1144,7 @@ async def _revoke(
         )
     except MollieError:
         logger.exception(
-            f"Could not revoke the Mollie mandate {mandate.mollie_mandate_id}"
+            "Could not revoke the Mollie mandate %s", mandate.mollie_mandate_id
         )
 
 
@@ -1246,7 +1246,7 @@ async def _refund_extra(payment: Payment, reason: str, now: datetime) -> None:
             description=reason,
         )
     except MollieError:
-        logger.exception(f"Could not refund the extra payment {payment.id}")
+        logger.exception("Could not refund the extra payment %s", payment.id)
         return
 
     payment.refunded_at = now
@@ -1271,7 +1271,7 @@ async def _card_paid(
 
     mandate = await _card_mandate(session, payment, remote, now)
     if mandate is None:
-        logger.error(f"Payment {payment.id} was paid without giving a mandate")
+        logger.error("Payment %s was paid without giving a mandate", payment.id)
         return
 
     if running:
@@ -1999,7 +1999,7 @@ async def resume_for_band_restored(
     try:
         await resume(session, subscription, now)
     except BillingError as error:
-        logger.info(f"Subscription {subscription.id} not resumed: {error.detail}")
+        logger.info("Subscription %s not resumed: %s", subscription.id, error.detail)
 
 
 async def end_for_payer_deletion(
@@ -2307,7 +2307,7 @@ async def _charge_period(
             await session.commit()
 
         logger.warning(
-            f"Could not charge subscription {subscription_id}: {error.detail}"
+            "Could not charge subscription %s: %s", subscription_id, error.detail
         )
 
 
@@ -2396,8 +2396,9 @@ async def _never_received(
     else:
         # Offered months or a paid year moved the next payment in between.
         logger.error(
-            f"Period {payment.period_start} of subscription {subscription.id}"
-            " was never charged: charge it by hand"
+            "Period %s of subscription %s was never charged: charge it by hand",
+            payment.period_start,
+            subscription.id,
         )
 
 
@@ -2583,4 +2584,4 @@ async def _each(
             await step(session, row_id, now)
         except Exception:
             await session.rollback()
-            logger.exception(f"Billing job: {step.__name__} failed for {row_id}")
+            logger.exception("Billing job: %s failed for %s", step.__name__, row_id)

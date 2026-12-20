@@ -81,6 +81,7 @@ select = [
     "ANN",    # flake8-annotations: no function without types, as mypy strict
     "FAST",   # FastAPI: parameters declared with Annotated
     "ASYNC",  # flake8-async: no blocking call in an async function
+    "G004",   # no f-string in a log message: Sentry groups issues by message
 ]
 ignore = [
     "E501",   # line too long (handled by formatter)

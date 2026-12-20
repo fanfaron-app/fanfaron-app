@@ -540,7 +540,7 @@ async def _deliver(
             await _deliver_one(session, notice_id, now)
         except Exception:
             await session.rollback()
-            logger.exception(f"Billing notice {notice_id} failed")
+            logger.exception("Billing notice %s failed", notice_id)
 
 
 async def _deliver_one(session: AsyncSession, notice_id: UUID, now: datetime) -> None:
