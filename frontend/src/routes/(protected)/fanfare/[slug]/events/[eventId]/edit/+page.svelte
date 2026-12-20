@@ -29,6 +29,7 @@ import EventGroupField from '#lib/components/EventGroupField.svelte';
 import EventTypeField from '#lib/components/EventTypeField.svelte';
 import FieldSaveState from '#lib/components/FieldSaveState.svelte';
 import FileDropzone from '#lib/components/FileDropzone.svelte';
+import LoadFailure from '#lib/components/LoadFailure.svelte';
 import OrganizerChip from '#lib/components/OrganizerChip.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import PickerField from '#lib/components/PickerField.svelte';
@@ -52,7 +53,7 @@ import * as m from '#lib/paraglide/messages.js';
 import { refreshEventGroups } from '#lib/queries/event-groups.ts';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
 import { setlistsOptions } from '#lib/queries/setlists.ts';
-import { followUp, invalidateSection } from '#lib/query.ts';
+import { ApiError, apiQuery, followUp, invalidateSection } from '#lib/query.ts';
 import { badges } from '#lib/stores/badges.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { offline } from '#lib/stores/network.ts';
@@ -112,9 +113,6 @@ let confirmationStatus = $state('PENDING');
 let organizerIds: string[] = $state([]);
 // The festival, weekend or tour the event is part of. The board's alone.
 let groupId: string | null = $state(null);
-// Board members and this event's organizers; the latter reach this page but
-// stop short of naming their peers and of deleting the event.
-let canEdit = $state(false);
 // Same key as the members master, so the roster is fetched once per band and an
 // invite refreshes this picker too.
 const musiciansQuery = createQuery(() =>
@@ -154,10 +152,9 @@ let choosingSetlists = $state(false);
 // The band's setlists, for the sheet. Loaded with the page rather than when
 // the sheet opens: the sheet would open on an empty list. Same key as the
 // SetlistList master, so a setlist mutation refreshes both.
-const bandSetlists = createQuery(() => ({
-    ...setlistsOptions(page.params.slug as string),
-    enabled: canEdit,
-}));
+const bandSetlists = createQuery(() =>
+    setlistsOptions(page.params.slug as string),
+);
 
 /** Play: the setlist's first tune, straight in the full-screen reader. */
 function playHref(setlistId: string, pieceId: string): string {
@@ -180,9 +177,6 @@ const maxAttachmentSize = $derived(
     (data.fanfare as { max_attachment_size?: number }).max_attachment_size ??
         10_485_760,
 );
-
-let error = $state('');
-let loading = $state(true);
 
 // Event-lifecycle colours + glyphs mirror EventStatusDot (the source of truth):
 // night blue (tinted to confirm, solid confirmed) + neutral, never the
@@ -211,25 +205,47 @@ const confirmationButtons = $derived([
     },
 ]);
 
-async function loadEvent() {
-    const response = await apiFetch(
-        `/api/fanfare/${page.params.slug}/events/${page.params.eventId}`,
-    );
-    if (!response.ok) {
-        error = m.eventEdit_notFound();
+/** Whether the event is on its way, and why it did not come when it failed. */
+let loading = $state(true);
+let failure = $state<{ status?: number } | null>(null);
+
+/** Load the event from the server, never from a cache: saving a form filled
+ *  from an old copy would undo the changes made since. Board members and the
+ *  event's organizers reach the form; the latter stop short of naming their
+ *  peers and of deleting the event. */
+async function loadEvent(slug: string, eventId: string) {
+    loading = true;
+    failure = null;
+    // biome-ignore lint/suspicious/noExplicitAny: raw event detail payload
+    let result: any;
+    try {
+        result = await apiQuery(`/api/fanfare/${slug}/events/${eventId}`);
+    } catch (e) {
+        // Another event opened meanwhile.
+        if (eventId !== page.params.eventId) return;
+        const status = e instanceof ApiError ? e.status : undefined;
+        if (status === 403 || status === 404) {
+            goto(`/fanfare/${slug}/events`, { replace: true });
+            return;
+        }
+        failure = { status };
         loading = false;
         return;
     }
-    const result = await response.json();
-    canEdit = result.can_edit ?? false;
-    if (!canEdit) {
+    if (eventId !== page.params.eventId) return;
+    if (!result.can_edit) {
         // Nothing on this page would save: the API refuses every write on it.
         // replace so the back gesture doesn't land here again.
-        goto(`/fanfare/${page.params.slug}/events/${page.params.eventId}`, {
-            replace: true,
-        });
+        goto(`/fanfare/${slug}/events/${eventId}`, { replace: true });
         return;
     }
+    seed(result);
+    loading = false;
+}
+
+/** Fill the form from the event. */
+// biome-ignore lint/suspicious/noExplicitAny: raw event detail payload
+function seed(result: any) {
     const ev = result.event;
     name = ev.name ?? '';
     ({ start: startDate, end: endDate } = dateInputs(ev));
@@ -249,12 +265,7 @@ async function loadEvent() {
     attachments = result.attachments ?? [];
     saved = current();
     lastDiscrete = discreteState();
-    loading = false;
 }
-
-$effect(() => {
-    loadEvent();
-});
 
 /** The form's fields as the API names them, with the value each would send. */
 function current(): Record<string, unknown> {
@@ -355,6 +366,12 @@ function discreteState(): string {
 }
 
 let lastDiscrete = '';
+
+// Again when SvelteKit keeps this page to open another event.
+$effect(() => {
+    const { slug, eventId } = page.params;
+    untrack(() => loadEvent(slug as string, eventId as string));
+});
 
 /** Why the new group was not made, until another one is. */
 let groupError = $state<string | null>(null);
@@ -697,10 +714,10 @@ async function handleDelete(): Promise<string | undefined> {
 
 <PageHeader title={m.eventEdit_heading()} actions={headerActions} backHref={`/fanfare/${data.fanfare.slug}/events/${page.params.eventId}`} />
 
-{#if loading}
+{#if failure}
+	<LoadFailure retry={() => loadEvent(page.params.slug as string, page.params.eventId as string)} status={failure.status} />
+{:else if loading}
 	<SkeletonList count={1} lines={6} />
-{:else if error}
-	<p class="text-error-600-400" role="alert">{error}</p>
 {:else}
 	<!-- No Save button: each change is saved on its own (see AutoSaver). If the
 	     browser submits the form on Enter, that saves rather than reloads.
@@ -1005,108 +1022,102 @@ async function handleDelete(): Promise<string | undefined> {
 			</div>
 		</div>
 
-		{#if canEdit}
-			<div class="space-y-3">
-				<h3 class="font-semibold flex items-center gap-2"><Paperclip size={17} />{m.events_attachments()}</h3>
-				{#if attachments.length > 0}
-					<ul class="space-y-2" use:dragHandleZone={{ items: attachments, type: 'attachment', flipDurationMs: 150, dropTargetStyle: {}, zoneTabIndex: -1 }} use:verticalDragAxis onconsider={handleAttachmentConsider} onfinalize={handleAttachmentFinalize}>
-						{#each attachments as att (att.id)}
-							<li animate:flip={{ duration: 150 }} class="flex items-center gap-2 rounded-lg border border-surface-200-800 px-2 py-2">
-								<DragHandle name={att.original_name} />
-								<FileText size={18} class="shrink-0 text-surface-400" />
-								<span class="min-w-0 flex-1 truncate text-sm">{att.original_name}</span>
-								<button type="button" onclick={() => requestDeleteAttachment(att.id)} aria-label={m.common_delete()} class="shrink-0 rounded-md p-1.5 text-error-600-400 hover:bg-error-500/10 transition-colors"><X size={16} /></button>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-				{#if attachments.length < 10}
-					<!-- This one uploads on drop rather than on submit, so the
-					     progress belongs inside the frame rather than by the
-					     save button. -->
-					<FileDropzone
-						accept="image/*,audio/*,application/pdf"
-						maxFiles={10 - attachments.length}
-						maxFileSize={maxAttachmentSize}
-						imageMaxEdge={MAX_EDGE.attachment}
-						disabled={uploadMutation.isPending}
-						tracker={attachmentUpload}
-						onFiles={uploadAttachmentFiles}
-					/>
-				{/if}
-			</div>
-		{/if}
+		<div class="space-y-3">
+			<h3 class="font-semibold flex items-center gap-2"><Paperclip size={17} />{m.events_attachments()}</h3>
+			{#if attachments.length > 0}
+				<ul class="space-y-2" use:dragHandleZone={{ items: attachments, type: 'attachment', flipDurationMs: 150, dropTargetStyle: {}, zoneTabIndex: -1 }} use:verticalDragAxis onconsider={handleAttachmentConsider} onfinalize={handleAttachmentFinalize}>
+					{#each attachments as att (att.id)}
+						<li animate:flip={{ duration: 150 }} class="flex items-center gap-2 rounded-lg border border-surface-200-800 px-2 py-2">
+							<DragHandle name={att.original_name} />
+							<FileText size={18} class="shrink-0 text-surface-400" />
+							<span class="min-w-0 flex-1 truncate text-sm">{att.original_name}</span>
+							<button type="button" onclick={() => requestDeleteAttachment(att.id)} aria-label={m.common_delete()} class="shrink-0 rounded-md p-1.5 text-error-600-400 hover:bg-error-500/10 transition-colors"><X size={16} /></button>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			{#if attachments.length < 10}
+				<!-- This one uploads on drop rather than on submit, so the
+				     progress belongs inside the frame rather than by the
+				     save button. -->
+				<FileDropzone
+					accept="image/*,audio/*,application/pdf"
+					maxFiles={10 - attachments.length}
+					maxFileSize={maxAttachmentSize}
+					imageMaxEdge={MAX_EDGE.attachment}
+					disabled={uploadMutation.isPending}
+					tracker={attachmentUpload}
+					onFiles={uploadAttachmentFiles}
+				/>
+			{/if}
+		</div>
 
 		<!-- Last of the form, and the only block that leaves it: every row links
 		     out to the setlist. Organizers get it too — attaching a setlist is
 		     preparing the event, which is the job. Only the board reaches the
 		     delete block below. -->
-		{#if canEdit}
-			<div class="space-y-3">
-				<h3 class="font-semibold flex items-center gap-2"><ListMusic size={17} />{m.setlists_heading()}</h3>
-				{#snippet setlistCardBody(sl: AttachedSetlist)}
-					<a href="/fanfare/{data.fanfare.slug}/partitions/setlists/{sl.id}" class="flex min-w-0 flex-1 items-center gap-2">
-						<span class="size-8 shrink-0 rounded-md bg-primary-500/10 text-primary-800-200 flex items-center justify-center"><ListMusic size={16} /></span>
-						<span class="min-w-0">
-							<span class="block font-medium text-sm line-clamp-1">{sl.name}</span>
-							<span class="block text-xs text-surface-400">{m.setlists_tuneCount({ count: sl.tune_count })}</span>
-						</span>
-					</a>
-					{#if sl.first_piece_id}
-						<a href={playHref(sl.id, sl.first_piece_id)} aria-label={m.setlists_play()} class="shrink-0 rounded-md p-1.5 text-primary-800-200 hover:bg-primary-500/10 transition-colors"><Play size={16} /></a>
-					{/if}
-				{/snippet}
-				<ul class="space-y-3" use:dragHandleZone={{ items: setlists, type: 'setlist', flipDurationMs: 150, dropTargetStyle: {}, zoneTabIndex: -1 }} use:verticalDragAxis onconsider={handleSetlistConsider} onfinalize={handleSetlistFinalize}>
-					{#each setlists as sl (sl.id)}
-						<li animate:flip={{ duration: 150 }} class="flex items-center gap-2 rounded-lg border border-surface-200-800 px-2 py-2">
-							<DragHandle name={sl.name} />
-							{@render setlistCardBody(sl)}
-							<button type="button" onclick={() => detachSetlist(sl.id)} aria-label={m.setlists_remove()} class="shrink-0 rounded-md p-1.5 text-error-600-400 hover:bg-error-500/10 transition-colors"><X size={16} /></button>
-						</li>
-					{/each}
-				</ul>
-				<button type="button" onclick={chooseSetlists} class="btn preset-tonal w-full justify-center gap-2">
-					<ListPlus />{m.setlists_add()}
-				</button>
-			</div>
-		{/if}
+		<div class="space-y-3">
+			<h3 class="font-semibold flex items-center gap-2"><ListMusic size={17} />{m.setlists_heading()}</h3>
+			{#snippet setlistCardBody(sl: AttachedSetlist)}
+				<a href="/fanfare/{data.fanfare.slug}/partitions/setlists/{sl.id}" class="flex min-w-0 flex-1 items-center gap-2">
+					<span class="size-8 shrink-0 rounded-md bg-primary-500/10 text-primary-800-200 flex items-center justify-center"><ListMusic size={16} /></span>
+					<span class="min-w-0">
+						<span class="block font-medium text-sm line-clamp-1">{sl.name}</span>
+						<span class="block text-xs text-surface-400">{m.setlists_tuneCount({ count: sl.tune_count })}</span>
+					</span>
+				</a>
+				{#if sl.first_piece_id}
+					<a href={playHref(sl.id, sl.first_piece_id)} aria-label={m.setlists_play()} class="shrink-0 rounded-md p-1.5 text-primary-800-200 hover:bg-primary-500/10 transition-colors"><Play size={16} /></a>
+				{/if}
+			{/snippet}
+			<ul class="space-y-3" use:dragHandleZone={{ items: setlists, type: 'setlist', flipDurationMs: 150, dropTargetStyle: {}, zoneTabIndex: -1 }} use:verticalDragAxis onconsider={handleSetlistConsider} onfinalize={handleSetlistFinalize}>
+				{#each setlists as sl (sl.id)}
+					<li animate:flip={{ duration: 150 }} class="flex items-center gap-2 rounded-lg border border-surface-200-800 px-2 py-2">
+						<DragHandle name={sl.name} />
+						{@render setlistCardBody(sl)}
+						<button type="button" onclick={() => detachSetlist(sl.id)} aria-label={m.setlists_remove()} class="shrink-0 rounded-md p-1.5 text-error-600-400 hover:bg-error-500/10 transition-colors"><X size={16} /></button>
+					</li>
+				{/each}
+			</ul>
+			<button type="button" onclick={chooseSetlists} class="btn preset-tonal w-full justify-center gap-2">
+				<ListPlus />{m.setlists_add()}
+			</button>
+		</div>
 
 		</fieldset>
 	</form>
 {/if}
 
-{#if canEdit}
-	<PickerSheet
-		bind:open={choosingSetlists}
-		title={m.setlists_eventSheet()}
-		description={name}
-		loading={bandSetlists.isPending}
-		empty={m.setlists_noneToAdd()}
-		groups={[{ items: offeredSetlists }]}
-		value={chosenSetlistIds}
-		multiple
-		itemId={(sl) => sl.id}
-		itemLabel={(sl) => sl.name}
-		onpick={toggleSetlist}
-		retry={bandSetlists.isError && !bandSetlists.data ? () => bandSetlists.refetch() : undefined}
-	>
-		{#snippet item(sl)}
-			<span class="flex items-center gap-3">
-				<span class="size-8 shrink-0 rounded-md bg-primary-500/10 text-primary-800-200 flex items-center justify-center"><ListMusic size={16} /></span>
-				<span class="min-w-0">
-					<span class="flex items-center gap-1.5 text-sm font-medium"><span class="truncate {sl.is_active === false ? 'text-surface-500' : ''}">{sl.name}</span>{#if sl.is_active === false}<Archive size={13} class="shrink-0 text-surface-400" aria-hidden="true" /><span class="sr-only">{m.setlists_archivedBadge()}</span>{/if}</span>
-					<span class="block truncate text-xs text-surface-500">{m.setlists_tuneCount({ count: sl.tune_count })} · {m.setlists_eventCount({ count: sl.event_count })}</span>
-				</span>
+<PickerSheet
+	bind:open={choosingSetlists}
+	title={m.setlists_eventSheet()}
+	description={name}
+	loading={bandSetlists.isPending}
+	empty={m.setlists_noneToAdd()}
+	groups={[{ items: offeredSetlists }]}
+	value={chosenSetlistIds}
+	multiple
+	itemId={(sl) => sl.id}
+	itemLabel={(sl) => sl.name}
+	onpick={toggleSetlist}
+	retry={bandSetlists.isError && !bandSetlists.data ? () => bandSetlists.refetch() : undefined}
+>
+	{#snippet item(sl)}
+		<span class="flex items-center gap-3">
+			<span class="size-8 shrink-0 rounded-md bg-primary-500/10 text-primary-800-200 flex items-center justify-center"><ListMusic size={16} /></span>
+			<span class="min-w-0">
+				<span class="flex items-center gap-1.5 text-sm font-medium"><span class="truncate {sl.is_active === false ? 'text-surface-500' : ''}">{sl.name}</span>{#if sl.is_active === false}<Archive size={13} class="shrink-0 text-surface-400" aria-hidden="true" /><span class="sr-only">{m.setlists_archivedBadge()}</span>{/if}</span>
+				<span class="block truncate text-xs text-surface-500">{m.setlists_tuneCount({ count: sl.tune_count })} · {m.setlists_eventCount({ count: sl.event_count })}</span>
 			</span>
-		{/snippet}
-	</PickerSheet>
-	<ConfirmDialog
-		bind:open={showAttachmentDeleteDialog}
-		description={m.events_removeAttachmentConfirm()}
-		confirmLabel={m.common_delete()}
-		onConfirm={confirmDeleteAttachment}
-	/>
-{/if}
+		</span>
+	{/snippet}
+</PickerSheet>
+<ConfirmDialog
+	bind:open={showAttachmentDeleteDialog}
+	description={m.events_removeAttachmentConfirm()}
+	confirmLabel={m.common_delete()}
+	onConfirm={confirmDeleteAttachment}
+/>
 
 <!-- Deletion stays with the board: it is irreversible, and it takes the
      attendances, expenses and attachments down with it. -->

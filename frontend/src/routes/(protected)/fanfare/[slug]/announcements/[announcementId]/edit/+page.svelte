@@ -1,13 +1,14 @@
 <script lang="ts">
 import { Trash2, X } from '@lucide/svelte';
 import { createMutation } from '@tanstack/svelte-query';
+import { untrack } from 'svelte';
 import { flip } from 'svelte/animate';
 import { dragHandleZone } from 'svelte-dnd-action';
 import { verticalDragAxis } from '#lib/actions/verticalDragAxis.ts';
-import { apiFetch } from '#lib/api.ts';
 import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 import DragHandle from '#lib/components/DragHandle.svelte';
 import FileDropzone from '#lib/components/FileDropzone.svelte';
+import LoadFailure from '#lib/components/LoadFailure.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import RichTextArea from '#lib/components/RichTextArea.svelte';
 import SkeletonList from '#lib/components/SkeletonList.svelte';
@@ -20,6 +21,7 @@ import {
 } from '#lib/mutations/announcements.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { ApiError, apiQuery } from '#lib/query.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { toaster } from '#lib/toast.ts';
 import { totalSize } from '#lib/upload.ts';
@@ -39,7 +41,6 @@ let content = $state('');
 let items: Item[] = $state([]);
 let originalIds: string[] = [];
 let error = $state('');
-let loading = $state(true);
 
 const upload = new UploadTracker();
 
@@ -57,21 +58,15 @@ let pendingRemoveId: string | null = $state(null);
 
 let deleteDialogOpen = $state(false);
 
-// Nothing guards this route, so the action follows the same rule the detail
-// applies to Edit.
-const headerActions: HeaderAction[] = $derived(
-    page.data.musician.is_board
-        ? [
-              {
-                  icon: Trash2,
-                  label: m.announcements_delete(),
-                  onclick: () => {
-                      deleteDialogOpen = true;
-                  },
-              },
-          ]
-        : [],
-);
+const headerActions: HeaderAction[] = [
+    {
+        icon: Trash2,
+        label: m.announcements_delete(),
+        onclick: () => {
+            deleteDialogOpen = true;
+        },
+    },
+];
 
 // The delete starts from the header: a failure shows in its dialog rather
 // than under the form.
@@ -100,19 +95,45 @@ const maxFileSize = $derived(
     page.data.fanfare.max_attachment_size ?? 10_485_760,
 );
 
-async function loadAnnouncement() {
-    const response = await apiFetch(
-        `/api/fanfare/${page.params.slug}/announcements/${page.params.announcementId}`,
-    );
-    if (!response.ok) {
-        error = m.announcements_notFound();
+/** Whether the announcement is on its way, and why it did not come when it
+ *  failed. */
+let loading = $state(true);
+let failure = $state<{ status?: number } | null>(null);
+
+/** Load the announcement from the server, never from a cache: saving a form
+ *  filled from an old copy would undo the changes made since. */
+async function loadAnnouncement(slug: string, announcementId: string) {
+    loading = true;
+    failure = null;
+    // biome-ignore lint/suspicious/noExplicitAny: raw announcement payload
+    let announcement: any;
+    try {
+        announcement = await apiQuery(
+            `/api/fanfare/${slug}/announcements/${announcementId}`,
+        );
+    } catch (e) {
+        // Another announcement opened meanwhile.
+        if (announcementId !== page.params.announcementId) return;
+        const status = e instanceof ApiError ? e.status : undefined;
+        if (status === 403 || status === 404) {
+            goto(`/fanfare/${slug}/announcements`, { replace: true });
+            return;
+        }
+        failure = { status };
         loading = false;
         return;
     }
-    const data = await response.json();
-    title = data.title ?? '';
-    content = data.content;
-    const attachments = data.attachments ?? [];
+    if (announcementId !== page.params.announcementId) return;
+    seed(announcement);
+    loading = false;
+}
+
+/** Fill the form from the announcement. */
+// biome-ignore lint/suspicious/noExplicitAny: raw announcement payload
+function seed(announcement: any) {
+    title = announcement.title ?? '';
+    content = announcement.content;
+    const attachments = announcement.attachments ?? [];
     originalIds = attachments.map((a: { id: string }) => a.id);
     items = attachments.map(
         (a: { id: string; original_name: string }): Item => ({
@@ -121,11 +142,12 @@ async function loadAnnouncement() {
             name: a.original_name,
         }),
     );
-    loading = false;
 }
 
+// Again when SvelteKit keeps this page to open another announcement.
 $effect(() => {
-    loadAnnouncement();
+    const { slug, announcementId } = page.params;
+    untrack(() => loadAnnouncement(slug as string, announcementId as string));
 });
 
 function addFiles(newFiles: File[]) {
@@ -210,10 +232,10 @@ function handleSubmit(e: SubmitEvent) {
 
 <PageHeader title={m.announcements_editAnnouncement()} actions={headerActions} backHref={`/fanfare/${page.params.slug}/announcements/${page.params.announcementId}`} />
 
-{#if loading}
+{#if failure}
+	<LoadFailure retry={() => loadAnnouncement(page.params.slug as string, page.params.announcementId as string)} status={failure.status} />
+{:else if loading}
 	<SkeletonList count={1} lines={4} />
-{:else if error && !content}
-	<p class="text-error-600-400" role="alert">{error}</p>
 {:else}
 	<section class="space-y-4">
 		<form onsubmit={handleSubmit} class="space-y-4">
