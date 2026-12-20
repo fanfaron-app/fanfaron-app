@@ -314,6 +314,49 @@ Then(
     },
 );
 
+/** The amount field of one pending claim on a musician's page. */
+function claimReimburseField(page: Page, description: string): Locator {
+    return page.getByRole('button', {
+        // The name reads "Reimbursed · <category> · <title> <amount> · <share>".
+        name: new RegExp(`^Reimbursed · .*${description} `),
+    });
+}
+
+When(
+    'I set the amount to reimburse for {string} to nothing',
+    async ({ page }, description: string) => {
+        await claimReimburseField(page, description).click();
+        const sheet = page.getByRole('dialog', { name: 'To reimburse' });
+        await sheet.getByRole('radio', { name: '0', exact: true }).click();
+        await sheet.getByRole('button', { name: 'Apply', exact: true }).click();
+        await expect(sheet).toBeHidden();
+    },
+);
+
+When(
+    'I write the note to the musician {string}',
+    async ({ page }, note: string) => {
+        await page.getByLabel('Note to the musician').fill(note);
+    },
+);
+
+Then(
+    'the amount to reimburse for {string} reads {string}',
+    async ({ page }, description: string, share: string) => {
+        // The name ends with the share: the field itself hides it on a
+        // narrow page.
+        const field = claimReimburseField(page, description);
+        await expect(field).toHaveAccessibleName(new RegExp(` ${share}$`));
+    },
+);
+
+Then(
+    'the note to the musician reads {string}',
+    async ({ page }, note: string) => {
+        await expect(page.getByLabel('Note to the musician')).toHaveValue(note);
+    },
+);
+
 When(
     'I settle the open claim for nothing with the note {string}',
     async ({ page }, note: string) => {

@@ -50,6 +50,7 @@ interface Props {
         fanfare: { slug: string };
         musician: { is_board: boolean };
         claims: ExpenseItem[];
+        musicianId: string;
         musicianName: string;
     };
     preview?: boolean;
@@ -92,18 +93,19 @@ const noteId = $props.id();
 let note = $state('');
 let error = $state('');
 
-// svelte-ignore state_referenced_locally
-let claims: ExpenseItem[] = $state(data.claims);
-let amounts: Map<string, number> = $state(new Map());
+const claims = $derived(data.claims);
+/** The amounts the board changed, by claim, with what the claim said was
+ *  spent at the time. The others start from the claim's own. */
+let amounts: Map<string, { spent: number; cents: number }> = $state(new Map());
+// A fresh load of the same musician, as when the network comes back, keeps
+// what the board typed. Only another musician starts over.
+let shownMusician = '';
 $effect.pre(() => {
-    claims = data.claims;
+    if (data.musicianId === shownMusician) return;
+    shownMusician = data.musicianId;
     note = '';
     error = '';
-    amounts = new Map(
-        data.claims
-            .filter((c) => c.status === 'PENDING')
-            .map((c) => [c.id, startingAmount(c)]),
-    );
+    amounts = new Map();
 });
 
 const pending = $derived(claims.filter((c) => c.status === 'PENDING'));
@@ -112,7 +114,11 @@ const musicianName = $derived(data.musicianName);
 const requested = $derived(pending.reduce((sum, c) => sum + c.amount, 0));
 /** The amount to reimburse on a pending claim, as set so far. */
 function amountFor(claim: ExpenseItem): number {
-    return amounts.get(claim.id) ?? startingAmount(claim);
+    const set = amounts.get(claim.id);
+    // A claim whose amount changed since starts over: what was set may now
+    // be more than was spent.
+    if (set?.spent !== claim.amount) return startingAmount(claim);
+    return set.cents;
 }
 const total = $derived(pending.reduce((sum, c) => sum + amountFor(c), 0));
 
@@ -127,7 +133,7 @@ function fieldName(claim: ExpenseItem): string {
 
 /** Set the amount to reimburse on a claim. */
 function setAmount(claim: ExpenseItem, cents: number) {
-    amounts.set(claim.id, cents);
+    amounts.set(claim.id, { spent: claim.amount, cents });
     amounts = new Map(amounts);
 }
 

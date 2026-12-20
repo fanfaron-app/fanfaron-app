@@ -41,6 +41,21 @@ When('I go back online', async ({ page }) => {
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
 });
 
+// Waits until the app has reloaded the page: a check made earlier would pass
+// before the reload could undo anything on screen.
+When('the network drops and comes back', async ({ page }) => {
+    await page.context().setOffline(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    const reloaded = page.waitForResponse(
+        (r) => new URL(r.url()).pathname === `/api/fanfare/${fanfareSlug}`,
+    );
+    await page.context().setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await reloaded;
+    // The loads that follow are served from the cache, without a request.
+    await page.waitForLoadState('networkidle');
+});
+
 Given('the browser reports no network when it starts', async ({ page }) => {
     // Not `setOffline`: the point is a browser that *claims* to be offline while
     // requests actually work, which is what `navigator.onLine` does when it lags

@@ -133,6 +133,18 @@ Feature: Expense reimbursement
       Then I see the text "Gas"
       And I see the text "Toll"
 
+    @board
+    Scenario: What the board set is kept when the network comes back
+      Given "Regular Member" has a pending claim "Parking"
+      And I am logged in as a board member
+      And I navigate to the expenses page
+      When I open the musician "Regular Member"
+      And I set the amount to reimburse for "Parking" to nothing
+      And I write the note to the musician "Paid in cash"
+      And the network drops and comes back
+      Then the amount to reimburse for "Parking" reads "0%"
+      And the note to the musician reads "Paid in cash"
+
   Rule: The board browses claims by event
 
     @board
