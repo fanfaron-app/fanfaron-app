@@ -6675,6 +6675,254 @@
         }
       }
     },
+    "/api/fanfare/{slug}/musicians/me": {
+      "patch": {
+        "tags": [
+          "musicians"
+        ],
+        "summary": "Update own instrument",
+        "description": "Update the authenticated member's instrument in a fanfare.",
+        "operationId": "update_own_musician_api_fanfare__slug__musicians_me_patch",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelfUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicianResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid instrument"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not an active musician"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fanfare/{slug}/musicians/{musician_id}": {
+      "delete": {
+        "tags": [
+          "musicians"
+        ],
+        "summary": "Remove a musician from the band (board only)",
+        "description": "Take a musician off the band. Board only.\n\nThere was no way to do this: `left_at` was only ever written by someone\nabout themselves, and the best a board could manage was `role: GUEST` —\na guest still reads everything the band has. Sets `left_at` rather than\ndeleting the row, the person's answers and reimbursements pointing at it.",
+        "operationId": "remove_musician_api_fanfare__slug__musicians__musician_id__delete",
+        "parameters": [
+          {
+            "name": "musician_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Musician Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid target"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a board member"
+          },
+          "404": {
+            "description": "Musician not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "musicians"
+        ],
+        "summary": "Update a musician",
+        "description": "Update a musician's role or instrument.\n\nBoard, for a musician not on it, invites them onto it instead: their role\nstays until they accept, and the answer shows the invitation. In a demo\nband, whose musicians are made up, the seat is given at once. A musician\nwho becomes a guest loses the invitation they had.",
+        "operationId": "update_musician_api_fanfare__slug__musicians__musician_id__patch",
+        "parameters": [
+          {
+            "name": "musician_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Musician Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MusicianUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicianResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid update"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a board member"
+          },
+          "404": {
+            "description": "Musician not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/fanfare/{slug}/musicians/invite": {
       "post": {
         "tags": [
@@ -7251,254 +7499,6 @@
           },
           "400": {
             "description": "Musician is not pending"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "403": {
-            "description": "Not a board member"
-          },
-          "404": {
-            "description": "Musician not found"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/fanfare/{slug}/musicians/me": {
-      "patch": {
-        "tags": [
-          "musicians"
-        ],
-        "summary": "Update own instrument",
-        "description": "Update the authenticated member's instrument in a fanfare.",
-        "operationId": "update_own_musician_api_fanfare__slug__musicians_me_patch",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Slug"
-            }
-          },
-          {
-            "name": "__Host-session_id",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "  Host-Session Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SelfUpdateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MusicianResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid instrument"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "403": {
-            "description": "Not an active musician"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/fanfare/{slug}/musicians/{musician_id}": {
-      "delete": {
-        "tags": [
-          "musicians"
-        ],
-        "summary": "Remove a musician from the band (board only)",
-        "description": "Take a musician off the band. Board only.\n\nThere was no way to do this: `left_at` was only ever written by someone\nabout themselves, and the best a board could manage was `role: GUEST` —\na guest still reads everything the band has. Sets `left_at` rather than\ndeleting the row, the person's answers and reimbursements pointing at it.",
-        "operationId": "remove_musician_api_fanfare__slug__musicians__musician_id__delete",
-        "parameters": [
-          {
-            "name": "musician_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Musician Id"
-            }
-          },
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Slug"
-            }
-          },
-          {
-            "name": "__Host-session_id",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "  Host-Session Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SuccessResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid target"
-          },
-          "401": {
-            "description": "Not authenticated"
-          },
-          "403": {
-            "description": "Not a board member"
-          },
-          "404": {
-            "description": "Musician not found"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "musicians"
-        ],
-        "summary": "Update a musician",
-        "description": "Update a musician's role or instrument.\n\nBoard, for a musician not on it, invites them onto it instead: their role\nstays until they accept, and the answer shows the invitation. In a demo\nband, whose musicians are made up, the seat is given at once. A musician\nwho becomes a guest loses the invitation they had.",
-        "operationId": "update_musician_api_fanfare__slug__musicians__musician_id__patch",
-        "parameters": [
-          {
-            "name": "musician_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Musician Id"
-            }
-          },
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Slug"
-            }
-          },
-          {
-            "name": "__Host-session_id",
-            "in": "cookie",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "  Host-Session Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/MusicianUpdateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MusicianResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid update"
           },
           "401": {
             "description": "Not authenticated"
@@ -17943,7 +17943,7 @@
           "invited_by_name"
         ],
         "title": "MusicianResponse",
-        "description": "A member of the band, as `_serialize_musician` sends it.\n\nThe contact fields are what this reader is allowed to see rather than what\nthe account holds, which is why they are all optional."
+        "description": "A member of the band, as `serialize_musician` sends it.\n\nThe contact fields are what this reader is allowed to see rather than what\nthe account holds, which is why they are all optional."
       },
       "MusicianRole": {
         "type": "string",

@@ -312,6 +312,7 @@ async def async_session(db_session_maker):
 HELD_ROUTERS = (
     "announcements",
     "band",
+    "band_invitations",
     "events",
     "expenses",
     "musicians",

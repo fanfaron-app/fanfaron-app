@@ -23,6 +23,7 @@ from fanfaron.routers import (
     announcements_router,
     auth_router,
     band_export_router,
+    band_invitations_router,
     billing_prices_router,
     billing_router,
     billing_webhook_router,
@@ -339,6 +340,7 @@ app.include_router(instruments_router)
 app.include_router(invitations_router)
 app.include_router(link_preview_router)
 app.include_router(musicians_router)
+app.include_router(band_invitations_router)
 app.include_router(announcements_router)
 app.include_router(expense_categories_router)
 app.include_router(expenses_router)

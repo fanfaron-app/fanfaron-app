@@ -4,6 +4,7 @@ from fanfaron.routers.announcements import router as announcements_router
 from fanfaron.routers.auth import router as auth_router
 from fanfaron.routers.band import router as fanfare_band_router
 from fanfaron.routers.band_export import router as band_export_router
+from fanfaron.routers.band_invitations import router as band_invitations_router
 from fanfaron.routers.billing import prices_router as billing_prices_router
 from fanfaron.routers.billing import router as billing_router
 from fanfaron.routers.billing import webhook_router as billing_webhook_router
@@ -37,6 +38,7 @@ __all__ = [
     "aggregate_router",
     "auth_router",
     "band_export_router",
+    "band_invitations_router",
     "billing_prices_router",
     "billing_router",
     "billing_webhook_router",

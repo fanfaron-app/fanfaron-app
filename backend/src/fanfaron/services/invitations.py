@@ -12,9 +12,10 @@ from zoneinfo import ZoneInfo
 
 from fastapi import status
 from redis.asyncio import Redis
-from sqlalchemy import update
+from sqlalchemy import exists, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased, selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 from sqlmodel import col, select
 
@@ -698,3 +699,85 @@ async def _answer(
         )
     for field, value in values.items():
         set_committed_value(invitation, field, value)
+
+
+async def pending_band_invitations(
+    session: AsyncSession, fanfare_id: UUID
+) -> list[Invitation]:
+    """The band's invitations into it waiting for an answer, the oldest first.
+    The members invited onto the board are already on the roster."""
+    result = await session.execute(
+        select(Invitation)
+        .where(
+            Invitation.fanfare_id == fanfare_id,
+            Invitation.kind == InvitationKind.BAND,
+            col(Invitation.resolved_at).is_(None),
+            col(Invitation.expires_at) > datetime.now(UTC),
+        )
+        .options(selectinload(Invitation.invited_by))
+        .order_by(col(Invitation.created_at))
+    )
+    return list(result.scalars().all())
+
+
+async def pending_board_invitations(
+    session: AsyncSession, fanfare_id: UUID, musician_id: UUID | None = None
+) -> dict[UUID, Invitation]:
+    """The invitations onto the board waiting for an answer, by member. Only
+    the given member's, when one is given."""
+    stmt = (
+        select(Invitation)
+        .where(
+            Invitation.fanfare_id == fanfare_id,
+            Invitation.kind == InvitationKind.BOARD,
+            col(Invitation.resolved_at).is_(None),
+            col(Invitation.expires_at) > datetime.now(UTC),
+        )
+        .options(selectinload(Invitation.invited_by))
+    )
+    if musician_id is not None:
+        stmt = stmt.where(Invitation.musician_id == musician_id)
+    result = await session.execute(stmt)
+    return {
+        i.musician_id: i for i in result.scalars().all() if i.musician_id is not None
+    }
+
+
+async def lapsed_band_invitations(
+    session: AsyncSession, fanfare_id: UUID
+) -> list[Invitation]:
+    """The band's invitations that lapsed lately, the oldest first. One whose
+    person, or identifier, was invited again since, or whose person is in the
+    band now, is left out."""
+    now = datetime.now(UTC)
+    later = aliased(Invitation)
+    result = await session.execute(
+        select(Invitation)
+        .where(
+            Invitation.fanfare_id == fanfare_id,
+            Invitation.kind == InvitationKind.BAND,
+            or_(
+                col(Invitation.outcome) == InvitationOutcome.EXPIRED,
+                col(Invitation.resolved_at).is_(None),
+            ),
+            col(Invitation.expires_at) <= now,
+            col(Invitation.expires_at) > now - EXPIRED_SHOWN,
+            col(Invitation.identifier).is_not(None),
+            ~exists().where(
+                col(later.fanfare_id) == col(Invitation.fanfare_id),
+                or_(
+                    col(later.user_id) == col(Invitation.user_id),
+                    col(later.identifier) == col(Invitation.identifier),
+                ),
+                col(later.created_at) > col(Invitation.created_at),
+            ),
+            ~exists().where(
+                col(Musician.fanfare_id) == col(Invitation.fanfare_id),
+                col(Musician.user_id) == col(Invitation.user_id),
+                col(Musician.left_at).is_(None),
+            ),
+        )
+        .options(selectinload(Invitation.invited_by))
+        .order_by(col(Invitation.created_at))
+    )
+    return list(result.scalars().all())
