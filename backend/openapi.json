@@ -4967,7 +4967,7 @@
           "events"
         ],
         "summary": "Set attendance",
-        "description": "Set or update attendance for the current musician (upsert).",
+        "description": "Set or update attendance for the current musician (upsert).\nNOT_ANSWERED removes the answer.",
         "operationId": "set_attendance_api_fanfare__slug__events__event_id__attendance_put",
         "parameters": [
           {
@@ -5022,7 +5022,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AttendanceWriteResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AttendanceWriteResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AttendanceClearedResponse"
+                    }
+                  ],
+                  "title": "Response Set Attendance Api Fanfare  Slug  Events  Event Id  Attendance Put"
                 }
               }
             }

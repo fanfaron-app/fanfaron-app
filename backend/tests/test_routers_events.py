@@ -1785,6 +1785,76 @@ async def test_set_attendance_create(
 
 
 @pytest.mark.asyncio
+async def test_set_attendance_not_answered_deletes(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A member who takes back their answer has no answer left, as when the
+    board clears it: the event counts as unanswered again."""
+    fanfare, user, musician = await _setup_member(
+        async_session, fake_redis, test_client
+    )
+    event = EventFactory(
+        fanfare_id=fanfare.id,
+        name="Event",
+        start_date=datetime.now(UTC) + timedelta(days=7),
+    )
+    async_session.add(event)
+    await async_session.commit()
+    attendance = AttendanceFactory(
+        event_id=event.id, musician_id=musician.id, status=AttendanceStatus.PRESENT
+    )
+    async_session.add(attendance)
+    await async_session.commit()
+
+    response = await test_client.put(
+        f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
+        json={"status": "NOT_ANSWERED"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "musician_id": str(musician.id),
+        "status": "NOT_ANSWERED",
+    }
+    result = await async_session.execute(
+        select(Attendance).where(
+            Attendance.event_id == event.id, Attendance.musician_id == musician.id
+        )
+    )
+    assert result.scalar_one_or_none() is None
+    badges = await test_client.get("/api/auth/badge-counts")
+    assert badges.json()[fanfare.slug]["unanswered_events"] == 1
+
+
+@pytest.mark.asyncio
+async def test_set_attendance_not_answered_without_answer(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Taking back an answer never given stores nothing."""
+    fanfare, user, musician = await _setup_member(
+        async_session, fake_redis, test_client
+    )
+    event = EventFactory(
+        fanfare_id=fanfare.id,
+        name="Event",
+        start_date=datetime.now(UTC) + timedelta(days=7),
+    )
+    async_session.add(event)
+    await async_session.commit()
+
+    response = await test_client.put(
+        f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
+        json={"status": "NOT_ANSWERED"},
+    )
+
+    assert response.status_code == 200
+    result = await async_session.execute(
+        select(Attendance).where(Attendance.event_id == event.id)
+    )
+    assert result.scalar_one_or_none() is None
+
+
+@pytest.mark.asyncio
 async def test_set_attendance_update(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):

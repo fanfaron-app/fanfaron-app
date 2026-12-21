@@ -1261,6 +1261,25 @@ def _write_answer(
     return attendance
 
 
+async def _clear_answer(
+    session: DbSession,
+    fanfare: Fanfare,
+    attendance: Attendance | None,
+    event_id: UUID,
+    musician_id: UUID,
+) -> AttendanceClearedResponse:
+    """Remove an answer and commit. No row is kept for NOT_ANSWERED: a row
+    counts as an answer."""
+    if attendance is not None:
+        await session.delete(attendance)
+    await session.commit()
+    if attendance is not None:
+        _schedule_event_check(fanfare, event_id)
+    return AttendanceClearedResponse(
+        musician_id=musician_id, status=AttendanceStatus.NOT_ANSWERED
+    )
+
+
 def _written(attendance: Attendance) -> AttendanceWriteResponse:
     """The answer as it was saved."""
     return AttendanceWriteResponse(
@@ -1301,22 +1320,25 @@ async def set_attendance(
     fanfare: BandFanfare,
     musician: BandMusician,
     session: DbSession,
-) -> AttendanceWriteResponse:
-    """Set or update attendance for the current musician (upsert)."""
+) -> AttendanceWriteResponse | AttendanceClearedResponse:
+    """Set or update attendance for the current musician (upsert).
+    NOT_ANSWERED removes the answer."""
     await get_or_404(
         session,
         select(Event).where(Event.id == event_id, Event.fanfare_id == fanfare.id),
         "Event",
     )
 
-    await check_line_up_instrument(session, fanfare.id, body.alternate_instrument_id)
-
     attendance = await _answer_of(session, event_id, musician.id)
-    attendance = _write_answer(session, attendance, event_id, musician.id, body)
-
     # Their own answer is news to nobody: it closes any announcement of a
     # board edit still waiting.
     await close_board_notice(session, event_id, musician.id)
+
+    if body.status == AttendanceStatus.NOT_ANSWERED:
+        return await _clear_answer(session, fanfare, attendance, event_id, musician.id)
+
+    await check_line_up_instrument(session, fanfare.id, body.alternate_instrument_id)
+    attendance = _write_answer(session, attendance, event_id, musician.id, body)
 
     await session.commit()
     await session.refresh(attendance)
@@ -1395,19 +1417,13 @@ async def set_board_attendance(
             session, event_id, musician_id, body.status, attendance
         )
 
-    # NOT_ANSWERED means "remove the response"
     if body.status == AttendanceStatus.NOT_ANSWERED:
-        if attendance:
-            await session.delete(attendance)
-        await session.commit()
-        if attendance:
-            _schedule_event_check(fanfare, event_id)
+        cleared = await _clear_answer(
+            session, fanfare, attendance, event_id, musician_id
+        )
         if change_id:
             _schedule_answer_notice(event_id, musician_id, change_id, user.id)
-        return AttendanceClearedResponse(
-            musician_id=musician_id,
-            status=AttendanceStatus.NOT_ANSWERED,
-        )
+        return cleared
 
     await check_line_up_instrument(session, fanfare.id, body.alternate_instrument_id)
 
