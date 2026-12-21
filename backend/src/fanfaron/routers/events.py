@@ -3,12 +3,11 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated
 from uuid import UUID, uuid7
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, UploadFile, status
 from fastapi.responses import Response
 from pydantic import Field, model_validator
-from sqlalchemy import ColumnElement, and_, delete, func, or_, tuple_, update
+from sqlalchemy import ColumnElement, and_, delete, func, or_, tuple_
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import selectinload
@@ -32,7 +31,6 @@ from fanfaron.models import (
     EventOrganizer,
     EventSetlist,
     EventType,
-    Expense,
     Fanfare,
     HeldTopic,
     Instrument,
@@ -92,6 +90,7 @@ from fanfaron.services.event_dates import (
     past_list_clause,
     upcoming_list_clause,
 )
+from fanfaron.services.event_deletion import delete_event_rows
 from fanfaron.services.event_groups import (
     band_group,
     drop_empty_groups,
@@ -99,8 +98,8 @@ from fanfaron.services.event_groups import (
     may_put_in_group,
     may_take_out_of_group,
 )
-from fanfaron.services.event_mentions import event_mention, mention_args
-from fanfaron.services.held_notifications import hold, hold_change, release
+from fanfaron.services.event_mentions import mention_args
+from fanfaron.services.held_notifications import hold, hold_change
 from fanfaron.services.instruments import check_line_up_instrument
 from fanfaron.services.logos import check_logo, delete_logo_files, store_logo
 from fanfaron.services.notifications import recipient_locale
@@ -2151,37 +2150,29 @@ async def delete_event(
         "Event",
     )
 
-    attachments = [att.filename for att in event.attachments]
-
     # Collect IDs before deletion for notification
     present_musician_ids = [
         a.musician_id for a in event.attendances if a.status == AttendanceStatus.PRESENT
     ]
-    mention = event_mention(event)
     told = mention_args(event)
     ended = event.has_ended()
 
-    # The claims outlive the event, so the money paid back stays in the
-    # accounts. The database unlinks them; they keep the event's day.
-    await session.execute(
-        update(Expense)
-        .where(col(Expense.event_id) == event.id)
-        .values(spent_on=mention.day(ZoneInfo(settings.default_user_timezone)))
-    )
-    await session.delete(event)
-    group_files = await drop_empty_groups(session, [event.group_id])
-    unannounced = await release(session, HeldTopic.EVENT_CREATED, event.id)
+    deleted = await delete_event_rows(session, event)
     await session.commit()
 
     # Files after the commit: an object left in a bucket costs storage, a row
     # pointing at a file that is already gone breaks a page.
-    await delete_private_files([*attachments, *group_files])
+    await delete_private_files(deleted.files)
 
     # Before the band heard of it, only the musicians who answered present
     # know the event: they alone hear of its deletion.
     if not ended:
         await send_event_deleted(
-            fanfare.id, present_musician_ids, told, user.id, board=not unannounced
+            fanfare.id,
+            present_musician_ids,
+            told,
+            user.id,
+            board=not deleted.unannounced,
         )
 
 
