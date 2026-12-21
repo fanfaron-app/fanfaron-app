@@ -42,7 +42,7 @@ from fanfaron.routers.dependencies import (
     DbSession,
     IdentifiedUser,
 )
-from fanfaron.routers.events import (
+from fanfaron.routers.event_schemas import (
     THROUGH_DESCRIPTION,
     ConflictResponse,
     EventRowResponse,

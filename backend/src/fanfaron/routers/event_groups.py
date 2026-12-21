@@ -39,7 +39,7 @@ from fanfaron.routers.dependencies import (
     RequestModel,
     require_feature,
 )
-from fanfaron.routers.events import (
+from fanfaron.routers.event_schemas import (
     EventAttachmentReorderRequest,
     EventAttachmentsResponse,
     EventGroupRefResponse,
