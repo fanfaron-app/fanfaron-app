@@ -10,8 +10,10 @@ musician). An event's status goes through the held notifications.
 """
 
 from datetime import UTC, datetime
-from uuid import UUID
+from uuid import UUID, uuid7
 
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, delete, select
@@ -35,6 +37,74 @@ from fanfaron.services.notifications import (
     notify_board_attendance_set,
 )
 from fanfaron.services.playability import is_complete, load_playability_status
+
+
+async def _note_board_answer(
+    session: AsyncSession,
+    event_id: UUID,
+    musician_id: UUID,
+    before: Attendance | None,
+) -> UUID:
+    """Record a board edit to someone's answer, for the check that announces it.
+
+    The first edit of a burst keeps the answer from before it. Each edit stamps
+    a new change id, so only the check queued by the last one acts. One upsert,
+    so two edits arriving together cannot both open a notice.
+    """
+    change_id = uuid7()
+    now = datetime.now(UTC)
+    insert = (
+        postgresql_insert
+        if session.get_bind().dialect.name == "postgresql"
+        else sqlite_insert
+    )
+    await session.execute(
+        insert(AttendanceNotice)
+        .values(
+            event_id=event_id,
+            musician_id=musician_id,
+            status_before=before.status if before else AttendanceStatus.NOT_ANSWERED,
+            instrument_before=before.alternate_instrument_id if before else None,
+            change_id=change_id,
+            created_at=now,
+            updated_at=now,
+        )
+        .on_conflict_do_update(
+            index_elements=["event_id", "musician_id"],
+            set_={"change_id": change_id, "updated_at": now},
+        )
+    )
+    return change_id
+
+
+async def close_board_notice(
+    session: AsyncSession, event_id: UUID, musician_id: UUID
+) -> None:
+    """Drop the announcement of a board edit the musician has answered over."""
+    await session.execute(
+        delete(AttendanceNotice).where(
+            col(AttendanceNotice.event_id) == event_id,
+            col(AttendanceNotice.musician_id) == musician_id,
+        )
+    )
+
+
+async def note_board_edit(
+    session: AsyncSession,
+    event_id: UUID,
+    musician_id: UUID,
+    status: AttendanceStatus,
+    before: Attendance | None,
+) -> UUID | None:
+    """Record a board edit to someone else's answer, unless nothing will announce it.
+
+    Clearing an answer is announced only when an edit before it is still waiting.
+    """
+    if status == AttendanceStatus.NOT_ANSWERED and not await session.get(
+        AttendanceNotice, (event_id, musician_id)
+    ):
+        return None
+    return await _note_board_answer(session, event_id, musician_id, before)
 
 
 async def _load_organizers(session: AsyncSession, event: Event) -> list[Musician]:

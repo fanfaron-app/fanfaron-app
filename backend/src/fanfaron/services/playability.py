@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
-from fanfaron.models import Attendance, AttendanceStatus, Event, Pupitre
+from fanfaron.models import Attendance, AttendanceStatus, Event, Instrument, Pupitre
 from fanfaron.schemas import DocModel
 from fanfaron.services.event_dates import upcoming_clause
 
@@ -109,19 +109,21 @@ def _status(result: PlayabilityResponse | None) -> str | None:
     return result.status if result else None
 
 
-async def _load_pupitres(session: AsyncSession, fanfare_id: UUID) -> list[Pupitre]:
-    """Return a band's desks with their instrument."""
+async def load_pupitres(session: AsyncSession, fanfare_id: UUID) -> list[Pupitre]:
+    """Return a band's desks with their instrument, in the order of the line-up."""
     result = await session.execute(
         select(Pupitre)
+        .join(Instrument, col(Pupitre.instrument_id) == col(Instrument.id))
         .where(col(Pupitre.fanfare_id) == fanfare_id)
         .options(selectinload(Pupitre.instrument))
+        .order_by(col(Instrument.position))
     )
     return list(result.scalars().all())
 
 
 async def load_playability_status(session: AsyncSession, event: Event) -> str | None:
     """Aggregate playability status for an event ("playable"/"uncertain"/"not_playable")."""
-    pupitres = await _load_pupitres(session, event.fanfare_id)
+    pupitres = await load_pupitres(session, event.fanfare_id)
     att_result = await session.execute(
         select(Attendance)
         .where(col(Attendance.event_id) == event.id)
@@ -144,7 +146,7 @@ class LineUp:
     async def states(self, session: AsyncSession) -> dict[UUID, bool]:
         """Return whether each event is complete with the band's desks as they
         are now, and the answers as they were loaded."""
-        pupitres = await _load_pupitres(session, self.fanfare_id)
+        pupitres = await load_pupitres(session, self.fanfare_id)
         return {
             event.id: is_complete(
                 _status(compute_playability(pupitres, self.attendances[event.id]))

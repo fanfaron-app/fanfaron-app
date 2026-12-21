@@ -230,3 +230,26 @@ def alternate_kind(
     if attendance.alternate_instrument_id == primary_instrument_id:
         return None
     return attendance.alternate_instrument.kind
+
+
+async def neighbour_ids(
+    session: AsyncSession, fanfare_id: UUID, event: Event
+) -> tuple[UUID | None, UUID | None]:
+    """The events just before and just after `event` in the band's agenda.
+    Cancelled events are left out."""
+    sort_key = tuple_(col(Event.start_date), col(Event.id))
+    here = (event.start_date, event.id)
+    agenda = select(Event.id).where(
+        Event.fanfare_id == fanfare_id, Event.confirmation_status != "CANCELLED"
+    )
+    previous = await session.scalar(
+        agenda.where(sort_key < here)
+        .order_by(col(Event.start_date).desc(), col(Event.id).desc())
+        .limit(1)
+    )
+    following = await session.scalar(
+        agenda.where(sort_key > here)
+        .order_by(col(Event.start_date).asc(), col(Event.id).asc())
+        .limit(1)
+    )
+    return previous, following

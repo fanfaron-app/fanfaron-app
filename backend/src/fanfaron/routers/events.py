@@ -1,12 +1,10 @@
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
-from uuid import UUID, uuid7
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, UploadFile, status
 from fastapi.responses import Response
 from sqlalchemy import and_, delete, func, or_
-from sqlalchemy.dialects.postgresql import insert as postgresql_insert
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
@@ -15,7 +13,6 @@ from fanfaron.database import get_or_404
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Attendance,
-    AttendanceNotice,
     AttendanceStatus,
     ConfirmationStatus,
     Event,
@@ -28,7 +25,6 @@ from fanfaron.models import (
     HeldTopic,
     Instrument,
     Musician,
-    Pupitre,
     Setlist,
     SetlistItem,
     User,
@@ -101,12 +97,14 @@ from fanfaron.services.event_listing import (
     alternate_kind,
     answer_status,
     in_period,
+    neighbour_ids,
     parse_event_types,
     parse_statuses,
     reaching_limit,
     whole_groups,
 )
 from fanfaron.services.event_mentions import mention_args
+from fanfaron.services.event_notifications import close_board_notice, note_board_edit
 from fanfaron.services.held_notifications import hold, hold_change
 from fanfaron.services.instruments import check_line_up_instrument
 from fanfaron.services.notifications import recipient_locale
@@ -115,6 +113,7 @@ from fanfaron.services.playability import (
     compute_playability,
     is_complete,
     load_playability_status,
+    load_pupitres,
 )
 from fanfaron.services.roster import band_access_clauses, on_roster_clauses
 from fanfaron.services.storage import logo_url
@@ -202,74 +201,6 @@ async def _check_group_move(
             code=ErrorCode.FORBIDDEN,
             detail="Not allowed to change this event's group",
         )
-
-
-async def _note_board_answer(
-    session: DbSession,
-    event_id: UUID,
-    musician_id: UUID,
-    before: Attendance | None,
-) -> UUID:
-    """Record a board edit to someone's answer, for the check that announces it.
-
-    The first edit of a burst keeps the answer from before it. Each edit stamps
-    a new change id, so only the check queued by the last one acts. One upsert,
-    so two edits arriving together cannot both open a notice.
-    """
-    change_id = uuid7()
-    now = datetime.now(UTC)
-    insert = (
-        postgresql_insert
-        if session.get_bind().dialect.name == "postgresql"
-        else sqlite_insert
-    )
-    await session.execute(
-        insert(AttendanceNotice)
-        .values(
-            event_id=event_id,
-            musician_id=musician_id,
-            status_before=before.status if before else AttendanceStatus.NOT_ANSWERED,
-            instrument_before=before.alternate_instrument_id if before else None,
-            change_id=change_id,
-            created_at=now,
-            updated_at=now,
-        )
-        .on_conflict_do_update(
-            index_elements=["event_id", "musician_id"],
-            set_={"change_id": change_id, "updated_at": now},
-        )
-    )
-    return change_id
-
-
-async def _close_board_notice(
-    session: DbSession, event_id: UUID, musician_id: UUID
-) -> None:
-    """Drop the announcement of a board edit the musician has answered over."""
-    await session.execute(
-        delete(AttendanceNotice).where(
-            col(AttendanceNotice.event_id) == event_id,
-            col(AttendanceNotice.musician_id) == musician_id,
-        )
-    )
-
-
-async def _note_board_edit(
-    session: DbSession,
-    event_id: UUID,
-    musician_id: UUID,
-    body: AttendanceRequest,
-    before: Attendance | None,
-) -> UUID | None:
-    """Record a board edit to someone else's answer, unless nothing will announce it.
-
-    Clearing an answer is announced only when an edit before it is still waiting.
-    """
-    if body.status == AttendanceStatus.NOT_ANSWERED and not await session.get(
-        AttendanceNotice, (event_id, musician_id)
-    ):
-        return None
-    return await _note_board_answer(session, event_id, musician_id, before)
 
 
 def _schedule_event_check(fanfare: Fanfare, event_id: UUID) -> None:
@@ -730,6 +661,127 @@ async def get_attendance_matrix(
     )
 
 
+async def _event_answers(session: DbSession, event_id: UUID) -> list[Attendance]:
+    """The answers to an event, with who gave them and on which instrument."""
+    result = await session.execute(
+        select(Attendance)
+        .where(Attendance.event_id == event_id)
+        .options(
+            selectinload(Attendance.musician).selectinload(Musician.user),
+            selectinload(Attendance.musician).selectinload(Musician.primary_instrument),
+            selectinload(Attendance.alternate_instrument),
+        )
+    )
+    return list(result.scalars().all())
+
+
+async def _line_up(session: DbSession, fanfare_id: UUID) -> list[Musician]:
+    """The band's line-up, by name. Guests are not on it."""
+    result = await session.execute(
+        select(Musician)
+        .join(User, col(Musician.user_id) == col(User.id))
+        .where(Musician.fanfare_id == fanfare_id, *on_roster_clauses())
+        .options(
+            selectinload(Musician.user),
+            selectinload(Musician.primary_instrument),
+        )
+        .order_by(func.unaccent(User.name))
+    )
+    return list(result.scalars().all())
+
+
+def _attendance_row(
+    member: Musician | None,
+    attendance: Attendance | None,
+    *,
+    musician_id: UUID,
+    off_roster: bool,
+    viewer: Musician,
+    viewer_user_id: UUID,
+    can_edit: bool,
+) -> AttendanceResponse:
+    """One line of an event's answers. A member without an answer reads as not
+    answered. Someone off the line-up has left the band if they are not a
+    guest."""
+    email, phone, avatar = (
+        visible_identity(
+            member, viewer_is_board=viewer.is_board, viewer_user_id=viewer_user_id
+        )
+        if member is not None
+        else (None, None, None)
+    )
+    primary = member.primary_instrument if member is not None else None
+    alternate = attendance.alternate_instrument if attendance is not None else None
+    return AttendanceResponse(
+        musician_id=musician_id,
+        musician_name=visible_name(member),
+        avatar=avatar,
+        email=email,
+        phone=phone,
+        instrument_id=(
+            attendance.alternate_instrument_id
+            if attendance is not None and attendance.alternate_instrument_id
+            else (member.primary_instrument_id if member is not None else None)
+        ),
+        instrument_kind=(
+            alternate.kind
+            if alternate is not None
+            else (primary.kind if primary is not None else None)
+        ),
+        status=(
+            attendance.status
+            if attendance is not None
+            else AttendanceStatus.NOT_ANSWERED
+        ),
+        comment=attendance.comment if attendance is not None else None,
+        has_left=off_roster and (member is None or member.left_at is not None),
+        off_roster=off_roster,
+        diet=visible_diet(member, viewer_may_organize=can_edit),
+    )
+
+
+def _attendance_rows(
+    line_up: list[Musician],
+    attendances: list[Attendance],
+    *,
+    viewer: Musician,
+    viewer_user_id: UUID,
+    can_edit: bool,
+) -> list[AttendanceResponse]:
+    """An event's answers: the whole line-up, answered or not, then the people
+    off the line-up who answered. These are guests brought in for this event,
+    and members who left after answering. Only guests stay editable by the
+    board, hence the two flags."""
+    by_musician = {a.musician_id: a for a in attendances}
+    on_line_up = {m.id for m in line_up}
+    rows = [
+        _attendance_row(
+            m,
+            by_musician.get(m.id),
+            musician_id=m.id,
+            off_roster=False,
+            viewer=viewer,
+            viewer_user_id=viewer_user_id,
+            can_edit=can_edit,
+        )
+        for m in line_up
+    ]
+    rows += [
+        _attendance_row(
+            a.musician,
+            a,
+            musician_id=a.musician_id,
+            off_roster=True,
+            viewer=viewer,
+            viewer_user_id=viewer_user_id,
+            can_edit=can_edit,
+        )
+        for a in attendances
+        if a.musician_id not in on_line_up
+    ]
+    return rows
+
+
 @router.get(
     "/events/{event_id}",
     summary="Get event detail",
@@ -771,187 +823,22 @@ async def get_event(
     # attendance rows are built, since it gates the diet on each of them too.
     can_edit = await can_edit_event(event.id, musician, session)
 
-    # Load attendances with musician and user info
-    att_result = await session.execute(
-        select(Attendance)
-        .where(Attendance.event_id == event.id)
-        .options(
-            selectinload(Attendance.musician).selectinload(Musician.user),
-            selectinload(Attendance.musician).selectinload(Musician.primary_instrument),
-            selectinload(Attendance.alternate_instrument),
-        )
+    attendances = await _event_answers(session, event.id)
+    attendance_items = _attendance_rows(
+        await _line_up(session, fanfare.id),
+        attendances,
+        viewer=musician,
+        viewer_user_id=user.id,
+        can_edit=can_edit,
     )
-    attendances = list(att_result.scalars().all())
-
-    # Load the line-up so non-respondents are listed too. Guests are not on it:
-    # they only show up below, once they have an answer.
-    all_musicians_result = await session.execute(
-        select(Musician)
-        .join(User, col(Musician.user_id) == col(User.id))
-        .where(
-            Musician.fanfare_id == fanfare.id,
-            *on_roster_clauses(),
-        )
-        .options(
-            selectinload(Musician.user),
-            selectinload(Musician.primary_instrument),
-        )
-        .order_by(func.unaccent(User.name))
+    # Skipped entirely when the band turned playability off, so the query
+    # isn't paid for either.
+    pupitres = (
+        await load_pupitres(session, fanfare.id)
+        if feature_available(fanfare, "playability")
+        else []
     )
-    all_musicians = all_musicians_result.scalars().all()
-    roster_musician_ids = {m.id for m in all_musicians}
-
-    # Build attendance map keyed by musician_id
-    att_by_musician: dict[UUID, Attendance] = {a.musician_id: a for a in attendances}
-
-    # Build response including all active musicians
-    attendance_items: list[AttendanceResponse] = []
-    for m in all_musicians:
-        musician_email, musician_phone, avatar = visible_identity(
-            m, viewer_is_board=musician.is_board, viewer_user_id=user.id
-        )
-
-        att = att_by_musician.get(m.id)
-        if att:
-            attendance_items.append(
-                AttendanceResponse(
-                    musician_id=m.id,
-                    musician_name=visible_name(m),
-                    avatar=avatar,
-                    email=musician_email,
-                    phone=musician_phone,
-                    instrument_id=(
-                        att.alternate_instrument_id
-                        if att.alternate_instrument_id
-                        else m.primary_instrument_id
-                    ),
-                    instrument_kind=(
-                        att.alternate_instrument.kind
-                        if att.alternate_instrument
-                        else (
-                            m.primary_instrument.kind if m.primary_instrument else None
-                        )
-                    ),
-                    status=att.status,
-                    comment=att.comment,
-                    has_left=False,
-                    off_roster=False,
-                    diet=visible_diet(m, viewer_may_organize=can_edit),
-                )
-            )
-        else:
-            attendance_items.append(
-                AttendanceResponse(
-                    musician_id=m.id,
-                    musician_name=visible_name(m),
-                    avatar=avatar,
-                    email=musician_email,
-                    phone=musician_phone,
-                    instrument_id=m.primary_instrument_id,
-                    instrument_kind=(
-                        m.primary_instrument.kind if m.primary_instrument else None
-                    ),
-                    status=AttendanceStatus.NOT_ANSWERED,
-                    comment=None,
-                    has_left=False,
-                    off_roster=False,
-                    diet=visible_diet(m, viewer_may_organize=can_edit),
-                )
-            )
-
-    # Add the off-line-up musicians who have an answer: guests brought in for
-    # this event, and members who left after answering. Only the former stay
-    # editable by the board, hence the two flags.
-    for att in attendances:
-        if att.musician_id not in roster_musician_ids:
-            m = att.musician
-            left = m.left_at is not None if m else True
-            musician_name = visible_name(m)
-            instrument_kind = (
-                att.alternate_instrument.kind
-                if att.alternate_instrument
-                else (m.primary_instrument.kind if m and m.primary_instrument else None)
-            )
-            instrument_id = (
-                att.alternate_instrument_id
-                if att.alternate_instrument_id
-                else (
-                    m.primary_instrument_id if m and m.primary_instrument_id else None
-                )
-            )
-            off_email, off_phone, off_avatar = (
-                visible_identity(
-                    m, viewer_is_board=musician.is_board, viewer_user_id=user.id
-                )
-                if m is not None
-                else (None, None, None)
-            )
-            attendance_items.append(
-                AttendanceResponse(
-                    musician_id=att.musician_id,
-                    musician_name=musician_name,
-                    avatar=off_avatar,
-                    email=off_email,
-                    phone=off_phone,
-                    instrument_id=instrument_id,
-                    instrument_kind=instrument_kind,
-                    status=att.status,
-                    comment=att.comment,
-                    has_left=left,
-                    off_roster=True,
-                    diet=visible_diet(m, viewer_may_organize=can_edit),
-                )
-            )
-
-    # Load pupitres for playability calculation (skipped entirely when the band
-    # turned playability off, so the query isn't paid for either)
-    pupitres: list[Pupitre] = []
-    if feature_available(fanfare, "playability"):
-        pupitre_result = await session.execute(
-            select(Pupitre)
-            .join(Instrument, col(Pupitre.instrument_id) == col(Instrument.id))
-            .where(Pupitre.fanfare_id == fanfare.id)
-            .options(selectinload(Pupitre.instrument))
-            .order_by(col(Instrument.position))
-        )
-        pupitres = list(pupitre_result.scalars().all())
-
-    # Find previous and next events for navigation (chronological order)
-    prev_result = await session.execute(
-        select(Event.id)
-        .where(
-            Event.fanfare_id == fanfare.id,
-            Event.confirmation_status != "CANCELLED",
-            or_(
-                col(Event.start_date) < event.start_date,
-                and_(
-                    col(Event.start_date) == event.start_date,
-                    col(Event.id) < event.id,
-                ),
-            ),
-        )
-        .order_by(col(Event.start_date).desc(), col(Event.id).desc())
-        .limit(1)
-    )
-    previous_event_id = prev_result.scalar_one_or_none()
-
-    next_result = await session.execute(
-        select(Event.id)
-        .where(
-            Event.fanfare_id == fanfare.id,
-            Event.confirmation_status != "CANCELLED",
-            or_(
-                col(Event.start_date) > event.start_date,
-                and_(
-                    col(Event.start_date) == event.start_date,
-                    col(Event.id) > event.id,
-                ),
-            ),
-        )
-        .order_by(col(Event.start_date).asc(), col(Event.id).asc())
-        .limit(1)
-    )
-    next_event_id = next_result.scalar_one_or_none()
+    previous_event_id, next_event_id = await neighbour_ids(session, fanfare.id, event)
 
     conflicts_map = await _detect_conflicts(user.id, fanfare, [event], session)
 
@@ -1385,7 +1272,7 @@ async def set_attendance(
 
     # Their own answer is news to nobody: it closes any announcement of a
     # board edit still waiting.
-    await _close_board_notice(session, event_id, musician.id)
+    await close_board_notice(session, event_id, musician.id)
 
     await session.commit()
     await session.refresh(attendance)
@@ -1471,10 +1358,10 @@ async def set_board_attendance(
     # to nobody, so it closes any announcement still waiting.
     change_id: UUID | None = None
     if musician_id == current_musician.id:
-        await _close_board_notice(session, event_id, musician_id)
+        await close_board_notice(session, event_id, musician_id)
     else:
-        change_id = await _note_board_edit(
-            session, event_id, musician_id, body, attendance
+        change_id = await note_board_edit(
+            session, event_id, musician_id, body.status, attendance
         )
 
     # NOT_ANSWERED means "remove the response"
