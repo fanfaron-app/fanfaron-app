@@ -1,10 +1,9 @@
 import pytest
 from sqlalchemy import inspect
 
-from fanfaron.admin import BackofficeView, ClientVersionAdmin, UserAdmin
+from fanfaron.admin import ClientVersionAdmin, UserAdmin
 from fanfaron.admin_labels import COLUMN_LABELS
-
-VIEWS = BackofficeView.__subclasses__()
+from tests.test_admin_forms import VIEWS
 
 
 def _attributes(view):

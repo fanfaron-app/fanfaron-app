@@ -18,9 +18,11 @@ from fanfaron.team_time import PARIS
 
 
 def _views(base=BackofficeView):
-    """Every backoffice view, including the subclasses of a view."""
+    """Every backoffice view, including the subclasses of a view. A base with
+    no model of its own is not a view."""
     for view in base.__subclasses__():
-        yield view
+        if hasattr(view, "model"):
+            yield view
         yield from _views(view)
 
 

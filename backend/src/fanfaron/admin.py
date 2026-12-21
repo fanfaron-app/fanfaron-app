@@ -1,10 +1,10 @@
 import re
 import secrets
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -32,6 +32,7 @@ from sqlalchemy.orm import (
     Session,
     selectinload,
 )
+from sqlalchemy.orm.interfaces import ORMOption
 from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 from starlette.datastructures import FormData
@@ -115,6 +116,7 @@ from fanfaron.services.billing import (
     GRACE,
     PriceError,
     announce_price,
+    end_for_band_deletion,
     overview,
     price_list,
     remove_price,
@@ -131,7 +133,9 @@ from fanfaron.services.cover import (
     offer_without_end,
     revoke,
 )
+from fanfaron.services.deletion import purge_fanfare
 from fanfaron.services.email import Mail, send_mail
+from fanfaron.services.event_deletion import delete_event_rows
 from fanfaron.services.identifier import InvalidIdentifierError, normalize_identifier
 from fanfaron.services.mail_samples import SAMPLES
 from fanfaron.services.notification_kinds import (
@@ -150,6 +154,7 @@ from fanfaron.services.storage_quota import (
     band_storage,
     storage_overview,
 )
+from fanfaron.services.thumbnails import delete_private_files
 from fanfaron.team_time import PARIS
 
 TEMPLATES_DIR = Path(__file__).parent / "admin_templates"
@@ -345,6 +350,28 @@ class BackofficeView(ModelView, metaclass=_BackofficeViewMeta):
         return loads
 
 
+class FileOwnerView(BackofficeView):
+    """A list whose rows own stored files. Deleting a row deletes its files
+    too, once the deletion is committed. A row that is itself a file owns it."""
+
+    # What delete_rows reads, loaded with the row.
+    delete_options: ClassVar[Sequence[ORMOption]] = ()
+
+    async def delete_rows(self, session: AsyncSession, row: Any) -> list[str]:
+        """Delete the row, without committing. Returns its private files."""
+        await session.delete(row)
+        return [row.filename]
+
+    async def delete_model(self, _request: Request, pk: Any) -> None:
+        """Delete the row, then its files once that is committed. A row
+        pointing at a file already gone breaks a page."""
+        async with self.session_maker() as session:
+            row = await session.get(self.model, UUID(pk), options=self.delete_options)
+            files = await self.delete_rows(session, row)
+            await session.commit()
+        await delete_private_files(files)
+
+
 # The relations a form offers are searched as one types. A plain select would
 # load the whole table, and its labels cannot load what they show: sqladmin
 # runs a bare `select(model)` for it (see backend/UPSTREAM.md). Forms offer only
@@ -397,7 +424,8 @@ class UserAdmin(BackofficeView, model=User):
     can_create = True
     can_edit = True
     form_edit_rules = own_columns(User)
-    can_delete = True
+    # Closing an account in the app keeps the bands' announcements and claims.
+    can_delete = False
     can_view_details = True
     name = lazy_gettext("User")
     name_plural = lazy_gettext("Users")
@@ -512,6 +540,15 @@ class FanfareAdmin(BackofficeView, model=Fanfare):
             storage = await band_storage(session, fanfare)
         return {"storage": storage, "file_size": file_size, "percent": percent}
 
+    async def delete_model(self, _request: Request, pk: Any) -> None:
+        """Purge the band as its scheduled deletion does: its rows, its files,
+        its logo and the second band of a demo. Its subscription ends first, as
+        when the board asks for the deletion."""
+        async with self.session_maker() as session:
+            fanfare = await session.get_one(Fanfare, UUID(pk))
+            await end_for_band_deletion(session, fanfare, datetime.now(UTC))
+            await purge_fanfare(session, fanfare)
+
 
 class MusicianAdmin(BackofficeView, model=Musician):
     column_list = [
@@ -542,7 +579,8 @@ class MusicianAdmin(BackofficeView, model=Musician):
     can_create = True
     can_edit = True
     form_edit_rules = own_columns(Musician)
-    can_delete = True
+    # Leaving a band in the app keeps the musician's announcements and claims.
+    can_delete = False
     can_view_details = True
     name = lazy_gettext("Musician")
     name_plural = lazy_gettext("Musicians")
@@ -639,7 +677,7 @@ def _event_date(model: Event, attribute: str) -> str:
     return day_and_time(moment)
 
 
-class EventAdmin(BackofficeView, model=Event):
+class EventAdmin(FileOwnerView, model=Event):
     column_list = [
         Event.id,
         Event.name,
@@ -697,6 +735,13 @@ class EventAdmin(BackofficeView, model=Event):
         for key in ("start_date", "end_date"):
             if data.get(key) is not None:
                 data[key] = datetime.combine(data[key].date(), time(), UTC)
+
+    delete_options = (selectinload(Event.attachments), selectinload(Event.group))
+
+    async def delete_rows(self, session: AsyncSession, row: Any) -> list[str]:
+        """Delete the event as the app does, without its notices. Returns its
+        files and those of the group it empties."""
+        return (await delete_event_rows(session, row)).files
 
 
 class AttendanceAdmin(BackofficeView, model=Attendance):
@@ -799,7 +844,7 @@ class ClientVersionAdmin(BackofficeView, model=ClientVersion):
     category = lazy_gettext("App")
 
 
-class ExpenseAdmin(BackofficeView, model=Expense):
+class ExpenseAdmin(FileOwnerView, model=Expense):
     column_list = [
         Expense.id,
         Expense.amount,
@@ -831,9 +876,15 @@ class ExpenseAdmin(BackofficeView, model=Expense):
     name_plural = lazy_gettext("Expenses")
     icon = "fa-solid fa-receipt"
     category = lazy_gettext("Expenses")
+    delete_options = (selectinload(Expense.attachments),)
+
+    async def delete_rows(self, session: AsyncSession, row: Any) -> list[str]:
+        """Delete the row, without committing. Returns its attachments."""
+        await session.delete(row)
+        return [attachment.filename for attachment in row.attachments]
 
 
-class ExpenseAttachmentAdmin(BackofficeView, model=ExpenseAttachment):
+class ExpenseAttachmentAdmin(FileOwnerView, model=ExpenseAttachment):
     column_list = [
         ExpenseAttachment.id,
         ExpenseAttachment.original_name,
@@ -856,7 +907,7 @@ class ExpenseAttachmentAdmin(BackofficeView, model=ExpenseAttachment):
     category = lazy_gettext("Expenses")
 
 
-class AnnouncementAdmin(BackofficeView, model=Announcement):
+class AnnouncementAdmin(FileOwnerView, model=Announcement):
     column_list = [
         Announcement.id,
         Announcement.title,
@@ -888,9 +939,15 @@ class AnnouncementAdmin(BackofficeView, model=Announcement):
     name_plural = lazy_gettext("Announcements")
     icon = "fa-solid fa-bullhorn"
     category = lazy_gettext("Announcements")
+    delete_options = (selectinload(Announcement.attachments),)
+
+    async def delete_rows(self, session: AsyncSession, row: Any) -> list[str]:
+        """Delete the row, without committing. Returns its attachments."""
+        await session.delete(row)
+        return [attachment.filename for attachment in row.attachments]
 
 
-class AnnouncementAttachmentAdmin(BackofficeView, model=AnnouncementAttachment):
+class AnnouncementAttachmentAdmin(FileOwnerView, model=AnnouncementAttachment):
     column_list = [
         AnnouncementAttachment.id,
         AnnouncementAttachment.original_name,
@@ -913,7 +970,7 @@ class AnnouncementAttachmentAdmin(BackofficeView, model=AnnouncementAttachment):
     category = lazy_gettext("Announcements")
 
 
-class EventAttachmentAdmin(BackofficeView, model=EventAttachment):
+class EventAttachmentAdmin(FileOwnerView, model=EventAttachment):
     column_list = [
         EventAttachment.id,
         EventAttachment.original_name,
@@ -936,7 +993,7 @@ class EventAttachmentAdmin(BackofficeView, model=EventAttachment):
     category = lazy_gettext("Agenda")
 
 
-class EventGroupAttachmentAdmin(BackofficeView, model=EventGroupAttachment):
+class EventGroupAttachmentAdmin(FileOwnerView, model=EventGroupAttachment):
     column_list = [
         EventGroupAttachment.id,
         EventGroupAttachment.original_name,
