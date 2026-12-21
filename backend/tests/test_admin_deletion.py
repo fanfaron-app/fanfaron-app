@@ -217,3 +217,12 @@ async def test_people_cannot_be_deleted_in_the_backoffice(
         musicians = (await session.execute(select(Musician))).all()
     assert response.status_code == 403
     assert len(musicians) == 1
+
+
+async def test_the_groups_are_listed(backoffice, band):
+    """The backoffice lists the event groups with their band."""
+    async with backoffice as client:
+        response = await client.get("/admin/event-group/list")
+
+    assert "Tour" in response.text
+    assert band["fanfare"].name in response.text
