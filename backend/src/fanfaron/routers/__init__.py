@@ -2,6 +2,7 @@ from fanfaron.routers.activity import router as activity_router
 from fanfaron.routers.aggregate import router as aggregate_router
 from fanfaron.routers.announcements import router as announcements_router
 from fanfaron.routers.auth import router as auth_router
+from fanfaron.routers.band import router as fanfare_band_router
 from fanfaron.routers.band_export import router as band_export_router
 from fanfaron.routers.billing import prices_router as billing_prices_router
 from fanfaron.routers.billing import router as billing_router
@@ -11,7 +12,6 @@ from fanfaron.routers.calendar import router as calendar_router
 from fanfaron.routers.client_errors import router as client_errors_router
 from fanfaron.routers.demo import router as demo_router
 from fanfaron.routers.event_groups import router as event_groups_router
-from fanfaron.routers.events import band_router as fanfare_band_router
 from fanfaron.routers.events import router as events_router
 from fanfaron.routers.expense_categories import router as expense_categories_router
 from fanfaron.routers.expenses import router as expenses_router

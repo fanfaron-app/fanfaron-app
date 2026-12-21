@@ -311,6 +311,7 @@ async def async_session(db_session_maker):
 # The routers that hold notifications back until a change settles.
 HELD_ROUTERS = (
     "announcements",
+    "band",
     "events",
     "expenses",
     "musicians",

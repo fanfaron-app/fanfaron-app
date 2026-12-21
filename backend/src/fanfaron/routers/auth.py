@@ -25,6 +25,9 @@ from fanfaron.models import (
     User,
     feature_flags,
 )
+from fanfaron.routers.band import (
+    FeatureFlagsResponse,
+)
 from fanfaron.routers.dependencies import (
     ClientIP,
     CurrentUser,
@@ -34,9 +37,6 @@ from fanfaron.routers.dependencies import (
     client_ip,
     extract_session_id,
     get_redis,
-)
-from fanfaron.routers.events import (
-    FeatureFlagsResponse,
 )
 from fanfaron.schemas import DocModel
 from fanfaron.services.bands import may_create_bands
