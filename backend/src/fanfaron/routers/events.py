@@ -1220,6 +1220,72 @@ async def export_event_ics(
 # --- Attendance ---
 
 
+async def _answer_of(
+    session: DbSession, event_id: UUID, musician_id: UUID
+) -> Attendance | None:
+    """A musician's answer to an event, if they gave one."""
+    result = await session.execute(
+        select(Attendance).where(
+            Attendance.event_id == event_id,
+            Attendance.musician_id == musician_id,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+def _write_answer(
+    session: DbSession,
+    attendance: Attendance | None,
+    event_id: UUID,
+    musician_id: UUID,
+    body: AttendanceRequest,
+) -> Attendance:
+    """Set an answer, or create it. The instrument and the comment change only
+    when the request carries them."""
+    if attendance is None:
+        attendance = Attendance(
+            event_id=event_id,
+            musician_id=musician_id,
+            status=body.status,
+            alternate_instrument_id=body.alternate_instrument_id,
+            comment=body.comment,
+        )
+        session.add(attendance)
+        return attendance
+    attendance.status = body.status
+    if "alternate_instrument_id" in body.model_fields_set:
+        attendance.alternate_instrument_id = body.alternate_instrument_id
+    if "comment" in body.model_fields_set:
+        attendance.comment = body.comment
+    attendance.updated_at = datetime.now(UTC)
+    return attendance
+
+
+def _written(attendance: Attendance) -> AttendanceWriteResponse:
+    """The answer as it was saved."""
+    return AttendanceWriteResponse(
+        id=attendance.id,
+        event_id=attendance.event_id,
+        musician_id=attendance.musician_id,
+        status=attendance.status,
+        alternate_instrument_id=attendance.alternate_instrument_id,
+        comment=attendance.comment,
+    )
+
+
+def _schedule_answer_notice(
+    event_id: UUID, musician_id: UUID, change_id: UUID, editor_id: UUID
+) -> None:
+    """Queue the check that tells a musician the board changed their answer."""
+    schedule_debounced(
+        evaluate_attendance,
+        str(event_id),
+        str(musician_id),
+        str(change_id),
+        str(editor_id),
+    )
+
+
 @router.put(
     "/events/{event_id}/attendance",
     summary="Set attendance",
@@ -1245,30 +1311,8 @@ async def set_attendance(
 
     await check_line_up_instrument(session, fanfare.id, body.alternate_instrument_id)
 
-    att_result = await session.execute(
-        select(Attendance).where(
-            Attendance.event_id == event_id,
-            Attendance.musician_id == musician.id,
-        )
-    )
-    attendance: Attendance | None = att_result.scalar_one_or_none()
-
-    if attendance:
-        attendance.status = body.status
-        if "alternate_instrument_id" in body.model_fields_set:
-            attendance.alternate_instrument_id = body.alternate_instrument_id
-        if "comment" in body.model_fields_set:
-            attendance.comment = body.comment
-        attendance.updated_at = datetime.now(UTC)
-    else:
-        attendance = Attendance(
-            event_id=event_id,
-            musician_id=musician.id,
-            status=body.status,
-            alternate_instrument_id=body.alternate_instrument_id,
-            comment=body.comment,
-        )
-        session.add(attendance)
+    attendance = await _answer_of(session, event_id, musician.id)
+    attendance = _write_answer(session, attendance, event_id, musician.id, body)
 
     # Their own answer is news to nobody: it closes any announcement of a
     # board edit still waiting.
@@ -1279,14 +1323,7 @@ async def set_attendance(
 
     _schedule_event_check(fanfare, event_id)
 
-    return AttendanceWriteResponse(
-        id=attendance.id,
-        event_id=attendance.event_id,
-        musician_id=attendance.musician_id,
-        status=attendance.status,
-        alternate_instrument_id=attendance.alternate_instrument_id,
-        comment=attendance.comment,
-    )
+    return _written(attendance)
 
 
 @router.put(
@@ -1344,13 +1381,7 @@ async def set_board_attendance(
             detail="Musician not found",
         )
 
-    att_result = await session.execute(
-        select(Attendance).where(
-            Attendance.event_id == event_id,
-            Attendance.musician_id == musician_id,
-        )
-    )
-    attendance: Attendance | None = att_result.scalar_one_or_none()
+    attendance = await _answer_of(session, event_id, musician_id)
 
     # The board's answers for someone else are announced to them once the edits
     # settle, against the answer they had before the first one. Clearing an
@@ -1372,13 +1403,7 @@ async def set_board_attendance(
         if attendance:
             _schedule_event_check(fanfare, event_id)
         if change_id:
-            schedule_debounced(
-                evaluate_attendance,
-                str(event_id),
-                str(musician_id),
-                str(change_id),
-                str(user.id),
-            )
+            _schedule_answer_notice(event_id, musician_id, change_id, user.id)
         return AttendanceClearedResponse(
             musician_id=musician_id,
             status=AttendanceStatus.NOT_ANSWERED,
@@ -1386,41 +1411,13 @@ async def set_board_attendance(
 
     await check_line_up_instrument(session, fanfare.id, body.alternate_instrument_id)
 
-    if attendance:
-        attendance.status = body.status
-        if "alternate_instrument_id" in body.model_fields_set:
-            attendance.alternate_instrument_id = body.alternate_instrument_id
-        if "comment" in body.model_fields_set:
-            attendance.comment = body.comment
-        attendance.updated_at = datetime.now(UTC)
-    else:
-        attendance = Attendance(
-            event_id=event_id,
-            musician_id=musician_id,
-            status=body.status,
-            alternate_instrument_id=body.alternate_instrument_id,
-            comment=body.comment,
-        )
-        session.add(attendance)
+    attendance = _write_answer(session, attendance, event_id, musician_id, body)
 
     await session.commit()
     await session.refresh(attendance)
 
     _schedule_event_check(fanfare, event_id)
     if change_id:
-        schedule_debounced(
-            evaluate_attendance,
-            str(event_id),
-            str(musician_id),
-            str(change_id),
-            str(user.id),
-        )
+        _schedule_answer_notice(event_id, musician_id, change_id, user.id)
 
-    return AttendanceWriteResponse(
-        id=attendance.id,
-        event_id=attendance.event_id,
-        musician_id=attendance.musician_id,
-        status=attendance.status,
-        alternate_instrument_id=attendance.alternate_instrument_id,
-        comment=attendance.comment,
-    )
+    return _written(attendance)
