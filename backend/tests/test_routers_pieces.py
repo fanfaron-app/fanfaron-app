@@ -1,5 +1,6 @@
 import json
 import time
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -13,7 +14,13 @@ from sqlmodel import select
 from fanfaron.config import settings
 from fanfaron.database import get_session
 from fanfaron.main import app
-from fanfaron.models import HeldTopic, Instrument, MusicianRole, PendingNotification
+from fanfaron.models import (
+    HeldTopic,
+    Instrument,
+    MusicianRole,
+    PendingNotification,
+    PieceAttachment,
+)
 from fanfaron.routers import pieces
 from fanfaron.routers.dependencies import get_redis
 from fanfaron.services import held_notifications, storage
@@ -745,6 +752,33 @@ async def test_get_piece_detail(test_client, async_session, fake_redis):
     # the key, so appending the suffix voids it. It comes from the API or the
     # tile silently falls back to an icon for every part in the library.
     assert trumpet_part["thumbnail_url"] == f"{trumpet_part['filename']}.thumb.webp"
+
+
+@pytest.mark.asyncio
+async def test_get_piece_lists_attachments_in_upload_order(
+    test_client, async_session, fake_redis
+):
+    """A piece's attachments come back in the order they were sent."""
+    fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
+    piece = await _seed_piece(async_session, fanfare.id, "Caravan", [])
+    sent = datetime(2027, 3, 1, 12, tzinfo=UTC)
+    # Stored newest first, so the order of the rows is not the order sent.
+    for name, minutes in (("second.mp3", 5), ("first.mp3", 0)):
+        async_session.add(
+            PieceAttachment(
+                piece_id=piece.id,
+                filename=name,
+                original_name=name,
+                content_type="audio/mpeg",
+                created_at=sent + timedelta(minutes=minutes),
+            )
+        )
+    await async_session.commit()
+
+    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/pieces/{piece.id}")
+
+    names = [a["original_name"] for a in response.json()["attachments"]]
+    assert names == ["first.mp3", "second.mp3"]
 
 
 @pytest.mark.asyncio

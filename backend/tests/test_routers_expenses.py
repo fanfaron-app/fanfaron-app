@@ -626,6 +626,81 @@ async def test_get_expense(
 
 
 @pytest.mark.asyncio
+async def test_get_expense_lists_receipts_in_upload_order(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """The receipts of a claim come back in the order they were sent."""
+    fanfare, _, musician = await _setup_member(
+        async_session, fake_redis, test_client, is_board=False
+    )
+    event = await _create_event(async_session, fanfare.id)
+    expense = ExpenseFactory(
+        fanfare_id=event.fanfare_id, event_id=event.id, musician_id=musician.id
+    )
+    async_session.add(expense)
+    await async_session.flush()
+    sent = datetime(2027, 3, 1, 12, tzinfo=UTC)
+    # Stored newest first, so the order of the rows is not the order sent.
+    for name, minutes in (("second.pdf", 5), ("first.pdf", 0)):
+        async_session.add(
+            ExpenseAttachment(
+                expense_id=expense.id,
+                filename=name,
+                original_name=name,
+                content_type="application/pdf",
+                created_at=sent + timedelta(minutes=minutes),
+            )
+        )
+    await async_session.commit()
+
+    response = await test_client.get(
+        f"/api/fanfare/{fanfare.slug}/expenses/{expense.id}"
+    )
+
+    names = [a["original_name"] for a in response.json()["attachments"]]
+    assert names == ["first.pdf", "second.pdf"]
+
+
+@pytest.mark.asyncio
+async def test_receipts_sent_in_the_same_instant_keep_their_order(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Receipts stamped with the same instant come back in the order they were
+    created."""
+    fanfare, _, musician = await _setup_member(
+        async_session, fake_redis, test_client, is_board=False
+    )
+    event = await _create_event(async_session, fanfare.id)
+    expense = ExpenseFactory(
+        fanfare_id=event.fanfare_id, event_id=event.id, musician_id=musician.id
+    )
+    async_session.add(expense)
+    await async_session.flush()
+    sent = datetime(2027, 3, 1, 12, tzinfo=UTC)
+    first, second = uuid7(), uuid7()
+    # Stored second first, so the order of the rows is not the order created.
+    for row_id, name in ((second, "second.pdf"), (first, "first.pdf")):
+        async_session.add(
+            ExpenseAttachment(
+                id=row_id,
+                expense_id=expense.id,
+                filename=name,
+                original_name=name,
+                content_type="application/pdf",
+                created_at=sent,
+            )
+        )
+    await async_session.commit()
+
+    response = await test_client.get(
+        f"/api/fanfare/{fanfare.slug}/expenses/{expense.id}"
+    )
+
+    names = [a["original_name"] for a in response.json()["attachments"]]
+    assert names == ["first.pdf", "second.pdf"]
+
+
+@pytest.mark.asyncio
 async def test_get_expense_not_found(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):

@@ -50,7 +50,10 @@ class Piece(TimestampMixin, ShareCodeMixin, table=True):
     )
     attachments: list["PieceAttachment"] = Relationship(
         back_populates="piece",
-        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+        sa_relationship_kwargs={
+            "cascade": "all, delete-orphan",
+            "order_by": "[PieceAttachment.created_at, PieceAttachment.id]",
+        },
     )
     setlist_items: list["SetlistItem"] = Relationship(
         back_populates="piece",

@@ -28,7 +28,10 @@ class Announcement(TimestampMixin, ShareCodeMixin, table=True):
     )
     attachments: list["AnnouncementAttachment"] = Relationship(
         back_populates="announcement",
-        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+        sa_relationship_kwargs={
+            "cascade": "all, delete-orphan",
+            "order_by": "AnnouncementAttachment.position",
+        },
     )
 
     def __str__(self) -> str:

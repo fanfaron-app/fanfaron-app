@@ -69,7 +69,10 @@ class Expense(TimestampMixin, table=True):
     musician: "Musician" = Relationship(back_populates="expenses")
     attachments: list["ExpenseAttachment"] = Relationship(
         back_populates="expense",
-        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+        sa_relationship_kwargs={
+            "cascade": "all, delete-orphan",
+            "order_by": "[ExpenseAttachment.created_at, ExpenseAttachment.id]",
+        },
     )
 
     LABEL_RELATIONS: ClassVar[tuple[str, ...]] = ("event",)

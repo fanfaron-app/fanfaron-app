@@ -78,7 +78,10 @@ class Event(TimestampMixin, ShareCodeMixin, table=True):
     )
     attachments: list["EventAttachment"] = Relationship(
         back_populates="event",
-        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+        sa_relationship_kwargs={
+            "cascade": "all, delete-orphan",
+            "order_by": "EventAttachment.position",
+        },
     )
 
     def __str__(self) -> str:

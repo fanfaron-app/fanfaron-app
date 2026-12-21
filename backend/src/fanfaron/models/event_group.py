@@ -43,7 +43,10 @@ class EventGroup(TimestampMixin, table=True):
     )
     attachments: list["EventGroupAttachment"] = Relationship(
         back_populates="group",
-        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+        sa_relationship_kwargs={
+            "cascade": "all, delete-orphan",
+            "order_by": "EventGroupAttachment.position",
+        },
     )
 
     def __str__(self) -> str:
