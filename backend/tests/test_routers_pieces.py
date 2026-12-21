@@ -21,9 +21,10 @@ from fanfaron.models import (
     PendingNotification,
     PieceAttachment,
 )
-from fanfaron.routers import pieces
+from fanfaron.routers import piece_schemas, pieces
 from fanfaron.routers.dependencies import get_redis
 from fanfaron.services import held_notifications, storage
+from fanfaron.services import pieces as piece_service
 from fanfaron.services.attachments import PIECE_FILES
 from fanfaron.services.notification_kinds import PIECE_CREATED
 from fanfaron.services.session import SESSION_COOKIE, create_session
@@ -1040,7 +1041,7 @@ async def test_create_piece_too_many_parts(
     """A piece with more parts than the limit is refused."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
-    monkeypatch.setattr(pieces, "MAX_PARTS_PER_PIECE", 1)
+    monkeypatch.setattr(piece_service, "MAX_PARTS_PER_PIECE", 1)
 
     response = await test_client.post(
         f"/api/fanfare/{fanfare.slug}/pieces",
@@ -1382,7 +1383,7 @@ async def test_notes_too_long_are_refused(test_client, async_session, fake_redis
 
     response = await test_client.patch(
         f"/api/fanfare/{fanfare.slug}/pieces/{piece.id}",
-        data={"partial": "true", "notes": "x" * (pieces.NOTES_MAX + 1)},
+        data={"partial": "true", "notes": "x" * (piece_schemas.NOTES_MAX + 1)},
     )
 
     assert response.status_code == 422
@@ -1462,7 +1463,9 @@ async def test_duration_is_kept_when_left_out_and_removed_when_empty(
     assert removed.json()["duration_seconds"] is None
 
 
-@pytest.mark.parametrize("value", ["0", "-5", str(pieces.DURATION_MAX + 1), "4:30"])
+@pytest.mark.parametrize(
+    "value", ["0", "-5", str(piece_schemas.DURATION_MAX + 1), "4:30"]
+)
 async def test_duration_out_of_range_is_refused(
     test_client, async_session, fake_redis, value
 ):
@@ -1577,7 +1580,7 @@ async def test_edit_piece_too_many_parts(
     )
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     piece = await _seed_piece(async_session, fanfare.id, "Caravan", [(None, [trumpet])])
-    monkeypatch.setattr(pieces, "MAX_PARTS_PER_PIECE", 1)
+    monkeypatch.setattr(piece_service, "MAX_PARTS_PER_PIECE", 1)
 
     response = await test_client.patch(
         f"/api/fanfare/{fanfare.slug}/pieces/{piece.id}",
@@ -1820,7 +1823,7 @@ async def test_edit_piece_too_many_arrangers(
     )
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     piece = await _seed_piece(async_session, fanfare.id, "Caravan", [(None, [trumpet])])
-    monkeypatch.setattr(pieces, "MAX_ARRANGERS_PER_PIECE", 1)
+    monkeypatch.setattr(piece_service, "MAX_ARRANGERS_PER_PIECE", 1)
 
     response = await test_client.patch(
         f"/api/fanfare/{fanfare.slug}/pieces/{piece.id}",

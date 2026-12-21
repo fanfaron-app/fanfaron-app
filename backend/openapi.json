@@ -19757,7 +19757,7 @@
           "updated_at"
         ],
         "title": "PieceResponse",
-        "description": "A piece, as `_serialize_piece` sends it."
+        "description": "A piece, as `serialize_piece` sends it."
       },
       "PieceSummaryResponse": {
         "properties": {

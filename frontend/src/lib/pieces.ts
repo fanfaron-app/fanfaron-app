@@ -31,7 +31,7 @@ export interface SetlistContext {
 
 /** A piece as the API serves it, field for field.
  *
- * Written from `_serialize_piece` in the backend rather than inferred from what
+ * Written from `serialize_piece` in the backend rather than inferred from what
  * a page happened to read, which is how a shape like this drifts. */
 export interface PieceDetail {
     id: string;

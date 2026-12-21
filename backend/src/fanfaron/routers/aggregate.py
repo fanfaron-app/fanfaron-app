@@ -58,10 +58,7 @@ from fanfaron.routers.expenses import (
     by_event_fields,
     by_event_query,
 )
-from fanfaron.routers.pieces import (
-    PieceSummaryResponse,
-    _piece_query,
-)
+from fanfaron.routers.piece_schemas import PieceSummaryResponse
 from fanfaron.routers.setlists import (
     SetlistResponse,
     _setlist_query,
@@ -100,6 +97,7 @@ from fanfaron.services.expense_sums import (
     pending_total,
     with_category,
 )
+from fanfaron.services.pieces import piece_query
 from fanfaron.services.roster import band_access_clauses, has_left, on_roster_clauses
 from fanfaron.services.search import title_matches
 from fanfaron.services.storage import logo_url
@@ -593,7 +591,7 @@ async def list_my_pieces(
         conditions.append(Piece.is_active == active)
 
     stmt = (
-        _piece_query()
+        piece_query()
         .where(*conditions)
         .order_by(func.lower(col(Piece.title)).asc(), col(Piece.id).asc())
     )
