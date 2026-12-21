@@ -45,18 +45,8 @@ from fanfaron.routers.dependencies import (
 from fanfaron.routers.events import (
     THROUGH_DESCRIPTION,
     ConflictResponse,
-    EventFilter,
     EventRowResponse,
-    _parse_event_types,
-    _parse_statuses,
-    alternate_kind,
-    answer_status,
     group_ref,
-    in_period,
-    reaching_index_limit,
-    reaching_limit,
-    whole_groups,
-    whole_groups_index_limit,
 )
 from fanfaron.routers.expenses import (
     ExpenseByEventResponse,
@@ -92,6 +82,18 @@ from fanfaron.services.event_dates import (
     upcoming_list_clause,
 )
 from fanfaron.services.event_groups import groups_of
+from fanfaron.services.event_listing import (
+    EventFilter,
+    alternate_kind,
+    answer_status,
+    in_period,
+    parse_event_types,
+    parse_statuses,
+    reaching_index_limit,
+    reaching_limit,
+    whole_groups,
+    whole_groups_index_limit,
+)
 from fanfaron.services.expense_sums import (
     pending_count,
     pending_due,
@@ -289,8 +291,8 @@ async def list_my_events(
     ended = filter == EventFilter.ENDED
     start = decode_index_cursor(cursor) if cursor and not ended else 0
 
-    statuses = _parse_statuses(status)
-    types = _parse_event_types(event_type)
+    statuses = parse_statuses(status)
+    types = parse_event_types(event_type)
     is_past = filter == EventFilter.PAST
 
     # 1. Get the line-ups the user belongs to, with their fanfares

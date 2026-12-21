@@ -1,20 +1,18 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
-from enum import StrEnum
 from typing import Annotated
 from uuid import UUID, uuid7
 
 from fastapi import APIRouter, Depends, Query, UploadFile, status
 from fastapi.responses import Response
 from pydantic import Field, model_validator
-from sqlalchemy import ColumnElement, and_, delete, func, or_, tuple_
+from sqlalchemy import and_, delete, func, or_
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
-from sqlmodel.sql.expression import SelectOfScalar
 
-from fanfaron.cursors import decode_time_cursor, encode_time_cursor
+from fanfaron.cursors import encode_time_cursor
 from fanfaron.database import get_or_404
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
@@ -71,11 +69,7 @@ from fanfaron.services.calendar import (
 from fanfaron.services.event_dates import (
     check_dates,
     conflict_type,
-    ended_list_clause,
-    imminent_clause,
     is_upcoming,
-    past_list_clause,
-    upcoming_list_clause,
 )
 from fanfaron.services.event_deletion import delete_event_rows
 from fanfaron.services.event_groups import (
@@ -85,10 +79,22 @@ from fanfaron.services.event_groups import (
     may_put_in_group,
     may_take_out_of_group,
 )
+from fanfaron.services.event_listing import (
+    THROUGH_MAX,
+    EventFilter,
+    alternate_kind,
+    answer_status,
+    in_period,
+    parse_event_types,
+    parse_statuses,
+    reaching_limit,
+    whole_groups,
+)
 from fanfaron.services.event_mentions import mention_args
 from fanfaron.services.held_notifications import hold, hold_change
 from fanfaron.services.instruments import check_line_up_instrument
 from fanfaron.services.notifications import recipient_locale
+from fanfaron.services.organizers import check_organizer_ids
 from fanfaron.services.playability import (
     PlayabilityResponse,
     compute_playability,
@@ -302,182 +308,11 @@ class EventAttachmentReorderRequest(RequestModel):
     """Attachment IDs in the desired order (exactly the event's attachments)."""
 
 
-class EventFilter(StrEnum):
-    UPCOMING = "upcoming"
-    PAST = "past"
-    ALL = "all"
-    IMMINENT = "imminent"
-    """Going on, or starting within two days."""
-    ENDED = "ended"
-    """Over, the latest to start first. Unlike `past`, without the events going
-    on."""
-
-
-def period_clause(
-    period: EventFilter, now: datetime, whole_groups: bool = False
-) -> tuple[ColumnElement[bool] | None, bool]:
-    """The events of a period, and whether its list runs forward in time. With
-    `whole_groups`, as in the agenda, a group still going on is upcoming
-    whole."""
-    if period == EventFilter.UPCOMING:
-        return upcoming_list_clause(now, whole_groups), True
-    if period == EventFilter.IMMINENT:
-        return imminent_clause(now), True
-    if period == EventFilter.PAST:
-        return past_list_clause(now), False
-    if period == EventFilter.ENDED:
-        return ended_list_clause(now, whole_groups), False
-    return None, False
-
-
-def in_period(
-    stmt: SelectOfScalar[Event],
-    period: EventFilter,
-    now: datetime,
-    cursor: str | None,
-    whole_groups: bool = False,
-) -> SelectOfScalar[Event]:
-    """Keep the events of a period, in its order, from the cursor on. The id
-    breaks ties, so the pages never swap two events at the same time."""
-    where, ascending = period_clause(period, now, whole_groups)
-    if where is not None:
-        stmt = stmt.where(where)
-    if ascending:
-        stmt = stmt.order_by(col(Event.start_date).asc(), col(Event.id).asc())
-    else:
-        stmt = stmt.order_by(col(Event.start_date).desc(), col(Event.id).desc())
-    if not cursor:
-        return stmt
-    after = decode_time_cursor(cursor)
-    sort_key = tuple_(col(Event.start_date), col(Event.id))
-    return stmt.where(sort_key > after if ascending else sort_key < after)
-
-
-THROUGH_MAX = 500
-"""The most events a first page may hold to reach the event asked for."""
-
 THROUGH_DESCRIPTION = (
     "The id of an event the first page must reach: the page holds every event "
     f"of the period up to it, {THROUGH_MAX} at most. Ignored when the event is "
     "not in the list, or when the id is not a valid one."
 )
-
-
-def _through_id(through: str | None) -> UUID | None:
-    """The event a first page must reach. A link may carry a broken id: the
-    list then opens as usual."""
-    try:
-        return UUID(through) if through else None
-    except ValueError:
-        return None
-
-
-async def reaching_limit(
-    session: DbSession,
-    stmt: SelectOfScalar[Event],
-    period: EventFilter,
-    now: datetime,
-    through: str | None,
-    limit: int,
-) -> int:
-    """The size of a first page that reaches the event `through`, when the
-    list `stmt` holds it. An event not in the list, or past THROUGH_MAX,
-    leaves the page as it was."""
-    event_id = _through_id(through)
-    if event_id is None:
-        return limit
-    target = (await session.execute(stmt.where(Event.id == event_id))).scalars().first()
-    if target is None:
-        return limit
-    _, ascending = period_clause(period, now)
-    sort_key = tuple_(col(Event.start_date), col(Event.id))
-    bound = (target.start_date, target.id)
-    up_to = stmt.where(sort_key <= bound if ascending else sort_key >= bound)
-    count = await session.scalar(
-        select(func.count()).select_from(up_to.order_by(None).subquery())
-    )
-    if count is None or count > THROUGH_MAX:
-        return limit
-    return max(limit, count)
-
-
-def reaching_index_limit(events: list[Event], through: str | None, limit: int) -> int:
-    """The size of a first page of `events` that reaches the event `through`.
-    An event not in the list, or past THROUGH_MAX, leaves the page as it was."""
-    event_id = _through_id(through)
-    index = next((i for i, e in enumerate(events) if e.id == event_id), None)
-    if index is None or index >= THROUGH_MAX:
-        return limit
-    return max(limit, index + 1)
-
-
-async def whole_groups(
-    session: DbSession,
-    stmt: SelectOfScalar[Event],
-    period: EventFilter,
-    now: datetime,
-    rows: list[Event],
-    limit: int,
-) -> tuple[list[Event], int]:
-    """The rows and the size of a page of the list `stmt` that holds every event
-    of the groups it reaches, up to THROUGH_MAX. `rows` is the page as fetched,
-    with one row more than `limit` when more follow.
-
-    A page that grows may reach another group, so the page grows until it
-    holds every group it reaches."""
-    _, ascending = period_clause(period, now)
-    sort_key = tuple_(col(Event.start_date), col(Event.id))
-    while len(rows) > limit:
-        page = rows[:limit]
-        ids = {event.group_id for event in page if event.group_id is not None}
-        if not ids:
-            break
-        last = (page[-1].start_date, page[-1].id)
-        beyond = stmt.where(
-            col(Event.group_id).in_(ids),
-            sort_key > last if ascending else sort_key < last,
-        ).order_by(None)
-        farthest = (
-            (
-                await session.execute(
-                    beyond.order_by(col(Event.start_date).desc(), col(Event.id).desc())
-                    if ascending
-                    else beyond.order_by(
-                        col(Event.start_date).asc(), col(Event.id).asc()
-                    )
-                )
-            )
-            .scalars()
-            .first()
-        )
-        if farthest is None:
-            break
-        bound = (farthest.start_date, farthest.id)
-        up_to = stmt.where(sort_key <= bound if ascending else sort_key >= bound)
-        count = await session.scalar(
-            select(func.count()).select_from(up_to.order_by(None).subquery())
-        )
-        if count is None or count > THROUGH_MAX:
-            break
-        limit = count
-        rows = list((await session.execute(stmt.limit(limit + 1))).scalars().all())
-    return rows, limit
-
-
-def whole_groups_index_limit(events: list[Event], start: int, limit: int) -> int:
-    """The size of a page of `events` from `start` that holds every event of
-    the groups it reaches, up to THROUGH_MAX."""
-    end = start + limit
-    while end < len(events) and end - start < THROUGH_MAX:
-        ids = {e.group_id for e in events[start:end] if e.group_id is not None}
-        last = max(
-            (i for i in range(end, len(events)) if events[i].group_id in ids),
-            default=None,
-        )
-        if last is None:
-            break
-        end = min(last + 1, start + THROUGH_MAX)
-    return end - start
 
 
 def group_ref(
@@ -548,28 +383,6 @@ async def _check_group_move(
             code=ErrorCode.FORBIDDEN,
             detail="Not allowed to change this event's group",
         )
-
-
-_DEFAULT_STATUSES = [ConfirmationStatus.PENDING, ConfirmationStatus.CONFIRMED]
-
-
-def _parse_statuses(raw: str | None) -> list[str]:
-    """Parse a CSV string of confirmation statuses, falling back to defaults."""
-    if not raw:
-        return list(_DEFAULT_STATUSES)
-    values = [v.strip().upper() for v in raw.split(",") if v.strip()]
-    valid = {s.value for s in ConfirmationStatus}
-    parsed = [v for v in values if v in valid]
-    return parsed or list(_DEFAULT_STATUSES)
-
-
-def _parse_event_types(raw: str | None) -> list[str]:
-    """Parse a CSV string of event types, keeping only valid enum values."""
-    if not raw:
-        return []
-    values = [v.strip().upper() for v in raw.split(",") if v.strip()]
-    valid = {t.value for t in EventType}
-    return [v for v in values if v in valid]
 
 
 # --- Helpers ---
@@ -653,30 +466,6 @@ def _schedule_event_check(fanfare: Fanfare, event_id: UUID) -> None:
     if not feature_available(fanfare, "playability"):
         return
     schedule_debounced(evaluate_event_notification, str(event_id))
-
-
-async def _validate_organizer_ids(
-    organizer_ids: list[UUID], fanfare_id: UUID, session: DbSession
-) -> None:
-    """Validate that all organizer_ids are on the fanfare's line-up. Organizing
-    is a standing responsibility, so guests are not eligible."""
-    if not organizer_ids:
-        return
-    result = await session.execute(
-        select(Musician.id).where(
-            col(Musician.id).in_(organizer_ids),
-            Musician.fanfare_id == fanfare_id,
-            *on_roster_clauses(),
-        )
-    )
-    found_ids = set(result.scalars().all())
-    missing = set(organizer_ids) - found_ids
-    if missing:
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.INVALID_ORGANIZERS,
-            detail="Invalid organizer IDs: must be active musicians",
-        )
 
 
 class ConflictResponse(DocModel):
@@ -1098,25 +887,6 @@ async def _detect_conflicts(
 # --- Events CRUD ---
 
 
-def answer_status(attendance: Attendance | None) -> str | None:
-    """The status of an answer, or None when there is no answer."""
-    return attendance.status.value if attendance else None
-
-
-def alternate_kind(
-    attendance: Attendance | None, primary_instrument_id: UUID | None
-) -> str | None:
-    """The instrument of an answer, when it is not the musician's main one.
-
-    Sent whatever the answer: the client shows it for a musician who comes,
-    and changes the answer before the server replies."""
-    if attendance is None or attendance.alternate_instrument is None:
-        return None
-    if attendance.alternate_instrument_id == primary_instrument_id:
-        return None
-    return attendance.alternate_instrument.kind
-
-
 @router.get(
     "/events",
     summary="List events",
@@ -1140,10 +910,10 @@ async def list_events(
     """List events for the fanfare with cursor-based pagination."""
     stmt = select(Event).where(Event.fanfare_id == fanfare.id)
 
-    statuses = _parse_statuses(status)
+    statuses = parse_statuses(status)
     stmt = stmt.where(col(Event.confirmation_status).in_(statuses))
 
-    types = _parse_event_types(event_type)
+    types = parse_event_types(event_type)
     if types:
         stmt = stmt.where(col(Event.event_type).in_(types))
 
@@ -1240,7 +1010,7 @@ async def create_event(
     organizer_ids = (
         body.organizer_ids if body.organizer_ids is not None else [musician.id]
     )
-    await _validate_organizer_ids(organizer_ids, fanfare.id, session)
+    await check_organizer_ids(organizer_ids, fanfare.id, session)
     check_dates(body.start_date, body.end_date, body.all_day)
 
     event = Event(
@@ -1327,8 +1097,8 @@ async def get_attendance_matrix(
 
     Without a limit, every event of the period comes in one page.
     """
-    statuses = _parse_statuses(status)
-    types = _parse_event_types(event_type)
+    statuses = parse_statuses(status)
+    types = parse_event_types(event_type)
 
     events_query = select(Event).where(
         Event.fanfare_id == fanfare.id,
@@ -1749,7 +1519,7 @@ async def update_event(
                 code=ErrorCode.FORBIDDEN,
                 detail="Board members only",
             )
-        await _validate_organizer_ids(organizer_ids, fanfare.id, session)
+        await check_organizer_ids(organizer_ids, fanfare.id, session)
         await session.execute(
             delete(EventOrganizer).where(EventOrganizer.event_id == event.id)
         )

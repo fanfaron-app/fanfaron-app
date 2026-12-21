@@ -3597,7 +3597,7 @@ async def test_list_my_events_through_too_far_is_ignored(
     filter_,
 ):
     """An event too far, or not in the list, leaves the page as it was."""
-    monkeypatch.setattr("fanfaron.routers.events.THROUGH_MAX", 2)
+    monkeypatch.setattr("fanfaron.services.event_listing.THROUGH_MAX", 2)
     user = UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])

@@ -7667,7 +7667,7 @@ async def test_list_events_through_is_ignored(
 ):
     """An event the list does not hold, or too far, leaves the page as it
     was. So does a next page."""
-    monkeypatch.setattr("fanfaron.routers.events.THROUGH_MAX", 3)
+    monkeypatch.setattr("fanfaron.services.event_listing.THROUGH_MAX", 3)
     f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, test_client)
     ids = await _gigs(async_session, f1.id, [-2, -3, -4, -5, -6, 2])
     other = await _gigs(async_session, f2.id, [-7])

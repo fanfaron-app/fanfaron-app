@@ -24,13 +24,13 @@ from fanfaron.models import (
     MusicianRole,
 )
 from fanfaron.routers.dependencies import get_redis
-from fanfaron.routers.events import whole_groups_index_limit
 from fanfaron.services.band_export import band_data
 from fanfaron.services.calendar import (
     build_fanfare_calendar,
     build_public_calendar,
     build_user_calendar,
 )
+from fanfaron.services.event_listing import whole_groups_index_limit
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests import files
 from tests.factories import (
@@ -518,7 +518,7 @@ async def test_a_page_grows_no_further_than_the_cap(
     test_client, async_session, fake_redis, monkeypatch
 ):
     """A group too long for one page is cut, as an event too far is."""
-    monkeypatch.setattr("fanfaron.routers.events.THROUGH_MAX", 2)
+    monkeypatch.setattr("fanfaron.services.event_listing.THROUGH_MAX", 2)
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     tour = await _group(async_session, fanfare.id, "Tour")
     for day in (1, 2, 3):
@@ -539,7 +539,7 @@ def test_an_index_page_holds_whole_groups(monkeypatch):
     assert whole_groups_index_limit(events, 0, 2) == 5
     assert whole_groups_index_limit(events, 5, 1) == 1
     assert whole_groups_index_limit(events, 0, 1) == 1
-    monkeypatch.setattr("fanfaron.routers.events.THROUGH_MAX", 3)
+    monkeypatch.setattr("fanfaron.services.event_listing.THROUGH_MAX", 3)
     assert whole_groups_index_limit(events, 0, 2) == 3
 
 

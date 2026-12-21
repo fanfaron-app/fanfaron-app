@@ -45,9 +45,6 @@ from fanfaron.routers.events import (
     EventGroupRefResponse,
     EventRowResponse,
     OrganizerResponse,
-    _validate_organizer_ids,
-    alternate_kind,
-    answer_status,
     serialize_organizers,
 )
 from fanfaron.schemas import DocModel
@@ -67,6 +64,11 @@ from fanfaron.services.event_groups import (
     may_take_out_of_group,
     require_group_editor,
 )
+from fanfaron.services.event_listing import (
+    alternate_kind,
+    answer_status,
+)
+from fanfaron.services.organizers import check_organizer_ids
 from fanfaron.services.storage_quota import ensure_room, received
 from fanfaron.services.thumbnails import delete_private_files
 
@@ -325,7 +327,7 @@ async def update_event_group(
                 code=ErrorCode.FORBIDDEN,
                 detail="Board members only",
             )
-        await _validate_organizer_ids(organizer_ids, fanfare.id, session)
+        await check_organizer_ids(organizer_ids, fanfare.id, session)
         await session.execute(
             delete(EventGroupOrganizer).where(
                 col(EventGroupOrganizer.group_id) == group.id
