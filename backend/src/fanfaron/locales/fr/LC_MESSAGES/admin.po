@@ -482,6 +482,12 @@ msgstr "Pièce jointe d’événement"
 msgid "Event Attachments"
 msgstr "Pièces jointes des événements"
 
+msgid "Event Group Attachment"
+msgstr "Pièce jointe de groupe d’événements"
+
+msgid "Event Group Attachments"
+msgstr "Pièces jointes des groupes d’événements"
+
 msgid "Event cancelled"
 msgstr "Événement annulé"
 

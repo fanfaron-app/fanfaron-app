@@ -65,6 +65,7 @@ from fanfaron.models import (
     CoverSource,
     Event,
     EventAttachment,
+    EventGroupAttachment,
     Expense,
     ExpenseAttachment,
     Fanfare,
@@ -931,6 +932,29 @@ class EventAttachmentAdmin(BackofficeView, model=EventAttachment):
     can_view_details = True
     name = lazy_gettext("Event Attachment")
     name_plural = lazy_gettext("Event Attachments")
+    icon = "fa-solid fa-paperclip"
+    category = lazy_gettext("Agenda")
+
+
+class EventGroupAttachmentAdmin(BackofficeView, model=EventGroupAttachment):
+    column_list = [
+        EventGroupAttachment.id,
+        EventGroupAttachment.original_name,
+        EventGroupAttachment.content_type,
+        EventGroupAttachment.group,
+        EventGroupAttachment.created_at,
+    ]
+    column_sortable_list = [
+        EventGroupAttachment.id,
+        EventGroupAttachment.created_at,
+    ]
+    column_default_sort = [(EventGroupAttachment.created_at, True)]
+    can_create = False
+    can_edit = False
+    can_delete = True
+    can_view_details = True
+    name = lazy_gettext("Event Group Attachment")
+    name_plural = lazy_gettext("Event Group Attachments")
     icon = "fa-solid fa-paperclip"
     category = lazy_gettext("Agenda")
 
@@ -1823,6 +1847,7 @@ def setup_admin(app: FastAPI, engine: AsyncEngine) -> Admin:
     admin.add_view(EventAdmin)
     admin.add_view(AttendanceAdmin)
     admin.add_view(EventAttachmentAdmin)
+    admin.add_view(EventGroupAttachmentAdmin)
     admin.add_view(PieceAdmin)
     admin.add_view(PartAdmin)
     admin.add_view(PieceAttachmentAdmin)
