@@ -49,6 +49,12 @@ Feature: Attendance matrix view
       And I tap a matrix cell for another musician
       Then the cell cycles through Present, Maybe, Absent, No response
 
+    Scenario: One's own answer cycles without going back to no response
+      Given I navigate to the events page
+      When I select the "Table view" option
+      And I tap my own matrix cell
+      Then the cell cycles through Present, Maybe, Absent, then Present again
+
     Scenario: Non-board can only edit own column
       Given I am logged in as a member
       And I navigate to the events page

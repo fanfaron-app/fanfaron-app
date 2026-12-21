@@ -79,6 +79,29 @@ Then(
     },
 );
 
+When('I tap my own matrix cell', async ({ page }) => {
+    // An event made for the test: the answer starts from none.
+    lastTappedCell = eventCells(page, 'Matrix Test Event 1').and(
+        page.locator('[aria-label^="Existing User"]'),
+    );
+    await expect(lastTappedCell).toBeVisible({ timeout: 10_000 });
+    await lastTappedCell.click();
+});
+
+Then(
+    'the cell cycles through Present, Maybe, Absent, then Present again',
+    async () => {
+        const dot = lastTappedCell.locator('.matrix-dot > span');
+        await expect(dot).toHaveClass(/bg-success-500/);
+        await lastTappedCell.click();
+        await expect(dot).toHaveClass(/bg-warning-500/);
+        await lastTappedCell.click();
+        await expect(dot).toHaveClass(/bg-error-500/);
+        await lastTappedCell.click();
+        await expect(dot).toHaveClass(/bg-success-500/);
+    },
+);
+
 Then('I can edit cells in my own column', async ({ page }) => {
     const grid = page.getByRole('grid');
     const editableCells = grid.locator('[role="gridcell"][tabindex="0"]');

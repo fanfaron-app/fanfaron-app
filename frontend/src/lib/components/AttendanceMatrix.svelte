@@ -136,6 +136,10 @@ let {
 }: Props = $props();
 
 const CYCLE = ['NOT_ANSWERED', 'PRESENT', 'MAYBE', 'ABSENT'] as const;
+// One's own answer never goes back to none, as on the answer button: taking it
+// back would drop its comment and instrument. The board can still clear
+// someone else's.
+const OWN_CYCLE = ['PRESENT', 'MAYBE', 'ABSENT'] as const;
 
 // The tint of each answer: the outlined disc of the agenda and the event.
 // The glyph and the words come from the shared answer helpers, as in the list.
@@ -261,9 +265,10 @@ function getStatus(eventId: string, musicianId: string): string {
     return attendances[`${eventId}:${musicianId}`] ?? 'NOT_ANSWERED';
 }
 
-function nextStatus(current: string): string {
-    const idx = CYCLE.indexOf(current as (typeof CYCLE)[number]);
-    return CYCLE[(idx + 1) % CYCLE.length];
+/** The answer a tap on a cell gives next. */
+function nextStatus(current: string, mine: boolean): string {
+    const cycle: readonly string[] = mine ? OWN_CYCLE : CYCLE;
+    return cycle[(cycle.indexOf(current) + 1) % cycle.length];
 }
 
 // Offline, or in a band that is read-only, the cells are announced as read
@@ -281,7 +286,7 @@ function handleCellClick(eventId: string, musicianId: string) {
     // change before the server answers, and the previous answer must come
     // from the same place.
     const current = () => answerInTables(eventId, musicianId);
-    const status = nextStatus(current());
+    const status = nextStatus(current(), mine);
     const atOnce = {
         ...showAnswerAtOnce<unknown, { status: string }>(
             current,
