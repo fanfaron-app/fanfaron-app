@@ -1,4 +1,3 @@
-import secrets
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -6,7 +5,7 @@ from typing import Annotated
 from uuid import UUID, uuid7
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, Query, UploadFile, status
 from fastapi.responses import Response
 from pydantic import Field, model_validator
 from sqlalchemy import ColumnElement, and_, delete, func, or_, tuple_, update
@@ -62,16 +61,16 @@ from fanfaron.routers.dependencies import (
 from fanfaron.routers.instruments import InstrumentRefResponse
 from fanfaron.routers.setlists import setlist_timing
 from fanfaron.schemas import DocModel
-from fanfaron.services import billing_notices, filetype, images
+from fanfaron.services import billing_notices
 from fanfaron.services.activity import (
     record_event_created,
 )
 from fanfaron.services.attachments import (
-    ALLOWED_ATTACHMENT_TYPES,
-    MAX_ATTACHMENTS,
+    EVENT_FILES,
     AttachmentResponse,
-    read_valid_files,
+    apply_order,
     serialize_attachment,
+    store_files,
 )
 from fanfaron.services.billing import (
     end_for_band_deletion,
@@ -113,7 +112,7 @@ from fanfaron.services.playability import (
     resync_baselines,
 )
 from fanfaron.services.roster import band_access_clauses, has_left, on_roster_clauses
-from fanfaron.services.storage import logo_url, private_files
+from fanfaron.services.storage import logo_url
 from fanfaron.services.storage_quota import ensure_room, received
 from fanfaron.services.thumbnails import delete_private_files
 from fanfaron.services.visibility import (
@@ -126,7 +125,6 @@ from fanfaron.tasks import (
     evaluate_event_notification,
     schedule_debounced,
     schedule_held,
-    schedule_thumbnail,
     send_event_deleted,
 )
 
@@ -2197,36 +2195,12 @@ async def _save_event_attachments(
     start_position: int,
 ) -> list[EventAttachment]:
     """Write validated files to disk and add attachment rows to the session."""
-    created: list[EventAttachment] = []
-    # Every refusal first, then every write. `downscale` answers a decompression
-    # bomb with a 400, and raising it mid-pass left the files already written in
-    # the bucket with no row that names them: 26 MB a request, invisible to every
-    # script here, since all of them start from the rows. Writing before the
-    # commit is deliberate — see the note on deletion in `delete_event`, which is
-    # the same rule seen from the other side — so what had to change is the
-    # interleaving, not the order.
-    prepared: list[tuple[str, bytes, str]] = []
-    for original_name, content, content_type in file_contents:
-        data, ctype = await images.downscale(
-            content, content_type, images.ATTACHMENT_MAX_EDGE
-        )
-        prepared.append((original_name, data, ctype))
-
-    for offset, (original_name, data, ctype) in enumerate(prepared):
-        ext = filetype.extension_for(ctype)
-        filename = f"event-{event_id}-{secrets.token_hex(4)}{ext}"
-        await private_files.save(data, filename)
-        schedule_thumbnail(filename, ctype)
-        attachment = EventAttachment(
-            event_id=event_id,
-            filename=filename,
-            original_name=original_name or "attachment",
-            content_type=ctype,
-            size=len(data),
-            position=start_position + offset,
-        )
-        session.add(attachment)
-        created.append(attachment)
+    stored = await store_files(EVENT_FILES, file_contents, f"event-{event_id}")
+    created = [
+        EventAttachment(event_id=event_id, position=start_position + offset, **columns)
+        for offset, columns in enumerate(stored)
+    ]
+    session.add_all(created)
     return created
 
 
@@ -2267,15 +2241,9 @@ async def add_event_attachments(
 
     event = await _get_event_with_attachments_or_404(session, fanfare.id, event_id)
 
-    if len(event.attachments) + len(files) > MAX_ATTACHMENTS:
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.TOO_MANY_ATTACHMENTS,
-            detail=f"Maximum {MAX_ATTACHMENTS} attachments",
-            params={"max": MAX_ATTACHMENTS},
-        )
+    EVENT_FILES.check_count(len(event.attachments), len(files))
 
-    file_contents = await read_valid_files(files, ALLOWED_ATTACHMENT_TYPES)
+    file_contents = await EVENT_FILES.read(files)
     await ensure_room(session, fanfare, received(file_contents))
     start = max((a.position for a in event.attachments), default=-1) + 1
     await _save_event_attachments(session, event.id, file_contents, start)
@@ -2351,16 +2319,7 @@ async def reorder_event_attachments(
     await require_event_editor(event_id, musician, session)
 
     event = await _get_event_with_attachments_or_404(session, fanfare.id, event_id)
-    by_id = {a.id: a for a in event.attachments}
-
-    if set(body.attachment_ids) != set(by_id.keys()):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="attachment_ids must contain exactly all attachment IDs",
-        )
-
-    for position, attachment_id in enumerate(body.attachment_ids):
-        by_id[attachment_id].position = position
+    apply_order(event.attachments, body.attachment_ids)
     await session.commit()
 
 

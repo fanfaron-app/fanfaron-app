@@ -3,6 +3,7 @@ from uuid import UUID, uuid7
 
 from sqlmodel import Field, Relationship
 
+from fanfaron.models.attachment import AttachmentBase
 from fanfaron.models.labels import join, loaded, name_of
 from fanfaron.models.timestamps import TimestampMixin
 
@@ -71,24 +72,12 @@ class EventGroupOrganizer(TimestampMixin, table=True):
         ) or str(self.musician_id)
 
 
-class EventGroupAttachment(TimestampMixin, table=True):
+class EventGroupAttachment(AttachmentBase, TimestampMixin, table=True):
     """A file of a group: a road book, a lodging list."""
 
     __tablename__ = "event_group_attachment"
 
-    id: UUID = Field(default_factory=uuid7, primary_key=True)
     group_id: UUID = Field(foreign_key="event_group.id", index=True, ondelete="CASCADE")
-    filename: str
-    original_name: str
-    content_type: str
-    # Counts toward the band's storage quota (services/storage_quota.py). The
-    # server default lets an older API insert rows during a deploy or after a
-    # rollback. Zero means the size is not known yet.
-    size: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
     position: int = Field(default=0)
 
     group: EventGroup = Relationship(back_populates="attachments")
-
-    def __str__(self) -> str:
-        """The file name as uploaded."""
-        return self.original_name

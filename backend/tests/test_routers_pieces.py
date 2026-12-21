@@ -17,6 +17,7 @@ from fanfaron.models import HeldTopic, Instrument, MusicianRole, PendingNotifica
 from fanfaron.routers import pieces
 from fanfaron.routers.dependencies import get_redis
 from fanfaron.services import held_notifications, storage
+from fanfaron.services.attachments import PIECE_FILES
 from fanfaron.services.notification_kinds import PIECE_CREATED
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests import files
@@ -1949,7 +1950,7 @@ async def test_create_piece_too_many_attachments(
     """A piece with more attachments than the limit is refused."""
     fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
-    extra = [_att(f"a{i}.mscz") for i in range(pieces.MAX_ATTACHMENTS_PER_PIECE + 1)]
+    extra = [_att(f"a{i}.mscz") for i in range(PIECE_FILES.max_count + 1)]
 
     response = await test_client.post(
         f"/api/fanfare/{fanfare.slug}/pieces",
@@ -1958,7 +1959,7 @@ async def test_create_piece_too_many_attachments(
     )
     assert response.status_code == 400
     assert response.json()["code"] == "too_many_attachments"
-    assert response.json()["params"] == {"max": pieces.MAX_ATTACHMENTS_PER_PIECE}
+    assert response.json()["params"] == {"max": PIECE_FILES.max_count}
 
 
 @pytest.mark.asyncio
@@ -2077,7 +2078,7 @@ async def test_edit_piece_too_many_attachments(test_client, async_session, fake_
     )
     trumpet = await _add_instrument(async_session, fanfare.id, "Trumpet")
     piece = await _seed_piece(async_session, fanfare.id, "Caravan", [(None, [trumpet])])
-    extra = [_att(f"a{i}.mscz") for i in range(pieces.MAX_ATTACHMENTS_PER_PIECE + 1)]
+    extra = [_att(f"a{i}.mscz") for i in range(PIECE_FILES.max_count + 1)]
 
     response = await test_client.patch(
         f"/api/fanfare/{fanfare.slug}/pieces/{piece.id}",

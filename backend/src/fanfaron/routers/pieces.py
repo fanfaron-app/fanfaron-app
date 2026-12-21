@@ -50,9 +50,15 @@ from fanfaron.routers.dependencies import (
     require_feature,
 )
 from fanfaron.schemas import DocModel
-from fanfaron.services import filetype, images
+from fanfaron.services import filetype
 from fanfaron.services.activity import record_piece_added
-from fanfaron.services.attachments import AttachmentResponse, read_valid_files
+from fanfaron.services.attachments import (
+    PIECE_FILES,
+    AttachmentResponse,
+    read_valid_files,
+    serialize_attachment,
+    store_files,
+)
 from fanfaron.services.held_notifications import hold, hold_change, release
 from fanfaron.services.search import title_matches
 from fanfaron.services.storage import private_files, window_start
@@ -72,7 +78,6 @@ router = APIRouter(
 
 ALLOWED_PART_TYPES = {"application/pdf"}
 MAX_PARTS_PER_PIECE = 40
-MAX_ATTACHMENTS_PER_PIECE = 20
 MAX_ARRANGERS_PER_PIECE = 20
 
 
@@ -399,22 +404,6 @@ def _serialize_part(part: Part) -> PartResponse:
     )
 
 
-def _serialize_attachment(attachment: PieceAttachment) -> AttachmentResponse:
-    """Serialize a piece-level attachment.
-
-    Sends the same shape as `services.attachments.serialize_attachment`, which
-    `PieceAttachment` would satisfy: the two are worth merging, separately.
-    """
-    return AttachmentResponse(
-        id=attachment.id,
-        filename=private_files.url(attachment.filename),
-        thumbnail_url=thumbnail_url(attachment.filename, attachment.content_type),
-        original_name=attachment.original_name,
-        content_type=attachment.content_type,
-        created_at=attachment.created_at,
-    )
-
-
 def _serialize_arranger(arranger: PieceArranger) -> ArrangerResponse:
     """Serialize one credit, reading a member's name off their profile.
 
@@ -444,7 +433,7 @@ def _serialize_piece(piece: Piece, can_edit: bool) -> PieceResponse:
         duration_seconds=piece.duration_seconds,
         is_active=piece.is_active,
         parts=[_serialize_part(p) for p in piece.parts],
-        attachments=[_serialize_attachment(a) for a in piece.attachments],
+        attachments=[serialize_attachment(a) for a in piece.attachments],
         created_at=piece.created_at,
         updated_at=piece.updated_at,
     )
@@ -623,54 +612,14 @@ async def _build_parts(
     return parts
 
 
-async def _read_valid_attachments(
-    files: list[UploadFile],
-) -> list[tuple[str, bytes, str]]:
-    """Validate attachment files (size only) and return them with their bytes.
-
-    Deliberately the one upload with no list of accepted types: a band keeps all
-    sorts of things beside a piece of music, and none of it is any of our
-    business. What used to make that safe was a list of extensions to refuse;
-    what makes it safe now is that the stored name is derived from the bytes, so
-    anything unrecognised lands as a ``.bin`` nobody's browser will run.
-    """
-    return await read_valid_files(files, allowed=None)
-
-
 async def _save_attachments(
     session: DbSession,
     piece_id: UUID,
     file_contents: list[tuple[str, bytes, str]],
 ) -> None:
     """Write attachment files to disk and add PieceAttachment rows."""
-    # Every refusal first, then every write. `downscale` answers a decompression
-    # bomb with a 400, and raising it mid-pass left the files already written in
-    # the bucket with no row that names them: 26 MB a request, invisible to every
-    # script here, since all of them start from the rows. Writing before the
-    # commit is deliberate — see the note on deletion in `delete_event`, which is
-    # the same rule seen from the other side — so what had to change is the
-    # interleaving, not the order.
-    prepared: list[tuple[str, bytes, str]] = []
-    for original_name, content, content_type in file_contents:
-        data, ctype = await images.downscale(
-            content, content_type, images.ATTACHMENT_MAX_EDGE
-        )
-        prepared.append((original_name, data, ctype))
-
-    for original_name, data, ctype in prepared:
-        ext = filetype.extension_for(ctype)
-        filename = f"piece-{piece_id}-att-{secrets.token_hex(4)}{ext}"
-        await private_files.save(data, filename)
-        schedule_thumbnail(filename, ctype)
-        session.add(
-            PieceAttachment(
-                piece_id=piece_id,
-                filename=filename,
-                original_name=original_name or "attachment",
-                content_type=ctype,
-                size=len(data),
-            )
-        )
+    stored = await store_files(PIECE_FILES, file_contents, f"piece-{piece_id}-att")
+    session.add_all(PieceAttachment(piece_id=piece_id, **columns) for columns in stored)
 
 
 def _check_limits(parts: int, attachments: int) -> None:
@@ -682,13 +631,7 @@ def _check_limits(parts: int, attachments: int) -> None:
             detail=f"Maximum {MAX_PARTS_PER_PIECE} parts per piece",
             params={"max": MAX_PARTS_PER_PIECE},
         )
-    if attachments > MAX_ATTACHMENTS_PER_PIECE:
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.TOO_MANY_ATTACHMENTS,
-            detail=f"Maximum {MAX_ATTACHMENTS_PER_PIECE} attachments per piece",
-            params={"max": MAX_ATTACHMENTS_PER_PIECE},
-        )
+    PIECE_FILES.check_count(0, attachments)
 
 
 def _check_known(ids: Iterable[UUID], known: Iterable[UUID], what: str) -> None:
@@ -1080,7 +1023,7 @@ async def create_piece(
     instruments_by_id = await _load_fanfare_instruments(session, fanfare.id)
     await _add_instrument_kinds(session, fanfare.id, metas, instruments_by_id)
     file_contents = await _read_valid_files(body.files)
-    attachment_contents = await _read_valid_attachments(body.attachments)
+    attachment_contents = await PIECE_FILES.read(body.attachments)
     await ensure_room(session, fanfare, received(file_contents, attachment_contents))
 
     piece = Piece(
@@ -1187,7 +1130,7 @@ async def edit_piece(
     )
 
     file_contents = await _read_valid_files(body.files)
-    attachment_contents = await _read_valid_attachments(body.attachments)
+    attachment_contents = await PIECE_FILES.read(body.attachments)
     await ensure_room(
         session,
         fanfare,

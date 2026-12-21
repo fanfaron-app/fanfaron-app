@@ -1,4 +1,3 @@
-import secrets
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -41,16 +40,16 @@ from fanfaron.routers.expense_categories import (
     serialize_category,
 )
 from fanfaron.schemas import DocModel
-from fanfaron.services import filetype, images
 from fanfaron.services.activity import (
     give_expense_activity,
     record_expense_decision,
     record_expense_submitted,
 )
 from fanfaron.services.attachments import (
+    RECEIPT_FILES,
     AttachmentResponse,
-    read_valid_files,
     serialize_attachment,
+    store_files,
 )
 from fanfaron.services.expense_categories import (
     band_category,
@@ -76,14 +75,6 @@ router = APIRouter(
     dependencies=[Depends(require_feature("expenses"))],
 )
 
-ALLOWED_ATTACHMENT_TYPES = {
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "image/gif",
-    "application/pdf",
-}
-MAX_ATTACHMENTS_PER_EXPENSE = 10
 
 NO_EVENT = "none"
 """The `event_id` filter value for the claims with no event."""
@@ -369,7 +360,8 @@ def _serialize_expense(expense: Expense) -> ExpenseResponse:
         musician_avatar=visible_avatar(expense.musician),
         # Receipts get no thumbnail drawn.
         attachments=[
-            serialize_attachment(a, with_thumbnail=False) for a in expense.attachments
+            serialize_attachment(a, with_thumbnail=RECEIPT_FILES.thumbnails)
+            for a in expense.attachments
         ],
         created_at=expense.created_at,
     )
@@ -381,36 +373,10 @@ async def _save_attachments(
     file_contents: list[tuple[str, bytes, str]],
 ) -> None:
     """Write validated files to disk and add attachment rows to the session."""
-    # Every refusal first, then every write. `downscale` answers a decompression
-    # bomb with a 400, and raising it mid-pass left the files already written in
-    # the bucket with no row that names them: 26 MB a request, invisible to every
-    # script here, since all of them start from the rows. Writing before the
-    # commit is deliberate — see the note on deletion in `delete_event`, which is
-    # the same rule seen from the other side — so what had to change is the
-    # interleaving, not the order.
-    prepared: list[tuple[str, bytes, str]] = []
-    for original_name, content, content_type in file_contents:
-        data, ctype = await images.downscale(
-            content,
-            content_type,
-            images.RECEIPT_MAX_EDGE,
-            images.RECEIPT_QUALITY,
-        )
-        prepared.append((original_name, data, ctype))
-
-    for original_name, data, ctype in prepared:
-        ext = filetype.extension_for(ctype)
-        filename = f"expense-{expense_id}-{secrets.token_hex(4)}{ext}"
-        await private_files.save(data, filename)
-        session.add(
-            ExpenseAttachment(
-                expense_id=expense_id,
-                filename=filename,
-                original_name=original_name or "attachment",
-                content_type=ctype,
-                size=len(data),
-            )
-        )
+    stored = await store_files(RECEIPT_FILES, file_contents, f"expense-{expense_id}")
+    session.add_all(
+        ExpenseAttachment(expense_id=expense_id, **columns) for columns in stored
+    )
 
 
 def _expense_query(event_from_join: bool = False) -> SelectOfScalar[Expense]:
@@ -791,16 +757,10 @@ async def create_expense(
     """Submit a new expense claim with optional attachments."""
     await _check_event(session, fanfare.id, body.event_id)
 
-    if len(body.files) > MAX_ATTACHMENTS_PER_EXPENSE:
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.TOO_MANY_ATTACHMENTS,
-            detail=f"Maximum {MAX_ATTACHMENTS_PER_EXPENSE} attachments per expense",
-            params={"max": MAX_ATTACHMENTS_PER_EXPENSE},
-        )
+    RECEIPT_FILES.check_count(0, len(body.files))
 
     # Validate files before saving anything
-    file_contents = await read_valid_files(body.files, ALLOWED_ATTACHMENT_TYPES)
+    file_contents = await RECEIPT_FILES.read(body.files)
     await ensure_room(session, fanfare, received(file_contents))
     category = await _resolve_category(session, fanfare.id, body.category_id)
 
@@ -908,14 +868,8 @@ async def edit_expense(
     # Attachments: enforce the per-expense limit, then apply removals and additions.
     remove_ids = set(body.remove_attachment_ids)
     kept = [a for a in expense.attachments if a.id not in remove_ids]
-    if len(kept) + len(body.files) > MAX_ATTACHMENTS_PER_EXPENSE:
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.TOO_MANY_ATTACHMENTS,
-            detail=f"Maximum {MAX_ATTACHMENTS_PER_EXPENSE} attachments per expense",
-            params={"max": MAX_ATTACHMENTS_PER_EXPENSE},
-        )
-    file_contents = await read_valid_files(body.files, ALLOWED_ATTACHMENT_TYPES)
+    RECEIPT_FILES.check_count(len(kept), len(body.files))
+    file_contents = await RECEIPT_FILES.read(body.files)
     await ensure_room(
         session,
         fanfare,

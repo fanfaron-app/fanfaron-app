@@ -1,4 +1,3 @@
-import secrets
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated
@@ -13,7 +12,6 @@ from sqlmodel.sql.expression import SelectOfScalar
 
 from fanfaron.cursors import decode_time_cursor, encode_time_cursor
 from fanfaron.database import get_or_404
-from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Announcement,
     AnnouncementAttachment,
@@ -34,24 +32,21 @@ from fanfaron.routers.dependencies import (
     require_feature,
 )
 from fanfaron.schemas import DocModel
-from fanfaron.services import filetype, images
 from fanfaron.services.activity import (
     record_announcement_published,
 )
 from fanfaron.services.attachments import (
-    ALLOWED_ATTACHMENT_TYPES,
-    MAX_ATTACHMENTS,
+    ANNOUNCEMENT_FILES,
     AttachmentResponse,
-    read_valid_files,
     serialize_attachment,
+    store_files,
 )
 from fanfaron.services.held_notifications import hold
 from fanfaron.services.roster import has_left
-from fanfaron.services.storage import private_files
 from fanfaron.services.storage_quota import ensure_room, received
 from fanfaron.services.thumbnails import delete_private_files
 from fanfaron.services.visibility import visible_identity, visible_name
-from fanfaron.tasks import schedule_held, schedule_thumbnail
+from fanfaron.tasks import schedule_held
 
 router = APIRouter(
     prefix="/api/fanfare/{slug}",
@@ -184,35 +179,14 @@ async def _save_attachments(
     file_contents: list[tuple[str, bytes, str]],
 ) -> list[AnnouncementAttachment]:
     """Write validated files to disk and add attachment rows to the session."""
-    created: list[AnnouncementAttachment] = []
-    # Every refusal first, then every write. `downscale` answers a decompression
-    # bomb with a 400, and raising it mid-pass left the files already written in
-    # the bucket with no row that names them: 26 MB a request, invisible to every
-    # script here, since all of them start from the rows. Writing before the
-    # commit is deliberate — see the note on deletion in `delete_event`, which is
-    # the same rule seen from the other side — so what had to change is the
-    # interleaving, not the order.
-    prepared: list[tuple[str, bytes, str]] = []
-    for original_name, content, content_type in file_contents:
-        data, ctype = await images.downscale(
-            content, content_type, images.ATTACHMENT_MAX_EDGE
-        )
-        prepared.append((original_name, data, ctype))
-
-    for original_name, data, ctype in prepared:
-        ext = filetype.extension_for(ctype)
-        filename = f"announcement-{announcement_id}-{secrets.token_hex(4)}{ext}"
-        await private_files.save(data, filename)
-        schedule_thumbnail(filename, ctype)
-        attachment = AnnouncementAttachment(
-            announcement_id=announcement_id,
-            filename=filename,
-            original_name=original_name or "attachment",
-            content_type=ctype,
-            size=len(data),
-        )
-        session.add(attachment)
-        created.append(attachment)
+    stored = await store_files(
+        ANNOUNCEMENT_FILES, file_contents, f"announcement-{announcement_id}"
+    )
+    created = [
+        AnnouncementAttachment(announcement_id=announcement_id, **columns)
+        for columns in stored
+    ]
+    session.add_all(created)
     return created
 
 
@@ -404,15 +378,9 @@ async def create_announcement(
     session: DbSession,
 ) -> AnnouncementResponse:
     """Create a new announcement with optional attachments (board members only)."""
-    if len(body.files) > MAX_ATTACHMENTS:
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.TOO_MANY_ATTACHMENTS,
-            detail=f"Maximum {MAX_ATTACHMENTS} attachments",
-            params={"max": MAX_ATTACHMENTS},
-        )
+    ANNOUNCEMENT_FILES.check_count(0, len(body.files))
 
-    file_contents = await read_valid_files(body.files, ALLOWED_ATTACHMENT_TYPES)
+    file_contents = await ANNOUNCEMENT_FILES.read(body.files)
     await ensure_room(session, fanfare, received(file_contents))
 
     announcement = Announcement(
@@ -477,14 +445,8 @@ async def update_announcement(
         (a for a in announcement.attachments if a.id not in remove_ids),
         key=lambda a: a.position,
     )
-    if len(kept) + len(body.files) > MAX_ATTACHMENTS:
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.TOO_MANY_ATTACHMENTS,
-            detail=f"Maximum {MAX_ATTACHMENTS} attachments",
-            params={"max": MAX_ATTACHMENTS},
-        )
-    file_contents = await read_valid_files(body.files, ALLOWED_ATTACHMENT_TYPES)
+    ANNOUNCEMENT_FILES.check_count(len(kept), len(body.files))
+    file_contents = await ANNOUNCEMENT_FILES.read(body.files)
     await ensure_room(
         session,
         fanfare,

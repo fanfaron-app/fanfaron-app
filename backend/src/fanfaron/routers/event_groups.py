@@ -9,11 +9,10 @@ The board edits every group; an organizer of a group edits it too, and may
 delete it, but names no organizer (see `services/event_groups.py`).
 """
 
-import secrets
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, UploadFile, status
 from pydantic import Field
 from sqlalchemy import delete, or_, update
 from sqlalchemy.orm import selectinload
@@ -52,13 +51,12 @@ from fanfaron.routers.events import (
     serialize_organizers,
 )
 from fanfaron.schemas import DocModel
-from fanfaron.services import filetype, images
 from fanfaron.services.attachments import (
-    ALLOWED_ATTACHMENT_TYPES,
-    MAX_ATTACHMENTS,
+    GROUP_FILES,
     AttachmentResponse,
-    read_valid_files,
+    apply_order,
     serialize_attachment,
+    store_files,
 )
 from fanfaron.services.event_dates import ended_list_clause, upcoming_list_clause
 from fanfaron.services.event_groups import (
@@ -69,10 +67,8 @@ from fanfaron.services.event_groups import (
     may_take_out_of_group,
     require_group_editor,
 )
-from fanfaron.services.storage import private_files
 from fanfaron.services.storage_quota import ensure_room, received
 from fanfaron.services.thumbnails import delete_private_files
-from fanfaron.tasks import schedule_thumbnail
 
 router = APIRouter(
     prefix="/api/fanfare/{slug}",
@@ -592,37 +588,15 @@ async def add_group_attachments(
     """Attach files to a group, with the limits of an event's."""
     group = await _group_with_relations(session, fanfare.id, group_id)
     await require_group_editor(session, group.id, musician)
-    if len(group.attachments) + len(files) > MAX_ATTACHMENTS:
-        raise ApiError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code=ErrorCode.TOO_MANY_ATTACHMENTS,
-            detail=f"Maximum {MAX_ATTACHMENTS} attachments",
-            params={"max": MAX_ATTACHMENTS},
-        )
-    contents = await read_valid_files(files, ALLOWED_ATTACHMENT_TYPES)
+    GROUP_FILES.check_count(len(group.attachments), len(files))
+    contents = await GROUP_FILES.read(files)
     await ensure_room(session, fanfare, received(contents))
-    # Every refusal first, then every write, as for an event's files.
-    prepared = [
-        (name, *await images.downscale(content, ctype, images.ATTACHMENT_MAX_EDGE))
-        for name, content, ctype in contents
-    ]
+    stored = await store_files(GROUP_FILES, contents, f"group-{group.id}")
     start = max((a.position for a in group.attachments), default=-1) + 1
-    for offset, (original_name, data, ctype) in enumerate(prepared):
-        filename = (
-            f"group-{group.id}-{secrets.token_hex(4)}{filetype.extension_for(ctype)}"
-        )
-        await private_files.save(data, filename)
-        schedule_thumbnail(filename, ctype)
-        session.add(
-            EventGroupAttachment(
-                group_id=group.id,
-                filename=filename,
-                original_name=original_name or "attachment",
-                content_type=ctype,
-                size=len(data),
-                position=start + offset,
-            )
-        )
+    session.add_all(
+        EventGroupAttachment(group_id=group.id, position=start + offset, **columns)
+        for offset, columns in enumerate(stored)
+    )
     await session.commit()
     return _attachments_of(await _group_with_relations(session, fanfare.id, group.id))
 
@@ -679,12 +653,5 @@ async def reorder_group_attachments(
     """Reorder the files of a group."""
     group = await _group_with_relations(session, fanfare.id, group_id)
     await require_group_editor(session, group.id, musician)
-    by_id = {attachment.id: attachment for attachment in group.attachments}
-    if set(body.attachment_ids) != set(by_id):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="attachment_ids must contain exactly all attachment IDs",
-        )
-    for position, attachment_id in enumerate(body.attachment_ids):
-        by_id[attachment_id].position = position
+    apply_order(group.attachments, body.attachment_ids)
     await session.commit()

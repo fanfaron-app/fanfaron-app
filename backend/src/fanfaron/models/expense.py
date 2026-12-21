@@ -1,9 +1,10 @@
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING, ClassVar, Optional
 from uuid import UUID, uuid7
 
-from sqlmodel import Field, Relationship, SQLModel
+from sqlmodel import Field, Relationship
 
+from fanfaron.models.attachment import AttachmentBase
 from fanfaron.models.base import ExpenseStatus
 from fanfaron.models.labels import join, loaded
 from fanfaron.models.timestamps import TimestampMixin
@@ -86,24 +87,9 @@ class Expense(TimestampMixin, table=True):
         return join(f"{self.amount / 100:.2f}€", day)
 
 
-class ExpenseAttachment(SQLModel, table=True):
+class ExpenseAttachment(AttachmentBase, table=True):
     __tablename__ = "expense_attachment"
 
-    id: UUID = Field(default_factory=uuid7, primary_key=True)
     expense_id: UUID = Field(foreign_key="expense.id", index=True, ondelete="CASCADE")
-    filename: str
-    original_name: str
-    content_type: str
-    # Counts toward the band's storage quota (services/storage_quota.py). The
-    # server default lets an older API insert rows during a deploy or after a
-    # rollback. Zero means the size is not known yet.
-    size: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
-    created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_type=TZDateTime
-    )
 
     expense: "Expense" = Relationship(back_populates="attachments")
-
-    def __str__(self) -> str:
-        """The file name as uploaded."""
-        return self.original_name

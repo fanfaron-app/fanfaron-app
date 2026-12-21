@@ -1,14 +1,13 @@
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, ClassVar
 from uuid import UUID, uuid7
 
 from sqlalchemy import CheckConstraint, true
 from sqlmodel import Field, Relationship, SQLModel
 
+from fanfaron.models.attachment import AttachmentBase
 from fanfaron.models.labels import loaded
 from fanfaron.models.share_code import ShareCodeMixin
 from fanfaron.models.timestamps import TimestampMixin
-from fanfaron.models.types import TZDateTime
 
 if TYPE_CHECKING:
     from fanfaron.models.fanfare import Fanfare
@@ -100,26 +99,11 @@ class PieceArranger(SQLModel, table=True):
         return self.name or str(loaded(self, "musician") or self.musician_id)
 
 
-class PieceAttachment(SQLModel, table=True):
+class PieceAttachment(AttachmentBase, table=True):
     """A piece-level file of any type (conductor score, audio…) for download."""
 
     __tablename__ = "piece_attachment"
 
-    id: UUID = Field(default_factory=uuid7, primary_key=True)
     piece_id: UUID = Field(foreign_key="piece.id", index=True, ondelete="CASCADE")
-    filename: str
-    original_name: str
-    content_type: str
-    # Counts toward the band's storage quota (services/storage_quota.py). The
-    # server default lets an older API insert rows during a deploy or after a
-    # rollback. Zero means the size is not known yet.
-    size: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
-    created_at: datetime = Field(
-        default_factory=lambda: datetime.now(UTC), sa_type=TZDateTime
-    )
 
     piece: "Piece" = Relationship(back_populates="attachments")
-
-    def __str__(self) -> str:
-        """The file name as uploaded."""
-        return self.original_name
