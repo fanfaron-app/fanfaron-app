@@ -232,12 +232,14 @@ interface AttachedSetlist {
     first_piece_id: string | null;
 }
 
-// svelte-ignore state_referenced_locally
-let event: EventDetail = $state(data.event);
-// Board members and this event's own organizers. Declared here because
-// detailActions reads it below.
-// svelte-ignore state_referenced_locally
-let canEdit: boolean = $state(data.canEdit);
+// query.data re-runs its readers on every status change of the query, such as
+// a refetch that starts. A $derived re-runs them only when the data changes.
+// Without it, a refetch shows the old answer again on a conflict the user
+// just answered.
+const detail = $derived(query.data);
+const event: EventDetail = $derived(detail.event);
+// Board members and this event's own organizers.
+const canEdit: boolean = $derived(detail.can_edit ?? false);
 
 // Over, as the "upcoming" list has it: an event going on is still ahead.
 const isPast = $derived(isOver(event));
@@ -281,45 +283,19 @@ const detailActions = $derived([
           ]
         : []),
 ]);
-// svelte-ignore state_referenced_locally
-let attendances: AttendanceItem[] = $state(data.attendances);
-// svelte-ignore state_referenced_locally
-let organizers: OrganizerItem[] = $state(data.organizers);
-// svelte-ignore state_referenced_locally
-let playability: Playability | null = $state(data.playability);
-// svelte-ignore state_referenced_locally
-let previousEventId: string | null = $state(data.previousEventId);
-// svelte-ignore state_referenced_locally
-let nextEventId: string | null = $state(data.nextEventId);
-// svelte-ignore state_referenced_locally
-let conflicts: ConflictItem[] = $state(data.conflicts);
-// svelte-ignore state_referenced_locally
-let setlists: AttachedSetlist[] = $state(data.setlists);
-// svelte-ignore state_referenced_locally
-let attachments: Attachment[] = $state(data.attachments);
-// query.data re-runs its readers on every status change of the query, such as
-// a refetch that starts. A $derived re-runs them only when the data changes.
-// Without it, a refetch shows the old answer again on a conflict the user
-// just answered.
-const detail = $derived(query.data);
-// Mirror the query cache into the local state the rest of the component reads.
-$effect.pre(() => {
-    const r = detail;
-    event = r.event;
-    attendances = r.attendances;
-    organizers = r.organizers;
-    playability = r.playability;
-    previousEventId = r.previous_event_id;
-    nextEventId = r.next_event_id;
-    conflicts = r.event.conflicts ?? [];
-    setlists = r.setlists ?? [];
-    attachments = r.attachments ?? [];
-    canEdit = r.can_edit ?? false;
-});
+const attendances: AttendanceItem[] = $derived(detail.attendances);
+const organizers: OrganizerItem[] = $derived(detail.organizers);
+const playability: Playability | null = $derived(detail.playability);
+const previousEventId: string | null = $derived(detail.previous_event_id);
+const nextEventId: string | null = $derived(detail.next_event_id);
+// Overwritten for a moment when I answer a conflicting event; the next data
+// from the query replaces it.
+let conflicts: ConflictItem[] = $derived(detail.event.conflicts ?? []);
+const setlists: AttachedSetlist[] = $derived(detail.setlists ?? []);
+const attachments: Attachment[] = $derived(detail.attachments ?? []);
 
 async function reloadEvent() {
-    // Refetch the cached event; $effect.pre mirrors the fresh data into the
-    // local state used across this component.
+    // Refetch the cached event; the values derived from the query follow.
     await query.refetch();
 }
 
