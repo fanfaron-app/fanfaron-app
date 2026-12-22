@@ -51,6 +51,7 @@ async def get_getting_started(
     card = await card_for(session, fanfare, datetime.now(UTC))
     if card is None:
         return None
+
     return GettingStartedResponse(
         steps=[
             GettingStartedStep(key=key, done=done) for key, done in card.steps.items()

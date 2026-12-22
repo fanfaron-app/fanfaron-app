@@ -52,6 +52,7 @@ async def band(session_maker):
     async with session_maker() as session:
         session.add(fanfare)
         await session.commit()
+
     return fanfare
 
 

@@ -247,8 +247,10 @@ async def list_musicians(
     if expired:
         if not musician.is_board:
             return []
+
         lapsed = await lapsed_band_invitations(session, fanfare.id)
         return [serialize_invitation(i, expired=True) for i in lapsed]
+
     stmt = (
         select(Musician)
         .join(User, col(Musician.user_id) == col(User.id))
@@ -292,8 +294,10 @@ async def _recheck_instrument_change(
     answer, so a desk that falls short or fills up is announced."""
     if musician.primary_instrument_id == old_instrument:
         return
+
     if not feature_available(fanfare, "playability"):
         return
+
     recheck_line_ups(await events_on_main_instrument(session, musician.id))
 
 
@@ -331,6 +335,7 @@ async def update_own_musician(
     old_instrument = musician.primary_instrument_id
     for field, value in update_data.items():
         setattr(musician, field, value)
+
     if musician.role == MusicianRole.GUEST:
         await withdraw_board_invitation(session, musician)
 
@@ -347,6 +352,7 @@ async def update_own_musician(
             before=old_role,
             detail=BY_SELF,
         )
+
     session.add(musician)
     await session.commit()
     await _recheck_instrument_change(session, fanfare, musician, old_instrument)
@@ -399,6 +405,7 @@ async def remove_musician(
             code=ErrorCode.MUSICIAN_ALREADY_LEFT,
             detail="Musician has already left",
         )
+
     # This refusal is also what keeps the band from losing its board and from
     # emptying: the caller is a board member and stays one, so removing anybody
     # else leaves at least them. Counting the board or the roster on top, the way
@@ -486,6 +493,7 @@ async def update_musician(
                 code=ErrorCode.MUSICIAN_ALREADY_LEFT,
                 detail="Musician has already left",
             )
+
         del update_data["role"]
 
     await _guard_line_up_change(
@@ -525,12 +533,14 @@ async def update_musician(
             before=old_role,
             detail=BY_BOARD,
         )
+
     session.add(target)
     await session.commit()
     await _recheck_instrument_change(session, fanfare, target, old_instrument)
     await session.refresh(target, attribute_names=["user", "primary_instrument"])
     if held_role is not None:
         await schedule_held(HeldTopic.MEMBER_ROLE, target.id, held_role)
+
     if held_invitation is not None:
         await schedule_held(HeldTopic.BOARD_INVITATION, *held_invitation)
 

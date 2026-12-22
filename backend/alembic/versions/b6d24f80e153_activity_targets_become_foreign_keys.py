@@ -88,7 +88,9 @@ def upgrade() -> None:
             batch_op.drop_column("target_type")
             batch_op.drop_column("target_id")
             batch_op.create_check_constraint(CHECK_NAME, CHECK)
+
         return
+
     op.drop_column("activity", "target_type")
     op.drop_column("activity", "target_id")
     op.create_check_constraint(CHECK_NAME, "activity", CHECK)
@@ -123,7 +125,9 @@ def downgrade() -> None:
             for column, referred, _ in TARGETS:
                 batch_op.drop_constraint(_fk_name(column, referred), type_="foreignkey")
                 batch_op.drop_column(column)
+
         return
+
     for column, _, _ in TARGETS:
         op.drop_constraint(f"activity_{column}_fkey", "activity", type_="foreignkey")
         op.drop_column("activity", column)

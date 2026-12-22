@@ -23,6 +23,7 @@ def inviter_name(user: User | None) -> str | None:
     the account is nameless or was closed."""
     if user is None or user.name in ("", ANONYMIZED_NAME):
         return None
+
     return user.name
 
 
@@ -32,6 +33,7 @@ def visible_avatar(member: Musician | None) -> str | None:
     fields it carries no sharing flag, being visible to the whole band."""
     if member is None or member.user is None or has_left(member):
         return None
+
     return avatar_url(member.user.avatar)
 
 
@@ -46,9 +48,11 @@ def visible_identity(
     user = member.user
     if user is None or has_left(member):
         return None, None, None
+
     avatar = visible_avatar(member)
     if viewer_is_board or member.user_id == viewer_user_id:
         return user.email, user.phone, avatar
+
     email = user.email if member.share_email else None
     phone = user.phone if member.share_phone else None
     return email, phone, avatar
@@ -70,6 +74,7 @@ def visible_logistics(
         or not (viewer_is_board or member.user_id == viewer_user_id)
     ):
         return None, None, None
+
     return user.garment_cut, user.garment_size, user.diet
 
 
@@ -81,6 +86,7 @@ def visible_diet(member: Musician | None, *, viewer_may_organize: bool) -> Diet 
     their diet — the meal is over."""
     if member is None or not viewer_may_organize or has_left(member):
         return None
+
     return member.user.diet if member.user else None
 
 
@@ -104,4 +110,5 @@ def visible_name(member: Musician | None) -> str:
     """
     if member is None:
         return ""
+
     return display_name(member.user)

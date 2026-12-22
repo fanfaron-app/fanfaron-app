@@ -94,12 +94,14 @@ async def valid_link_or_error(
             code=ErrorCode.INVITATION_NOT_FOUND,
             detail="Invitation link not found",
         )
+
     if datetime.now(UTC) > link.expires_at:
         raise ApiError(
             status_code=status.HTTP_410_GONE,
             code=ErrorCode.INVITATION_EXPIRED,
             detail="This invitation link has expired",
         )
+
     fanfare = (
         await session.execute(select(Fanfare).where(Fanfare.id == link.fanfare_id))
     ).scalar_one()
@@ -110,6 +112,7 @@ async def valid_link_or_error(
             code=ErrorCode.BAND_UNAVAILABLE,
             detail="This band is no longer available",
         )
+
     return link, fanfare
 
 
@@ -195,6 +198,7 @@ async def redeem_link(
     # rather than a silent promotion back onto the line-up.
     if musician is not None and has_band_access(musician):
         return RedeemResponse(slug=fanfare.slug, already_member=True)
+
     await refuse_new_members_if_read_only(session, fanfare)
 
     # Someone the band invited in person joins the way the invitation says: the
@@ -221,6 +225,7 @@ async def redeem_link(
                 code=ErrorCode.REJOIN_REFUSED,
                 detail="Ask the band to invite you back",
             )
+
         musician = Musician(
             user_id=user.id,
             fanfare_id=fanfare.id,

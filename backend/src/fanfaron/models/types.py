@@ -24,8 +24,10 @@ class TZDateTime(TypeDecorator[datetime]):
         """Coerce any incoming value to naive UTC for storage."""
         if value is None:
             return None
+
         if value.tzinfo is None:
             value = value.replace(tzinfo=UTC)
+
         return value.astimezone(UTC).replace(tzinfo=None)
 
     @override
@@ -35,4 +37,5 @@ class TZDateTime(TypeDecorator[datetime]):
         """Re-attach UTC so loaded values are always timezone-aware."""
         if value is None:
             return None
+
         return value.replace(tzinfo=UTC)

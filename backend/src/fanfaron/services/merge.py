@@ -68,6 +68,7 @@ async def _hand_over(
         await session.execute(
             delete(column.class_).where(column == old_id, once_per.in_(taken))
         )
+
     await session.execute(
         update(column.class_).where(column == old_id).values({column.key: new_id})
     )
@@ -85,6 +86,7 @@ async def _merge_invitations(
     """
     for user_id in (initiator_id, absorbed_id):
         await expire_invitations(session, user_id=user_id)
+
     held = await session.execute(
         select(Musician).where(
             Musician.user_id == initiator_id,
@@ -117,6 +119,7 @@ async def _merge_invitations(
             session.add(invitation)
         else:
             waiting.add(invitation.fanfare_id)
+
     # Closed first: the band takes one waiting invitation per account.
     await session.flush()
     await _hand_over(session, col(Invitation.user_id), absorbed_id, initiator_id)

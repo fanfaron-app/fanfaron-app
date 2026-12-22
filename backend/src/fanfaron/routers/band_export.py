@@ -55,6 +55,7 @@ def _response(export: BandExport, now: datetime) -> BandExportResponse:
         and export.expires_at <= now
     ):
         status = BandExportStatus.EXPIRED
+
     ready = status is BandExportStatus.READY and export.filename is not None
     return BandExportResponse(
         status=status,
@@ -110,8 +111,10 @@ async def export_band(
             detail="The band was already exported today",
             headers={"Retry-After": str(refusal.retry_after)},
         ) from refusal
+
     await session.commit()
     if not queue_band_export(export.id):
         export.status = BandExportStatus.FAILED
         await session.commit()
+
     return _response(export, now)

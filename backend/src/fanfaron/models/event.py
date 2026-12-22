@@ -98,8 +98,10 @@ class Event(TimestampMixin, ShareCodeMixin, table=True):
         end = self.end_date
         if self.all_day:
             return (end or self.start_date) + timedelta(days=1)
+
         if end is None or end < self.start_date:
             return self.start_date + timedelta(days=1)
+
         return end
 
     def has_ended(self) -> bool:

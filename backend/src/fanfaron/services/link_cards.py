@@ -54,6 +54,7 @@ def item_in_path(path: str) -> tuple[ShareKind, UUID] | None:
     parts = path.strip("/").split("/")
     if len(parts) < 4 or parts[0] != "fanfare":
         return None
+
     section = parts[2:]
     if section[0] == "events":
         kind: ShareKind = "event"
@@ -69,6 +70,7 @@ def item_in_path(path: str) -> tuple[ShareKind, UUID] | None:
         raw = section[1]
     else:
         return None
+
     try:
         return kind, UUID(raw)
     except ValueError:
@@ -88,9 +90,11 @@ def _event_card(event: Event, fanfare: Fanfare, locale: str) -> ItemCard:
             locale,
             year=mention.shows_year(CARD_TIME_ZONE),
         )
+
     title = f"{mention.label.render(locale)} · {when}"
     if event.confirmation_status == "CANCELLED":
         title = _CANCELLED.render(locale, title=title)
+
     description = " · ".join(filter(None, [fanfare.name, event.location]))
     return ItemCard(title=title, description=description, fanfare=fanfare)
 
@@ -113,6 +117,7 @@ def _announcement_card(
     when = day_text(day, locale, weekday=False, year=day.year != this_year)
     if not announcement.title:
         return ItemCard(title=band, description=when, fanfare=fanfare)
+
     return ItemCard(
         title=announcement.title, description=f"{band} · {when}", fanfare=fanfare
     )
@@ -140,6 +145,7 @@ async def _found(session: AsyncSession, path: str) -> tuple[Target, Fanfare] | N
     parts = path.strip("/").split("/")
     if len(parts) == 2 and parts[0] in SHARE_LETTERS:
         return await find_by_code(session, SHARE_LETTERS[parts[0]], parts[1])
+
     item = item_in_path(path)
     return item and await find_target(session, *item)
 
@@ -150,11 +156,15 @@ async def item_card(session: AsyncSession, path: str, locale: str) -> ItemCard |
     found = await _found(session, path)
     if found is None:
         return None
+
     target, fanfare = found
     if isinstance(target, Event):
         return _event_card(target, fanfare, locale)
+
     if isinstance(target, Piece):
         return _piece_card(target, fanfare, locale)
+
     if isinstance(target, Announcement):
         return _announcement_card(target, fanfare, locale)
+
     return await _setlist_card(session, target.name, target.id, fanfare, locale)

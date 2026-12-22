@@ -44,9 +44,11 @@ def _event_key_name() -> str:
     bind = op.get_bind()
     if bind.dialect.name == "sqlite":
         return "fk_expense_event_id_event"
+
     for fk in sa.inspect(bind).get_foreign_keys("expense"):
         if fk["constrained_columns"] == ["event_id"]:
             return str(fk["name"])
+
     raise RuntimeError("expense.event_id has no foreign key")
 
 

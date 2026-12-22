@@ -101,13 +101,16 @@ def downgrade() -> None:
 
     with op.batch_alter_table("event_group_attachment") as batch_op:
         batch_op.drop_index("ix_event_group_attachment_group_id")
+
     op.drop_table("event_group_attachment")
 
     with op.batch_alter_table("event_group_organizer") as batch_op:
         batch_op.drop_index("ix_event_group_organizer_musician_id")
         batch_op.drop_index("ix_event_group_organizer_group_id")
+
     op.drop_table("event_group_organizer")
 
     with op.batch_alter_table("event_group") as batch_op:
         batch_op.drop_index("ix_event_group_fanfare_id")
+
     op.drop_table("event_group")

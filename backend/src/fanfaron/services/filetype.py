@@ -102,8 +102,10 @@ def _riff_type(content: bytes) -> str | None:
     form = content[8:12]
     if form == b"WEBP":
         return "image/webp"
+
     if form == b"WAVE":
         return "audio/wav"
+
     return None
 
 
@@ -116,10 +118,13 @@ def _mpeg_audio_type(content: bytes) -> str | None:
     """
     if content[0] != 0xFF:
         return None
+
     if content[1] & 0xF6 == 0xF0:
         return "audio/aac"
+
     if content[1] & 0xE0 == 0xE0:
         return "audio/mpeg"
+
     return None
 
 

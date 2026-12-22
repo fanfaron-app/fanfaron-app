@@ -38,12 +38,16 @@ def period_clause(
     whole."""
     if period == EventFilter.UPCOMING:
         return upcoming_list_clause(now, whole_groups), True
+
     if period == EventFilter.IMMINENT:
         return imminent_clause(now), True
+
     if period == EventFilter.PAST:
         return past_list_clause(now), False
+
     if period == EventFilter.ENDED:
         return ended_list_clause(now, whole_groups), False
+
     return None, False
 
 
@@ -59,12 +63,15 @@ def in_period(
     where, ascending = period_clause(period, now, whole_groups)
     if where is not None:
         stmt = stmt.where(where)
+
     if ascending:
         stmt = stmt.order_by(col(Event.start_date).asc(), col(Event.id).asc())
     else:
         stmt = stmt.order_by(col(Event.start_date).desc(), col(Event.id).desc())
+
     if not cursor:
         return stmt
+
     after = decode_time_cursor(cursor)
     sort_key = tuple_(col(Event.start_date), col(Event.id))
     return stmt.where(sort_key > after if ascending else sort_key < after)
@@ -97,9 +104,11 @@ async def reaching_limit(
     event_id = _through_id(through)
     if event_id is None:
         return limit
+
     target = (await session.execute(stmt.where(Event.id == event_id))).scalars().first()
     if target is None:
         return limit
+
     _, ascending = period_clause(period, now)
     sort_key = tuple_(col(Event.start_date), col(Event.id))
     bound = (target.start_date, target.id)
@@ -109,6 +118,7 @@ async def reaching_limit(
     )
     if count is None or count > THROUGH_MAX:
         return limit
+
     return max(limit, count)
 
 
@@ -119,6 +129,7 @@ def reaching_index_limit(events: list[Event], through: str | None, limit: int) -
     index = next((i for i, e in enumerate(events) if e.id == event_id), None)
     if index is None or index >= THROUGH_MAX:
         return limit
+
     return max(limit, index + 1)
 
 
@@ -143,6 +154,7 @@ async def whole_groups(
         ids = {event.group_id for event in page if event.group_id is not None}
         if not ids:
             break
+
         last = (page[-1].start_date, page[-1].id)
         beyond = stmt.where(
             col(Event.group_id).in_(ids),
@@ -163,6 +175,7 @@ async def whole_groups(
         )
         if farthest is None:
             break
+
         bound = (farthest.start_date, farthest.id)
         up_to = stmt.where(sort_key <= bound if ascending else sort_key >= bound)
         count = await session.scalar(
@@ -170,8 +183,10 @@ async def whole_groups(
         )
         if count is None or count > THROUGH_MAX:
             break
+
         limit = count
         rows = list((await session.execute(stmt.limit(limit + 1))).scalars().all())
+
     return rows, limit
 
 
@@ -187,7 +202,9 @@ def whole_groups_index_limit(events: list[Event], start: int, limit: int) -> int
         )
         if last is None:
             break
+
         end = min(last + 1, start + THROUGH_MAX)
+
     return end - start
 
 
@@ -198,6 +215,7 @@ def parse_statuses(raw: str | None) -> list[str]:
     """Parse a CSV string of confirmation statuses, falling back to defaults."""
     if not raw:
         return list(_DEFAULT_STATUSES)
+
     values = [v.strip().upper() for v in raw.split(",") if v.strip()]
     valid = {s.value for s in ConfirmationStatus}
     parsed = [v for v in values if v in valid]
@@ -208,6 +226,7 @@ def parse_event_types(raw: str | None) -> list[str]:
     """Parse a CSV string of event types, keeping only valid enum values."""
     if not raw:
         return []
+
     values = [v.strip().upper() for v in raw.split(",") if v.strip()]
     valid = {t.value for t in EventType}
     return [v for v in values if v in valid]
@@ -227,8 +246,10 @@ def alternate_kind(
     and changes the answer before the server replies."""
     if attendance is None or attendance.alternate_instrument is None:
         return None
+
     if attendance.alternate_instrument_id == primary_instrument_id:
         return None
+
     return attendance.alternate_instrument.kind
 
 

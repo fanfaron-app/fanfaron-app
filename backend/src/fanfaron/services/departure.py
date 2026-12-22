@@ -27,6 +27,7 @@ async def drop_upcoming_answers(
     ids = list(musician_ids)
     if not ids:
         return []
+
     upcoming = select(Event.id).where(upcoming_clause(now))
     answered = await session.execute(
         select(Attendance.event_id)
@@ -44,6 +45,7 @@ async def drop_upcoming_answers(
                 col(model.event_id).in_(upcoming),
             )
         )
+
     return event_ids
 
 

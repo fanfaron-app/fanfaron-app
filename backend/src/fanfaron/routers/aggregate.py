@@ -209,17 +209,20 @@ async def _ended_page(
     )
     if types:
         stmt = stmt.where(col(Event.event_type).in_(types))
+
     now = datetime.now(UTC)
     stmt = in_period(stmt, EventFilter.ENDED, now, cursor, whole_groups=True)
     if not cursor:
         limit = await reaching_limit(
             session, stmt, EventFilter.ENDED, now, through, limit
         )
+
     rows = list((await session.execute(stmt.limit(limit + 1))).scalars().all())
     rows, limit = await whole_groups(session, stmt, EventFilter.ENDED, now, rows, limit)
     page = rows[:limit]
     if len(rows) <= limit:
         return page, None
+
     return page, encode_time_cursor(page[-1].start_date, page[-1].id)
 
 
@@ -234,10 +237,12 @@ def _period_query(
         return stmt.where(past_list_clause(now)).order_by(
             col(Event.start_date).desc(), col(Event.id).desc()
         )
+
     if filter == EventFilter.IMMINENT:
         return stmt.where(imminent_clause(now)).order_by(
             col(Event.start_date).asc(), col(Event.id).asc()
         )
+
     return stmt.where(upcoming_list_clause(now, whole_groups=True)).order_by(
         col(Event.start_date).asc(), col(Event.id).asc()
     )
@@ -252,6 +257,7 @@ def _cross_band_clashes(
     for event in events:
         if event.id not in active_ids:
             continue
+
         found: list[tuple[Event, str]] = [
             (other, clash)
             for other in active_events
@@ -260,6 +266,7 @@ def _cross_band_clashes(
         ]
         if found:
             clashes[event.id] = found
+
     return clashes
 
 
@@ -352,6 +359,7 @@ async def list_my_events(
             )
         else:
             not_over = period_events
+
         # The upcoming list holds the events over of a group going on: they
         # clash with nothing.
         active_events = [
@@ -371,6 +379,7 @@ async def list_my_events(
         ]
         if start == 0:
             limit = reaching_index_limit(display_events, through, limit)
+
         limit = whole_groups_index_limit(display_events, start, limit)
         page_events = display_events[start : start + limit]
 
@@ -394,6 +403,7 @@ async def list_my_events(
             .options(selectinload(Attendance.alternate_instrument))
         )
         my_answers = {att.event_id: att for att in att_result.scalars().all()}
+
     primary_by_fanfare = {m.fanfare_id: m.primary_instrument_id for m in musicians}
     clashing = [other for e in page_events for other, _ in clashes.get(e.id, [])]
     groups = await groups_of(session, [*page_events, *clashing])
@@ -587,6 +597,7 @@ async def list_my_pieces(
     if search:
         # The same search as a band's list.
         conditions.append(title_matches(search))
+
     if active is not None:
         conditions.append(Piece.is_active == active)
 
@@ -600,6 +611,7 @@ async def list_my_pieces(
         piece_tuple = tuple_(func.lower(col(Piece.title)), col(Piece.id))
         cursor_tuple = (cursor_title.lower(), cursor_id)
         stmt = stmt.where(piece_tuple > cursor_tuple)
+
     stmt = stmt.limit(limit + 1)
 
     all_pieces = list((await session.execute(stmt)).scalars().all())
@@ -681,6 +693,7 @@ async def list_my_setlists(
                 fanfare_slug=fanfare_by_id[s.fanfare_id].slug,
             )
         )
+
     return setlists
 
 
@@ -745,6 +758,7 @@ async def list_my_expenses(
         expense_tuple = tuple_(col(Expense.created_at), col(Expense.id))
         cursor_tuple = (cursor_date, cursor_id)
         stmt = stmt.where(expense_tuple < cursor_tuple)
+
     stmt = stmt.limit(limit + 1)
 
     all_expenses = list((await session.execute(stmt)).scalars().all())
@@ -769,6 +783,7 @@ async def list_my_expenses(
                 fanfare_logo=logo_url(fanfare.logo),
             )
         )
+
     return MyExpenseListResponse(items=items, next_cursor=next_cursor)
 
 
@@ -906,6 +921,7 @@ async def list_my_expenses_by_event(
                 fanfare_logo=logo_url(fanfare.logo),
             )
         )
+
     return MyExpenseByEventListResponse(
         items=items, next_offset=offset + limit if has_more else None
     )
@@ -961,6 +977,7 @@ async def list_my_activity(
         for m in musicians:
             mark_seen(m)
             session.add(m)
+
         await session.commit()
 
     return ActivityFeedResponse(

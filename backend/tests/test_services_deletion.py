@@ -329,9 +329,11 @@ async def _populate(session: AsyncSession, user: User, name: str) -> Band:
     )
     for stored in band.public_names:
         public_files.sync.save(b"stored bytes", stored)
+
     for stored in band.private_names:
         private_files.sync.save(b"stored bytes", stored)
         private_files.sync.save(b"thumbnail bytes", thumbnail_name(stored))
+
     return band
 
 
@@ -341,6 +343,7 @@ async def _counts(session: AsyncSession) -> dict[str, int]:
     for table in SQLModel.metadata.sorted_tables:
         result = await session.execute(select(func.count()).select_from(table))
         counts[table.name] = result.scalar_one()
+
     return counts
 
 
@@ -374,9 +377,11 @@ async def test_purge_fanfare_empties_every_table_it_owns(async_session, storage_
         if name in FREE_OF_BANDS:
             assert count == before[name], f"{name} lost rows it does not own"
             continue
+
         if name in KEPT_WITH_THE_SUBSCRIPTION:
             assert count == before[name] == 2, f"{name} lost rows it keeps"
             continue
+
         if name in KEPT_WITHOUT_THE_BAND:
             table = SQLModel.metadata.tables[name]
             orphans = await async_session.execute(
@@ -387,6 +392,7 @@ async def test_purge_fanfare_empties_every_table_it_owns(async_session, storage_
             assert count == before[name] == 2, f"{name} lost rows it keeps"
             assert orphans.scalar_one() == 1, f"{name} kept its link to the band"
             continue
+
         assert before[name] == 2, f"{name} was not populated for both bands"
         assert count == 1, f"{name} kept {count} rows of the purged band"
 
@@ -413,11 +419,14 @@ async def test_purge_fanfare_deletes_the_files_it_owns(
 
     for stored in doomed.public_names:
         assert not (storage_dir / stored).exists()
+
     for stored in doomed.private_names:
         assert not (private_storage_dir / stored).exists()
         assert not (private_storage_dir / thumbnail_name(stored)).exists()
+
     for stored in survivor.public_names:
         assert (storage_dir / stored).exists()
+
     for stored in survivor.private_names:
         assert (private_storage_dir / stored).exists()
         assert (private_storage_dir / thumbnail_name(stored)).exists()

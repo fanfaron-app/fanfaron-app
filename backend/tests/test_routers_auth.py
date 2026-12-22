@@ -2125,6 +2125,7 @@ async def test_list_my_events_pagination(
                 start_date=datetime.now(UTC) + timedelta(days=i + 1),
             )
         )
+
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
@@ -2482,6 +2483,7 @@ async def test_list_my_pieces_pagination(
 
     for title in ["Aaa", "Bbb", "Ccc"]:
         async_session.add(PieceFactory(title=title, fanfare_id=fanfare.id))
+
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
@@ -2827,6 +2829,7 @@ async def test_list_my_expenses_pagination(
                 created_at=now - timedelta(days=i),
             )
         )
+
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
@@ -3522,6 +3525,7 @@ async def test_my_expenses_include_the_claims_with_no_event(
                 spent_on=date(2099, 3, 4),
             )
         )
+
     await async_session.commit()
     test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 

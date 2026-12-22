@@ -519,6 +519,7 @@ async def test_list_activity_pagination(async_session):
     me, f1 = uuid.uuid4(), await _band(async_session)
     for i in range(5):
         _stage(async_session, f1, payload={"i": i})
+
     await async_session.commit()
 
     page1, cur1 = await activity_service.list_activity(
@@ -655,6 +656,7 @@ async def test_an_entry_cannot_be_about_two_things(async_session):
     _stage(async_session, fanfare_id=fid, event_id=event.id, piece_id=piece.id)
     with pytest.raises(IntegrityError):
         await async_session.commit()
+
     await async_session.rollback()
 
 
@@ -725,6 +727,7 @@ async def _held_feed(session, *, board: bool):
                 amount=100,
             ),
         )
+
     activity_service.record_piece_added(
         session,
         piece=await _persist(session, Piece(title="Tune", fanfare_id=event.fanfare_id)),
@@ -781,6 +784,7 @@ async def test_the_feed_leaves_out_the_entries_of_a_band_just_deleted(async_sess
             piece=await _persist(session, Piece(title=title, fanfare_id=fanfare.id)),
             actor_id=reader.user_id,
         )
+
     await session.commit()
     items, _ = await activity_service.list_activity(
         session,

@@ -651,6 +651,7 @@ async def test_get_expense_lists_receipts_in_upload_order(
                 created_at=sent + timedelta(minutes=minutes),
             )
         )
+
     await async_session.commit()
 
     response = await test_client.get(
@@ -690,6 +691,7 @@ async def test_receipts_sent_in_the_same_instant_keep_their_order(
                 created_at=sent,
             )
         )
+
     await async_session.commit()
 
     response = await test_client.get(
@@ -1045,6 +1047,7 @@ async def test_batch_reimburse(
     assert len(items) == 2
     for item in items:
         assert item["status"] == "REIMBURSED"
+
     amounts = {i["id"]: i["reimbursed_amount"] for i in items}
     assert amounts[str(e1.id)] == 8000
     assert amounts[str(e2.id)] == 5000
@@ -1090,6 +1093,7 @@ async def test_batch_reimburse_with_a_note(
                 ]
             },
         )
+
     assert response.status_code == 200
     send.assert_awaited_once_with(musician.id, 2, 2000, None)
     by_id = {i["id"]: i for i in response.json()["items"]}
@@ -1530,6 +1534,7 @@ async def _bandmate(
             fanfare_id=fanfare_id,
             left_at=datetime.now(UTC) if left else None,
         )
+
     async_session.add(other_musician)
     await async_session.commit()
     return other_musician
@@ -2285,6 +2290,7 @@ async def test_expenses_by_musician_pagination(
             )
         )
         await async_session.commit()
+
     async_session.add(
         ExpenseFactory(
             fanfare_id=event.fanfare_id, event_id=event.id, musician_id=musician.id

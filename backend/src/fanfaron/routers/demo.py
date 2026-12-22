@@ -45,12 +45,15 @@ async def _build(
         if second:
             built = await build_second_demo(session, demo.fanfare, user, now)
             files.others.append(built.files)
+
         await session.commit()
     except Exception:
         await files.delete()
         raise
+
     for name in demo.files.private:
         schedule_thumbnail(name, "application/pdf")
+
     return DemoResponse(slug=demo.fanfare.slug)
 
 
@@ -79,9 +82,11 @@ async def _build_once(
         # The rollback expired the account, which async code cannot reload
         # on access.
         await session.refresh(user)
+
     built = await demo_of(session, user.id)
     if built is not None:
         return DemoResponse(slug=built.slug)
+
     # A made-up phone number another demo took meanwhile: once more.
     return await _build(session, user, second=second)
 
@@ -114,9 +119,11 @@ async def open_demo(
     existing = await demo_of(session, user.id)
     if existing is not None and await _owner_is_in(session, existing, user):
         return DemoResponse(slug=existing.slug)
+
     await _count_build(redis, user)
     if existing is not None:
         await purge_fanfare(session, existing)
+
     return await _build_once(session, user)
 
 
@@ -139,6 +146,7 @@ async def reset_demo(
     if existing is not None:
         second = await second_demo_of(session, existing) is not None
         await purge_fanfare(session, existing)
+
     return await _build_once(session, user, second=second)
 
 
@@ -165,6 +173,7 @@ async def _open_demo_of(session: AsyncSession, user: User) -> Fanfare:
             code=ErrorCode.NOT_FOUND,
             detail="No demo band",
         )
+
     return demo
 
 
@@ -186,10 +195,12 @@ async def add_second_demo(
     existing = await second_demo_of(session, demo)
     if existing is not None and await _owner_is_in(session, existing, user):
         return DemoResponse(slug=existing.slug)
+
     await _count_build(redis, user)
     if existing is not None:
         # The owner left it through its own pages: a new one replaces it.
         await purge_fanfare(session, existing)
+
     try:
         second = await build_second_demo(session, demo, user, datetime.now(UTC))
         try:
@@ -204,7 +215,9 @@ async def add_second_demo(
         built = await second_demo_of(session, demo)
         if built is None:
             raise
+
         return DemoResponse(slug=built.slug)
+
     return DemoResponse(slug=second.fanfare.slug)
 
 

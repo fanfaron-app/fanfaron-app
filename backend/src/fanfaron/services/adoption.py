@@ -132,6 +132,7 @@ class Chart:
         """Where a line of a single week sits: a line needs two points to show."""
         if " " in self.points or not self.points:
             return None
+
         x, y = self.points.split(",")
         return x, y
 
@@ -141,6 +142,7 @@ class Chart:
         values = [week.value for week in self.weeks if week.value is not None]
         if not values:
             return gettext("%(title)s: no week counted yet") % {"title": self.title}
+
         return gettext(
             "%(title)s, week by week from %(week)s: from %(first)d to %(last)s,"
             " at most %(most)d"
@@ -218,6 +220,7 @@ def week_starts(now: datetime, first: datetime | None, period: str) -> list[date
     if count is None:
         start = (first or now).astimezone(PARIS).date()
         count = max(1, (this_week - start).days // 7 + 1)
+
     return [this_week - timedelta(weeks=count - i) for i in range(count)]
 
 
@@ -225,6 +228,7 @@ def _nice_top(value: int) -> int:
     """A round value at or above the largest, for the top of a chart."""
     if value <= 1:
         return 1
+
     magnitude = int(10 ** (len(str(value)) - 1))
     return next(step * magnitude for step in (1, 2, 5, 10) if value <= step * magnitude)
 
@@ -253,6 +257,7 @@ def _ticks(mondays: list[date]) -> list[Tick]:
     ]
     if len(starts) > 1 and (starts[1][0] - starts[0][0]) * slot < TICK_GAP:
         starts = starts[1:]
+
     step = -(-len(starts) // MAX_TICKS)
     return [
         Tick(
@@ -321,6 +326,7 @@ def bar_chart(
     for i, (label, value) in enumerate(zip(labels, values, strict=True)):
         if value is None:
             continue
+
         height = round(value / top * HEIGHT, 1)
         bars.append(
             Bar(
@@ -331,6 +337,7 @@ def bar_chart(
                 label=_week_value(label, count(value)),
             )
         )
+
     return Chart(
         title=title,
         count=count,
@@ -436,6 +443,7 @@ async def _active_bands(
     bands: dict[int | None, set[UUID]] = defaultdict(set)
     for fanfare_id, moment in result.all():
         bands[_week_of(moment, bounds)].add(fanfare_id)
+
     return [
         len(bands[i]) if bounds[i] >= kept_since else None for i in range(len(mondays))
     ]
@@ -477,6 +485,7 @@ async def _weekly_active_accounts(
     counts: dict[int, int] = {}
     for usage in result.scalars():
         counts[(usage.day - mondays[0]).days // 7] = usage.active_7d
+
     return [counts.get(i) for i in range(len(mondays))]
 
 
@@ -541,7 +550,9 @@ async def _sections(
                 )
             )
             used = result.scalar_one()
+
         sections.append(SectionUse(name=name, on=on, used=used, how=how))
+
     return sections
 
 
@@ -580,6 +591,7 @@ async def _answer_rate(
     expected = sum(sizes[fanfare_id] for _, fanfare_id in held)
     if not expected:
         return None
+
     answered = await session.execute(
         select(func.count()).where(
             col(Attendance.event_id).in_([event_id for event_id, _ in held]),
@@ -612,6 +624,7 @@ async def _read_rate(
     expected = sum(sizes[fanfare_id] for _, fanfare_id, _ in announcements.values())
     if not expected:
         return None
+
     reads = await session.execute(
         sa_select(
             col(AnnouncementReadReceipt.announcement_id),
@@ -639,6 +652,7 @@ async def _push_rate(session: AsyncSession, now: datetime) -> float | None:
     ).scalar_one()
     if not total:
         return None
+
     subscribed = (
         await session.execute(
             select(func.count(func.distinct(PushSubscription.user_id))).where(

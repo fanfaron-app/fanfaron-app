@@ -134,4 +134,5 @@ async def verify_otp(
     otp = await find_valid_otp(session, identifier, code, purpose)
     if otp:
         await consume_otp(session, otp)
+
     return otp

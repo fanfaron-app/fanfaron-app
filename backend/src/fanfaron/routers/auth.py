@@ -239,6 +239,7 @@ def _raise_send_blocked(check: SendCheck) -> NoReturn:
             detail="SMS temporarily unavailable",
             headers={"Retry-After": str(check.retry_after)},
         )
+
     if check.reason == "sms_disabled":
         # Kill-switch, not transient: no Retry-After.
         raise ApiError(
@@ -246,6 +247,7 @@ def _raise_send_blocked(check: SendCheck) -> NoReturn:
             code=ErrorCode.SMS_UNAVAILABLE,
             detail="SMS temporarily unavailable",
         )
+
     raise ApiError(
         status_code=status.HTTP_429_TOO_MANY_REQUESTS,
         code=ErrorCode.TOO_MANY_REQUESTS,
@@ -284,6 +286,7 @@ async def perform_otp_send(
             code=ErrorCode.OTP_SEND_FAILED,
             detail="Failed to send OTP",
         )
+
     return sent_to, cooldown
 
 

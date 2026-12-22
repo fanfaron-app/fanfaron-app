@@ -16,6 +16,7 @@ def normalize_identifier(raw: str) -> str:
     stripped = raw.strip()
     if "@" in stripped:
         return _normalize_email(stripped)
+
     return _normalize_phone(stripped)
 
 
@@ -38,6 +39,7 @@ def _normalize_email(value: str) -> str:
         result = validate_email(value, check_deliverability=False)
     except EmailNotValidError as exc:
         raise InvalidIdentifierError(str(exc)) from exc
+
     return f"{result.local_part.lower()}@{result.domain}"
 
 
@@ -47,8 +49,10 @@ def _normalize_phone(value: str) -> str:
         parsed = phonenumbers.parse(value, settings.default_phone_country)
     except phonenumbers.NumberParseException as exc:
         raise InvalidIdentifierError(str(exc)) from exc
+
     if not phonenumbers.is_valid_number(parsed):
         raise InvalidIdentifierError(f"Invalid phone number: {value}")
+
     return phonenumbers.format_number(parsed, phonenumbers.PhoneNumberFormat.E164)
 
 

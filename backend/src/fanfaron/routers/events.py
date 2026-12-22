@@ -162,6 +162,7 @@ async def _set_group(
                 code=ErrorCode.NAME_REQUIRED,
                 detail="A group needs a name",
             )
+
         group = EventGroup(fanfare_id=fanfare_id, name=name)
         session.add(group)
         await session.flush()
@@ -170,9 +171,11 @@ async def _set_group(
         event.group_id = (await band_group(session, fanfare_id, group_id)).id
     else:
         event.group_id = None
+
     session.add(event)
     if left == event.group_id:
         return []
+
     return await drop_empty_groups(session, [left])
 
 
@@ -189,12 +192,15 @@ async def _check_group_move(
     group is the board's."""
     if musician.is_board:
         return
+
     leaving = event.group_id is not None and event.group_id != group_id
     allowed = new_group_name is None
     if allowed and leaving and event.group_id is not None:
         allowed = await may_take_out_of_group(session, event.group_id, musician)
+
     if allowed and group_id is not None and group_id != event.group_id:
         allowed = await may_put_in_group(session, event.id, group_id, musician)
+
     if not allowed:
         raise ApiError(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -212,6 +218,7 @@ def _schedule_event_check(fanfare: Fanfare, event_id: UUID) -> None:
     """
     if not feature_available(fanfare, "playability"):
         return
+
     schedule_debounced(evaluate_event_notification, str(event_id))
 
 
@@ -331,6 +338,7 @@ async def _detect_conflicts(
                     my_status=my_status,
                 )
             )
+
         if event_conflicts:
             conflicts[local_event.id] = event_conflicts
 
@@ -374,6 +382,7 @@ async def list_events(
     stmt = in_period(stmt, filter, now, cursor, whole_groups=True)
     if not cursor:
         limit = await reaching_limit(session, stmt, filter, now, through, limit)
+
     all_events = list((await session.execute(stmt.limit(limit + 1))).scalars().all())
     all_events, limit = await whole_groups(
         session, stmt, filter, now, all_events, limit
@@ -559,6 +568,7 @@ async def get_attendance_matrix(
     )
     if types:
         events_query = events_query.where(col(Event.event_type).in_(types))
+
     now = datetime.now(UTC)
     events_query = in_period(events_query, filter, now, cursor)
     if limit:
@@ -570,6 +580,7 @@ async def get_attendance_matrix(
         )
     else:
         events = list((await session.execute(events_query)).scalars().all())
+
     groups = await groups_of(session, events)
 
     next_cursor = None
@@ -928,6 +939,7 @@ async def update_event(
                 code=ErrorCode.FORBIDDEN,
                 detail="Board members only",
             )
+
         await check_organizer_ids(organizer_ids, fanfare.id, session)
         await session.execute(
             delete(EventOrganizer).where(EventOrganizer.event_id == event.id)
@@ -947,8 +959,10 @@ async def update_event(
     for flag in ("all_day", "is_public", "meal_provided"):
         if update_data.get(flag, False) is None:
             del update_data[flag]
+
     for field, value in update_data.items():
         setattr(event, field, value)
+
     # Checked only when the dates change: an event saved before a rule was
     # added keeps taking its other edits.
     if update_data.keys() & {"start_date", "end_date", "all_day"}:
@@ -967,6 +981,7 @@ async def update_event(
             user.id,
             old_status,
         )
+
     session.add(event)
     await session.commit()
     await session.refresh(event)
@@ -1252,11 +1267,14 @@ def _write_answer(
         )
         session.add(attendance)
         return attendance
+
     attendance.status = body.status
     if "alternate_instrument_id" in body.model_fields_set:
         attendance.alternate_instrument_id = body.alternate_instrument_id
+
     if "comment" in body.model_fields_set:
         attendance.comment = body.comment
+
     attendance.updated_at = datetime.now(UTC)
     return attendance
 
@@ -1272,9 +1290,11 @@ async def _clear_answer(
     counts as an answer."""
     if attendance is not None:
         await session.delete(attendance)
+
     await session.commit()
     if attendance is not None:
         _schedule_event_check(fanfare, event_id)
+
     return AttendanceClearedResponse(
         musician_id=musician_id, status=AttendanceStatus.NOT_ANSWERED
     )
@@ -1423,6 +1443,7 @@ async def set_board_attendance(
         )
         if change_id:
             _schedule_answer_notice(event_id, musician_id, change_id, user.id)
+
         return cleared
 
     await check_line_up_instrument(session, fanfare.id, body.alternate_instrument_id)

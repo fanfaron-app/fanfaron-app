@@ -11,6 +11,7 @@ def _request(client_host: str | None, headers: dict[str, str] | None = None) -> 
     }
     if client_host is not None:
         scope["client"] = (client_host, 12345)
+
     return Request(scope)
 
 

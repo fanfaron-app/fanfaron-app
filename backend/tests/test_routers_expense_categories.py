@@ -225,6 +225,7 @@ async def test_another_bands_category_is_not_found(
             response = await test_client.patch(url, json={"name": "X", "rate": 1})
         else:
             response = await test_client.delete(url)
+
         assert response.status_code == 404
 
 

@@ -64,6 +64,7 @@ def include_object(
         and compare_to is None
     ):
         return (obj.table.name, name) not in KEPT_FOR_THE_PREVIOUS_RELEASE
+
     return True
 
 
@@ -109,6 +110,7 @@ async def run_async_migrations() -> None:
     connect_args = {}
     if make_url(settings.database_url).get_backend_name() == "postgresql":
         connect_args = {"server_settings": {"lock_timeout": LOCK_TIMEOUT}}
+
     connectable = async_engine_from_config(
         configuration,
         prefix="sqlalchemy.",

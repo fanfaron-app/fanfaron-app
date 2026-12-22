@@ -23,6 +23,7 @@ def _views(base=BackofficeView):
     for view in base.__subclasses__():
         if hasattr(view, "model"):
             yield view
+
         yield from _views(view)
 
 

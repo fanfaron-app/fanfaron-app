@@ -281,6 +281,7 @@ async def test_merge_hands_over_the_invitations(async_session, fake_redis):
     for invitation in (kept, duplicate, moot, moved):
         await async_session.refresh(invitation)
         assert invitation.user_id == initiator.id
+
     assert kept.is_pending
     assert duplicate.outcome == InvitationOutcome.WITHDRAWN
     assert moot.outcome == InvitationOutcome.WITHDRAWN
@@ -886,6 +887,7 @@ async def test_merge_hands_over_what_the_absorbed_account_pays(
 
     for row in (terms, mandate, subscription, payment):
         await async_session.refresh(row)
+
     assert terms.user_id == initiator.id
     assert mandate.signed_by_user_id == initiator.id
     assert subscription.payer_user_id == initiator.id

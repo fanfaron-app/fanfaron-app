@@ -17,6 +17,7 @@ async def check_line_up_instrument(
     passes."""
     if instrument_id is None:
         return
+
     found = await session.scalar(
         select(Instrument.id).where(
             Instrument.id == instrument_id,

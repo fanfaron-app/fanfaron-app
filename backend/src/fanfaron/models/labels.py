@@ -19,8 +19,10 @@ def loaded(row: Any, *path: str) -> Any:
     for relation in path:
         if row is None:
             return None
+
         value = inspect(row).attrs[relation].loaded_value
         row = None if value is NO_VALUE else value
+
     return row
 
 

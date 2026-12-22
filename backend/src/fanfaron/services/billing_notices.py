@@ -249,6 +249,7 @@ def subscription_url(slug: str | None) -> str:
     """
     if slug is None:
         return settings.app_url
+
     return f"{settings.app_url}/billing/manage/{slug}"
 
 
@@ -256,8 +257,10 @@ def _method(notice: Notice) -> Bound | None:
     """The way to pay, as the e-mail names it."""
     if notice.method is MandateMethod.CARD:
         return _CARD.bind(digits=notice.last4 or "····")
+
     if notice.method is MandateMethod.DIRECT_DEBIT:
         return _DIRECT_DEBIT.bind(digits=notice.last4 or "····")
+
     return None
 
 
@@ -281,11 +284,14 @@ def _facts(notice: Notice, locale: str) -> list[tuple[str, str]]:
         facts.append(
             (_FACT["rhythm"].render(locale), _RHYTHM[notice.rhythm].render(locale))
         )
+
     method = _method(notice)
     if method is not None:
         facts.append((_FACT["method"].render(locale), method.render(locale)))
+
     if notice.method is MandateMethod.DIRECT_DEBIT and notice.reference:
         facts.append((_FACT["reference"].render(locale), notice.reference))
+
     return facts
 
 
@@ -308,10 +314,13 @@ def _paragraphs(
                 _ANY_CHANGE.render(locale),
             ],
         )
+
     if kind is NoticeKind.NEXT_PAYMENT:
         return intro, None, [_CANCEL_BEFORE.render(locale, **values)]
+
     if kind is NoticeKind.NEW_AMOUNT:
         return intro, None, [_CHANGE_AMOUNT.render(locale)]
+
     if kind is NoticeKind.RENEWAL:
         assert notice.due_on is not None  # a renewal has its day
         last = Day(notice.due_on - timedelta(days=1), weekday=False, year=True)
@@ -320,11 +329,14 @@ def _paragraphs(
             _LAST_DAY.render(locale, date=last),
             [_RENEWAL_CANCEL.render(locale, **values)],
         )
+
     if kind is NoticeKind.PAYMENT_FAILED:
         return intro + [_PAY_BEFORE.render(locale, **values)], None, []
+
     if kind is NoticeKind.CANCELLED:
         if notice.band_deleted:
             return [_BEING_DELETED.render(locale, **values)], None, []
+
         if notice.amount_cents:
             return (
                 intro
@@ -335,9 +347,11 @@ def _paragraphs(
                 None,
                 [],
             )
+
         assert notice.due_on is not None  # a cancellation has its end
         ending = _READ_ONLY_NOW if notice.due_on <= notice.written_on else _OPEN_UNTIL
         return intro + [ending.render(locale, **values)], None, []
+
     if notice.chosen_cents is not None:
         assert notice.amount_cents is not None  # a new price has its amount
         total = _PER_PERIOD[notice.rhythm].bind(amount=Amount(notice.chosen_cents))
@@ -347,6 +361,7 @@ def _paragraphs(
             else _PRICE_ABOVE_CHOICE
         )
         intro.append(choice.render(locale, total=total))
+
     return intro, None, [_REFUSE_PRICE.render(locale, **values)]
 
 
@@ -356,9 +371,11 @@ def notice_mail(notice: Notice, locale: str) -> Mail:
     values: dict[str, Param] = {"band": notice.band, "url": url}
     if notice.due_on is not None:
         values["date"] = Day(notice.due_on, weekday=False, year=True)
+
     if notice.amount_cents is not None:
         values["amount"] = Amount(notice.amount_cents)
         values["price"] = _PER_PERIOD[notice.rhythm].bind(amount=values["amount"])
+
     subject = _SUBJECT[notice.kind].render(locale, **values)
     text = localize_texts(_TEXT, locale, **values)
     text["title"] = subject
@@ -372,8 +389,10 @@ def notice_mail(notice: Notice, locale: str) -> Mail:
                 for label, value in facts
             )
         )
+
     if box:
         lines.append(box)
+
     lines += [*after, text["action"]]
     html = render_html(
         "billing_notice.html",
@@ -400,6 +419,7 @@ async def _recipients(session: AsyncSession, subscription: Subscription) -> list
             .where(Musician.fanfare_id == subscription.fanfare_id, *board_clauses())
         )
         users = {user.id: user for user in result.scalars()}
+
     if (
         subscription.payer_user_id is not None
         and subscription.payer_user_id not in users
@@ -408,6 +428,7 @@ async def _recipients(session: AsyncSession, subscription: Subscription) -> list
         # The key is set to NULL when the account row goes.
         assert payer is not None
         users[payer.id] = payer
+
     return list(users.values())
 
 
@@ -431,6 +452,7 @@ async def _notice(
     if row.kind is NoticeKind.NEW_PRICE and row.due_on is not None:
         choice = await billing_amounts.choice_on(session, subscription.id, row.due_on)
         chosen = choice.total_cents if choice is not None else None
+
     last4 = None
     if mandate is not None:
         last4 = (
@@ -438,6 +460,7 @@ async def _notice(
             if mandate.method is MandateMethod.CARD
             else mandate.iban_last4
         )
+
     notice = Notice(
         kind=row.kind,
         band=fanfare.name if fanfare is not None else subscription.band_name,
@@ -487,11 +510,14 @@ async def _send(session: AsyncSession, row: BillingNotice) -> bool:
 
             if ok:
                 reached.append(str(user.id))
+
             failed |= not ok
     finally:
         if redis is not None:
             await redis.aclose()
+
         row.reached = reached
+
     return not failed
 
 
@@ -558,4 +584,5 @@ async def _deliver_one(session: AsyncSession, notice_id: UUID, now: datetime) ->
 
     if await _send(session, row):
         row.sent_at = now
+
     await session.commit()

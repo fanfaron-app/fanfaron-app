@@ -118,6 +118,7 @@ async def create_fanfare(
             code=ErrorCode.BAND_CREATION_CLOSED,
             detail="Band creation is closed",
         )
+
     blocking = await band_blocking_creation(session, user, now)
     if blocking is not None:
         raise ApiError(
@@ -126,6 +127,7 @@ async def create_fanfare(
             detail="Already on the board of a band without cover",
             params={"band": blocking.name},
         )
+
     name = body.name.strip()
     if not name:
         raise ApiError(
@@ -142,6 +144,7 @@ async def create_fanfare(
             code=ErrorCode.INSTRUMENT_REQUIRED,
             detail="A band needs at least one instrument",
         )
+
     if body.primary_instrument is not None and body.primary_instrument not in kinds:
         raise ApiError(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -181,6 +184,7 @@ async def create_fanfare(
                 )
             )
         ).scalar_one()
+
     musician = Musician(
         user_id=user.id,
         fanfare_id=fanfare.id,
@@ -199,12 +203,15 @@ async def create_fanfare(
     # no file behind.
     if logo is not None:
         await store_logo(fanfare, logo)
+
     try:
         await session.commit()
     except Exception:
         if fanfare.logo:
             await public_files.delete(fanfare.logo)
+
         raise
+
     await session.refresh(fanfare)
 
     return FanfareCreatedResponse(

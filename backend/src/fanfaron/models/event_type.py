@@ -47,8 +47,10 @@ def title_of(name: str | None, event_type: str | None) -> Localized:
     type, else a generic label."""
     if name and name.strip():
         return Verbatim(name)
+
     if event_type:
         return EVENT_TYPE_LABELS[EventType(event_type)]
+
     return EVENT_UNTITLED_LABEL
 
 

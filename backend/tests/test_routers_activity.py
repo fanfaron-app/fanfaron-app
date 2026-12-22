@@ -60,6 +60,7 @@ async def test_client(async_session: AsyncSession, fake_redis):
         headers={"Sec-Fetch-Site": "same-origin"},
     ) as client:
         yield client
+
     app.dependency_overrides.clear()
 
 
@@ -110,6 +111,7 @@ async def _activities(session, activity_type=None):
     stmt = select(Activity)
     if activity_type is not None:
         stmt = stmt.where(Activity.type == activity_type)
+
     return (await session.execute(stmt.order_by(Activity.id))).scalars().all()
 
 
@@ -247,6 +249,7 @@ async def test_multi_activity_pagination(test_client, async_session, fake_redis)
     fanfare, user, _ = await _setup_member(async_session, fake_redis, test_client)
     for _ in range(3):
         _stage(async_session, fanfare_id=fanfare.id)
+
     await async_session.commit()
 
     page1 = (await test_client.get("/api/auth/activity?limit=2")).json()
@@ -365,6 +368,7 @@ async def test_mono_activity_pagination(test_client, async_session, fake_redis):
     fanfare, user, _ = await _setup_member(async_session, fake_redis, test_client)
     for _ in range(3):
         _stage(async_session, fanfare_id=fanfare.id)
+
     await async_session.commit()
 
     page1 = (

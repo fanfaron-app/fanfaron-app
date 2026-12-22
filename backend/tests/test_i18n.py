@@ -19,6 +19,7 @@ def no_locale_env(monkeypatch):
     sets."""
     for name in ("LC_ALL", "LC_MESSAGES", "LANG"):
         monkeypatch.delenv(name, raising=False)
+
     return monkeypatch
 
 

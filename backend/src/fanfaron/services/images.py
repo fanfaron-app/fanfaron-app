@@ -142,12 +142,14 @@ def _downscale(
             width, height = opened.size
             if width * height > MAX_SOURCE_PIXELS:
                 raise _too_many_pixels()
+
             # Measured, then left alone: re-encoding an animated GIF to a still
             # WebP would drop the animation. Pillow reports the larger of the
             # logical screen and the first frame, so neither of the two sizes a
             # GIF can announce slips past the count above.
             if content_type not in RESIZABLE_TYPES:
                 return content, content_type
+
             # Clients shrink images before sending them, so a WebP that already
             # fits the cap has been through an encoder once and a second pass
             # would cost quality for nothing. Only a file with no orientation
@@ -159,11 +161,13 @@ def _downscale(
                 and opened.getexif().get(EXIF_ORIENTATION, 1) == 1
             ):
                 return content, content_type
+
             # Phones record orientation in EXIF rather than rotating pixels;
             # dropping the tag without applying it turns portraits sideways.
             image = ImageOps.exif_transpose(opened) or opened
             if image.mode not in ("RGB", "RGBA", "L"):
                 image = image.convert("RGBA" if "A" in image.mode else "RGB")
+
             # thumbnail only ever shrinks, so a small upload is left at its size.
             image.thumbnail((max_edge, max_edge), Image.Resampling.LANCZOS)
             buffer = io.BytesIO()
@@ -215,23 +219,27 @@ def _link_card(content: bytes, address: str) -> bytes:
         width, height = opened.size
         if width * height > MAX_SOURCE_PIXELS:
             raise _too_many_pixels()
+
         scale = min(LINK_CARD_LOGO_BOX / max(width, height), LINK_CARD_MAX_ENLARGEMENT)
         logo = opened.convert("RGBA").resize(
             (max(1, round(width * scale)), max(1, round(height * scale))),
             Image.Resampling.LANCZOS,
         )
+
     opaque = logo.getchannel("A").getextrema()[0] == 255
     background, wordmark = LINK_CARD_NIGHT, LINK_CARD_BRASS
     if not opaque and _contrast(_mean_colour(logo), LINK_CARD_NIGHT) < (
         LINK_CARD_MIN_CONTRAST
     ):
         background, wordmark = LINK_CARD_IVORY, LINK_CARD_NIGHT
+
     card = Image.new("RGBA", LINK_CARD_SIZE, (*background, 255))
     x = (card.width - logo.width) // 2
     y = (card.height - logo.height) // 2
     if opaque:
         logo = _rounded(logo)
         card.alpha_composite(_shadow(card.size, logo, (x, y)))
+
     card.alpha_composite(logo, (x, y))
     draw = ImageDraw.Draw(card)
     font = ImageFont.load_default(26)
@@ -254,6 +262,7 @@ def _mean_colour(logo: Image.Image) -> tuple[float, float, float]:
     mask = logo.getchannel("A").point(lambda alpha: 255 if alpha > 127 else 0)
     if mask.getbbox() is None:
         return LINK_CARD_BRASS
+
     red, green, blue = ImageStat.Stat(logo.convert("RGB"), mask).mean
     return red, green, blue
 

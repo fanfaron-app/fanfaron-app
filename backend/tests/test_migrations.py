@@ -58,6 +58,7 @@ def test_a_migration_gives_up_on_a_busy_table(empty_db_url):
     """
     if empty_db_url.startswith("sqlite"):
         pytest.skip("SQLite has no lock timeout")
+
     _alembic(empty_db_url, "upgrade", "d4a7c2e9b1f3")
 
     engine = create_engine(empty_db_url.replace("+asyncpg", "+psycopg"))

@@ -109,6 +109,7 @@ def free_period_end(fanfare: Fanfare) -> datetime | None:
     launch = _launch_moment()
     if launch is None:
         return None
+
     return add_months(max(fanfare.created_at, launch), FREE_MONTHS)
 
 
@@ -123,6 +124,7 @@ async def covers_by_band(
     covers: dict[UUID, list[BandCover]] = {fanfare_id: [] for fanfare_id in fanfare_ids}
     if not fanfare_ids:
         return covers
+
     result = await session.execute(
         select(BandCover)
         .where(
@@ -133,6 +135,7 @@ async def covers_by_band(
     )
     for cover in result.scalars():
         covers[cover.fanfare_id].append(cover)
+
     return covers
 
 
@@ -163,10 +166,13 @@ def _covered_until(
             if _runs_at(cover, reach):
                 if cover.ends_at is None:
                     return None
+
                 ends.append(cover.ends_at)
+
         further = max(ends, default=reach)
         if further <= reach:
             return reach
+
         reach = further
 
 
@@ -176,12 +182,14 @@ def cover_from(fanfare: Fanfare, covers: list[BandCover], now: datetime) -> Cove
     free_end = free_period_end(fanfare)
     if free_end is None or not launched(now) or fanfare.is_demo:
         return Cover(CoverState.COVERED, None)
+
     if any(_runs_at(cover, now) for cover in covers):
         state = CoverState.COVERED
     elif now < free_end:
         state = CoverState.FREE
     else:
         return Cover(CoverState.READ_ONLY, None)
+
     return Cover(state, _covered_until(now, free_end, covers))
 
 
@@ -194,6 +202,7 @@ def _stopped_at(cover: BandCover) -> datetime | None:
     stops = [moment for moment in (cover.ends_at, cover.revoked_at) if moment]
     if not stops or min(stops) <= cover.starts_at:
         return None
+
     return min(stops)
 
 
@@ -212,6 +221,7 @@ async def band_cover(session: AsyncSession, fanfare: Fanfare, now: datetime) -> 
     """The band's state at `now`."""
     if not launched(now):
         return Cover(CoverState.COVERED, None)
+
     return cover_from(fanfare, await active_covers(session, fanfare), now)
 
 
@@ -234,9 +244,11 @@ async def _covers_to_offer_on(
         raise CoverError(
             backoffice_text("Billing is not launched yet: every band is covered.")
         )
+
     covers = await active_covers(session, fanfare)
     if any(cover.ends_at is None for cover in covers):
         raise CoverError(backoffice_text("This band already has cover with no end."))
+
     return covers
 
 
@@ -298,6 +310,7 @@ async def offer_months(
     """
     if months < 1:
         raise CoverError(backoffice_text("Offer at least one month."))
+
     subscription = await _subscription_to_push_back(session, fanfare, now)
     if subscription is not None:
         return await _push_back(session, subscription, months, note)
@@ -352,6 +365,7 @@ async def band_blocking_creation(
     """
     if not launched(now) or user.can_create_bands:
         return None
+
     result = await session.execute(
         select(Fanfare)
         .join(Musician, col(Musician.fanfare_id) == Fanfare.id)
@@ -369,4 +383,5 @@ async def band_blocking_creation(
     for fanfare in fanfares:
         if not _has_cover_to_come(covers[fanfare.id], now):
             return fanfare
+
     return None

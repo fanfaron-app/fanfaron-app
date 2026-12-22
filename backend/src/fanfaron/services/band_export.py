@@ -131,11 +131,14 @@ def _safe(name: str, fallback: str) -> str:
     suffix = PurePosixPath(cleaned).suffix
     if len(suffix) > _SUFFIX_LENGTH:
         suffix = ""
+
     stem = cleaned.removesuffix(suffix)[: _NAME_LENGTH - len(suffix)].rstrip(". ")
     if not stem:
         return fallback
+
     if stem.split(".")[0].casefold() in _RESERVED:
         stem = f"_{stem}"
+
     return stem + suffix
 
 
@@ -163,6 +166,7 @@ class _Layout:
         while str(candidate).casefold() in self._taken:
             candidate = path.with_name(f"{path.stem} ({number}){path.suffix}")
             number += 1
+
         self._taken.add(str(candidate).casefold())
         return str(candidate)
 
@@ -207,6 +211,7 @@ def _grouped(rows: list[Any], key: str) -> dict[Any, list[Any]]:
     grouped: dict[Any, list[Any]] = defaultdict(list)
     for row in rows:
         grouped[getattr(row, key)].append(row)
+
     return grouped
 
 
@@ -232,6 +237,7 @@ async def _members(session: AsyncSession, fanfare: Fanfare) -> list[dict[str, An
         if has_left(musician):
             members.append({"id": str(musician.id), "name": visible_name(musician)})
             continue
+
         email, phone, _avatar = visible_identity(
             musician, viewer_is_board=True, viewer_user_id=musician.user_id
         )
@@ -252,6 +258,7 @@ async def _members(session: AsyncSession, fanfare: Fanfare) -> list[dict[str, An
                 "diet": diet.value if diet else None,
             }
         )
+
     return members
 
 
@@ -300,6 +307,7 @@ async def _event_groups(
                 "updated_at": _iso(group.updated_at),
             }
         )
+
     return exported
 
 
@@ -392,6 +400,7 @@ async def _events(
                 "updated_at": _iso(event.updated_at),
             }
         )
+
     return exported
 
 
@@ -489,6 +498,7 @@ async def _pieces(
                 "updated_at": _iso(piece.updated_at),
             }
         )
+
     return exported
 
 
@@ -567,6 +577,7 @@ async def _announcements(
                 "updated_at": _iso(announcement.updated_at),
             }
         )
+
     return exported
 
 
@@ -615,6 +626,7 @@ async def _expenses(
                 "updated_at": _iso(expense.updated_at),
             }
         )
+
     return exported
 
 
@@ -763,12 +775,14 @@ def write_archive(
     with zipfile.ZipFile(out, "w") as archive:
         for path, content in texts.items():
             archive.writestr(path, content, compress_type=zipfile.ZIP_DEFLATED)
+
         for item in files:
             try:
                 source = item.store.sync.open(item.key)
             except FileNotFoundError:
                 logger.warning("Band export: %s is missing from the storage", item.key)
                 continue
+
             entry = zipfile.ZipInfo(item.path, date_time=_ZIP_TIME)
             entry.compress_type = (
                 zipfile.ZIP_DEFLATED if item.compress else zipfile.ZIP_STORED
@@ -823,6 +837,7 @@ async def request_export(
     last = await latest_export(session, fanfare.id)
     if last is not None and given_up(last, now):
         last.status = BandExportStatus.FAILED
+
     if (
         last is not None
         and last.status is not BandExportStatus.FAILED
@@ -830,6 +845,7 @@ async def request_export(
     ):
         tomorrow = day_start(today + timedelta(days=1))
         raise TooSoon(max(1, int((tomorrow - now).total_seconds())))
+
     export = BandExport(
         fanfare_id=fanfare.id, requested_by_user_id=user.id, created_at=now
     )
@@ -890,6 +906,7 @@ async def _tell_ready(
         await send_mail(
             user.email, export_ready_mail(fanfare.name, fanfare.slug, until, locale)
         )
+
     musician_ids = await _all(
         session,
         select(Musician.id).where(
@@ -915,6 +932,7 @@ def _build_and_store(
         write_archive(out, texts, files)
         size = out.tell()
         key = private_files.sync.save_file(out, name)
+
     return key, size
 
 
@@ -926,6 +944,7 @@ async def _fail(session: AsyncSession, export_id: UUID, name: str) -> None:
     if export is None:
         await private_files.delete(name)
         return
+
     export.status = BandExportStatus.FAILED
     await session.commit()
 
@@ -940,6 +959,7 @@ async def _record_ready(
     if export is None or export.status is not BandExportStatus.PREPARING:
         await private_files.delete(key)
         return None
+
     finished = datetime.now(UTC)
     export.status = BandExportStatus.READY
     export.filename = key
@@ -957,6 +977,7 @@ async def prepare_export(session: AsyncSession, export_id: UUID, now: datetime) 
     export = await session.get(BandExport, export_id)
     if export is None or export.status is not BandExportStatus.PREPARING:
         return
+
     fanfare = await session.get_one(Fanfare, export.fanfare_id)
     asker = (
         await session.get(User, export.requested_by_user_id)
@@ -986,9 +1007,12 @@ async def prepare_export(session: AsyncSession, export_id: UUID, now: datetime) 
         await _fail(session, export_id, name)
         if not isinstance(error, Exception):
             raise
+
         return
+
     if expires_at is None or asker is None:
         return
+
     last_day = (expires_at - timedelta(days=1)).astimezone(PARIS).date()
     await _tell_ready(session, asker, fanfare, last_day)
 
@@ -1009,6 +1033,7 @@ async def purge_exports(session: AsyncSession, now: datetime) -> int:
         archives.append(export.filename)
         export.status = BandExportStatus.EXPIRED
         export.filename = None
+
     stuck = await _all(
         session,
         select(BandExport).where(
@@ -1018,6 +1043,7 @@ async def purge_exports(session: AsyncSession, now: datetime) -> int:
     )
     for export in stuck:
         export.status = BandExportStatus.FAILED
+
     # A failed job may have stored its archive, or part of it.
     failed = await _all(
         session,
@@ -1030,7 +1056,9 @@ async def purge_exports(session: AsyncSession, now: datetime) -> int:
         assert export.filename is not None  # selected for it
         archives.append(export.filename)
         export.filename = None
+
     await session.commit()
     for archive in archives:
         await private_files.delete(archive)
+
     return len(expired)

@@ -44,6 +44,7 @@ async def _stored_names(session: AsyncSession) -> list[str]:
         for filename in rows.scalars().all():
             names.append(filename)
             names.append(thumbnail_name(filename))
+
     return names
 
 
@@ -66,6 +67,7 @@ def _move(name: str) -> str:
     try:
         with public_files.sync.open(name) as handle:
             content = handle.read()
+
         private_files.sync.save(content, name)
         # Read the copy back before dropping the original: `save` returning is
         # not proof a bucket kept the bytes, and this is the only copy there is.
@@ -75,6 +77,7 @@ def _move(name: str) -> str:
 
     if stored != size:
         return "mismatch"
+
     public_files.sync.delete(name)
     return "moved"
 
@@ -91,6 +94,7 @@ async def main() -> None:
         tally[outcome] += 1
         if outcome in ("mismatch", "failed"):
             left.append(name)
+
         if done % 100 == 0:
             print(f"  {done}/{len(names)}")
 
@@ -103,6 +107,7 @@ async def main() -> None:
     # is a list nobody acts on. These are still in the public bucket.
     for name in left:
         print(f"  left in place: {name}")
+
     await engine.dispose()
 
 

@@ -171,6 +171,7 @@ class ForwardedProtoMiddleware:
                     scope = dict(scope)
                     scope["scheme"] = value.decode("latin1").split(",")[0].strip()
                     break
+
         await self.app(scope, receive, send)
 
 
@@ -206,6 +207,7 @@ async def maintenance_gate(
             status_code=503,
             headers={"Retry-After": "3600", "X-Maintenance": "1"},
         )
+
     return await call_next(request)
 
 
@@ -237,6 +239,7 @@ async def client_version_gate(
             status_code=426,
             headers={"X-Client-Outdated": "1"},
         )
+
     return await call_next(request)
 
 
@@ -251,6 +254,7 @@ async def cross_site_write_gate(
     """
     if is_cross_site_write(request):
         return JSONResponse({"detail": "Cross-site request"}, status_code=403)
+
     return await call_next(request)
 
 
@@ -413,4 +417,5 @@ async def health_ready(session: DbSession, redis: RedisConn) -> JSONResponse:
     # Any failure means "not ready", even one nobody foresaw.
     except Exception:  # noqa: BLE001
         return JSONResponse({"status": "unavailable"}, status_code=503)
+
     return JSONResponse({"status": "ready"})

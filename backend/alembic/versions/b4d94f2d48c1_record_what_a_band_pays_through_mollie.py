@@ -51,6 +51,7 @@ def _add_cover_sources() -> None:
     """
     if op.get_bind().dialect.name != "postgresql":
         return
+
     # Committed on their own: a value added inside a transaction cannot be used
     # until that transaction commits, and `upgrade head` runs every pending
     # migration in a single one.
@@ -348,6 +349,7 @@ def upgrade() -> None:
                 type_=sa.Enum("GIFT", "SUBSCRIPTION", "TRANSFER", name="coversource"),
                 existing_nullable=False,
             )
+
         batch_op.create_index(
             batch_op.f("ix_band_cover_payment_id"), ["payment_id"], unique=False
         )

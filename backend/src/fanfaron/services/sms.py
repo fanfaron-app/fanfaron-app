@@ -47,6 +47,7 @@ def _closest_gsm7(char: str) -> str:
     is in the GSM alphabet."""
     if char in _GSM7:
         return char
+
     bare = "".join(
         c for c in unicodedata.normalize("NFD", char) if not unicodedata.combining(c)
     )
@@ -59,6 +60,7 @@ def gsm7(message: str) -> str:
     stays."""
     for space in ("\u00a0", "\u202f"):
         message = message.replace(f"«{space}", "«").replace(f"{space}»", "»")
+
     return "".join(_closest_gsm7(c) for c in message.translate(_GSM7_LOOKALIKES))
 
 
@@ -169,6 +171,7 @@ def _otp_message(locale: str, code: str) -> str:
     last_line = f"@{host} #{code}"
     if not settings.sms_app_hash:
         return f"{text}\n\n{last_line}"
+
     # The spec ignores text after the code. Older SMS Retriever versions want the
     # hash at the very end, so it goes there.
     return f"{_RETRIEVER_PREFIX}{text}\n\n{last_line} {settings.sms_app_hash}"

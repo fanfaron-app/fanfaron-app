@@ -46,6 +46,7 @@ def _build(value: str | None) -> str | None:
     """The build as sent, or None when it is missing or malformed."""
     if value is None or not _BUILD.fullmatch(value):
         return None
+
     return value
 
 
@@ -55,6 +56,7 @@ def client_from_headers(headers: Headers) -> Client | None:
     build = _build(headers.get("x-client-build"))
     if build is None:
         return None
+
     platform = headers.get("x-client-platform", "")
     return Client(
         platform=platform if platform in PLATFORMS else "other",
@@ -68,6 +70,7 @@ def is_outdated(client: Client | None, minimum: int | None) -> bool:
     An app that does not send a numeric build is never outdated."""
     if client is None or minimum is None or not client.build.isdigit():
         return False
+
     return int(client.build) < minimum
 
 
@@ -75,6 +78,7 @@ def tag_client(client: Client | None) -> None:
     """Tag the errors of the request with the version of the app."""
     if client is None:
         return
+
     sentry_sdk.set_tag("client.platform", client.platform)
     sentry_sdk.set_tag("client.build", client.build)
     if client.native_build is not None:
@@ -99,8 +103,10 @@ async def record_client_version(
     )
     if await redis.exists(key):
         return
+
     if session.new or session.dirty or session.deleted:
         return
+
     insert = (
         postgresql_insert
         if session.get_bind().dialect.name == "postgresql"
@@ -125,8 +131,10 @@ async def record_client_version(
                     index_elements=["user_id", "platform", "build"], set_=values
                 )
             )
+
         await session.commit()
     except SQLAlchemyError:
         logger.exception("Could not record the version of the app")
         return
+
     await redis.set(key, 1, ex=RECORD_EVERY_SECONDS)

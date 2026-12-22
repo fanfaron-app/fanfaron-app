@@ -1036,6 +1036,7 @@ async def _setlist_with(test_client, async_session, fanfare, *titles):
     sid = await _create_setlist(test_client, fanfare.slug, "Spring")
     for piece in pieces:
         await _add_item(test_client, fanfare.slug, sid, piece.id)
+
     return sid, pieces
 
 

@@ -159,6 +159,7 @@ async def hold_change(
     )
     if affected_rows(joined) > 0:
         return creation, change_id
+
     return topic, await hold(session, topic, subject_id, actor_user_id, before)
 
 
@@ -192,6 +193,7 @@ async def run_held_check(
     held = result.scalar_one_or_none()
     if held is None or held.change_id != change_id:
         return
+
     # Claim the row with a conditional write: a change committed since the
     # read stamps a new id, and its own check must still find its row waiting.
     claim_id = uuid7()
@@ -206,6 +208,7 @@ async def run_held_check(
     if affected_rows(claimed) == 0:
         await session.rollback()
         return
+
     # Read before the claim commits: a change waiting on the row then lands
     # after this read. A sender keeping the row stamps it anew, which spares
     # it here; the waiting change then joins that same row.
@@ -242,19 +245,23 @@ async def _send_event_created(session: AsyncSession, held: PendingNotification) 
     event = await _load_event(session, held.subject_id)
     if event is None:
         return None
+
     status_user_id = UUID(held.detail) if held.detail else held.actor_user_id
     changed = event.confirmation_status != held.before
     if changed:
         record_event_status_change(session, event=event, actor_id=status_user_id)
+
     # Nobody needs a push for an event that is already over, such as one
     # entered after the fact.
     if event.has_ended():
         return None
+
     mention = event_mention(event)
     if event.confirmation_status == ConfirmationStatus.CANCELLED:
         await _still_untold(session, held, event.confirmation_status)
         if not changed:
             return None
+
         return partial(
             notify_event_cancelled,
             session,
@@ -264,6 +271,7 @@ async def _send_event_created(session: AsyncSession, held: PendingNotification) 
             status_user_id,
             board=False,
         )
+
     created = partial(
         notify_event_created,
         session,
@@ -304,9 +312,11 @@ async def _send_event_status(session: AsyncSession, held: PendingNotification) -
     event = await _load_event(session, held.subject_id)
     if event is None or event.confirmation_status == held.before:
         return None
+
     record_event_status_change(session, event=event, actor_id=held.actor_user_id)
     if event.has_ended():
         return None
+
     mention = event_mention(event)
     if event.confirmation_status == ConfirmationStatus.CANCELLED:
         return partial(
@@ -317,10 +327,12 @@ async def _send_event_status(session: AsyncSession, held: PendingNotification) -
             event.fanfare_id,
             held.actor_user_id,
         )
+
     if event.confirmation_status == ConfirmationStatus.CONFIRMED:
         return partial(
             notify_event_confirmed, session, event.id, mention, held.actor_user_id
         )
+
     return None
 
 
@@ -339,6 +351,7 @@ async def _send_member_role(session: AsyncSession, held: PendingNotification) ->
     musician = result.scalar_one_or_none()
     if musician is None or musician.role == held.before:
         return None
+
     if musician.is_board != (held.before == MusicianRole.BOARD):
         record_board_change(
             session,
@@ -347,6 +360,7 @@ async def _send_member_role(session: AsyncSession, held: PendingNotification) ->
             actor_id=held.actor_user_id,
             granted=musician.is_board,
         )
+
     if held.detail == BY_SELF:
         return partial(
             notify_board_own_role_changed,
@@ -356,6 +370,7 @@ async def _send_member_role(session: AsyncSession, held: PendingNotification) ->
             musician.role,
             held.actor_user_id,
         )
+
     if musician.left_at is None:
         return partial(
             notify_musician_role_changed,
@@ -363,6 +378,7 @@ async def _send_member_role(session: AsyncSession, held: PendingNotification) ->
             musician.id,
             musician.role,
         )
+
     return None
 
 
@@ -373,6 +389,7 @@ async def _send_announcement_created(
     announcement = await session.get(Announcement, held.subject_id)
     if announcement is None:
         return None
+
     # The title is plain text; only the content is Markdown.
     return partial(
         notify_announcement_created,
@@ -392,9 +409,11 @@ async def _send_piece_created(session: AsyncSession, held: PendingNotification) 
     piece = await session.get(Piece, held.subject_id)
     if piece is None:
         return None
+
     if not piece.is_active:
         await _still_untold(session, held, piece.is_active)
         return None
+
     restored_by = UUID(held.detail) if held.detail else None
     return partial(
         notify_library_change,
@@ -413,6 +432,7 @@ async def _send_piece_state(session: AsyncSession, held: PendingNotification) ->
     piece = await session.get(Piece, held.subject_id)
     if piece is None or piece.is_active == held.before:
         return None
+
     return partial(
         notify_library_change,
         session,
@@ -431,6 +451,7 @@ async def _send_setlist_created(
     setlist = await session.get(Setlist, held.subject_id)
     if setlist is None or not setlist.is_active:
         return None
+
     return partial(
         notify_library_change,
         session,
@@ -454,6 +475,7 @@ async def _send_expense_submitted(
     expense = result.scalar_one_or_none()
     if expense is None or expense.status != ExpenseStatus.PENDING:
         return None
+
     return partial(
         notify_expense_submitted,
         session,
@@ -475,6 +497,7 @@ async def _send_board_invitation(
     invitation = result.scalar_one_or_none()
     if invitation is None or not invitation.is_pending:
         return None
+
     assert invitation.musician_id is not None  # a board invitation has its member
     return partial(
         notify_board_invitation,
@@ -490,9 +513,11 @@ async def _send_band_deletion(session: AsyncSession, held: PendingNotification) 
     fanfare = await session.get(Fanfare, held.subject_id)
     if fanfare is None:
         return None
+
     requested = fanfare.deletion_requested_at is not None
     if requested == held.before:
         return None
+
     notify = notify_deletion_requested if requested else notify_deletion_cancelled
     return partial(notify, session, fanfare.id, held.actor_user_id)
 

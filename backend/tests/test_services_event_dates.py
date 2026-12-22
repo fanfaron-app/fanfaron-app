@@ -51,6 +51,7 @@ def test_check_dates_refuses_a_timed_end_before_the_start(end):
     """A timed event that ends before it starts is refused."""
     with pytest.raises(ApiError) as raised:
         check_dates(DAY + timedelta(hours=20), end, all_day=False)
+
     assert raised.value.status_code == 422
     assert raised.value.code == ErrorCode.END_BEFORE_START
 
@@ -84,6 +85,7 @@ def test_check_dates_refuses_dates_that_are_not_whole_days(start, end):
     """A time, a time zone or a last day before the first one is refused."""
     with pytest.raises(ApiError) as raised:
         check_dates(start, end, all_day=True)
+
     assert raised.value.status_code == 422
     assert raised.value.code == ErrorCode.INVALID_ALL_DAY_DATES
 
@@ -121,6 +123,7 @@ async def test_upcoming_clause_matches_is_upcoming(async_session: AsyncSession):
     ]
     for event in events:
         event.fanfare_id = fanfare.id
+
     async_session.add_all(events)
     await async_session.commit()
 
@@ -137,6 +140,7 @@ async def _add_to_band(async_session: AsyncSession, events: list[Event]) -> None
     await async_session.commit()
     for event in events:
         event.fanfare_id = fanfare.id
+
     async_session.add_all(events)
     await async_session.commit()
 

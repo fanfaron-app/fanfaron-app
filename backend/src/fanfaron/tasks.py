@@ -63,6 +63,7 @@ def _build_broker() -> Broker:
     """In-memory stub broker under tests, Redis-backed broker otherwise."""
     if settings.testing:
         return StubBroker()
+
     # The API and the worker both start here, and both write translated texts.
     check_catalogs()
     return RedisBroker(url=settings.redis_url)  # type: ignore[no-untyped-call]
@@ -279,6 +280,7 @@ def schedule_thumbnail(filename: str, content_type: str | None) -> None:
     """
     if not thumbnails.is_thumbnailable(content_type):
         return
+
     try:
         generate_thumbnail.send(filename)
     except Exception:
@@ -308,6 +310,7 @@ def queue_band_export(export_id: UUID) -> bool:
     except Exception:
         logger.warning("Failed to enqueue band export %s", export_id, exc_info=True)
         return False
+
     return True
 
 
@@ -344,6 +347,7 @@ async def purge_stale_demos_impl() -> None:
     """Delete the demo bands nobody opened for too long."""
     async with async_session() as session:
         count = await purge_stale_demos(session, datetime.now(UTC))
+
     if count:
         logger.info("Deleted %d demo bands left alone", count)
 
@@ -352,6 +356,7 @@ async def purge_band_exports_impl() -> None:
     """Delete the band export archives past their days."""
     async with async_session() as session:
         count = await purge_exports(session, datetime.now(UTC))
+
     if count:
         logger.info("Deleted %d band export archives", count)
 

@@ -62,6 +62,7 @@ async def sole_board_bands(session: AsyncSession, user_id: UUID) -> list[str]:
         )
         if count.scalar_one() <= 1:
             blockers.append(fanfare.name)
+
     return blockers
 
 
@@ -88,8 +89,10 @@ async def close_account(session: AsyncSession, redis: Redis, user: User) -> None
         musician.role = MusicianRole.MEMBER
         if musician.left_at is None:
             musician.left_at = now
+
         musician.updated_at = now
         session.add(musician)
+
     dropped = await drop_upcoming_answers(session, (m.id for m in musicians), now)
 
     # The invitations still waiting are declined. None of them keeps the
@@ -106,6 +109,7 @@ async def close_account(session: AsyncSession, redis: Redis, user: User) -> None
     for invitation in invitations:
         if invitation.is_pending:
             close_invitation(invitation, InvitationOutcome.DECLINED)
+
         invitation.identifier = None
         session.add(invitation)
 
@@ -134,6 +138,7 @@ async def close_account(session: AsyncSession, redis: Redis, user: User) -> None
     # Strip personal data, keeping the row as an anonymous tombstone.
     if user.avatar:
         files.public.append(user.avatar)
+
     user.name = ANONYMIZED_NAME
     user.email = None
     user.phone = None

@@ -53,6 +53,7 @@ def upgrade() -> None:
     for table in WITH_CREATED_AT:
         with op.batch_alter_table(table) as batch_op:
             batch_op.add_column(sa.Column("updated_at", sa.DateTime(), nullable=True))
+
         # A row that has never been updated was last written when it was
         # created, so `created_at` is the truthful backfill — not the moment this
         # migration happens to run, which would date every existing row to the
@@ -65,6 +66,7 @@ def upgrade() -> None:
         with op.batch_alter_table(table) as batch_op:
             batch_op.add_column(sa.Column("created_at", sa.DateTime(), nullable=True))
             batch_op.add_column(sa.Column("updated_at", sa.DateTime(), nullable=True))
+
         # Nothing here records when these rows appeared, so both columns can only
         # say "tracking started here". The alternative was leaving them nullable
         # for ever to preserve that ignorance, which every reader would then have

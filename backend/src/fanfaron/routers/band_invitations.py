@@ -99,6 +99,7 @@ class InviteRequest(RequestModel):
         """Refuse a silent invitation without a name."""
         if not self.notify and not self.name.strip():
             raise ValueError("name is required when notify is false")
+
         return self
 
 
@@ -161,6 +162,7 @@ async def _band_by_slug(session: DbSession, slug: str) -> Fanfare:
             code=ErrorCode.NOT_FOUND,
             detail="Fanfare not found",
         )
+
     return fanfare
 
 
@@ -175,6 +177,7 @@ async def _own_invitation(
             code=ErrorCode.NOT_FOUND,
             detail="No pending invitation found",
         )
+
     return invitation
 
 
@@ -193,6 +196,7 @@ async def _join_board(
             code=ErrorCode.ROLE_NOT_OFFERED,
             detail="That role was not offered",
         )
+
     assert invitation.musician_id is not None  # an invitation onto the board
     member = await session.get(Musician, invitation.musician_id)
     assert member is not None  # the membership goes with its invitations
@@ -204,6 +208,7 @@ async def _join_board(
             code=ErrorCode.NOT_FOUND,
             detail="No pending invitation found",
         )
+
     old_role = member.role
     musician = await join_band(session, invitation)
     held_role = await hold(
@@ -274,6 +279,7 @@ async def invite_musician(
         serialized = serialize_musician(
             sent.member, viewer_is_board=True, viewer_user_id=user.id
         )
+
     # dict() keeps the nested models as they are, where model_dump would turn
     # them into dicts only for them to be validated again.
     return InvitedMusicianResponse(**dict(serialized), sent_by=sent.sent_by)
@@ -427,6 +433,7 @@ async def accept_invitation(
     invitation = await _own_invitation(session, fanfare, user)
     if invitation.kind == InvitationKind.BOARD:
         return await _join_board(session, invitation, user, body)
+
     await refuse_new_members_if_read_only(session, fanfare)
 
     role = body.role if body and body.role else invitation.role
@@ -439,6 +446,7 @@ async def accept_invitation(
             code=ErrorCode.ROLE_NOT_OFFERED,
             detail="That role was not offered",
         )
+
     # A band with nobody on its board, such as one the team founded, would be
     # left without anyone to run it.
     if role != invitation.role and not await band_has_board(session, fanfare.id):
@@ -492,6 +500,7 @@ async def decline_invitation(
             musician_id=invitation.musician_id,
             actor_id=user.id,
         )
+
     await session.commit()
 
     return SuccessResponse(success=True)
@@ -584,6 +593,7 @@ async def cancel_invitation(
             ),
             "Musician",
         )
+
     if not invitation or not invitation.is_pending:
         raise ApiError(
             status_code=status.HTTP_400_BAD_REQUEST,

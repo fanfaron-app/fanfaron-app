@@ -316,8 +316,10 @@ async def _add_musicians(
         if index not in WITHOUT_AVATAR:
             user.avatar = await draw_avatar(f"{fanfare.id.hex}-{index}")
             files.public.append(user.avatar)
+
         session.add(user)
         users.append(user)
+
     await session.flush()
     return users
 
@@ -432,6 +434,7 @@ async def _store_parts(
             )
         )
         names.append(filename)
+
     return names
 
 
@@ -478,6 +481,7 @@ async def _add_pieces(
             await _store_parts(session, piece, slug, instruments, locale)
         )
         pieces[slug] = piece
+
     return pieces
 
 
@@ -496,8 +500,10 @@ async def _add_setlist(
         session.add(
             SetlistItem(setlist_id=setlist.id, piece_id=piece.id, position=position)
         )
+
     for event in events:
         session.add(EventSetlist(event_id=event.id, setlist_id=setlist.id))
+
     return setlist
 
 
@@ -548,6 +554,7 @@ async def _add_expenses(
         )
         session.add(expense)
         expenses.append((expense, who))
+
     await session.flush()
     return expenses
 
@@ -587,6 +594,7 @@ def _event_history(
                     ),
                 )
             )
+
     return history
 
 
@@ -626,6 +634,7 @@ def _expense_history(
                     ),
                 )
             )
+
     return history
 
 
@@ -908,6 +917,7 @@ async def _fill_demo(
                 ),
             )
         )
+
     for slug, _title, _composer, arranger, days_ago in PIECES:
         history.append(
             (
@@ -920,6 +930,7 @@ async def _fill_demo(
                 ),
             )
         )
+
     history.extend(
         _event_history(
             session,
@@ -946,6 +957,7 @@ async def _fill_demo(
                 ),
             )
         )
+
     history.extend(_expense_history(session, fanfare.id, expenses, users, board))
     for held, end in ((wedding, wedding_end), (past_rehearsal, past_rehearsal_end)):
         # As the scheduler records it, a little after the end.
@@ -955,6 +967,7 @@ async def _fill_demo(
                 partial(activity.record_event_held, session, held),
             )
         )
+
     # Created in time order, so the uuid7 keys the feed pages by follow the
     # backdated times.
     history.sort(key=lambda entry: entry[0])
@@ -962,6 +975,7 @@ async def _fill_demo(
         entry = record()
         if entry is not None:
             entry.created_at = when
+
     await session.flush()
 
     return DemoBand(
@@ -1020,6 +1034,7 @@ def _clash_anchors(events: list[Event]) -> list[Event]:
     for event in [contract, *events] if contract else events:
         if all(a.start_date.date() != event.start_date.date() for a in anchors):
             anchors.append(event)
+
     return anchors[:3]
 
 
@@ -1030,6 +1045,7 @@ def _same_day_slot(event: Event) -> tuple[datetime, datetime]:
     start = end - timedelta(hours=2)
     if start.date() == event.start_date.date():
         return start, end
+
     start = (event.end_date or event.start_date) + timedelta(hours=1)
     return start, start + timedelta(hours=2)
 
@@ -1070,6 +1086,7 @@ async def _demo_players(
     first: dict[InstrumentKind, User] = {}
     for user, kind in result.all():
         first.setdefault(InstrumentKind(kind), user)
+
     return [(first[kind], kind) for kind in kinds if kind in first]
 
 
@@ -1110,6 +1127,7 @@ async def build_second_demo(
     except Exception:
         await files.delete()
         raise
+
     return SecondDemo(harbour, files)
 
 
@@ -1136,12 +1154,14 @@ async def _fill_second_demo(
     events: list[tuple[Event, AttendanceStatus | None]] = []
     if anchors:
         events.append((add_concert(session, harbour, texts, anchors[0]), None))
+
     if len(anchors) > 1:
         start, end = _same_day_slot(anchors[1])
         rehearsal = add_event(
             session, harbour, None, EventType.REHEARSAL, start, end, location=None
         )
         events.append((rehearsal, P))
+
     if len(anchors) > 2:
         start = anchors[2].start_date + timedelta(hours=1)
         rehearsal = add_event(
@@ -1154,9 +1174,11 @@ async def _fill_second_demo(
             location=None,
         )
         events.append((rehearsal, A))
+
     await session.flush()
     for event, status in events:
         _answer(session, event, players, [status] + [P] * (len(players) - 1))
+
     await session.flush()
 
 
@@ -1184,9 +1206,11 @@ def note_opened(fanfare: Fanfare, now: datetime) -> bool:
     whether the band changed."""
     if not fanfare.is_demo:
         return False
+
     opened = fanfare.demo_opened_at
     if opened is not None and now - opened < timedelta(days=1):
         return False
+
     fanfare.demo_opened_at = now
     return True
 
@@ -1240,6 +1264,7 @@ async def purge_stale_demos(session: AsyncSession, now: datetime) -> int:
         if await _still_stale(session, fanfare, now):
             await purge_fanfare(session, fanfare)
             purged += 1
+
     # A band deleted in the backoffice, or with its owner's account, leaves
     # its made-up musicians behind.
     avatars = await session.execute(

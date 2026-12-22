@@ -95,8 +95,10 @@ def _search_conditions(
     conditions: list[Any] = [Piece.fanfare_id == fanfare_id]
     if search:
         conditions.append(title_matches(search))
+
     if active is not None:
         conditions.append(Piece.is_active == active)
+
     return conditions
 
 
@@ -117,6 +119,7 @@ async def _drop(
     dropped = [row for row in rows if row.id in ids]
     for row in dropped:
         await session.delete(row)
+
     return [row.filename for row in dropped]
 
 
@@ -124,10 +127,13 @@ def _apply_fields(piece: Piece, body: PieceEditForm) -> None:
     """Copy the title, composer, notes and duration that the form sends."""
     if body.title is not None:
         piece.title = body.title
+
     if not body.partial or body.composer is not None:
         piece.composer = body.composer or None
+
     if body.notes is not None:
         piece.notes = body.notes.strip() or None
+
     if "duration_seconds" in body.model_fields_set:
         piece.duration_seconds = body.duration_seconds
 
@@ -475,6 +481,7 @@ async def create_piece(
             code=ErrorCode.PART_REQUIRED,
             detail="At least one part is required",
         )
+
     check_limits(len(body.files), len(body.attachments))
 
     metas = parse_meta_list(body.parts_meta, PartMeta)
@@ -506,6 +513,7 @@ async def create_piece(
 
     for part in await build_parts(piece.id, file_contents, metas, instruments_by_id):
         session.add(part)
+
     await save_attachments(session, piece.id, attachment_contents)
 
     record_piece_added(session, piece=piece, actor_id=user.id)
@@ -582,6 +590,7 @@ async def edit_piece(
             code=ErrorCode.PART_REQUIRED,
             detail="A piece must keep at least one part",
         )
+
     check_limits(
         remaining,
         len(piece.attachments) - len(remove_att_ids) + len(body.attachments),
@@ -620,6 +629,7 @@ async def edit_piece(
         piece.id, file_contents, new_metas, instruments_by_id
     ):
         session.add(part)
+
     await save_attachments(session, piece.id, attachment_contents)
 
     _apply_fields(piece, body)
@@ -634,6 +644,7 @@ async def edit_piece(
             piece.is_active,
         )
         piece.is_active = body.is_active
+
     piece.updated_at = datetime.now(UTC)
     session.add(piece)
     await drop_unused_other_instruments(session, fanfare.id)
@@ -649,6 +660,7 @@ async def edit_piece(
     if held_state is not None:
         topic, change_id = held_state
         await schedule_held(topic, piece.id, change_id)
+
     return serialize_piece(piece, can_edit_piece(musician, piece))
 
 

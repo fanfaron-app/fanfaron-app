@@ -93,18 +93,21 @@ async def card_image(fanfare: Fanfare) -> str | None:
     read."""
     if not fanfare.logo:
         return None
+
     name = card_image_name(fanfare.logo)
     try:
         await public_files.size(name)
         return public_files.url(name)
     except FileNotFoundError:
         pass
+
     try:
         content = await public_files.read(fanfare.logo)
         picture = await images.link_card(content, urlparse(settings.app_url).netloc)
     except OSError, ApiError, Image.DecompressionBombError:
         logger.warning("No card picture of the logo %s", fanfare.logo, exc_info=True)
         return None
+
     await public_files.save(picture, name)
     return public_files.url(name)
 
@@ -113,6 +116,7 @@ async def delete_logo_files(logo: str | None) -> None:
     """Delete a logo and the pictures made from it for link cards."""
     if not logo:
         return
+
     await public_files.delete(logo)
     await public_files.delete(card_image_name(logo))
     await public_files.delete(old_card_logo_name(logo))

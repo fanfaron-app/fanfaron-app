@@ -273,6 +273,7 @@ async def waiting_board_invitations(
                 expired=invitation.expires_at <= now,
             )
         )
+
     return invitations
 
 
@@ -313,8 +314,10 @@ async def new_bands_with_steps_left(
             bands.append(
                 NewBand(fanfare, card, last.get(fanfare.id), board_joined=board_joined)
             )
+
         if len(bands) == LIST_LIMIT:
             break
+
     return bands
 
 
@@ -356,6 +359,7 @@ async def bands_being_deleted(session: AsyncSession) -> list[tuple[Fanfare, date
         due = deletion_due_at(fanfare)
         assert due is not None  # only the bands with a request are selected
         bands.append((fanfare, due))
+
     return bands
 
 
@@ -399,6 +403,7 @@ async def band_covers(session: AsyncSession, now: datetime) -> Covers | None:
     """
     if not launched(now):
         return None
+
     result = await session.execute(
         select(Fanfare)
         .where(col(Fanfare.deletion_requested_at).is_(None), real_band())
@@ -419,6 +424,7 @@ async def band_covers(session: AsyncSession, now: datetime) -> Covers | None:
             read_only.append(BandCoverRow(fanfare, cover, read_only_since=since))
         elif cover.until is not None and cover.until <= now + COVER_WARNING:
             ending.append(BandCoverRow(fanfare, cover))
+
     ending.sort(key=lambda row: row.cover.until or now)
     read_only.sort(key=lambda row: row.read_only_since or now)
     return Covers(
@@ -539,8 +545,10 @@ async def search(session: AsyncSession, text: str) -> SearchResults:
         phone = normalize_identifier(text)
     except InvalidIdentifierError:
         phone = None
+
     if phone is not None and "@" not in phone:
         user_match.append(col(User.phone) == phone)
+
     users = await session.execute(
         select(User)
         .where(real_user(), or_(*user_match))

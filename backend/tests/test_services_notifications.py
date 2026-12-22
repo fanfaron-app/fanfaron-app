@@ -730,6 +730,7 @@ async def test_notify_reaches_every_device_when_one_is_unreachable(
                 token=_browser_subscription(endpoint),
             )
         )
+
     await async_session.commit()
 
     with (
@@ -805,6 +806,7 @@ async def test_stale_subscription_already_deleted(async_session: AsyncSession):
         """Simulate subscription already deleted between send and cleanup."""
         if model is PushSubscription and pk == sub_id:
             return None
+
         return await original_get(model, pk, **kwargs)
 
     with (
@@ -1467,6 +1469,7 @@ def test_band_logo_local_file_on_this_site():
     with patch("fanfaron.services.storage.settings") as mock_settings:
         mock_settings.app_url = "https://fanfaron.test"
         url = _band_logo(FanfareFactory(logo="logo-1.webp"))
+
     assert url == "https://fanfaron.test/uploads/logo-1.webp"
 
 
@@ -1477,6 +1480,7 @@ def test_band_logo_keeps_a_media_domain_url():
         return_value="https://media.test/logo-1.webp",
     ):
         url = _band_logo(FanfareFactory(logo="logo-1.webp"))
+
     assert url == "https://media.test/logo-1.webp"
 
 
@@ -1551,6 +1555,7 @@ async def test_notify_writes_in_the_language_of_each_user(
     ):
         async_session.add(MusicianFactory(user_id=user.id, fanfare_id=fanfare.id))
         async_session.add(PushSubscriptionFactory(user_id=user.id, token=token))
+
     await async_session.commit()
 
     with (
@@ -1723,6 +1728,7 @@ async def test_notify_dates_an_event_in_the_time_zone_of_each_user(
     ):
         async_session.add(MusicianFactory(user_id=user.id, fanfare_id=fanfare.id))
         async_session.add(PushSubscriptionFactory(user_id=user.id, token=token))
+
     await async_session.commit()
     # 02:00 UTC: 22:00 the evening before in New York, 04:00 in Paris.
     late = EventMention(

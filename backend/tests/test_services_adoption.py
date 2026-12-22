@@ -50,6 +50,7 @@ async def _add(session, *rows):
     for row in rows:
         session.add(row)
         await session.flush()
+
     await session.commit()
 
 

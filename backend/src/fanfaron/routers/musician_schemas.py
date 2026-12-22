@@ -119,6 +119,7 @@ def serialize_musician(
             id=musician.primary_instrument.id,
             kind=musician.primary_instrument.kind,
         )
+
     email, phone, avatar = visible_identity(
         musician, viewer_is_board=viewer_is_board, viewer_user_id=viewer_user_id
     )

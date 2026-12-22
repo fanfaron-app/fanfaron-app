@@ -1299,6 +1299,7 @@ async def test_a_line_up_change_reads_the_same_whatever_the_number_of_events(
             )
         finally:
             sa_event.remove(engine, "before_cursor_execute", record)
+
         return len(statements)
 
     one = await count()

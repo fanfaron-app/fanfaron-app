@@ -105,6 +105,7 @@ def _save_preview(folder: Path, html: str) -> None:
     except OSError:
         logger.warning("Could not write the mail preview", exc_info=True)
         return
+
     logger.info("[MOCK EMAIL] HTML version: %s", path)
 
 
@@ -124,6 +125,7 @@ async def send_email(to: str, subject: str, body: str, html: str | None = None) 
         logger.info("[MOCK EMAIL] To %s: %s\n%s", to, subject, body)
         if html is not None and settings.mail_preview_dir is not None:
             _save_preview(settings.mail_preview_dir, html)
+
         return True
 
     # EmailMessage picks UTF-8 + a suitable transfer-encoding for non-ASCII

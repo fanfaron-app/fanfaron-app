@@ -50,6 +50,7 @@ async def notices(session, kind: NoticeKind | None = None) -> list[BillingNotice
     query = select(BillingNotice).order_by(col(BillingNotice.created_at))
     if kind is not None:
         query = query.where(BillingNotice.kind == kind)
+
     return list((await session.execute(query)).scalars().all())
 
 
@@ -332,6 +333,7 @@ async def test_a_new_price_is_announced_to_every_subscription(
     assert notice.due_on.day == subscription.next_due_on.day
     with pytest.raises(PriceError, match="waiting"):
         await billing.announce_price(async_session, price.id, now)
+
     with pytest.raises(PriceError, match="not there"):
         await billing.announce_price(async_session, UUID(int=1), now)
 
@@ -497,6 +499,7 @@ async def test_a_recipient_the_server_refused_gets_it_on_the_next_try(
         if to in refused:
             refused.discard(to)
             return False
+
         sent.append(to)
         return True
 

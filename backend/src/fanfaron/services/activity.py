@@ -111,6 +111,7 @@ def record_event_status_change(
     activity_type = _EVENT_STATUS_TYPES.get(event.confirmation_status)
     if activity_type is None:
         return None
+
     return _add(
         session,
         fanfare_id=event.fanfare_id,
@@ -152,6 +153,7 @@ async def record_held_events(session: AsyncSession, now: datetime) -> int:
     events = list(result.scalars().all())
     for event in events:
         record_event_held(session, event)
+
     return len(events)
 
 
@@ -191,6 +193,7 @@ def record_event_state_change(
     for organizer in organizers:
         if organizer.is_board:
             continue
+
         _add(
             session,
             fanfare_id=event.fanfare_id,
@@ -237,8 +240,10 @@ def _ast_text(tokens: list[dict[str, Any]]) -> str:
             parts.append(_ast_text(children))
         else:
             parts.append(token.get("raw", ""))
+
         if token.get("type") in _BLOCK_SEPARATORS:
             parts.append(" ")
+
     return "".join(parts)
 
 
@@ -304,6 +309,7 @@ def record_expense_decision(
     activity_type = _EXPENSE_DECISION_TYPES.get(expense.status)
     if activity_type is None:
         return None
+
     # A settled claim always has its amount, nothing included.
     payload: dict[str, Any] = {
         "subject": expense_label(expense),
@@ -311,6 +317,7 @@ def record_expense_decision(
     }
     if expense.board_note:
         payload["note"] = plain_excerpt(expense.board_note)
+
     return _add(
         session,
         fanfare_id=fanfare_id,
@@ -452,6 +459,7 @@ async def list_activity(
     """Return a page of visible activities (newest first) and the next cursor."""
     if not all_fanfare_ids:
         return [], None
+
     stmt = select(Activity).where(
         _visibility_clause(
             all_fanfare_ids=all_fanfare_ids,
@@ -461,6 +469,7 @@ async def list_activity(
     )
     if cursor is not None:
         stmt = stmt.where(col(Activity.id) < cursor)
+
     stmt = (
         stmt.order_by(col(Activity.id).desc())
         .limit(limit + 1)
@@ -505,6 +514,7 @@ async def count_unseen(
     ]
     if is_board:
         conditions.append(col(Activity.visibility) == ActivityVisibility.BOARD)
+
     stmt = (
         select(func.count())
         .select_from(Activity)
@@ -512,6 +522,7 @@ async def count_unseen(
     )
     if since is not None:
         stmt = stmt.where(col(Activity.created_at) > since)
+
     return (await session.execute(stmt)).scalar_one()
 
 
@@ -547,6 +558,7 @@ async def _event_statuses(
     """Map event id → the reader's attendance status (for inline feed actions)."""
     if not event_ids or not musician_ids:
         return {}
+
     result = await session.execute(
         select(Attendance.event_id, Attendance.status).where(
             col(Attendance.event_id).in_(event_ids),
@@ -575,6 +587,7 @@ async def _claim_counts(
     ):
         if not event_ids:
             continue
+
         result = await session.execute(
             select(Expense.event_id, func.count())
             .where(col(Expense.event_id).in_(event_ids), *extra)
@@ -582,6 +595,7 @@ async def _claim_counts(
         )
         # The filter above leaves out claims with no event.
         counts.update({cast(UUID, row[0]): row[1] for row in result.all()})
+
     return counts
 
 
@@ -600,6 +614,7 @@ def _target_of(activity: Activity) -> tuple[ActivityTargetType | None, UUID | No
         target_id = getattr(activity, column)
         if target_id is not None:
             return target_type, target_id
+
     return None, None
 
 
@@ -656,8 +671,10 @@ def _serialize_activity(
     # credit to a placeholder.
     if activity.actor_id is not None:
         payload["actor_name"] = display_name(activity.actor)
+
     if activity.musician_id is not None:
         payload["member_name"] = visible_name(activity.musician)
+
     # The event is read for the same reason: its label follows a rename and
     # the reader's language, and an event with no name needs its date to be
     # told apart from the other rehearsals.

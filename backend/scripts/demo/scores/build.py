@@ -61,9 +61,12 @@ def chords(text: str, beats_per_bar: int) -> list[Chord]:
         if name[-1].isdigit():
             if name[-1] != "2" or beats_per_bar != 4:
                 raise ValueError(f"{token}: only half bars of 4/4 are supported")
+
             beats = 2
             name = name[:-1]
+
         result.append(Chord(name, quality, beats))
+
     return result
 
 
@@ -78,6 +81,7 @@ def midi(name: str) -> int:
         else:
             value += 1
             rest = rest[2:]
+
     return value % 12
 
 
@@ -87,6 +91,7 @@ def spell(root: str, letters_up: int, semitones_up: int) -> str:
     offset = (midi(root) + semitones_up - NATURAL[letter]) % 12
     if offset > 6:
         offset -= 12
+
     return letter + ("is" * offset if offset > 0 else "es" * -offset)
 
 
@@ -101,8 +106,10 @@ def place(name: str, low: int) -> str:
     marks = (absolute - absolute % 12 - 48) // 12
     if name in ("ces", "ceses"):
         marks += 1
+
     if name in ("bis", "bisis"):
         marks -= 1
+
     return name + ("'" * marks if marks > 0 else "," * -marks)
 
 
@@ -110,10 +117,13 @@ def tone(chord: Chord, role: str) -> str:
     """The note of a chord one line plays."""
     if role == "root":
         return chord.root
+
     if role == "fifth":
         return spell(chord.root, *FIFTH)
+
     if role == "colour" and chord.quality in ("7", "m7"):
         return spell(chord.root, *SEVENTH)
+
     return spell(chord.root, *THIRD[chord.quality])
 
 
@@ -128,6 +138,7 @@ def bass_line(tune: Tune) -> str:
             bars.append(f"{root}4 {place(tone(chord, 'fifth'), 41)}2")
         else:
             bars.append(f"{root}2")
+
     return " ".join(bars)
 
 
@@ -142,6 +153,7 @@ def backing_line(tune: Tune, role: str, low: int) -> str:
             bars.append(f"r4 {note} {note}")
         else:
             bars.append(f"r4 {note}")
+
     return " ".join(bars)
 
 
@@ -155,6 +167,7 @@ def groove(tune: Tune) -> str:
             bars.append("<< { hh8 hh hh hh hh hh hh hh } \\\\ { bd4 sn bd sn } >>")
         else:
             bars.append("<< { hh8 hh hh hh } \\\\ { bd4 sn } >>")
+
     return " ".join(bars)
 
 
@@ -364,12 +377,15 @@ def main() -> None:
                 cwd=workdir,
                 check=True,
             )
+
         for pdf in workdir.glob("*.pdf"):
             shutil.copy(pdf, PDF_DIR)
+
         if args.midi:
             args.midi.mkdir(parents=True, exist_ok=True)
             for track in workdir.glob("*.mid*"):
                 shutil.copy(track, args.midi)
+
     print(f"{len(list(PDF_DIR.glob('*.pdf')))} parts in {PDF_DIR}")
 
 

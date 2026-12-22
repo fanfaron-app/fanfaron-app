@@ -182,6 +182,7 @@ async def test_create_announcement_pushes_plain_text(
             f"/api/fanfare/{fanfare.slug}/announcements",
             data={"title": title, "content": content},
         )
+
     assert response.status_code == 201
     assert notify.call_args.args[2:4] == (UUID(response.json()["id"]), pushed)
 

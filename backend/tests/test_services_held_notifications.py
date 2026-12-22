@@ -68,6 +68,7 @@ async def _held(session, topic, subject_id, actor_id, before=None):
     """
     if topic == HeldTopic.EVENT_CREATED and before is None:
         before = ConfirmationStatus.PENDING
+
     change_id = await hold(session, topic, subject_id, actor_id, before)
     await session.commit()
     return change_id
@@ -77,6 +78,7 @@ async def _check(session, topic, subject_id, change_id, sender):
     """Run the check with one notification patched, and return its mock."""
     with patch.object(held_notifications, sender, new_callable=AsyncMock) as notify:
         await run_held_check(session, topic, subject_id, change_id)
+
     return notify
 
 
@@ -490,6 +492,7 @@ async def _undone(session, topic, fanfare, member):
             musician_id=member.id,
             status=ExpenseStatus.REIMBURSED,
         )
+
     session.add(thing)
     await session.commit()
     return thing
@@ -638,6 +641,7 @@ async def _role_change(session, member, actor, before, now, origin, **fields):
     member.role = now
     for name, value in fields.items():
         setattr(member, name, value)
+
     await session.commit()
     change = await hold(
         session, HeldTopic.MEMBER_ROLE, member.id, actor.id, before, origin
@@ -899,6 +903,7 @@ async def test_a_new_event_is_told_as_it_stands(
             before,
         )
         await async_session.commit()
+
     status_user = other if changed_by else creator.id
 
     with (
@@ -934,6 +939,7 @@ async def test_a_new_event_is_told_as_it_stands(
         assert (event_id, actor) == (event.id, creator.id)
         # Who changed its status knows of it too.
         assert created.await_args.kwargs == {"also_knows": status_user}
+
     activities = (await async_session.execute(select(Activity))).scalars().all()
     assert [(a.type, a.actor_id) for a in activities] == [
         (kind, status_user) for kind in feed

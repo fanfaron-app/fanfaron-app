@@ -202,6 +202,7 @@ async def test_expire_invitations_impl_closes_the_overdue_ones(
 
     for row in (overdue, long_gone, running):
         await async_session.refresh(row)
+
     assert overdue.outcome == InvitationOutcome.EXPIRED
     assert overdue.resolved_at == overdue.expires_at
     assert overdue.identifier == "x@example.com"

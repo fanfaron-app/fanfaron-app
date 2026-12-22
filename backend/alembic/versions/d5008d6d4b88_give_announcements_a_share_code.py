@@ -39,6 +39,7 @@ def upgrade() -> None:
                 "share_code", sqlmodel.sql.sqltypes.AutoString(length=16), nullable=True
             )
         )
+
     rows = sa.table("announcement", sa.column("id", sa.Uuid()), sa.column("share_code"))
     ids = connection.execute(sa.select(rows.c.id)).scalars().all()
     # 62⁸ codes: two rows drawing the same one is too unlikely to retry.
@@ -49,6 +50,7 @@ def upgrade() -> None:
             .values(share_code=sa.bindparam("code")),
             [{"row_id": row_id, "code": _new_code()} for row_id in ids],
         )
+
     with op.batch_alter_table("announcement", schema=None) as batch_op:
         batch_op.alter_column(
             "share_code",

@@ -28,6 +28,7 @@ def tracker(monkeypatch):
         received.append(request)
         if answer["status"] is None:
             raise httpx2.ConnectError("down", request=request)
+
         return httpx2.Response(answer["status"], headers=answer["headers"])
 
     def make_client(**kwargs):

@@ -187,6 +187,7 @@ def pytest_configure(config):
     xdist workers start after this, and would race to write the same files."""
     if hasattr(config, "workerinput"):
         return
+
     subprocess.run(
         [sys.executable, "-m", "babel.messages.frontend", "-q", "compile"],
         cwd=Path(__file__).parent.parent,
@@ -231,6 +232,7 @@ def _load_schema(host, port, user, dbname, password, **_options):
     with engine.begin() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS unaccent"))
         SQLModel.metadata.create_all(conn)
+
     engine.dispose()
 
 
@@ -270,6 +272,7 @@ def db_url(request) -> Iterator[str]:
     if request.param == "sqlite":
         yield "sqlite+aiosqlite:///:memory:"
         return
+
     with _postgresql_database(request, with_schema=True) as url:
         yield url
 
@@ -280,6 +283,7 @@ def empty_db_url(request, tmp_path) -> Iterator[str]:
     if request.param == "sqlite":
         yield f"sqlite+aiosqlite:///{tmp_path / 'migrations.db'}"
         return
+
     with _postgresql_database(request, with_schema=False) as url:
         yield url
 
@@ -291,6 +295,7 @@ async def db_engine(db_url):
     if db_url.startswith("sqlite"):
         async with engine.begin() as conn:
             await conn.run_sync(SQLModel.metadata.create_all)
+
     yield engine
     await engine.dispose()
 
@@ -341,6 +346,7 @@ def debounced(monkeypatch):
 
     for module in ("fanfaron.routers.events", "fanfaron.services.departure"):
         monkeypatch.setattr(f"{module}.schedule_debounced", capture)
+
     for router in HELD_ROUTERS:
         monkeypatch.setattr(f"fanfaron.routers.{router}.schedule_held", capture_held)
 

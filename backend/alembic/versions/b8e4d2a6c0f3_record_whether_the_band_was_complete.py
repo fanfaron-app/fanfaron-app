@@ -49,6 +49,7 @@ def upgrade() -> None:
             )
         )
         batch_op.drop_column("notified_unplayable")
+
     short = _SHORT_DESK.format(statuses="'PRESENT'")
     op.execute(f"UPDATE event SET notified_complete = NOT {short}")
 
@@ -64,5 +65,6 @@ def downgrade() -> None:
             )
         )
         batch_op.drop_column("notified_complete")
+
     short = _SHORT_DESK.format(statuses="'PRESENT', 'MAYBE'")
     op.execute(f"UPDATE event SET notified_unplayable = {short}")

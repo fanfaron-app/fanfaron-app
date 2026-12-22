@@ -46,6 +46,7 @@ async def test_client(async_session: AsyncSession):
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:
         yield client
+
     app.dependency_overrides.clear()
 
 
@@ -349,6 +350,7 @@ async def test_a_logo_that_cannot_be_read_leaves_the_app_image(
     picture."""
     if stored is not None:
         (storage_dir / "brass.png").write_bytes(stored)
+
     await _band_with_link(async_session, "Brass Crew", logo="brass.png")
 
     response = await test_client.get("/api/link-preview/join/tok")
@@ -622,6 +624,7 @@ async def _setlist(session: AsyncSession, fanfare, tunes: int):
         session.add(
             SetlistItem(setlist_id=setlist.id, piece_id=piece.id, position=position)
         )
+
     await session.commit()
     return setlist
 

@@ -404,6 +404,7 @@ async def verify_identity(
             other_user.email = None
         else:
             other_user.phone = None
+
         session.add(other_user)
         await session.flush()
 
@@ -411,6 +412,7 @@ async def verify_identity(
             user.email = identifier
         else:
             user.phone = identifier
+
         session.add(user)
         await session.flush()
 
@@ -540,6 +542,7 @@ async def delete_identity(
                 code=ErrorCode.LAST_IDENTITY,
                 detail="Cannot remove last identity",
             )
+
         user.email = None
     else:
         if not user.email:
@@ -548,6 +551,7 @@ async def delete_identity(
                 code=ErrorCode.LAST_IDENTITY,
                 detail="Cannot remove last identity",
             )
+
         user.phone = None
 
     session.add(user)

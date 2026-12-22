@@ -42,6 +42,7 @@ def deletion_due_at(fanfare: Fanfare) -> datetime | None:
     """When a band scheduled for deletion is due to be purged, if it is."""
     if fanfare.deletion_requested_at is None:
         return None
+
     return fanfare.deletion_requested_at + timedelta(
         days=settings.fanfare_deletion_grace_days
     )
@@ -116,6 +117,7 @@ async def _stored_files(session: AsyncSession, fanfare_id: UUID) -> list[str]:
         export_files,
     ):
         private.extend((await session.execute(statement)).scalars().all())
+
     return private
 
 
@@ -141,6 +143,7 @@ class BandFiles:
         await delete_logo_files(self.logo)
         for name in self.public:
             await public_files.delete(name)
+
         for files in self.others:
             await files.delete()
 
@@ -217,4 +220,5 @@ async def purge_due_fanfares(session: AsyncSession) -> list[str]:
         if await _still_due(session, fanfare, now):
             await purge_fanfare(session, fanfare)
             purged.append(fanfare.slug)
+
     return purged

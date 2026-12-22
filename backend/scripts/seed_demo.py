@@ -68,6 +68,7 @@ async def add_rival(
     instruments = await add_harbour(session, other, locale)
     for index, kind in ((0, K.TRUMPET), (HUGO, K.TRUMPET), (ROSA, K.SOUSAPHONE)):
         join(session, other, users[index], instruments[kind], MusicianRole.MEMBER)
+
     concert = add_concert(session, other, texts, street_party)
     await session.flush()
     return str(concert.id)
@@ -106,6 +107,7 @@ async def seed(locale: str, conflict: bool) -> dict[str, str]:
         # another musician, and the numbers are unique.
         for user in demo.users[1:]:
             user.phone = None
+
         await session.flush()
         for index, user in enumerate(demo.users[1:], start=1):
             user.demo_fanfare_id = None
@@ -125,6 +127,7 @@ async def seed(locale: str, conflict: bool) -> dict[str, str]:
             shown["concert"] = await add_rival(
                 session, texts, demo.users, locale, demo.street_party
             )
+
         await session.commit()
 
     for name in demo.files.private:
@@ -134,6 +137,7 @@ async def seed(locale: str, conflict: bool) -> dict[str, str]:
             private_files.sync.size(thumbnails.thumbnail_name(name))
         except FileNotFoundError:
             thumbnails.generate(name)
+
     return shown
 
 
@@ -157,10 +161,12 @@ async def main() -> None:
 
     async with engine.begin() as connection:
         await connection.run_sync(rebuild_schema)
+
     shown = await seed(args.locale, conflict=not args.no_conflict)
     await engine.dispose()
     if args.manifest:
         args.manifest.write_text(json.dumps(shown))
+
     print(f"Demo band seeded in {args.locale}; sign in as {DEMO_EMAIL}.")
 
 

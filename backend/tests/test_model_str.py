@@ -53,6 +53,7 @@ def _table_models() -> list[type[SQLModel]]:
             pending.append(model)
             if hasattr(model, "__table__"):
                 models.append(model)
+
     return models
 
 

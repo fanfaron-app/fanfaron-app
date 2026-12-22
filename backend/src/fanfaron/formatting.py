@@ -36,6 +36,7 @@ def _without_year(pattern: str) -> str:
     start = year
     while start > 0 and tokens[start - 1][0] == "chars":
         start -= 1
+
     return untokenize_pattern(tokens[:start] + tokens[year + 1 :])
 
 
@@ -51,11 +52,14 @@ def day_text(day: date, locale: str, *, weekday: bool, year: bool) -> str:
     code = babel_code(language)
     if weekday and year:
         return format_date(day, "full", locale=code)
+
     if weekday:
         full = get_date_format("full", locale=code).pattern
         return format_date(day, _without_year(full), locale=code)
+
     if year:
         return format_date(day, "long", locale=code)
+
     return format_skeleton("MMMMd", day, locale=code)
 
 

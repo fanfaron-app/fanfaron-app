@@ -130,8 +130,10 @@ def feature_available(fanfare: Fanfare, feature: str) -> bool:
     """Whether a feature is usable for a band, honoring feature dependencies."""
     if feature == "setlists":
         return fanfare.setlists_enabled and fanfare.partitions_enabled
+
     if feature == "playability":
         return fanfare.playability_enabled and fanfare.events_enabled
+
     return bool(getattr(fanfare, f"{feature}_enabled", True))
 
 

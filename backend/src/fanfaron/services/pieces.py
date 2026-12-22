@@ -67,6 +67,7 @@ class ArrangerMeta(DocModel):
         self.name = (self.name or "").strip() or None
         if (self.musician_id is None) == (self.name is None):
             raise ValueError("an arranger is either a member or a name")
+
         return self
 
 
@@ -78,6 +79,7 @@ def parse_meta_list(
         items = json.loads(raw)
         if not isinstance(items, list):
             raise ValueError("expected a list")
+
         return [model.model_validate(item) for item in items]
     except (json.JSONDecodeError, ValidationError, ValueError) as exc:
         raise HTTPException(
@@ -127,6 +129,7 @@ async def build_arrangers(
         key = str(meta.musician_id) if meta.musician_id else f"name:{meta.name}"
         if key in seen:
             continue
+
         seen.add(key)
         arrangers.append(
             PieceArranger(
@@ -136,6 +139,7 @@ async def build_arrangers(
                 name=meta.name,
             )
         )
+
     return arrangers
 
 
@@ -194,6 +198,7 @@ async def add_instrument_kinds(
                 await session.flush()
                 by_kind[kind.value] = instrument
                 instruments_by_id[instrument.id] = instrument
+
             if instrument.id not in meta.instrument_ids:
                 meta.instrument_ids.append(instrument.id)
 
@@ -232,6 +237,7 @@ def resolve_instruments(
             code=ErrorCode.PART_NEEDS_INSTRUMENT,
             detail="Each part must target at least one instrument",
         )
+
     resolved: list[Instrument] = []
     for instrument_id in instrument_ids:
         instrument = instruments_by_id.get(instrument_id)
@@ -241,7 +247,9 @@ def resolve_instruments(
                 code=ErrorCode.INVALID_INSTRUMENT,
                 detail="Unknown instrument",
             )
+
         resolved.append(instrument)
+
     return resolved
 
 
@@ -278,6 +286,7 @@ async def build_parts(
                 instruments=instruments,
             )
         )
+
     return parts
 
 
@@ -300,4 +309,5 @@ def check_limits(parts: int, attachments: int) -> None:
             detail=f"Maximum {MAX_PARTS_PER_PIECE} parts per piece",
             params={"max": MAX_PARTS_PER_PIECE},
         )
+
     PIECE_FILES.check_count(0, attachments)

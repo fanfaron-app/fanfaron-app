@@ -49,6 +49,7 @@ async def test_client(async_session: AsyncSession, fake_redis):
         headers={"Sec-Fetch-Site": "same-origin"},
     ) as client:
         yield client
+
     app.dependency_overrides.clear()
 
 

@@ -87,6 +87,7 @@ class Expense(TimestampMixin, table=True):
             day = paris_day(event.start_date)
         else:
             day = paris_day(self.created_at)
+
         return join(f"{self.amount / 100:.2f}€", day)
 
 

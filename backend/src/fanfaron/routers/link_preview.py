@@ -120,14 +120,17 @@ async def _band_card(
             _link, fanfare = await valid_link_or_error(parts[1], session)
         except ApiError:
             return None
+
         return (
             _JOIN_TITLE.render(locale, name=fanfare.name),
             _JOIN_DESCRIPTION.render(locale, name=fanfare.name),
             fanfare,
         )
+
     card = await item_card(session, path, locale)
     if not card:
         return None
+
     return card.title, card.description, card.fanfare
 
 

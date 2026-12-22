@@ -2859,6 +2859,7 @@ async def test_a_role_put_right_at_once_reaches_nobody(
                 json={"role": role},
             )
             assert response.status_code == 200
+
         await debounced.settle(async_session)
 
     notify.assert_not_awaited()
@@ -2890,6 +2891,7 @@ async def test_a_role_changed_twice_announces_the_last_one(
                 f"/api/fanfare/{fanfare.slug}/musicians/{member.id}",
                 json={"role": role},
             )
+
         await debounced.settle(async_session)
 
     notify.assert_awaited_once()
@@ -2961,6 +2963,7 @@ async def test_self_service_without_a_role_change_stays_quiet(
         assert response.status_code == 200
         await debounced.settle(async_session)
         notify.assert_not_awaited()
+
     assert debounced.queued == []
 
 
@@ -2991,6 +2994,7 @@ async def _band_with(session, fake_redis, client, *, members=2, boards=1):
         )
         session.add(mu)
         others.append(mu)
+
     await session.commit()
 
     await _auth_client(client, fake_redis, board_user.id)
@@ -3160,6 +3164,7 @@ async def test_a_new_main_instrument_rechecks_the_line_ups(
         url = f"/api/fanfare/{fanfare.slug}/musicians/me"
     else:
         url = f"/api/fanfare/{fanfare.slug}/musicians/{player.id}"
+
     response = await test_client.patch(
         url, json={"primary_instrument_id": str(tuba.id)}
     )
@@ -3637,6 +3642,7 @@ async def _invited(session, role=MusicianRole.MEMBER, *, board=True, **fields):
                 user_id=founder.id, fanfare_id=fanfare.id, role=MusicianRole.BOARD
             )
         )
+
     await session.commit()
     return user, fanfare
 
@@ -3947,6 +3953,7 @@ async def _invited_onto_board(session, fake_redis, client):
             f"/api/fanfare/{fanfare.slug}/musicians/{member.id}",
             json={"role": "BOARD"},
         )
+
     assert response.status_code == 200
     invitation = (await session.execute(select(Invitation))).scalar_one()
     await _auth_client(client, fake_redis, member.user_id)
@@ -4175,6 +4182,7 @@ async def test_a_guest_loses_the_board_invitation(
         await test_client.patch(
             f"/api/fanfare/{fanfare.slug}/musicians/{member.id}", json={"role": "BOARD"}
         )
+
     await test_client.patch(
         f"/api/fanfare/{fanfare.slug}/musicians/{member.id}", json={"role": "GUEST"}
     )

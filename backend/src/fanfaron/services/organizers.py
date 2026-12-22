@@ -18,6 +18,7 @@ async def check_organizer_ids(
     is a standing responsibility, so guests are not eligible."""
     if not organizer_ids:
         return
+
     result = await session.execute(
         select(Musician.id).where(
             col(Musician.id).in_(organizer_ids),

@@ -205,6 +205,7 @@ def add_backoffice_translations() -> None:
                 f"No compiled backoffice translations for {locale}: "
                 "run `just i18n-compile`"
             )
+
         theirs.merge(ours)
 
 
@@ -241,8 +242,10 @@ class GigabytesField(IntegerField):  # type: ignore[misc]
         """What was typed, or the size in gigabytes."""
         if self.raw_data:
             return str(self.raw_data[0])
+
         if self.data is None:
             return ""
+
         return str(self.data // GIB)
 
     def process_formdata(self, valuelist: list[Any]) -> None:
@@ -250,13 +253,16 @@ class GigabytesField(IntegerField):  # type: ignore[misc]
         keeps the band's quota."""
         if not valuelist:
             return
+
         self.data = None
         try:
             gigabytes = int(valuelist[0])
         except ValueError:
             raise ValueError(gettext("Type a whole number of GB, 1 or more.")) from None
+
         if gigabytes < 1:
             raise ValueError(gettext("Type a whole number of GB, 1 or more."))
+
         self.data = gigabytes * GIB
 
 
@@ -280,6 +286,7 @@ class _BackofficeViewMeta(ModelViewMeta):
         identifier = getattr(kwargs.get("model"), "id", None)
         if identifier is not None:
             cls.column_searchable_list = [*cls.column_searchable_list, identifier]
+
         return cls
 
 
@@ -318,6 +325,7 @@ class BackofficeView(ModelView, metaclass=_BackofficeViewMeta):
                 expressions.append(holds(cast(attribute, String), term))
             elif identifier is not None:
                 expressions.append(attribute == identifier)
+
         return stmt.filter(or_(false(), *expressions))
 
     def list_query(self, request: Request) -> Select[Any]:
@@ -339,6 +347,7 @@ class BackofficeView(ModelView, metaclass=_BackofficeViewMeta):
         for name in names:
             if name not in relationships:
                 continue
+
             target = relationships[name].mapper.class_
             for path in getattr(target, "LABEL_RELATIONS", ()):
                 load = selectinload(getattr(self.model, name))
@@ -347,7 +356,9 @@ class BackofficeView(ModelView, metaclass=_BackofficeViewMeta):
                     attribute = getattr(owner, step)
                     load = load.selectinload(attribute)
                     owner = attribute.property.mapper.class_
+
                 loads.append(load)
+
         return loads
 
 
@@ -370,6 +381,7 @@ class FileOwnerView(BackofficeView):
             row = await session.get(self.model, UUID(pk), options=self.delete_options)
             files = await self.delete_rows(session, row)
             await session.commit()
+
         await delete_private_files(files)
 
 
@@ -450,13 +462,16 @@ class UserAdmin(BackofficeView, model=User):
         ):
             if key not in data or data[key] == getattr(model, key):
                 continue
+
             value = (data[key] or "").strip()
             if not value:
                 data[key] = None
                 continue
+
             # normalize_identifier tells the two apart by the "@".
             if ("@" in value) != (key == "email"):
                 raise ModelValidationError(**{key: message})
+
             try:
                 data[key] = normalize_identifier(value)
             except InvalidIdentifierError:
@@ -488,6 +503,7 @@ def _storage_quota(model: Fanfare, _attribute: str) -> str:
         return gettext("%(size)s, as every band") % {
             "size": file_size(band_quota(model))
         }
+
     return file_size(model.storage_quota)
 
 
@@ -539,6 +555,7 @@ class FanfareAdmin(BackofficeView, model=Fanfare):
         async with async_session() as session:
             fanfare = await session.get_one(Fanfare, UUID(request.path_params["pk"]))
             storage = await band_storage(session, fanfare)
+
         return {"storage": storage, "file_size": file_size, "percent": percent}
 
     async def delete_model(self, _request: Request, pk: Any) -> None:
@@ -673,8 +690,10 @@ def _event_date(model: Event, attribute: str) -> str:
     moment: datetime | None = getattr(model, attribute)
     if moment is None:
         return ""
+
     if model.all_day:
         return day(moment.date())
+
     return day_and_time(moment)
 
 
@@ -733,6 +752,7 @@ class EventAdmin(FileOwnerView, model=Event):
         00:00 UTC, which the form shows as Paris time."""
         if not data.get("all_day"):
             return
+
         for key in ("start_date", "end_date"):
             if data.get(key) is not None:
                 data[key] = datetime.combine(data[key].date(), time(), UTC)
@@ -802,10 +822,12 @@ def build_date(build: str) -> str:
     """A web build as the date it was made, or as it came if it is no date."""
     if not build.isdigit():
         return build
+
     try:
         made = datetime.fromtimestamp(int(build) / 1000, UTC)
     except OverflowError, ValueError, OSError:
         return build
+
     return day_and_time(made)
 
 
@@ -1361,6 +1383,7 @@ def _error_text(error: Exception) -> str:
     if isinstance(error, BackofficeError):
         text = gettext(error.text)
         return text % error.values if error.values else text
+
     return str(error)
 
 
@@ -1392,8 +1415,10 @@ class FoundBandView(BaseView):
                     # Kept only on error: a form filled back in after a success
                     # is one click away from founding the same band twice.
                     context["values"] = form
+
             bands = await session.execute(_real_bands())
             context["bands"] = list(bands.scalars())
+
         context["token"] = secrets.token_urlsafe(16)
         return await self.templates.TemplateResponse(
             request, "found_band.html", context
@@ -1414,6 +1439,7 @@ class FoundBandView(BaseView):
         name = str(form.get("name", "")).strip()
         if not name:
             raise FormError(gettext("Give the band a name."))
+
         contacts = parse_board_contacts(str(form.get("contacts", "")))
         return await found_band_for_board(
             session, redis, name=name, contacts=contacts, locale=locale
@@ -1438,8 +1464,10 @@ async def _chosen_band(session: AsyncSession, value: object) -> Fanfare:
         fanfare = await session.get(Fanfare, UUID(str(value)))
     except ValueError:
         fanfare = None
+
     if fanfare is None:
         raise FormError(gettext("Choose a band."))
+
     return fanfare
 
 
@@ -1476,11 +1504,13 @@ class BandCoverView(BaseView):
                 except (FormError, CoverError) as exc:
                     await session.rollback()
                     context["error"] = _error_text(exc)
+
             bands = await session.execute(_real_bands())
             context["bands"] = list(bands.scalars())
             context["launched"] = settings.billing_launch_date is not None
             if chosen:
                 context.update(await _cover_context(session, chosen))
+
         context["token"] = secrets.token_urlsafe(16)
         return await self.templates.TemplateResponse(
             request, "band_cover.html", context
@@ -1502,13 +1532,16 @@ class BandCoverView(BaseView):
                 "Offered %(num)d months: cover until %(day)s.",
                 months,
             ) % {"num": months, "day": day(gift.ends_at)}
+
         if action == "without_end":
             await offer_without_end(session, fanfare, note, now)
             return gettext("Offered cover with no end.")
+
         if action == "revoke":
             cover = await _chosen_cover(session, fanfare, form.get("cover_id"))
             revoke(cover, now)
             return gettext("Cover taken back.")
+
         raise FormError(gettext("Unknown action."))
 
 
@@ -1518,11 +1551,13 @@ def _offered_months(value: object) -> int:
         months = int(str(value))
     except ValueError:
         months = 0
+
     if not 1 <= months <= MAX_OFFERED_MONTHS:
         raise FormError(
             gettext("Offer between 1 and %(most)d months.")
             % {"most": MAX_OFFERED_MONTHS}
         )
+
     return months
 
 
@@ -1537,6 +1572,7 @@ async def _chosen_cover(
         cover = await session.get(BandCover, UUID(str(value)))
     except ValueError:
         cover = None
+
     if (
         cover is None
         or cover.fanfare_id != fanfare.id
@@ -1544,6 +1580,7 @@ async def _chosen_cover(
         or cover.revoked_at
     ):
         raise FormError(gettext("This cover is not there to take back."))
+
     return cover
 
 
@@ -1553,8 +1590,10 @@ async def _cover_context(session: AsyncSession, value: str) -> dict[str, Any]:
         fanfare = await session.get(Fanfare, UUID(value))
     except ValueError:
         fanfare = None
+
     if fanfare is None:
         return {}
+
     history = await session.execute(
         select(BandCover)
         .where(BandCover.fanfare_id == fanfare.id)
@@ -1598,7 +1637,9 @@ class PricesView(BaseView):
                     await session.rollback()
                     context["error"] = _error_text(exc)
                     context["values"] = form
+
             context["rows"] = await price_list(session, now)
+
         context["launch_day"] = settings.billing_launch_date
         context["launched"] = launched(now)
         context["token"] = secrets.token_urlsafe(16)
@@ -1622,9 +1663,11 @@ class PricesView(BaseView):
                 "amount": euros(price.amount_cents),
                 "day": day(price.effective_on),
             }
+
         if action == "remove":
             await remove_price(session, _chosen_price(form), now)
             return gettext("Price removed.")
+
         if action == "announce":
             told = await announce_price(session, _chosen_price(form), now)
             return ngettext(
@@ -1632,6 +1675,7 @@ class PricesView(BaseView):
                 "Price announced to %(num)d subscriptions.",
                 told,
             ) % {"num": told}
+
         raise FormError(gettext("Unknown action."))
 
 
@@ -1656,6 +1700,7 @@ def _cents(value: object) -> int:
     text = str(value).strip().replace(",", ".")
     if not EUROS.fullmatch(text):
         raise FormError(gettext("Type the price in euros, such as 12 or 12.50."))
+
     return int(Decimal(text) * 100)
 
 
@@ -1680,8 +1725,10 @@ class AdoptionView(BaseView):
         period = request.query_params.get("period", DEFAULT_PERIOD)
         if period not in PERIODS:
             period = DEFAULT_PERIOD
+
         async with async_session() as session:
             page = await adoption_page(session, datetime.now(UTC), period)
+
         return await self.templates.TemplateResponse(
             request,
             "adoption.html",
@@ -1735,6 +1782,7 @@ class MailsView(BaseView):
                 context["message"] = await _send_sample(context["to"], mail)
             except FormError as exc:
                 context["error"] = str(exc)
+
         context["labels"] = _mail_labels()
         context["label"] = context["labels"][mail_name]
         context["locales"] = {code: _locale_name(code) for code in SUPPORTED_LOCALES}
@@ -1783,6 +1831,7 @@ class NotificationsView(BaseView):
         kind = KINDS.get(request.query_params.get("kind", ""))
         if kind is None:
             kind = next(iter(KINDS.values()))
+
         chosen_locale = request.query_params.get("locale", "")
         locale = chosen_locale if chosen_locale in SUPPORTED_LOCALES else "fr"
         tz = ZoneInfo(settings.default_user_timezone)
@@ -1839,12 +1888,15 @@ async def _send_sample(to: str, mail: Mail) -> str:
         address = validate_email(to, check_deliverability=False).normalized
     except EmailNotValidError:
         raise FormError(gettext("Type an e-mail address.")) from None
+
     if not await send_mail(address, mail):
         raise FormError(gettext("The mail could not be sent. See the logs."))
+
     if settings.debug:
         return gettext("Debug mode: the mail to %(address)s only went to the logs.") % {
             "address": address
         }
+
     return gettext("Mail sent to %(address)s.") % {"address": address}
 
 
@@ -1873,6 +1925,7 @@ class FanfaronAdmin(Admin):
                 "builds": await seen_builds(session, now),
                 "storage": await storage_overview(session),
             }
+
         context["more_builds"] = len(context["builds"]) - BUILDS_SHOWN
         context["builds"] = context["builds"][:BUILDS_SHOWN]
         minimum = settings.min_client_build

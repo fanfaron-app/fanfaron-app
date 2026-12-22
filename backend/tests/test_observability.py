@@ -212,6 +212,7 @@ def test_secret_values_ignores_unset_and_tiny_settings(monkeypatch):
     """Empty and very short settings are not treated as secrets."""
     for name in observability._SECRET_SETTINGS:
         monkeypatch.setattr(settings, name, "")
+
     monkeypatch.setattr(settings, "secret_key", "short")
     assert secret_values() == ()
 
@@ -220,6 +221,7 @@ def test_redact_replaces_secrets_and_contact_details(monkeypatch):
     """Redacting hides secrets, e-mails and phone numbers."""
     for name in observability._SECRET_SETTINGS:
         monkeypatch.setattr(settings, name, "")
+
     monkeypatch.setattr(settings, "ovh_application_secret", "ovhsecretvalue")
     text = "POST by jean@example.org (+33612345678) with ovhsecretvalue"
     assert redact(text) == f"POST by {SCRUBBED} ({SCRUBBED}) with {SCRUBBED}"
@@ -294,6 +296,7 @@ def test_scrub_event_hides_denied_names_at_any_depth(monkeypatch):
     """SDK 3 filters the top-level locals only, and by substring."""
     for name in observability._SECRET_SETTINGS:
         monkeypatch.setattr(settings, name, "")
+
     event = {
         "request": {"data": {"identifier": "x", "nested": {"Password": "p"}}},
         "extra": {"status_code": 403, "items": [{"code": "4839"}]},
@@ -310,6 +313,7 @@ def test_scrub_span_hides_names_and_values(monkeypatch):
     """A span hides contact details in its name and sensitive attribute values."""
     for name in observability._SECRET_SETTINGS:
         monkeypatch.setattr(settings, name, "")
+
     span = {
         "name": "GET /invite?to=jean@example.org",
         "attributes": {"token": "abcdef", "http.request.method": "GET"},
@@ -326,6 +330,7 @@ def test_scrub_span_hides_names_inside_a_request_body(monkeypatch):
     """SDK 3 puts the body of a sampled request on its span as one JSON text."""
     for name in observability._SECRET_SETTINGS:
         monkeypatch.setattr(settings, name, "")
+
     body = json.dumps({"identifier": "+33612345678", "code": "483920", "n": 2})
     span = {
         "name": "POST /api/auth/verify",
@@ -349,6 +354,7 @@ def test_scrub_event_walks_nested_structures_and_keeps_scalars(monkeypatch):
     """Scrubbing reaches nested lists and dicts, and keeps numbers and None."""
     for name in observability._SECRET_SETTINGS:
         monkeypatch.setattr(settings, name, "")
+
     event = {
         "message": "hello jean@example.org",
         "extra": {"recipients": ["a@b.co"], "count": 2, "ok": None},
@@ -404,6 +410,7 @@ def test_a_real_event_keeps_its_locals_and_carries_nothing_private(
     """End to end, through the SDK: serializer, scrubber, custom_repr and hook."""
     for name in observability._SECRET_SETTINGS:
         monkeypatch.setattr(settings, name, "")
+
     monkeypatch.setattr(settings, "ovh_application_secret", "ovhsecretvalue")
     secret_values.cache_clear()
 
@@ -441,6 +448,7 @@ def test_a_log_message_naming_a_recipient_is_scrubbed_too(sentry_events, monkeyp
     """
     for name in observability._SECRET_SETTINGS:
         monkeypatch.setattr(settings, name, "")
+
     secret_values.cache_clear()
     logger = logging.getLogger("fanfaron.test")
     try:

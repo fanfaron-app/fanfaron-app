@@ -67,6 +67,7 @@ def band_quota(fanfare: Fanfare) -> int:
     """The bytes a band may store: its own quota, or the one every band has."""
     if fanfare.storage_quota is None:
         return settings.band_storage_quota
+
     return fanfare.storage_quota
 
 
@@ -110,9 +111,11 @@ async def ensure_room(
     """
     if added <= freed:
         return
+
     stored = await band_storage(session, fanfare)
     if stored.used - freed + added <= stored.quota:
         return
+
     raise ApiError(
         status.HTTP_400_BAD_REQUEST,
         ErrorCode.STORAGE_QUOTA_EXCEEDED,

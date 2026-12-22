@@ -265,6 +265,7 @@ def _currency_style(locale: str) -> str:
     language = f' number:language="{babel_locale.language}"'
     if babel_locale.territory:
         language += f' number:country="{babel_locale.territory}"'
+
     symbol = f"<number:currency-symbol{language}>€</number:currency-symbol>"
     # The positive pattern, such as "#,##0.00 ¤": a prefix, the number from
     # its first "#" to its last "0", a suffix.
@@ -339,6 +340,7 @@ def _when(
     no time, and its day is the same in every time zone."""
     if moment is None:
         return None
+
     return moment.date() if event.all_day else _local(moment, tz)
 
 
@@ -355,8 +357,10 @@ def _expense_day(expense: Expense, tz: ZoneInfo) -> date:
         # The form and the deletion of an event both set it. The day the claim
         # was filed stands in should a row ever lack it.
         return expense.spent_on or expense.created_at.astimezone(tz).date()
+
     if event.all_day:
         return event.start_date.date()
+
     return event.start_date.astimezone(tz).date()
 
 
@@ -445,6 +449,7 @@ async def _event_rows(
                 f"{settings.app_url}/fanfare/{slug}/events/{event.id}",
             ]
         )
+
     return rows
 
 
@@ -498,6 +503,7 @@ async def _expense_rows(
                 f"{settings.app_url}/fanfare/{slug}/expenses/{expense.id}",
             ]
         )
+
     return rows
 
 
@@ -518,6 +524,7 @@ def _insert_styles(document: Document, locale: str) -> None:
         cell_style = Style("table-cell", name=name)
         cell_style.set_attribute("style:data-style-name", data_style)
         document.insert_style(cell_style, automatic=True)
+
     document.insert_style(
         Style("table-cell", name="bold", area="text", bold=True), automatic=True
     )
@@ -527,13 +534,17 @@ def _cell(value: Value, kind: Kind) -> Cell:
     """A cell that shows the value as its column does."""
     if value is None or value == "":
         return Cell()
+
     if kind == "money":
         return Cell(value, cell_type="currency", currency="EUR", style="money")
+
     # An all-day event has a day where the column holds a date and time.
     if kind == "moment" and not isinstance(value, datetime):
         kind = "day"
+
     if kind in _CELL_STYLES:
         return Cell(value, style=_CELL_STYLES[kind][0])
+
     return Cell(value)
 
 
@@ -549,6 +560,7 @@ def _total_cell(
     if column.total == "count":
         count = sum(1 for row in rows if row[index] not in (None, ""))
         return Cell(count, formula=formula)
+
     numbers = [value for row in rows if isinstance(value := row[index], int | Decimal)]
     total = sum(numbers, Decimal(0))
     if column.kind == "money":
@@ -559,6 +571,7 @@ def _total_cell(
             style="money",
             formula=formula,
         )
+
     return Cell(int(total), formula=formula)
 
 
@@ -578,15 +591,18 @@ def _sheet(
             Style("table-column", name=name, width=column.width), automatic=True
         )
         table.append_column(Column(style=name))
+
     header = Row()
     for column in columns:
         header.append_cell(Cell(column.title.render(locale), style="bold"))
+
     table.append_row(header)
 
     for values in rows:
         row = Row()
         for value, column in zip(values, columns, strict=True):
             row.append_cell(_cell(value, column.kind))
+
         table.append_row(row)
 
     total = Row()
@@ -596,6 +612,7 @@ def _sheet(
         total.append_cell(
             _total_cell(column, letter, rows, index) if column.total else Cell()
         )
+
     table.append_row(total)
     return table
 
@@ -655,6 +672,7 @@ async def report(
                 locale,
             )
         )
+
     out = io.BytesIO()
     document.save(out)
     return out.getvalue()

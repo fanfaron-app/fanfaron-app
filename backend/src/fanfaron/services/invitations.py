@@ -106,6 +106,7 @@ def board_invitation_response(
     None for no invitation."""
     if invitation is None:
         return None
+
     return BoardInvitationResponse(
         id=invitation.id,
         invited_at=invitation.created_at,
@@ -127,6 +128,7 @@ def invitation_zone(inviter: User | None) -> ZoneInfo:
     invitee's being unknown, or the default one."""
     if inviter is None:
         return ZoneInfo(settings.default_user_timezone)
+
     return recipient_timezone(inviter)
 
 
@@ -217,6 +219,7 @@ async def send_invitation(
         fallback, fanfare_name, locale, board=board, valid_until=valid_until
     ):
         return "email"
+
     return None
 
 
@@ -265,12 +268,14 @@ async def invite(
             code=ErrorCode.DEMO_BAND,
             detail="A demo band takes no new members",
         )
+
     if role == MusicianRole.BOARD and not notify:
         raise ApiError(
             status_code=status.HTTP_400_BAD_REQUEST,
             code=ErrorCode.BOARD_NEEDS_CONSENT,
             detail="A board seat needs the person's consent: notify them",
         )
+
     quota_band = None if unlimited else fanfare.id
     quota_invitee = identifier if notify else None
     if quota_band or quota_invitee:
@@ -308,6 +313,7 @@ async def invite(
                 code=ErrorCode.ALREADY_MEMBER,
                 detail="Already a musician of this fanfare",
             )
+
         former = existing
 
     # Sign-in sends a code by SMS, so an account with only a phone that cannot
@@ -339,6 +345,7 @@ async def invite(
                 code=ErrorCode.UNREACHABLE_CONTACT,
                 detail="Could not reach that address or phone number",
             )
+
     if quota_band or quota_invitee:
         await record_invite(redis, quota_band, quota_invitee)
 
@@ -384,6 +391,7 @@ async def invite(
             code=ErrorCode.ALREADY_MEMBER,
             detail="Already a musician of this fanfare",
         ) from None
+
     return SentInvitation(invitation=invitation, member=None, sent_by=sent_by)
 
 
@@ -419,6 +427,7 @@ async def change_offered_role(
         values["expires_at"] = min(
             invitation.expires_at, lapse_moment(now, role, invitation_zone(by))
         )
+
     result = await session.execute(
         update(Invitation)
         .where(
@@ -434,6 +443,7 @@ async def change_offered_role(
             code=ErrorCode.NOT_PENDING_INVITATION,
             detail="Not a pending invitation",
         )
+
     for field, value in values.items():
         set_committed_value(invitation, field, value)
 
@@ -466,6 +476,7 @@ async def invite_to_board(
     waiting = await pending_invitation(session, musician.fanfare_id, musician.user_id)
     if waiting is not None:
         return waiting, False
+
     invitation = Invitation(
         kind=InvitationKind.BOARD,
         fanfare_id=musician.fanfare_id,
@@ -487,6 +498,7 @@ async def invite_to_board(
         )
         assert waiting is not None  # the conflict was a pending invitation
         return waiting, False
+
     return invitation, True
 
 
@@ -538,8 +550,10 @@ async def expire_invitations(
     )
     if fanfare_id is not None:
         stmt = stmt.where(col(Invitation.fanfare_id) == fanfare_id)
+
     if user_id is not None:
         stmt = stmt.where(col(Invitation.user_id) == user_id)
+
     await session.execute(stmt)
 
 
@@ -579,6 +593,7 @@ async def join_band(
     musician.role = role or invitation.role
     if instrument_id is not None:
         musician.primary_instrument_id = instrument_id
+
     session.add(musician)
     await session.flush()
     return musician
@@ -599,6 +614,7 @@ async def join_as_member(
     musician.role = MusicianRole.MEMBER
     if instrument_id is not None:
         musician.primary_instrument_id = instrument_id
+
     session.add(musician)
     await session.flush()
     now = datetime.now(UTC)
@@ -622,8 +638,10 @@ async def join_as_member(
             code=ErrorCode.NOT_FOUND,
             detail="No pending invitation found",
         )
+
     for field, value in values.items():
         set_committed_value(invitation, field, value)
+
     return musician
 
 
@@ -633,6 +651,7 @@ async def _membership(session: AsyncSession, invitation: Invitation) -> Musician
     musician = None
     if invitation.musician_id is not None:
         musician = await session.get(Musician, invitation.musician_id)
+
     if musician is None:
         # One membership per account and band: an old one the invitation does
         # not point at, such as one two merged accounts left, comes back too.
@@ -644,10 +663,12 @@ async def _membership(session: AsyncSession, invitation: Invitation) -> Musician
                 )
             )
         ).scalar_one_or_none()
+
     if musician is None:
         musician = Musician(
             user_id=invitation.user_id, fanfare_id=invitation.fanfare_id
         )
+
     return musician
 
 
@@ -682,6 +703,7 @@ async def _answer(
     values: dict[str, Any] = {"resolved_at": now, "outcome": outcome, "updated_at": now}
     if outcome != InvitationOutcome.ACCEPTED:
         values["identifier"] = None
+
     result = await session.execute(
         update(Invitation)
         .where(
@@ -697,6 +719,7 @@ async def _answer(
             code=ErrorCode.NOT_FOUND,
             detail="No pending invitation found",
         )
+
     for field, value in values.items():
         set_committed_value(invitation, field, value)
 
@@ -737,6 +760,7 @@ async def pending_board_invitations(
     )
     if musician_id is not None:
         stmt = stmt.where(Invitation.musician_id == musician_id)
+
     result = await session.execute(stmt)
     return {
         i.musician_id: i for i in result.scalars().all() if i.musician_id is not None

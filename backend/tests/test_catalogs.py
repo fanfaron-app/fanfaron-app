@@ -41,6 +41,7 @@ def _in_code() -> set[tuple[str | None, str]]:
     ):
         singular = message[0] if isinstance(message, tuple) else message
         found.add((context, singular))
+
     return found
 
 
@@ -68,9 +69,11 @@ def test_no_translation_is_empty_or_fuzzy(locale):
     for message in catalog:
         if not message.id:
             continue
+
         forms = message.string if message.pluralizable else (message.string,)
         assert all(forms), message.id
         assert not message.fuzzy, message.id
+
     assert not catalog.obsolete
 
 
@@ -81,6 +84,7 @@ def test_translations_keep_the_placeholders(locale):
     for message in _catalog(locale):
         if not message.id:
             continue
+
         english = message.id[-1] if message.pluralizable else message.id
         forms = message.string if message.pluralizable else (message.string,)
         for form in forms:

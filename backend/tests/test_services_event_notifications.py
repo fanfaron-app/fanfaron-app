@@ -74,6 +74,7 @@ async def _make_event(
                 event_id=event.id, musician_id=musician.id, status=attendance_status
             )
         )
+
     await session.commit()
     return fanfare, event, musician
 

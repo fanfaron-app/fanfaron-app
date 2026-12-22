@@ -18,6 +18,7 @@ def _pdf(pages: int = 1, width: int = 200, height: int = 300) -> bytes:
     doc = pdfium.PdfDocument.new()
     for _ in range(pages):
         doc.new_page(width, height)
+
     buffer = io.BytesIO()
     doc.save(buffer)
     return buffer.getvalue()

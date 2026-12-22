@@ -68,6 +68,7 @@ async def can_edit_group(
     organizers still on the line-up."""
     if not is_on_roster(musician):
         return False
+
     return musician.is_board or await organizes_group(session, group_id, musician)
 
 
@@ -106,6 +107,7 @@ async def may_put_in_group(
     group gives its organizers rights on it, so it takes rights on both."""
     if musician.is_board:
         return True
+
     return await can_edit_group(session, group_id, musician) and await organizes_event(
         session, event_id, musician
     )
@@ -128,6 +130,7 @@ async def drop_empty_groups(
     ids = {group_id for group_id in group_ids if group_id is not None}
     if not ids:
         return []
+
     await session.flush()
     empty = list(
         (
@@ -143,6 +146,7 @@ async def drop_empty_groups(
     )
     if not empty:
         return []
+
     files = list(
         (
             await session.execute(
@@ -165,5 +169,6 @@ async def groups_of(
     ids = {event.group_id for event in events if event.group_id is not None}
     if not ids:
         return {}
+
     rows = await session.execute(select(EventGroup).where(col(EventGroup.id).in_(ids)))
     return {group.id: group for group in rows.scalars().all()}

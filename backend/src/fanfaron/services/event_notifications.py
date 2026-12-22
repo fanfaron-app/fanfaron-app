@@ -104,6 +104,7 @@ async def note_board_edit(
         AttendanceNotice, (event_id, musician_id)
     ):
         return None
+
     return await _note_board_answer(session, event_id, musician_id, before)
 
 
@@ -122,9 +123,11 @@ async def _check_playability(session: AsyncSession, event: Event) -> None:
     # Playability alerts only make sense for events still to come.
     if not is_upcoming(event, datetime.now(UTC)):
         return
+
     complete = is_complete(await load_playability_status(session, event))
     if complete == event.notified_complete:
         return
+
     activity_type = (
         ActivityType.EVENT_BECAME_PLAYABLE
         if complete
@@ -154,9 +157,11 @@ async def run_event_notification_check(session: AsyncSession, event_id: UUID) ->
     event = result.scalar_one_or_none()
     if event is None:
         return
+
     # The band may have turned playability off while this task was in flight.
     if not feature_available(event.fanfare, "playability"):
         return
+
     await _check_playability(session, event)
 
 
@@ -174,6 +179,7 @@ async def run_attendance_check(
     notice = await session.get(AttendanceNotice, (event_id, musician_id))
     if notice is None or notice.change_id != change_id:
         return
+
     before = (notice.status_before, notice.instrument_before)
     deleted = await session.execute(
         delete(AttendanceNotice).where(
@@ -185,6 +191,7 @@ async def run_attendance_check(
     await session.commit()
     if affected_rows(deleted) == 0:
         return
+
     attendance = (
         await session.execute(
             select(Attendance).where(
@@ -208,6 +215,7 @@ async def run_attendance_check(
         or musician.left_at is not None
     ):
         return
+
     await notify_board_attendance_set(
         session, musician_id, event.id, event_mention(event), actor_user_id
     )

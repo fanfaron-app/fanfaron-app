@@ -37,6 +37,7 @@ async def test_health_ready_ok(async_session):
             response = await c.get("/api/health/ready")
     finally:
         app.dependency_overrides.clear()
+
     assert response.status_code == 200
     assert response.json() == {"status": "ready"}
 
@@ -58,4 +59,5 @@ async def test_health_ready_unavailable(async_session):
             response = await c.get("/api/health/ready")
     finally:
         app.dependency_overrides.clear()
+
     assert response.status_code == 503

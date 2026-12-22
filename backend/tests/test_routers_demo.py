@@ -203,6 +203,7 @@ async def test_a_build_that_is_not_committed_leaves_no_file_behind(
         if builds and not lost:
             lost.extend(builds[0].files.public)
             raise IntegrityError("insert", {}, Exception("duplicate"))
+
         await commit()
 
     monkeypatch.setattr(demo_router, "build_demo", counted_build)
@@ -247,6 +248,7 @@ async def test_starting_over_is_limited(test_client, fake_redis, async_session):
     user = await _signed_in(test_client, fake_redis, async_session)
     for _ in range(5):
         assert (await test_client.post("/api/demo/reset")).status_code == 200
+
     kept = await demo_of(async_session, user.id)
 
     response = await test_client.post("/api/demo/reset")

@@ -71,6 +71,7 @@ async def _add(session_maker, *rows):
         for row in rows:
             session.add(row)
             await session.flush()
+
         await session.commit()
 
 
@@ -399,6 +400,7 @@ async def test_a_list_with_no_searchable_column_searches_by_id(session_maker):
         )
         assert [row.id for row in by_id.scalars()] == [musician.id]
         assert list(by_text.scalars()) == []
+
     assert MusicianAdmin().search_placeholder() == "ID"
     assert ClientVersionAdmin.column_searchable_list == []
 

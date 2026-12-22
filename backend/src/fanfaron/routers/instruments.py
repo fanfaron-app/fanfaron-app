@@ -174,8 +174,10 @@ async def create_instrument(
             code=ErrorCode.INVALID_INSTRUMENT,
             detail="Nobody plays this instrument: it only carries sheet music",
         )
+
     if body.minimum_required:
         _require_playability(fanfare)
+
     line_up = await load_line_up(session, fanfare.id) if body.minimum_required else None
 
     # A catalog kind can only be activated once per fanfare
@@ -205,6 +207,7 @@ async def create_instrument(
     # with its parts.
     if instrument is None:
         instrument = Instrument(fanfare_id=fanfare.id, kind=body.kind.value)
+
     instrument.position = next_position
     instrument.on_line_up = True
     session.add(instrument)
@@ -222,6 +225,7 @@ async def create_instrument(
 
     if line_up:
         await absorb_line_up_change(session, line_up)
+
     await session.commit()
     await session.refresh(instrument)
 
@@ -339,6 +343,7 @@ async def update_instrument(
 
     if line_up:
         await absorb_line_up_change(session, line_up)
+
     await session.commit()
 
     # Fetch updated pupitre state
@@ -445,6 +450,8 @@ async def delete_instrument(
         session.add(instrument)
     else:
         await session.delete(instrument)
+
     if line_up:
         await absorb_line_up_change(session, line_up)
+
     await session.commit()

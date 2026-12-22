@@ -31,6 +31,7 @@ def upgrade() -> None:
             sa.text(f"UPDATE activity SET payload = json_remove(payload, {paths})")
         )
         return
+
     removals = " ".join(f"- '{key}'" for key in NAME_KEYS)
     op.execute(
         sa.text(f"UPDATE activity SET payload = (payload::jsonb {removals})::json")

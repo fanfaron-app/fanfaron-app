@@ -54,6 +54,7 @@ def _rides_an_ambient_credential(request: Request) -> bool:
     """Whether this request is authenticated by something the browser attached."""
     if request.headers.get("authorization", "").startswith("Bearer "):
         return False
+
     return SESSION_COOKIE in request.cookies
 
 
@@ -68,8 +69,10 @@ def _origin_matches_host(request: Request) -> bool:
     origin = request.headers.get("origin")
     if not origin:
         return False
+
     if origin in settings.cors_origins:
         return True
+
     return urlparse(origin).netloc == request.headers.get("host")
 
 
@@ -77,6 +80,7 @@ def is_cross_site_write(request: Request) -> bool:
     """Whether to refuse this request as forged."""
     if request.method in SAFE_METHODS:
         return False
+
     if not _addresses_the_backoffice(request) and not _rides_an_ambient_credential(
         request
     ):
@@ -85,4 +89,5 @@ def is_cross_site_write(request: Request) -> bool:
     fetch_site = request.headers.get("sec-fetch-site")
     if fetch_site is not None:
         return fetch_site not in TRUSTED_FETCH_SITES
+
     return not _origin_matches_host(request)

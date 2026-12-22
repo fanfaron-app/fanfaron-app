@@ -50,6 +50,7 @@ async def resolve_share_link(
     found = await find_by_code(session, kind, code)
     if not found:
         raise _not_found()
+
     target, fanfare = found
     musician = (
         await session.execute(
@@ -60,4 +61,5 @@ async def resolve_share_link(
     ).scalar_one_or_none()
     if musician is None or not has_band_access(musician):
         raise _not_found()
+
     return ShareLinkTarget(path=target_path(kind, fanfare.slug, target.id))

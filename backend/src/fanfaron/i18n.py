@@ -56,6 +56,7 @@ def catalog(locale: str) -> gettext.NullTranslations:
     English."""
     if locale == DEFAULT_LOCALE or locale not in SUPPORTED_LOCALES:
         return gettext.NullTranslations()
+
     try:
         return gettext.translation(DOMAIN, LOCALES_DIR, languages=[babel_code(locale)])
     except FileNotFoundError as exc:
@@ -160,9 +161,11 @@ def negotiate_locale(accept_language: str | None, default: str = DEFAULT_LOCALE)
     """Pick a supported locale from an Accept-Language header, else `default`."""
     if not accept_language:
         return default
+
     for part in accept_language.split(","):
         if supported := _supported(part.split(";")[0]):
             return supported
+
     return default
 
 
@@ -186,6 +189,7 @@ def _known_time_zone(name: str) -> str:
         ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise ValueError("Unknown time zone") from exc
+
     return name
 
 

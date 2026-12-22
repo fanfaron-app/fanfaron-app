@@ -168,6 +168,7 @@ async def test_a_group_with_no_visible_view_shows_no_heading(
     monkeypatch.setattr("fanfaron.admin.async_session", db_session_maker)
     for view in BILLING_VIEWS:
         monkeypatch.setattr(view, "is_visible", lambda *_: False)
+
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test"
     ) as client:

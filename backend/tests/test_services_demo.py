@@ -376,6 +376,7 @@ async def test_a_demo_band_never_blocks_closing_the_account(async_session):
     demo = await _demo(async_session, owner)
     for index in (NADIA, ROSA):
         demo.musicians[index].role = MusicianRole.MEMBER
+
     await async_session.commit()
 
     assert await sole_board_bands(async_session, owner.id) == []
@@ -519,6 +520,7 @@ def test_every_language_cites_the_same_items():
             texts.rehearsal_notes, english.rehearsal_notes, strict=True
         ):
             assert cited(text) == cited(reference)
+
         for (_, text), (_, reference) in zip(
             texts.announcements, english.announcements, strict=True
         ):

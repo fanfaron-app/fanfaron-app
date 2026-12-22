@@ -92,6 +92,7 @@ async def test_found_a_band_invites_its_board(client, session_maker):
                 select(Fanfare).where(Fanfare.name == "Les Fromages de Rythme")
             )
         ).scalar_one()
+
     assert fanfare.shows_getting_started
 
 

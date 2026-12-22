@@ -45,6 +45,7 @@ def upgrade() -> None:
         # used until that transaction commits.
         with op.get_context().autocommit_block():
             op.execute("ALTER TYPE invitationoutcome ADD VALUE IF NOT EXISTS 'EXPIRED'")
+
     op.add_column("invitation", sa.Column("expires_at", TZDateTime(), nullable=True))
 
     conn = op.get_bind()

@@ -56,6 +56,7 @@ class SubscribeRequest(RequestModel):
         """
         if self.transport == PushTransport.WEB_PUSH:
             validate_web_push_token(self.token)
+
         return self
 
 
@@ -127,6 +128,7 @@ async def get_vapid_key(_user: CurrentUser) -> VapidKeyResponse:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="VAPID key not configured",
         )
+
     return VapidKeyResponse(vapid_public_key=settings.vapid_public_key)
 
 
@@ -202,6 +204,7 @@ async def update_notification_preferences(
     if pref:
         for field, value in update_data.items():
             setattr(pref, field, value)
+
         session.add(pref)
     else:
         pref = NotificationPreference(

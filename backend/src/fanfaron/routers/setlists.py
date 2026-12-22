@@ -63,6 +63,7 @@ class SetlistUpdateRequest(RequestModel):
         """Refuse a body that changes nothing, as the name alone used to."""
         if self.name is None and self.is_active is None:
             raise ValueError("Send a name or is_active")
+
         return self
 
 
@@ -324,8 +325,10 @@ async def update_setlist(
     setlist = await _get_setlist_or_404(session, fanfare.id, setlist_id)
     if body.name is not None:
         setlist.name = body.name
+
     if body.is_active is not None:
         setlist.is_active = body.is_active
+
     setlist.updated_at = datetime.now(UTC)
     session.add(setlist)
     await session.commit()
@@ -444,6 +447,7 @@ async def reorder_setlist_items(
         item = items_by_id[item_id]
         item.position = position
         session.add(item)
+
     await session.commit()
 
     setlist = await _get_setlist_or_404(session, fanfare.id, setlist_id)
@@ -606,4 +610,5 @@ async def reorder_event_setlists(
         link = links_by_setlist[setlist_id]
         link.position = position
         session.add(link)
+
     await session.commit()

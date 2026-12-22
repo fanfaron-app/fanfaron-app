@@ -247,6 +247,7 @@ async def test_invite_quota_can_leave_the_invitee_out(redis):
     """A silent invitation counts against the band only."""
     for _ in range(settings.invite_max_per_day_identifier):
         await record_invite(redis, uuid7(), "victim@example.org")
+
     fanfare_id = uuid7()
     await record_invite(redis, fanfare_id, None)
 
@@ -350,6 +351,7 @@ async def test_a_new_code_restores_the_budget_of_guesses(redis):
         await record_otp_verify_failure(
             redis, "user@example.com", IP, code_pending=True
         )
+
     assert await check_otp_verify(redis, "user@example.com", IP) is not None
 
     await record_otp_send(redis, "user@example.com", IP)

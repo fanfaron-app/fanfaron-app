@@ -124,6 +124,7 @@ async def _seed_piece(
         session.add(
             PartFactory(piece_id=piece.id, label=label, instruments=list(instruments))
         )
+
     await session.commit()
     return piece
 
@@ -774,6 +775,7 @@ async def test_get_piece_lists_attachments_in_upload_order(
                 created_at=sent + timedelta(minutes=minutes),
             )
         )
+
     await async_session.commit()
 
     response = await test_client.get(f"/api/fanfare/{fanfare.slug}/pieces/{piece.id}")

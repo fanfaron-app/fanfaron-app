@@ -51,6 +51,7 @@ async def _user_for_token(token: str, session: AsyncSession) -> User:
     user = result.scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+
     return user
 
 
@@ -77,6 +78,7 @@ async def _fanfare_for_token(token: str, session: AsyncSession) -> tuple[Fanfare
     fanfare = fanfare_result.scalar_one()
     if fanfare.deletion_requested_at:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+
     owner = (
         await session.execute(select(User).where(User.id == musician.user_id))
     ).scalar_one()
@@ -135,6 +137,7 @@ async def public_calendar_feed(token: str, session: DbSession) -> Response:
     ).scalar_one_or_none()
     if not fanfare or fanfare.deletion_requested_at:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+
     cal = await build_public_calendar(session, fanfare)
     return Response(
         content=cal.to_ical(),

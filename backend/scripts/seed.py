@@ -164,12 +164,14 @@ def _make_pdf(text: str) -> bytes:
     for i, obj in enumerate(objects, start=1):
         offsets.append(len(pdf))
         pdf += f"{i} 0 obj\n".encode() + obj + b"\nendobj\n"
+
     xref_pos = len(pdf)
     pdf += b"xref\n"
     pdf += f"0 {len(objects) + 1}\n".encode()
     pdf += b"0000000000 65535 f \n"
     for off in offsets:
         pdf += f"{off:010d} 00000 n \n".encode()
+
     pdf += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\n".encode()
     pdf += f"startxref\n{xref_pos}\n%%EOF".encode()
     return bytes(pdf)
@@ -215,15 +217,18 @@ def _seed_arrangers(
     """
     if not musicians or index % 4 == 0:
         return []
+
     if index % 4 == 1:
         return [
             PieceArranger(
                 piece_id=piece_id, position=0, name=OUTSIDE_ARRANGERS[index % 2]
             )
         ]
+
     members = [musicians[index % len(musicians)]]
     if index % 4 == 2 and len(musicians) > 1:
         members.append(musicians[(index + 1) % len(musicians)])
+
     return [
         PieceArranger(piece_id=piece_id, position=position, musician_id=musician.id)
         for position, musician in enumerate(members)
@@ -765,6 +770,7 @@ async def _copy_logo(source: Path, fanfare_slug: str) -> str | None:
     if not source.exists():
         print(f"  Warning: logo not found at {source}")
         return None
+
     content, content_type = await images.downscale(
         source.read_bytes(),
         mimetypes.guess_type(source.name)[0] or "image/png",
@@ -794,6 +800,7 @@ def _make_times(d: date, start_hour: int, end_hour: int) -> tuple[datetime, date
         end = datetime(d.year, d.month, d.day, end_hour, tzinfo=UTC) + timedelta(days=1)
     else:
         end = datetime(d.year, d.month, d.day, end_hour, tzinfo=UTC)
+
     return start, end
 
 
@@ -815,6 +822,7 @@ def _generate_rehearsals(
                 if resimanche <= window_end:
                     start, end = _make_times(resimanche, 14, 20)
                     events.append(("Résimanche", start, end))
+
             d = (d.replace(day=28) + timedelta(days=4)).replace(day=1)
 
     elif fanfare_name in (TD, BB):
@@ -824,6 +832,7 @@ def _generate_rehearsals(
             if d.isocalendar()[1] % 2 == parity:
                 start, end = _make_times(d, 20, 0)
                 events.append(("Rehearsal", start, end))
+
             d += timedelta(weeks=1)
 
     elif fanfare_name == LGB:
@@ -1105,6 +1114,7 @@ async def _seed_activities(
         activity = thunk()
         if activity is not None:
             activity.created_at = when
+
     await session.commit()
 
 
@@ -1175,6 +1185,7 @@ async def seed_fanfare(
                 minimum_required=minimum_required,
             )
             session.add(pupitre)
+
     await session.commit()
 
     # Musicians
@@ -1183,6 +1194,7 @@ async def seed_fanfare(
     for user_idx, (_, memberships) in enumerate(MUSICIANS_DATA):
         if name not in memberships:
             continue
+
         instrument_key = memberships[name]
         played = instruments.get(instrument_key)
         musician = Musician(
@@ -1205,6 +1217,7 @@ async def seed_fanfare(
     for guest in guests:
         guest.role = MusicianRole.GUEST
         session.add(guest)
+
     await session.commit()
     # The first of them is never called in, so the directory also shows a guest
     # who appears on no event at all.
@@ -1338,9 +1351,11 @@ async def seed_fanfare(
             )
             session.add(event)
             created_events.append(event)
+
         board = next((mu for mu in musicians if mu.is_board), None)
         if notes and board is not None:
             session.add(EventGroupOrganizer(group_id=group.id, musician_id=board.id))
+
         await session.commit()
         for event in created_events[-len(parts) :]:
             await session.refresh(event)
@@ -1365,7 +1380,9 @@ async def seed_fanfare(
                         )
                     )
                     attendance_count += 1
+
                 continue
+
             if is_past:
                 if rng.random() < 0.8:
                     status = rng.choices([_P, _A, _M], weights=[7, 2, 1])[0]
@@ -1389,6 +1406,7 @@ async def seed_fanfare(
                     )
                 )
                 attendance_count += 1
+
     await session.commit()
 
     # Expenses
@@ -1433,6 +1451,7 @@ async def seed_fanfare(
             force_pending = False
         else:
             continue
+
         for _ in range(n_expenses):
             musician = rng.choice(musicians)
             _kind, min_amt, max_amt, note = rng.choice(expense_descriptions)
@@ -1457,6 +1476,7 @@ async def seed_fanfare(
             elif outcome == "nothing":
                 reimbursed_amount = 0
                 board_note = "Missing receipt"
+
             decided = (
                 None
                 if expense_status == ExpenseStatus.PENDING
@@ -1516,6 +1536,7 @@ async def seed_fanfare(
         session.add(no_event_claim)
         created_expenses.append((no_event_claim, musician))
         expense_count += 1
+
     await session.commit()
 
     # Event organizers
@@ -1527,6 +1548,7 @@ async def seed_fanfare(
         for m in organizers:
             session.add(EventOrganizer(event_id=event.id, musician_id=m.id))
             organizer_count += 1
+
     await session.commit()
 
     # Announcements
@@ -1547,6 +1569,7 @@ async def seed_fanfare(
             )
             session.add(announcement)
             created_announcements.append((announcement, author))
+
     await session.commit()
 
     # Sheet music — one part per instrument so every pupitre has files
@@ -1557,6 +1580,7 @@ async def seed_fanfare(
     for index, (title, composer) in enumerate(SAMPLE_PIECES):
         if not instrument_objs:
             break
+
         piece = Piece(
             fanfare_id=fanfare.id,
             title=title,
@@ -1570,9 +1594,11 @@ async def seed_fanfare(
         for instrument in instrument_objs:
             label = instrument_label(InstrumentKind(instrument.kind), SEED_LOCALE)
             _seed_part(session, piece.id, title, label, [instrument])
+
         # An extra trumpet voice to show several parts for one instrument.
         if title == "Caravan" and trumpet:
             _seed_part(session, piece.id, title, "Trumpet 2", [trumpet])
+
         # Download-only extras common to the whole band: a conductor score in a
         # notation-software format and a reference recording.
         _seed_attachment(
@@ -1590,6 +1616,7 @@ async def seed_fanfare(
             f"MP3 placeholder for {title}".encode(),
         )
         piece_count += 1
+
     await session.commit()
 
     # Setlists — reusable ordered tune lists, some attached to upcoming events.
@@ -1599,6 +1626,7 @@ async def seed_fanfare(
         tunes = [pieces_by_title[t] for t in tune_titles if t in pieces_by_title]
         if not tunes:
             continue
+
         setlist = Setlist(fanfare_id=fanfare.id, name=setlist_name)
         session.add(setlist)
         await session.flush()
@@ -1606,8 +1634,10 @@ async def seed_fanfare(
             session.add(
                 SetlistItem(setlist_id=setlist.id, piece_id=tune.id, position=position)
             )
+
         created_setlists.append(setlist)
         setlist_count += 1
+
     await session.commit()
 
     # Attach the first couple of setlists to a couple of upcoming events.
@@ -1619,6 +1649,7 @@ async def seed_fanfare(
                     event_id=event.id, setlist_id=setlist.id, position=position
                 )
             )
+
     await session.commit()
 
     await _seed_activities(
@@ -1646,6 +1677,7 @@ async def main() -> None:
 
     async with engine.begin() as conn:
         await conn.run_sync(rebuild_schema)
+
     async with async_session() as session:
         await create_prices(session)
         users = await create_users(session)

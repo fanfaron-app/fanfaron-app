@@ -382,6 +382,7 @@ async def test_preparing_stores_the_archive_and_tells_who_asked(
     )
     with private_files.sync.open(export.filename) as handle:
         content = handle.read()
+
     assert export.size == len(content)
     archive = zipfile.ZipFile(io.BytesIO(content))
     names = archive.namelist()
@@ -450,6 +451,7 @@ async def test_nobody_is_told_when_the_account_is_gone(async_session, monkeypatc
     assert export.status is BandExportStatus.READY
     with private_files.sync.open(export.filename) as handle:
         archive = zipfile.ZipFile(io.BytesIO(handle.read()))
+
     assert archive.read("README.txt").startswith(b"This archive holds")
 
 

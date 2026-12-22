@@ -43,12 +43,14 @@ async def export_report(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="The period ends first"
         )
+
     try:
         zone = ZoneInfo(tz)
     except (ZoneInfoNotFoundError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Unknown time zone"
         ) from exc
+
     locale = lang if lang in SUPPORTED_LOCALES else DEFAULT_LOCALE
 
     try:
@@ -57,6 +59,7 @@ async def export_report(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Period out of range"
         ) from exc
+
     content = await report(
         session,
         fanfare.id,

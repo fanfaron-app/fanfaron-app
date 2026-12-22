@@ -139,6 +139,7 @@ def cover_end(
     cover = cover_from(fanfare, active, now)
     if cover.state != CoverState.READ_ONLY:
         return cover.until, False
+
     return read_only_since(fanfare, covers, now), True
 
 
@@ -151,13 +152,17 @@ def reminder_due(
     """
     if end is None:
         return None
+
     if read_only:
         return ReminderKind.READ_ONLY if now - end < READ_ONLY_GRACE else None
+
     left = end - now
     if left <= WEEK_LEFT:
         return ReminderKind.WEEK_LEFT
+
     if left <= MONTH_LEFT:
         return ReminderKind.MONTH_LEFT
+
     return None
 
 
@@ -186,6 +191,7 @@ def reminder_mail(due: Due, locale: str) -> Mail:
     text["intro"] = _INTRO[due.kind].render(locale, **values)
     if not due.price_cents:
         text["price"] = ""
+
     body = "\n\n".join(
         [
             text["greeting"],
@@ -228,6 +234,7 @@ async def _remind(session: AsyncSession, redis: Redis, due: Due) -> None:
                 url=subscription_url(due.slug),
             )
             await send_sms(user.phone, message, redis)
+
     if due.kind != ReminderKind.MONTH_LEFT:
         await notify_cover_ending(
             session,
@@ -260,6 +267,7 @@ async def _due(session: AsyncSession, now: datetime) -> list[Due]:
             due.append(
                 Due(fanfare.id, fanfare.name, fanfare.slug, end, kind, price_cents)
             )
+
     return due
 
 
@@ -269,6 +277,7 @@ async def run_cover_reminders(
     """Send the reminders due today, each band once per end of cover."""
     if not launched(now):
         return
+
     due = await _due(session, now)
     sent_rows = await session.execute(
         select(
@@ -279,6 +288,7 @@ async def run_cover_reminders(
     for reminder in due:
         if (reminder.fanfare_id, reminder.end, reminder.kind) in sent:
             continue
+
         # Recorded before sending: a reminder lost to a crash beats the whole
         # board getting it twice. A run that overlaps this one may have
         # recorded it first: then it is that run's to send.
@@ -294,6 +304,7 @@ async def run_cover_reminders(
         except IntegrityError:
             await session.rollback()
             continue
+
         try:
             await _remind(session, redis, reminder)
         except Exception:

@@ -44,6 +44,7 @@ def upgrade() -> None:
                 "ALTER TYPE activitytype ADD VALUE IF NOT EXISTS 'BOARD_DECLINED'"
                 " BEFORE 'EVENT_HELD'"
             )
+
     # Unlike create_table, add_column does not emit the CREATE TYPE that
     # PostgreSQL needs first. No-op on SQLite, which has no native enum.
     invitation_kind.create(conn, checkfirst=True)
@@ -77,4 +78,5 @@ def downgrade() -> None:
     op.execute("DELETE FROM activity WHERE type = 'BOARD_DECLINED'")
     with op.batch_alter_table("invitation") as batch_op:
         batch_op.drop_column("kind")
+
     invitation_kind.drop(op.get_bind(), checkfirst=True)

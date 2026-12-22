@@ -69,6 +69,7 @@ class RequestModel(DocModel):
         names = empty & self.__class__.model_fields.keys()
         if not names:
             return self
+
         data: dict[str, Any] = {
             name: getattr(self, name) for name in self.model_fields_set
         } | dict.fromkeys(names, "")
@@ -103,6 +104,7 @@ def extract_session_id(
     auth_header = request.headers.get("authorization", "")
     if auth_header.startswith("Bearer "):
         return auth_header[7:]
+
     return session_id
 
 
@@ -113,12 +115,14 @@ def _is_trusted_proxy(ip: str) -> bool:
         addr = ip_address(ip)
     except ValueError:
         return False
+
     for entry in settings.trusted_proxies:
         try:
             if addr in ip_network(entry, strict=False):
                 return True
         except ValueError:
             continue
+
     return False
 
 
@@ -132,6 +136,7 @@ def client_ip(request: Request) -> str:
     direct = request.client.host if request.client else "unknown"
     if _is_trusted_proxy(direct):
         return request.headers.get("x-real-ip", direct)
+
     return direct
 
 
@@ -184,6 +189,7 @@ async def get_current_user(
     if request.headers.get("sec-fetch-mode") != "no-cors":
         client = client_from_headers(request.headers) or UNKNOWN_CLIENT
         await record_client_version(session, redis, user.id, client)
+
     return user
 
 
@@ -417,6 +423,7 @@ async def can_edit_event(
     )
     if result.scalar_one_or_none() is not None:
         return True
+
     # An organizer of the event's group edits each of its events.
     result = await session.execute(
         select(EventGroupOrganizer.id)

@@ -145,6 +145,7 @@ def _notification_preferences(musician: Musician) -> dict[str, bool] | None:
     preference = musician.notification_preference
     if preference is None:
         return None
+
     return {
         "events": preference.events,
         "announcements": preference.announcements,
@@ -180,6 +181,7 @@ async def build_export(session: AsyncSession, user: User) -> dict[str, Any]:
         grouped: dict[UUID, list[Any]] = defaultdict(list)
         for row in rows:
             grouped[getattr(row, key)].append(row)
+
         return grouped
 
     attendances = await _by_musician(

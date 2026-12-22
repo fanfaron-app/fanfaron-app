@@ -32,6 +32,7 @@ async def main() -> None:
             except FileNotFoundError:
                 missing += 1
                 print(f"  no object for {part.filename}")
+
             if done % 100 == 0:
                 print(f"  {done}/{len(parts)}")
 

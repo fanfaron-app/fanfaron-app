@@ -131,8 +131,10 @@ class ExpenseForm(RequestModel):
         the claim goes by the event's day."""
         if self.event_id is None and self.spent_on is None:
             raise ValueError("A claim with no event needs the day of the purchase")
+
         if self.event_id is not None:
             self.spent_on = None
+
         return self
 
 
@@ -290,6 +292,7 @@ async def _resolve_category(
     band's, or a 404."""
     if not raw:
         return None
+
     try:
         category_id = UUID(raw)
     except ValueError as exc:
@@ -298,6 +301,7 @@ async def _resolve_category(
             code=ErrorCode.NOT_FOUND,
             detail="Category not found",
         ) from exc
+
     return await band_category(session, fanfare_id, category_id)
 
 
@@ -328,6 +332,7 @@ async def _check_event(
     """404 unless the event is one of the band's. No event is fine."""
     if event_id is None:
         return
+
     await get_or_404(
         session,
         select(Event.id).where(Event.id == event_id, Event.fanfare_id == fanfare_id),
@@ -405,6 +410,7 @@ def _parse_expense_statuses(raw: str | None) -> list[ExpenseStatus]:
     """Parse a CSV string of expense statuses, ignoring invalid entries."""
     if not raw:
         return []
+
     valid = {s.value for s in ExpenseStatus}
     return [
         ExpenseStatus(v)
@@ -417,6 +423,7 @@ def _event_condition(event_id: EventFilter) -> Any:
     """The claims of one event, or those with no event for `NO_EVENT`."""
     if event_id == NO_EVENT:
         return col(Expense.event_id).is_(None)
+
     return col(Expense.event_id) == event_id
 
 
@@ -438,10 +445,13 @@ def _scoped_expense_conditions(
         conditions.append(Expense.musician_id == musician.id)
     elif musician_id is not None:
         conditions.append(Expense.musician_id == musician_id)
+
     if event_id is not None:
         conditions.append(_event_condition(event_id))
+
     if statuses:
         conditions.append(col(Expense.status).in_(statuses))
+
     return conditions
 
 
@@ -629,6 +639,7 @@ def by_event_query(fanfare_ids: list[UUID], include_no_event: bool) -> Any:
     )
     if not include_no_event:
         stmt = stmt.where(col(Expense.event_id).is_not(None))
+
     return stmt
 
 
@@ -773,6 +784,7 @@ async def create_expense(
                 code=ErrorCode.FORBIDDEN,
                 detail="Only board members can submit on behalf of others",
             )
+
         await _check_claimant(session, fanfare.id, body.musician_id)
         target_musician_id = body.musician_id
 
@@ -862,6 +874,7 @@ async def edit_expense(
                 code=ErrorCode.FORBIDDEN,
                 detail="Only board members can choose whom a claim is for",
             )
+
         user_id = await _check_claimant(session, fanfare.id, body.musician_id)
         claimant = (body.musician_id, user_id)
 
@@ -893,6 +906,7 @@ async def edit_expense(
     if claimant is not None:
         expense.musician_id, user_id = claimant
         await give_expense_activity(session, expense_id=expense.id, user_id=user_id)
+
     expense.amount = body.amount
     expense.event_id = body.event_id
     expense.spent_on = body.spent_on
@@ -1012,12 +1026,14 @@ async def _settle(
                 code=ErrorCode.NOT_FOUND,
                 detail="Some expenses not found",
             )
+
         if expense.status != ExpenseStatus.PENDING:
             raise ApiError(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 code=ErrorCode.EXPENSE_NOT_PENDING,
                 detail=f"Expense {expense.id} is not pending",
             )
+
         # The band pays back at most what was spent. The app keeps the amount
         # within it, but an older client or a direct call does not.
         if decisions[expense.id][0] > expense.amount:

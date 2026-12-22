@@ -86,8 +86,10 @@ def kind_for_musicxml_sound(sound: str) -> InstrumentKind | None:
         for prefix in prefixes:
             if sound != prefix and not sound.startswith(prefix + "."):
                 continue
+
             if best is None or len(prefix) > best[0]:
                 best = (len(prefix), kind)
+
     return best[1] if best else None
 
 

@@ -31,6 +31,7 @@ def upgrade() -> None:
     with op.batch_alter_table("musician") as batch_op:
         batch_op.drop_column("role_change_id")
         batch_op.drop_column("role_before_change")
+
     with op.batch_alter_table("event") as batch_op:
         batch_op.drop_column("status_change_id")
         batch_op.drop_column("status_before_change")
@@ -43,6 +44,7 @@ def downgrade() -> None:
             sa.Column("status_before_change", sa.String(), nullable=True)
         )
         batch_op.add_column(sa.Column("status_change_id", sa.Uuid(), nullable=True))
+
     with op.batch_alter_table("musician") as batch_op:
         batch_op.add_column(
             sa.Column("role_before_change", musician_role, nullable=True)

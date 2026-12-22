@@ -65,5 +65,6 @@ def test_unreadable_cursor_is_a_400(decode, cursor):
     """A cursor the server did not write is refused with a 400."""
     with pytest.raises(HTTPException) as caught:
         decode(cursor)
+
     assert caught.value.status_code == 400
     assert caught.value.detail == "Invalid cursor"

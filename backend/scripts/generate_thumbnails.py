@@ -35,6 +35,7 @@ def _has_thumbnail(filename: str) -> bool:
         private_files.sync.size(thumbnails.thumbnail_name(filename))
     except FileNotFoundError:
         return False
+
     return True
 
 
@@ -48,6 +49,7 @@ async def _collect(session: AsyncSession) -> list[str]:
             for filename, content_type in rows
             if thumbnails.is_thumbnailable(content_type)
         )
+
     return names
 
 
@@ -65,6 +67,7 @@ async def main() -> None:
         if not _has_thumbnail(filename):
             failed += 1
             print(f"  could not render {filename}")
+
         if done % 100 == 0:
             print(f"  {done}/{len(todo)}")
 

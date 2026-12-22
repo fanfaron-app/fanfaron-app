@@ -72,6 +72,7 @@ async def add_band(
                     minimum_required=minimum_required,
                 )
             )
+
     add_default_categories(session, fanfare.id, locale)
     return fanfare
 
@@ -92,19 +93,23 @@ def parse_board_contacts(text: str) -> list[str]:
         value = line.strip()
         if not value:
             continue
+
         try:
             contacts.append(normalize_identifier(value))
         except InvalidIdentifierError:
             invalid.append(value)
+
     if invalid:
         raise BoardContactsError(
             backoffice_text("Not an email or phone number: %(contacts)s"),
             contacts=", ".join(invalid),
         )
+
     if not contacts:
         raise BoardContactsError(
             backoffice_text("Give at least one email or phone number.")
         )
+
     return list(dict.fromkeys(contacts))
 
 
@@ -139,6 +144,7 @@ async def invite_board(
             result.failed[contact] = exc.detail
         else:
             result.invited.append(contact)
+
     return result
 
 
@@ -175,4 +181,5 @@ async def found_band_for_board(
             ),
             reasons=reasons,
         )
+
     return result

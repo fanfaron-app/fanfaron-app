@@ -81,6 +81,7 @@ def test_a_database_at_the_latest_migration_is_left_alone(sqlite_engine):
     with sqlite_engine.begin() as connection:
         prepare_sqlite_schema(connection)
         connection.execute(text("CREATE TABLE kept (id TEXT)"))
+
     with sqlite_engine.begin() as connection:
         prepare_sqlite_schema(connection)
 

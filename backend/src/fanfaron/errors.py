@@ -135,4 +135,5 @@ async def api_error_handler(_request: Request, exc: Exception) -> JSONResponse:
     content: dict[str, Any] = {"detail": exc.detail, "code": exc.code}
     if exc.params:
         content["params"] = exc.params
+
     return JSONResponse(content, status_code=exc.status_code, headers=exc.headers)

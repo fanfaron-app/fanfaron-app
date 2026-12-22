@@ -1072,6 +1072,7 @@ async def _tell_new_price(
     day = subscription.next_due_on
     while day < start:
         day = _period_end(subscription, day)
+
     await billing_notices.record(
         session,
         subscription,
@@ -1179,6 +1180,7 @@ async def _swap_mandate(
     profile = await _profile(session, subscription.fanfare_id)
     if payer is not None and payer.email is not None and profile is not None:
         profile.email = payer.email
+
     if old != mandate.id:
         await _revoke(session, old, now)
         # A cancelled subscription has no next payment to tell of.
@@ -2026,6 +2028,7 @@ async def end_for_payer_deletion(
             await _schedule_end(session, subscription, EndReason.PAYER_DELETED, now)
         else:
             await _end(session, subscription, EndReason.PAYER_DELETED, now)
+
         if tell:
             await _tell_cancelled(session, subscription, now)
 
@@ -2072,11 +2075,13 @@ async def set_amount(
     if max(price, total_cents or 0) > (await _due(session, locked, day)).amount_cents:
         while day - today < NOTICE_BEFORE:
             day = _period_end(locked, day)
+
     # The payments the change may move: its first one, and the first one of
     # an earlier choice still to come, which it overrides.
     days = {day}
     if latest is not None and latest.effective_on > day:
         days.add(latest.effective_on)
+
     before = [await _due(session, locked, each) for each in sorted(days)]
 
     session.add(
@@ -2100,6 +2105,7 @@ async def set_amount(
             due_on=day,
             amount_cents=after.amount_cents,
         )
+
     await session.commit()
     await billing_notices.follow(session, now)
 
@@ -2170,6 +2176,7 @@ async def overview(session: AsyncSession, fanfare: Fanfare, now: datetime) -> Ov
             await _due(session, subscription, choice.effective_on),
             choice.effective_on,
         )
+
     if (
         checkout is not None
         and checkout.kind is not PaymentKind.TRANSFER_YEAR
@@ -2493,6 +2500,7 @@ async def run_billing(session: AsyncSession, now: datetime) -> None:
     except Exception:
         await session.rollback()
         logger.exception("Billing job: invoicing failed")
+
     await billing_notices.deliver(session, now)
 
 
@@ -2548,6 +2556,7 @@ async def _plan_notices(
                 due_on=day,
                 amount_cents=amount,
             )
+
         await session.commit()
         return
 
@@ -2568,6 +2577,7 @@ async def _plan_notices(
             due_on=day,
             amount_cents=amount,
         )
+
     await session.commit()
 
 

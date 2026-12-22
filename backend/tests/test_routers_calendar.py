@@ -132,11 +132,13 @@ async def test_user_confirmed_feed_keeps_the_confirmed_events_i_attend(
         )
         async_session.add(event)
         events.append((event, answer))
+
     await async_session.commit()
     for event, answer in events:
         async_session.add(
             AttendanceFactory(event_id=event.id, musician_id=musician.id, status=answer)
         )
+
     await async_session.commit()
 
     response = await test_client.get(
@@ -177,6 +179,7 @@ async def test_user_feed_drops_a_band_on_its_way_out(
                 event_id=event.id, musician_id=musician.id, status="PRESENT"
             )
         )
+
     doomed.deletion_requested_at = datetime.now(UTC)
     async_session.add(doomed)
     await async_session.commit()

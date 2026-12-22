@@ -51,6 +51,7 @@ def backoffice(monkeypatch, db_session_maker):
     monkeypatch.setattr("fanfaron.admin.async_session", db_session_maker)
     for view in VIEWS:
         monkeypatch.setattr(view, "session_maker", db_session_maker)
+
     return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
 
 
@@ -91,11 +92,15 @@ async def band(db_session_maker, storage_dirs):
         ):
             session.add_all(rows)
             await session.flush()
+
         await session.commit()
+
     for name in ("logo.png", "avatar.png"):
         (storage_dirs.public / name).write_bytes(b"x")
+
     for attachment in files.values():
         (storage_dirs.private / attachment.filename).write_bytes(b"x")
+
     return {
         "fanfare": fanfare,
         "user": user,
@@ -167,6 +172,7 @@ async def test_a_deleted_event_is_deleted_as_in_the_app(
     async with db_session_maker() as session:
         expense = await session.get_one(Expense, band["expense"].id)
         group = await session.get(EventGroup, band["group"].id)
+
     assert expense.event_id is None
     assert expense.spent_on == date(2027, 3, 6)
     assert group is None
@@ -184,6 +190,7 @@ async def test_a_deleted_band_is_purged(
     async with db_session_maker() as session:
         fanfares = (await session.execute(select(Fanfare))).all()
         users = (await session.execute(select(User))).all()
+
     assert fanfares == []
     assert len(users) == 1
     assert _stored(storage_dirs) == {"avatar.png"}
@@ -201,6 +208,7 @@ async def test_a_deleted_band_stops_paying(
 
     async with db_session_maker() as session:
         ended = await session.get_one(Subscription, subscription.id)
+
     assert ended.status is SubscriptionStatus.ENDED
     assert ended.end_reason is EndReason.BAND_DELETED
 
@@ -215,6 +223,7 @@ async def test_people_cannot_be_deleted_in_the_backoffice(
 
     async with db_session_maker() as session:
         musicians = (await session.execute(select(Musician))).all()
+
     assert response.status_code == 403
     assert len(musicians) == 1
 

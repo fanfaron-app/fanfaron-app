@@ -81,6 +81,7 @@ def _by_table() -> dict[str, list[tuple[str, str, str]]]:
     grouped: dict[str, list[tuple[str, str, str]]] = {}
     for table, column, referred, ondelete in FOREIGN_KEYS:
         grouped.setdefault(table, []).append((column, referred, ondelete))
+
     return grouped
 
 
@@ -97,6 +98,7 @@ def _rewrite(*, with_ondelete: bool) -> None:
                     batch_op.drop_constraint(
                         f"fk_{table}_{column}_{referred}", type_="foreignkey"
                     )
+
                 for column, referred, ondelete in foreign_keys:
                     batch_op.create_foreign_key(
                         f"fk_{table}_{column}_{referred}",
@@ -105,6 +107,7 @@ def _rewrite(*, with_ondelete: bool) -> None:
                         ["id"],
                         ondelete=ondelete if with_ondelete else None,
                     )
+
         return
 
     inspector = sa.inspect(bind)

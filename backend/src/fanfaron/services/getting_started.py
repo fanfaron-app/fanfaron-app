@@ -81,6 +81,7 @@ async def getting_started(session: AsyncSession, fanfare: Fanfare) -> GettingSta
     for (step, feature), done in zip(_FEATURE_STEPS, held, strict=True):
         if feature_available(fanfare, feature):
             steps[step] = bool(done)
+
     return GettingStarted(steps=steps, invited=invited)
 
 
@@ -90,6 +91,7 @@ def getting_started_until(fanfare: Fanfare) -> datetime | None:
     deleted."""
     if not fanfare.shows_getting_started or fanfare.deletion_requested_at:
         return None
+
     return fanfare.created_at + timedelta(days=settings.getting_started_lifetime_days)
 
 
@@ -101,6 +103,7 @@ async def card_for(
     until = getting_started_until(fanfare)
     if until is None or now >= until:
         return None
+
     card = await getting_started(session, fanfare)
     return None if card.finished else card
 

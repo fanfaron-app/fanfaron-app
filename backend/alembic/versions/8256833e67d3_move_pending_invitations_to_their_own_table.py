@@ -94,6 +94,7 @@ def _has_past(conn: sa.Connection, musician_id: UUID) -> bool:
         ).first()
         if found is not None:
             return True
+
     return False
 
 
@@ -152,6 +153,7 @@ def upgrade() -> None:
             # them the date the member first joined. The last change to the
             # row is the nearest date after the invitation.
             invited_at = row.updated_at
+
         if kept:
             conn.execute(
                 musician.update()
@@ -163,7 +165,9 @@ def upgrade() -> None:
             for table in ("notificationpreference", "attendance_notice"):
                 ref = sa.table(table, sa.column("musician_id", sa.Uuid()))
                 conn.execute(ref.delete().where(ref.c.musician_id == row.id))
+
             conn.execute(musician.delete().where(musician.c.id == row.id))
+
         conn.execute(
             invitation.insert().values(
                 id=uuid7() if kept else row.id,
@@ -244,5 +248,6 @@ def downgrade() -> None:
         batch_op.drop_index("ix_invitation_musician_id")
         batch_op.drop_index("ix_invitation_user_id")
         batch_op.drop_index("ix_invitation_fanfare_id")
+
     op.drop_table("invitation")
     sa.Enum(name="invitationoutcome").drop(conn, checkfirst=True)

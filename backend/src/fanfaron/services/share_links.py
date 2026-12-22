@@ -45,6 +45,7 @@ async def _open(
     its band has the section on and is not being deleted."""
     if target is None:
         return None
+
     fanfare = await session.get(Fanfare, target.fanfare_id)
     if (
         fanfare is None
@@ -52,6 +53,7 @@ async def _open(
         or not feature_available(fanfare, _SECTIONS[kind])
     ):
         return None
+
     return target, fanfare
 
 
@@ -80,8 +82,11 @@ def target_path(kind: ShareKind, slug: str, target_id: UUID) -> str:
     """The page of the app a link leads to."""
     if kind == "event":
         return f"/fanfare/{slug}/events/{target_id}"
+
     if kind == "piece":
         return f"/fanfare/{slug}/partitions/{target_id}"
+
     if kind == "announcement":
         return f"/fanfare/{slug}/announcements/{target_id}"
+
     return f"/fanfare/{slug}/partitions/setlists/{target_id}"

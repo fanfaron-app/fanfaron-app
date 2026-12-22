@@ -327,6 +327,7 @@ async def update_event_group(
                 code=ErrorCode.FORBIDDEN,
                 detail="Board members only",
             )
+
         await check_organizer_ids(organizer_ids, fanfare.id, session)
         await session.execute(
             delete(EventGroupOrganizer).where(
@@ -337,6 +338,7 @@ async def update_event_group(
             session.add(
                 EventGroupOrganizer(group_id=group.id, musician_id=organizer_id)
             )
+
     if "name" in changes:
         name = (changes.pop("name") or "").strip()
         if not name:
@@ -345,10 +347,13 @@ async def update_event_group(
                 code=ErrorCode.NAME_REQUIRED,
                 detail="A group needs a name",
             )
+
         group.name = name
+
     for field in ("notes", "private_notes"):
         if field in changes:
             setattr(group, field, (changes[field] or "").strip() or None)
+
     group.updated_at = datetime.now(UTC)
     session.add(group)
     await session.commit()
@@ -423,6 +428,7 @@ async def list_group_candidates(
             .where(EventOrganizer.musician_id == musician.id)
             .where(or_(col(Event.group_id).is_(None), col(Event.group_id).in_(theirs)))
         )
+
     now = datetime.now(UTC)
     coming = stmt.where(upcoming_list_clause(now)).order_by(col(Event.start_date).asc())
     over = stmt.where(ended_list_clause(now)).order_by(col(Event.start_date).desc())
@@ -488,24 +494,29 @@ async def add_group_events(
             code=ErrorCode.NOT_FOUND,
             detail="Event not found",
         )
+
     left: list[UUID | None] = []
     for event in events:
         if event.group_id == group.id:
             continue
+
         # Like a change of group on the event itself: it takes the right to
         # put it in this group, and the right to take it out of its own.
         allowed = await may_put_in_group(session, event.id, group.id, musician)
         if allowed and event.group_id is not None:
             allowed = await may_take_out_of_group(session, event.group_id, musician)
+
         if not allowed:
             raise ApiError(
                 status_code=status.HTTP_403_FORBIDDEN,
                 code=ErrorCode.FORBIDDEN,
                 detail="Not allowed to add this event",
             )
+
         left.append(event.group_id)
         event.group_id = group.id
         session.add(event)
+
     files = await drop_empty_groups(session, left)
     await session.commit()
     await delete_private_files(files)
@@ -536,6 +547,7 @@ async def remove_group_event(
             code=ErrorCode.FORBIDDEN,
             detail="Board members or the group's organizers only",
         )
+
     event = (
         await session.execute(
             select(Event).where(
@@ -551,6 +563,7 @@ async def remove_group_event(
             code=ErrorCode.NOT_FOUND,
             detail="Event not found in this group",
         )
+
     event.group_id = None
     session.add(event)
     files = await drop_empty_groups(session, [group.id])

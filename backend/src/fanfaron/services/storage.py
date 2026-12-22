@@ -83,6 +83,7 @@ class _SharedS3(S3Storage):  # type: ignore[misc]  # untyped third-party base
         except ClientError as exc:
             if exc.response["ResponseMetadata"]["HTTPStatusCode"] == 404:
                 raise FileNotFoundError(name) from exc
+
             raise
 
     def open(self, name: str) -> BinaryIO:
@@ -104,7 +105,9 @@ class _SharedS3(S3Storage):  # type: ignore[misc]  # untyped third-party base
         except ClientError as exc:
             if exc.response["ResponseMetadata"]["HTTPStatusCode"] == 404:
                 raise FileNotFoundError(name) from exc
+
             raise
+
         return io.BytesIO(response["Body"].read())
 
 
@@ -125,6 +128,7 @@ class _PublicS3Storage(_SharedS3):
         """
         if not self.AWS_S3_CUSTOM_DOMAIN:
             return str(super().get_path(name))
+
         return f"https://{self.AWS_S3_CUSTOM_DOMAIN}/{name}"
 
 
@@ -187,6 +191,7 @@ def _choose_windowed_signer(
     """
     if signature_version and signature_version.endswith("-query"):
         return _WINDOWED_SIGNER
+
     return None
 
 
@@ -212,6 +217,7 @@ class _PrivateS3Storage(_SharedS3):
         """A second client whose only job is to sign for the public host."""
         if not settings.s3_signing_domain:
             return None
+
         return boto3.client(
             "s3",
             endpoint_url=f"https://{settings.s3_signing_domain}",
@@ -232,6 +238,7 @@ class _PrivateS3Storage(_SharedS3):
         """
         if self._signer is None:
             return str(super().get_path(name))
+
         url: str = self._signer.generate_presigned_url(
             "get_object",
             Params={"Bucket": self.AWS_S3_BUCKET_NAME, "Key": self.get_name(name)},
@@ -284,6 +291,7 @@ class SyncStorage:
         """Client-facing URL for a stored object."""
         if self._local_url_prefix is not None:
             return f"{self._local_url_prefix}/{name}"
+
         remote_url: str = self._backend.get_path(name)
         return remote_url
 
@@ -340,6 +348,7 @@ def _build() -> tuple[Storage, Storage]:
             Storage(_PublicS3Storage(), local_url_prefix=None),
             Storage(_PrivateS3Storage(), local_url_prefix=None),
         )
+
     # Dev/test: two filesystem backends under two directories, mirroring the two
     # buckets. Neither is access-controlled here — there is no signature to
     # check without Garage — so the split proves nothing about the guard. It
@@ -376,4 +385,5 @@ def absolute_url(url: str) -> str:
     """
     if url.startswith(("https://", "http://")):
         return url
+
     return f"{settings.app_url}/{url.lstrip('/')}"

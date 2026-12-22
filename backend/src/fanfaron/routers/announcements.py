@@ -204,7 +204,9 @@ def _resolve_order_token(
         index = token.removeprefix("new:")
         if not index.isdigit() or int(index) >= len(created):
             return None
+
         return created[int(index)]
+
     return kept_by_id.get(token)
 
 
@@ -225,10 +227,12 @@ def _apply_attachment_order(
         if attachment is not None and attachment.id not in seen:
             ordered.append(attachment)
             seen.add(attachment.id)
+
     for attachment in [*kept, *created]:
         if attachment.id not in seen:
             ordered.append(attachment)
             seen.add(attachment.id)
+
     for position, attachment in enumerate(ordered):
         attachment.position = position
 
@@ -286,6 +290,7 @@ async def list_announcements(
         ref = ref_result.one_or_none()
         if not ref:
             return AnnouncementListResponse(items=[], next_cursor=None)
+
         ref_tuple = (ref[0], ref[1])
         if is_newer:
             stmt = stmt.where(ann_tuple > ref_tuple)

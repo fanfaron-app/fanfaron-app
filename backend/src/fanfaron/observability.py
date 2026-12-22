@@ -45,6 +45,7 @@ def app_log_level() -> str:
     """Level for our own loggers: explicit setting first, else debug mode."""
     if settings.log_level:
         return settings.log_level.upper()
+
     return "DEBUG" if settings.debug else "INFO"
 
 
@@ -79,6 +80,7 @@ def build_logging_config(*, with_handlers: bool) -> dict[str, Any]:
             }
         }
         config["root"] = {"handlers": ["console"], "level": level}
+
     return config
 
 
@@ -167,11 +169,13 @@ def model_repr(value: object) -> str | None:
     """
     if not isinstance(value, BaseModel):
         return None
+
     # __dict__ rather than getattr: on a detached SQLAlchemy instance the
     # attribute would emit a lazy load, from inside the serializer.
     identifier = value.__dict__.get("id")
     if identifier is None:
         return f"<{type(value).__name__}>"
+
     return f"<{type(value).__name__} id={identifier}>"
 
 
@@ -183,6 +187,7 @@ def secret_values() -> tuple[str, ...]:
     # parsed: its literal \n become real newlines.
     with suppress(ValueError, TypeError, KeyError):
         values.add(json.loads(settings.fcm_service_account_json)["private_key"])
+
     return tuple(v for v in values if len(v) >= _MIN_SECRET_LENGTH)
 
 
@@ -191,8 +196,10 @@ def redact(text: str) -> str:
     serialized string."""
     for secret in secret_values():
         text = text.replace(secret, SCRUBBED)
+
     for pattern, replacement in _PATH_SECRETS:
         text = pattern.sub(replacement, text)
+
     return _PHONE_RE.sub(SCRUBBED, _EMAIL_RE.sub(SCRUBBED, text))
 
 
@@ -219,8 +226,10 @@ def _deny_names(node: Any) -> Any:
             else _deny_names(value)
             for key, value in node.items()
         }
+
     if isinstance(node, list):
         return [_deny_names(value) for value in node]
+
     return node
 
 
@@ -228,10 +237,13 @@ def _map_strings(node: Any, replace: Callable[[str], str]) -> Any:
     """Rebuild a serialized payload with every string passed through `replace`."""
     if isinstance(node, str):
         return replace(node)
+
     if isinstance(node, dict):
         return {key: _map_strings(value, replace) for key, value in node.items()}
+
     if isinstance(node, list):
         return [_map_strings(value, replace) for value in node]
+
     return node
 
 
@@ -252,10 +264,12 @@ def _deny_names_in_json(value: object) -> object:
     is returned as is."""
     if not isinstance(value, str) or not value.startswith(("{", "[")):
         return value
+
     try:
         parsed = json.loads(value)
     except ValueError:
         return value
+
     return json.dumps(_deny_names(parsed))
 
 
@@ -303,6 +317,7 @@ def init_sentry() -> None:
     """
     if not settings.sentry_dsn:
         return
+
     # A failed task is reported by the Dramatiq integration, under its actor's
     # name. The worker also logs it, with the task's arguments in the text:
     # that log would come first and take the event's place.

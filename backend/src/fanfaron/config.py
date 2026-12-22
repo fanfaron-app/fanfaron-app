@@ -267,6 +267,7 @@ class Settings(BaseSettings):
         """Refuse an app URL without a scheme and a host."""
         if not urlsplit(value).hostname:
             raise ValueError("app_url needs a scheme and a host: https://fanfaron.app")
+
         return value
 
     @field_validator("min_client_build", mode="before")

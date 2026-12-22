@@ -463,6 +463,7 @@ async def test_upload_logo_replaces_old(
     old_cards = [storage_dir / "old-logo-card.jpg", storage_dir / "old-logo-card.png"]
     for old_card in old_cards:
         old_card.write_bytes(b"old card")
+
     fanfare.logo = "old-logo.png"
     async_session.add(fanfare)
     await async_session.commit()
@@ -556,6 +557,7 @@ async def test_delete_logo(
     card_files = [storage_dir / "logo-card.jpg", storage_dir / "logo-card.png"]
     for card_file in card_files:
         card_file.write_bytes(b"card")
+
     fanfare.logo = "logo.png"
     async_session.add(fanfare)
     await async_session.commit()
@@ -6900,6 +6902,7 @@ async def test_a_status_put_right_at_once_reaches_nobody(
                 json={"confirmation_status": status},
             )
             assert response.status_code == 200
+
         await debounced.settle(async_session)
 
     cancelled.assert_not_awaited()
@@ -6972,6 +6975,7 @@ async def test_a_board_answer_put_right_at_once_reaches_nobody(
         for status in ("PRESENT", "NOT_ANSWERED"):
             response = await test_client.put(url, json={"status": status})
             assert response.status_code == 200
+
         await debounced.settle(async_session)
 
     notify.assert_not_awaited()

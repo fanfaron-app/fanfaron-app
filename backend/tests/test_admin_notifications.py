@@ -41,8 +41,10 @@ def test_every_kind_is_sent():
     for path in PACKAGE.rglob("*.py"):
         if path.name in {"notification_kinds.py", "notification_samples.py"}:
             continue
+
         tree = ast.parse(path.read_text())
         used.update(node.id for node in ast.walk(tree) if isinstance(node, ast.Name))
+
     constants = {
         name
         for name, value in vars(notification_kinds).items()

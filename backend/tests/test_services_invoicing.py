@@ -662,6 +662,7 @@ async def test_mollie_out_of_reach_skips_only_the_reading(
         """Fail before the first page."""
         for page in ():
             yield page
+
         raise MollieError("Mollie did not answer")
 
     monkeypatch.setattr(mollie, "invoice_pages", no_pages)

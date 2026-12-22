@@ -82,6 +82,7 @@ def thumbnail_url(filename: str, content_type: str | None) -> str | None:
     """
     if not is_thumbnailable(content_type):
         return None
+
     return private_files.url(thumbnail_name(filename))
 
 
@@ -102,6 +103,7 @@ def _render_context() -> ForkServerContext:
         context: ForkServerContext = multiprocessing.get_context("forkserver")
         context.set_forkserver_preload(["pypdfium2", "PIL.Image"])
         _RENDER_CONTEXT = context
+
     return _RENDER_CONTEXT
 
 
@@ -143,6 +145,7 @@ def _child(content: bytes, connection: Connection, limits: RenderLimits) -> None
             # otherwise every file just gets an icon.
             logger.warning("Could not limit a thumbnail render: %s", limits)
             raise
+
         connection.send_bytes(_draw(content) or b"")
     except BaseException:  # noqa: BLE001
         # The parent may already be gone, which is not this process's problem.
@@ -189,6 +192,7 @@ def render(content: bytes) -> bytes | None:
                 settings.thumbnail_render_timeout_seconds,
             )
             return None
+
         thumbnail = receiver.recv_bytes()
     except EOFError, OSError:
         # Ended without a word, or in the middle of one (a large thumbnail is
@@ -199,6 +203,7 @@ def render(content: bytes) -> bytes | None:
         receiver.close()
         process.kill()
         process.join()
+
     return thumbnail or None
 
 
@@ -222,6 +227,7 @@ def _draw(content: bytes) -> bytes | None:
             image = page.render(scale=scale).to_pil()
         finally:
             pdf.close()
+
         buffer = io.BytesIO()
         image.convert("RGB").save(
             buffer, format="WEBP", quality=images.DEFAULT_QUALITY, method=6
@@ -235,6 +241,7 @@ def _draw(content: bytes) -> bytes | None:
         MemoryError,
     ):
         return None
+
     return buffer.getvalue()
 
 
@@ -244,9 +251,11 @@ def generate(filename: str) -> None:
         content = private_files.sync.read(filename)
     except FileNotFoundError, OSError:
         return
+
     thumbnail = render(content)
     if thumbnail is None:
         return
+
     private_files.sync.save(thumbnail, thumbnail_name(filename))
 
 

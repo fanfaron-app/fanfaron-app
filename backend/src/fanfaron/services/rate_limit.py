@@ -65,8 +65,10 @@ def classify_sms_number(identifier: str) -> SendReason:
     region = phonenumbers.region_code_for_number(parsed)
     if region not in settings.sms_allowed_regions:
         return "region_blocked"
+
     if phonenumbers.number_type(parsed) not in _MOBILE_TYPES:
         return "not_mobile"
+
     return "ok"
 
 
@@ -78,6 +80,7 @@ def raise_if_phone_unusable(reason: SendReason) -> None:
             code=ErrorCode.PHONE_NOT_SUPPORTED,
             detail="This phone number is not supported",
         )
+
     if reason == "not_mobile":
         raise ApiError(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -91,6 +94,7 @@ async def _incr(redis: Redis, key: str, ttl: int) -> int:
     value = await redis.incr(key)
     if value == 1:
         await redis.expire(key, ttl)
+
     return value
 
 
@@ -102,6 +106,7 @@ async def _exceeded_ttl(redis: Redis, checks: list[tuple[str, int]]) -> int | No
         if count >= cap:
             ttl = await redis.ttl(key)
             ttls.append(ttl if ttl > 0 else 1)
+
     return max(ttls) if ttls else None
 
 
@@ -246,6 +251,7 @@ async def check_export_quota(redis: Redis, user_id: UUID) -> int | None:
     count = await _incr(redis, key, _DAY)
     if count <= settings.export_max_per_day:
         return None
+
     ttl = await redis.ttl(key)
     return ttl if ttl > 0 else 1
 
@@ -258,6 +264,7 @@ async def check_demo_build_quota(redis: Redis, user_id: UUID) -> int | None:
     count = await _incr(redis, key, _DAY)
     if count <= settings.demo_builds_max_per_day:
         return None
+
     ttl = await redis.ttl(key)
     return ttl if ttl > 0 else 1
 
@@ -278,10 +285,12 @@ async def check_invite_quota(
             (f"invite:f:h:{fanfare_id}", settings.invite_max_per_hour_fanfare),
             (f"invite:f:d:{fanfare_id}", settings.invite_max_per_day_fanfare),
         ]
+
     if identifier is not None:
         checks.append(
             (f"invite:t:d:{identifier}", settings.invite_max_per_day_identifier)
         )
+
     return await _exceeded_ttl(redis, checks)
 
 
@@ -292,6 +301,7 @@ async def record_invite(
     if fanfare_id is not None:
         await _incr(redis, f"invite:f:h:{fanfare_id}", _HOUR)
         await _incr(redis, f"invite:f:d:{fanfare_id}", _DAY)
+
     if identifier is not None:
         await _incr(redis, f"invite:t:d:{identifier}", _DAY)
 

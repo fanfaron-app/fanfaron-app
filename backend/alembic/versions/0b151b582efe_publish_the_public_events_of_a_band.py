@@ -39,6 +39,7 @@ def upgrade() -> None:
                 "is_public", sa.Boolean(), server_default=sa.false(), nullable=False
             )
         )
+
     connection = op.get_bind()
     # "Still to come" is `not_over_clause` as it stands today, written out:
     # an all-day event lasts until its last day is over, and a timed one with
@@ -77,12 +78,14 @@ def upgrade() -> None:
                 nullable=True,
             )
         )
+
     ids = connection.execute(sa.text("SELECT id FROM fanfare")).scalars().all()
     for row_id in ids:
         connection.execute(
             sa.text("UPDATE fanfare SET public_calendar_token = :token WHERE id = :id"),
             {"token": secrets.token_urlsafe(32), "id": row_id},
         )
+
     with op.batch_alter_table("fanfare") as batch_op:
         batch_op.alter_column(
             "public_calendar_token",
@@ -98,5 +101,6 @@ def downgrade() -> None:
     with op.batch_alter_table("fanfare") as batch_op:
         batch_op.drop_index("ix_fanfare_public_calendar_token")
         batch_op.drop_column("public_calendar_token")
+
     with op.batch_alter_table("event") as batch_op:
         batch_op.drop_column("is_public")

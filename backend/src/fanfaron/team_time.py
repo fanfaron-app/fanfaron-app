@@ -10,6 +10,7 @@ def _in_paris(moment: datetime) -> datetime:
     """The moment in Paris. A naive one is UTC, as the database stores it."""
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=UTC)
+
     return moment.astimezone(PARIS)
 
 

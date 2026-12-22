@@ -54,6 +54,7 @@ class AttachmentPolicy:
         """Refuse more files than the owner may hold."""
         if kept + incoming <= self.max_count:
             return
+
         raise ApiError(
             status_code=status.HTTP_400_BAD_REQUEST,
             code=ErrorCode.TOO_MANY_ATTACHMENTS,
@@ -120,6 +121,7 @@ async def store_files(
         await private_files.save(data, filename)
         if policy.thumbnails:
             schedule_thumbnail(filename, ctype)
+
         stored.append(
             FileColumns(
                 filename=filename,
@@ -128,6 +130,7 @@ async def store_files(
                 size=len(data),
             )
         )
+
     return stored
 
 
@@ -146,6 +149,7 @@ def apply_order(attachments: Sequence[Ordered], ids: list[UUID]) -> None:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="attachment_ids must contain exactly all attachment IDs",
         )
+
     for position, attachment_id in enumerate(ids):
         by_id[attachment_id].position = position
 
@@ -181,6 +185,7 @@ async def read_valid_files(
                 f"File {name} exceeds maximum size ({max_mb:.0f} MB)",
                 params={"name": name, "max_mb": round(max_mb)},
             )
+
         content_type = filetype.sniff(content)
         if allowed is not None and content_type not in allowed:
             raise ApiError(
@@ -189,7 +194,9 @@ async def read_valid_files(
                 f"File {name} has a type that is not allowed: {content_type}",
                 params={"name": name},
             )
+
         file_contents.append((name, content, content_type or filetype.FALLBACK_TYPE))
+
     return file_contents
 
 

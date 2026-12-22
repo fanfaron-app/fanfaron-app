@@ -83,6 +83,7 @@ def _build_ics_event(
         ics_event.add("dtstart", event.start_date)
         if event.end_date:
             ics_event.add("dtend", event.end_date)
+
     named = bool(event.name and event.name.strip())
     if public_band is None:
         # After its group: "Dunkirk carnival · Parade", as a calendar lists it
@@ -97,13 +98,17 @@ def _build_ics_event(
         ics_event.add("summary", event_label(event, locale))
     else:
         ics_event.add("summary", public_band)
+
     if event.location:
         ics_event.add("location", event.location)
+
     if event.gps_lat is not None and event.gps_lon is not None:
         ics_event.add("geo", (event.gps_lat, event.gps_lon))
+
     ics_status = _CONFIRMATION_TO_ICS_STATUS.get(event.confirmation_status)
     if ics_status:
         ics_event.add("status", ics_status)
+
     return ics_event
 
 
@@ -163,6 +168,7 @@ async def build_user_calendar(
     )
     if confirmed_only:
         query = query.where(Event.confirmation_status == ConfirmationStatus.CONFIRMED)
+
     for event in (await session.execute(query)).scalars().all():
         cal.add_component(_build_ics_event(event, locale))
 
@@ -213,4 +219,5 @@ async def build_public_calendar(session: AsyncSession, fanfare: Fanfare) -> Cale
         cal.add_component(
             _build_ics_event(event, DEFAULT_LOCALE, public_band=fanfare.name)
         )
+
     return cal

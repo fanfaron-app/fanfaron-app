@@ -423,6 +423,7 @@ async def test_a_reminder_recorded_by_another_run_is_left_to_it(
         """Pass the queries through until the journal is read."""
         if "FROM cover_reminder" in str(statement):
             return await another_run_records_it_first(statement, *args, **kwargs)
+
         return await original(statement, *args, **kwargs)
 
     monkeypatch.setattr(async_session, "execute", watch)

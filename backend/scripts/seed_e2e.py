@@ -140,6 +140,7 @@ async def seed_e2e() -> None:
                     starts_at=datetime(2020, 1, 1, tzinfo=UTC),
                 )
             )
+
         await session.commit()
 
     from fanfaron.database import engine

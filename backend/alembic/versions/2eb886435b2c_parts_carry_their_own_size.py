@@ -31,6 +31,7 @@ def upgrade() -> None:
         batch_op.add_column(
             sa.Column("size", sa.Integer(), nullable=False, server_default="0")
         )
+
     with op.batch_alter_table("part", schema=None) as batch_op:
         batch_op.alter_column("size", server_default=None)
 

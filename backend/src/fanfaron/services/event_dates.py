@@ -26,6 +26,7 @@ def _as_utc(value: datetime) -> datetime:
     reads it."""
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
+
     return value.astimezone(UTC)
 
 
@@ -44,7 +45,9 @@ def check_dates(start: datetime, end: datetime | None, all_day: bool) -> None:
                 ErrorCode.END_BEFORE_START,
                 "The end comes before the start",
             )
+
         return
+
     start = _as_utc(start)
     end = _as_utc(end) if end is not None else None
     if start.time() != time(0) or (end is not None and end.time() != time(0)):
@@ -53,6 +56,7 @@ def check_dates(start: datetime, end: datetime | None, all_day: bool) -> None:
             ErrorCode.INVALID_ALL_DAY_DATES,
             "All-day dates must be days at 00:00 UTC",
         )
+
     if end is not None and end < start:
         raise ApiError(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
@@ -115,6 +119,7 @@ def upcoming_list_clause(
     clashes take each event on its own."""
     if not whole_groups:
         return not_over_clause(now)
+
     return or_(not_over_clause(now), group_not_over_clause(now))
 
 
@@ -153,6 +158,7 @@ def is_upcoming(event: Event, now: datetime) -> bool:
     loaded."""
     if event.all_day:
         return (event.end_date or event.start_date) > now - ONE_DAY
+
     return event.start_date >= now
 
 
@@ -164,8 +170,10 @@ def _span(event: Event) -> tuple[datetime, datetime]:
     """
     if event.all_day:
         return event.start_date, (event.end_date or event.start_date) + ONE_DAY
+
     if event.end_date is None or event.end_date < event.start_date:
         return event.start_date, event.start_date
+
     return event.start_date, event.end_date
 
 
@@ -174,8 +182,10 @@ def _meet(a: tuple[datetime, datetime], b: tuple[datetime, datetime]) -> bool:
     (a_start, a_end), (b_start, b_end) = a, b
     if a_start == a_end:
         return b_start <= a_start < b_end
+
     if b_start == b_end:
         return a_start <= b_start < a_end
+
     return a_start < b_end and b_start < a_end
 
 
@@ -188,6 +198,7 @@ def conflict_type(a: Event, b: Event) -> ConflictType | None:
     """
     if a.all_day or b.all_day:
         return "overlap" if _meet(_span(a), _span(b)) else None
+
     if (
         a.end_date is not None
         and b.end_date is not None
@@ -195,6 +206,8 @@ def conflict_type(a: Event, b: Event) -> ConflictType | None:
         and b.start_date < a.end_date
     ):
         return "overlap"
+
     if a.start_date.date() == b.start_date.date():
         return "same_day"
+
     return None

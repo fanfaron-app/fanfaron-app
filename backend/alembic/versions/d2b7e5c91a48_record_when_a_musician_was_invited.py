@@ -30,6 +30,7 @@ def upgrade() -> None:
         batch_op.add_column(
             sa.Column("invited_at", fanfaron.models.types.TZDateTime(), nullable=True)
         )
+
     op.execute(
         "UPDATE musician SET invited_at = created_at "
         "WHERE invited_identifier IS NOT NULL"

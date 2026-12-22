@@ -56,6 +56,7 @@ def upgrade() -> None:
 
     if op.get_bind().dialect.name != "postgresql":
         return
+
     # Committed on its own: a value added inside a transaction cannot be used
     # until that transaction commits, and `upgrade head` runs every pending
     # migration in a single one.

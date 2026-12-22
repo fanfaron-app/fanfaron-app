@@ -86,6 +86,7 @@ def _load_fcm_credentials(account_json: str) -> tuple[Any, str]:
     info = json.loads(account_json)
     if not isinstance(info, dict):
         raise ValueError("The FCM service account is not a JSON object")
+
     credentials = service_account.Credentials.from_service_account_info(  # type: ignore[no-untyped-call]
         info, scopes=[FCM_SCOPE]
     )
@@ -99,6 +100,7 @@ def _get_fcm_credentials() -> tuple[Any, str] | None:
     """
     if not settings.fcm_service_account_json:
         return None
+
     try:
         return _load_fcm_credentials(settings.fcm_service_account_json)
     except ValueError, KeyError:
@@ -138,6 +140,7 @@ async def send_fcm(
     }
     if image:
         message["message"]["notification"]["image"] = image
+
     if data:
         message["message"]["data"] = data
 
@@ -215,6 +218,7 @@ def validate_web_push_token(token: str) -> None:
     endpoint = subscription.endpoint
     if endpoint.scheme != "https":
         raise ValueError("Web Push endpoint must use HTTPS")
+
     if not _host_is_a_push_service(endpoint.host or ""):
         raise ValueError("Unknown Web Push service")
 
@@ -272,6 +276,7 @@ async def send_web_push(
         if status_code in (404, 410):
             logger.info("Web Push subscription expired (%d)", status_code)
             return False
+
         logger.warning("Web Push send failed (status %s)", status_code)
         return True
 
@@ -317,6 +322,7 @@ def recipient_locale(user: User) -> str:
     while it is unknown or no longer supported."""
     if user.locale in SUPPORTED_LOCALES:
         return user.locale
+
     return settings.default_user_locale
 
 
@@ -329,6 +335,7 @@ def recipient_timezone(user: User) -> ZoneInfo:
             return ZoneInfo(user.timezone)
         except ZoneInfoNotFoundError, ValueError:
             logger.warning("Unknown time zone %r, using the default", user.timezone)
+
     return ZoneInfo(settings.default_user_timezone)
 
 
@@ -380,12 +387,15 @@ async def notify_musicians(
         for musician in musicians:
             if musician.user_id in exclude_user_ids:
                 continue
+
             # Nothing a demo band does reaches anyone's phone.
             if musician.fanfare.is_demo:
                 continue
+
             pref = musician.notification_preference
             if pref and not getattr(pref, kind.category.value, True):
                 continue
+
             recipients[musician.user_id] = (
                 musician.fanfare,
                 recipient_locale(musician.user),
@@ -436,6 +446,7 @@ async def notify_musicians(
                 stale_sub = await session.get(PushSubscription, sub_id)
                 if stale_sub:
                     await session.delete(stale_sub)
+
             await session.commit()
 
     except Exception:

@@ -35,6 +35,7 @@ def _in_code() -> set[str]:
     """The backoffice texts, as `just i18n` finds them."""
     with (BACKEND / "babel-admin.cfg").open() as file:
         method_map, options_map = parse_mapping_cfg(file)
+
     found = set()
     for _file, _line, message, _comments, _context in extract_from_dir(
         BACKEND / "src" / "fanfaron",
@@ -43,6 +44,7 @@ def _in_code() -> set[str]:
         keywords=KEYWORDS,
     ):
         found.add(message[0] if isinstance(message, tuple) else message)
+
     return found
 
 
@@ -70,9 +72,11 @@ def test_no_backoffice_translation_is_empty_or_fuzzy(locale):
     for message in catalog:
         if not message.id:
             continue
+
         forms = message.string if message.pluralizable else (message.string,)
         assert all(forms), message.id
         assert not message.fuzzy, message.id
+
     assert not catalog.obsolete
 
 
@@ -83,6 +87,7 @@ def test_backoffice_translations_keep_the_placeholders(locale):
     for message in _catalog(locale):
         if not message.id:
             continue
+
         if message.pluralizable:
             assert _slots(message.string[-1]) == _slots(message.id[-1]), message.id
             assert set(_slots(message.string[0])) <= set(_slots(message.id[0]))
@@ -98,6 +103,7 @@ def test_a_count_picks_the_right_plural(locale):
     for message in _catalog(locale):
         if not (message.id and message.pluralizable):
             continue
+
         assert merged.ngettext(*message.id, 1) == message.string[0]
         for count in (2, 5, 1_000_000):
             assert merged.ngettext(*message.id, count) == message.string[-1]

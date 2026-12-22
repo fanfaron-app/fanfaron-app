@@ -121,6 +121,7 @@ class EventCreateRequest(RequestModel):
         """A group to join, or one to make: not both."""
         if self.group_id is not None and self.new_group_name is not None:
             raise ValueError("Send group_id or new_group_name, not both")
+
         return self
 
 
@@ -182,6 +183,7 @@ class EventUpdateRequest(RequestModel):
         """An event always has a start: one may be sent, not taken away."""
         if "start_date" in self.model_fields_set and self.start_date is None:
             raise ValueError("start_date cannot be null")
+
         return self
 
     @model_validator(mode="after")
@@ -189,6 +191,7 @@ class EventUpdateRequest(RequestModel):
         """A group to join, or one to make: not both."""
         if "group_id" in self.model_fields_set and self.new_group_name is not None:
             raise ValueError("Send group_id or new_group_name, not both")
+
         return self
 
 
@@ -222,6 +225,7 @@ def group_ref(
     group = groups.get(event.group_id) if event.group_id is not None else None
     if group is None:
         return None
+
     return EventGroupRefResponse(id=group.id, name=group.name)
 
 
@@ -516,4 +520,5 @@ def serialize_organizers(
                 has_left=m is None or has_left(m),
             )
         )
+
     return result

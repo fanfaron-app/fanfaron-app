@@ -18,6 +18,7 @@ def _in_paris(moment: date | datetime) -> date | datetime:
     """Convert a datetime to Paris time. Return a date unchanged."""
     if isinstance(moment, datetime):
         return moment.astimezone(PARIS)
+
     return moment
 
 
@@ -61,8 +62,10 @@ def days_ago(moment: datetime, now: datetime) -> str:
     days = _days_between(moment, now)
     if days <= 0:
         return gettext("today")
+
     if days == 1:
         return gettext("yesterday")
+
     return ngettext("%(num)d day ago", "%(num)d days ago", days) % {"num": days}
 
 
@@ -71,8 +74,10 @@ def days_left(moment: datetime, now: datetime) -> str:
     days = _days_between(now, moment)
     if days <= 0:
         return gettext("today")
+
     if days == 1:
         return gettext("tomorrow")
+
     return ngettext("in %(num)d day", "in %(num)d days", days) % {"num": days}
 
 

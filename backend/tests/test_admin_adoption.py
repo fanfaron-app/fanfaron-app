@@ -59,6 +59,7 @@ async def test_the_adoption_page_draws_the_weeks(client, db_session_maker):
         ):
             session.add(row)
             await session.flush()
+
         await session.commit()
 
     response = await client.get("/admin/adoption", params={"period": "3m"})

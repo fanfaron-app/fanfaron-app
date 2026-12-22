@@ -51,6 +51,7 @@ async def get_or_404[T](session: AsyncSession, stmt: SelectOfScalar[T], what: st
             code=ErrorCode.NOT_FOUND,
             detail=f"{what} not found",
         )
+
     return row
 
 
@@ -58,6 +59,7 @@ def _sqlite_unaccent(value: str | None) -> str | None:
     """Strip accents from a string (SQLite custom function)."""
     if value is None:
         return None
+
     nfkd = unicodedata.normalize("NFKD", value)
     return "".join(c for c in nfkd if not unicodedata.combining(c))
 
@@ -75,6 +77,7 @@ def _configure_sqlite(
     """
     if not hasattr(dbapi_conn, "create_function"):
         return
+
     dbapi_conn.create_function("unaccent", 1, _sqlite_unaccent)
     cursor = dbapi_conn.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
@@ -118,10 +121,12 @@ def prepare_sqlite_schema(connection: Connection) -> None:
     if not inspect(connection).get_table_names():
         rebuild_schema(connection)
         return
+
     current = set(MigrationContext.configure(connection).get_current_heads())
     expected = set(migrations().get_heads())
     if current == expected:
         return
+
     advice = (
         "Run `just migrate`."
         if current
@@ -142,6 +147,7 @@ async def init_db() -> None:  # pragma: no cover
     """
     if not settings.database_url.startswith("sqlite"):
         return
+
     async with engine.begin() as conn:
         await conn.run_sync(prepare_sqlite_schema)
 

@@ -34,6 +34,7 @@ def _parse_dsn(value: object) -> Dsn | None:
     """A DSN, or None if the value is not one."""
     if not isinstance(value, str):
         return None
+
     try:
         return Dsn(value)
     except BadDsn, ValueError:
@@ -56,6 +57,7 @@ async def _read_report(request: Request) -> bytes | None:
         body.extend(chunk)
         if len(body) > MAX_REPORT_BYTES:
             return None
+
     return bytes(body)
 
 
@@ -66,6 +68,7 @@ def _report_dsn(body: bytes) -> Dsn | None:
         header = json.loads(first_line)
     except ValueError, RecursionError:
         return None
+
     return _parse_dsn(header.get("dsn")) if isinstance(header, dict) else None
 
 
@@ -89,12 +92,15 @@ async def forward_client_errors(request: Request) -> Response:
     own = _parse_dsn(settings.sentry_dsn)
     if own is None:
         return Response(status_code=404)
+
     body = await _read_report(request)
     if body is None:
         return Response(status_code=413)
+
     reported = _report_dsn(body)
     if reported is None or _project(reported) != _project(own):
         return Response(status_code=400)
+
     try:
         async with httpx2.AsyncClient(timeout=_TRACKER_TIMEOUT) as client:
             answer = await client.post(
@@ -104,6 +110,7 @@ async def forward_client_errors(request: Request) -> Response:
             )
     except httpx2.HTTPError:
         return Response(status_code=502)
+
     return Response(
         status_code=answer.status_code,
         headers={

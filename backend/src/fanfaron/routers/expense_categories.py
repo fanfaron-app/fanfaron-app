@@ -85,6 +85,7 @@ def _clean_name(form: ExpenseCategoryForm) -> str:
             code=ErrorCode.NAME_REQUIRED,
             detail="Name cannot be empty",
         )
+
     return name
 
 

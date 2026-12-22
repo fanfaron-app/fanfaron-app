@@ -72,6 +72,7 @@ async def get_session_user_id(redis: Redis, session_id: str) -> UUID | None:
     user_id = await redis.get(key)
     if user_id:
         return UUID(user_id.decode())  # type: ignore[union-attr]
+
     return None
 
 
@@ -98,4 +99,5 @@ async def delete_user_sessions(redis: Redis, user_id: UUID) -> int:
         if value and value.decode() == user_id_str:  # type: ignore[union-attr]
             await redis.delete(key)
             deleted += 1
+
     return deleted

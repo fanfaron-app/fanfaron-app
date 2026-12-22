@@ -48,8 +48,10 @@ def compute_playability(
     def effective_instrument_id(att: Attendance) -> UUID | None:
         if att.alternate_instrument_id:
             return att.alternate_instrument_id
+
         if att.musician and att.musician.primary_instrument_id:
             return att.musician.primary_instrument_id
+
         return None
 
     pupitre_results: list[PupitrePlayabilityResponse] = []
@@ -62,6 +64,7 @@ def compute_playability(
             eid = effective_instrument_id(att)
             if eid != pupitre.instrument_id:
                 continue
+
             if att.status == AttendanceStatus.PRESENT:
                 present_count += 1
             elif att.status == AttendanceStatus.MAYBE:
@@ -187,6 +190,7 @@ async def load_line_up(session: AsyncSession, fanfare_id: UUID) -> LineUp:
         )
         for attendance in att_result.scalars().all():
             attendances[attendance.event_id].append(attendance)
+
     line_up = LineUp(fanfare_id, events, attendances)
     line_up.before = await line_up.states(session)
     return line_up
@@ -198,6 +202,7 @@ async def resync_baselines(session: AsyncSession, fanfare_id: UUID) -> None:
     line_up = await load_line_up(session, fanfare_id)
     for event in line_up.events:
         event.notified_complete = line_up.before[event.id]
+
     await session.commit()
 
 
