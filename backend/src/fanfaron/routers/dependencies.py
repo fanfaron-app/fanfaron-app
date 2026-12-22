@@ -182,6 +182,14 @@ async def get_current_user(
             detail="User not found",
         )
 
+    # Suspending deletes the account's sessions. This catches one created
+    # while the suspension was being saved.
+    if user.suspended_at:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Account suspended",
+        )
+
     # The web app's first session check leaves without its version headers,
     # so that the browser can answer it with the copy it preloaded
     # (static/boot.js). It is the only no-cors request the app sends. The

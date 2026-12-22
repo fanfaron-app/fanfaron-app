@@ -49,7 +49,7 @@ async def _user_for_token(token: str, session: AsyncSession) -> User:
     """Resolve the user a personal feed token belongs to."""
     result = await session.execute(select(User).where(User.calendar_token == token))
     user = result.scalar_one_or_none()
-    if not user:
+    if not user or user.suspended_at:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
     return user
@@ -59,10 +59,10 @@ async def _fanfare_for_token(token: str, session: AsyncSession) -> tuple[Fanfare
     """Resolve the band a feed token grants access to, if it still does, and the
     language of the member it belongs to.
 
-    A membership that has lapsed, or a band on its way out, answers the same 404
-    as an unknown token: the holder of a feed URL learns only that it no longer
-    serves a calendar, which is all a calendar client needs in order to drop the
-    subscription. A band being deleted stops answering everywhere else already;
+    A membership that has lapsed, a suspended account, or a band on its way
+    out, answers the same 404 as an unknown token: the holder of a feed URL
+    learns only that it no longer serves a calendar, which is all a calendar
+    client needs in order to drop the subscription. A band being deleted stops answering everywhere else already;
     a feed URL is not the place it keeps talking.
     """
     result = await session.execute(
@@ -82,6 +82,9 @@ async def _fanfare_for_token(token: str, session: AsyncSession) -> tuple[Fanfare
     owner = (
         await session.execute(select(User).where(User.id == musician.user_id))
     ).scalar_one()
+    if owner.suspended_at:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+
     return fanfare, recipient_locale(owner)
 
 

@@ -116,9 +116,12 @@ async function handleSubmit(e: SubmitEvent) {
                 return;
             }
             // Never echo the server's `detail`: it is written in English for
-            // the API contract and the logs, and it won on every failure, so
-            // the translations below were only ever a fallback for a response
-            // with no body. This endpoint fails in exactly two ways.
+            // the API contract and the logs. A suspended account gets its own
+            // message; any other failure is a wrong code or too many tries.
+            if (response.status === 403) {
+                error = await readApiError(response, m.verify_invalidCode);
+                return;
+            }
             error =
                 response.status === 429
                     ? m.auth_tooManyRequests()

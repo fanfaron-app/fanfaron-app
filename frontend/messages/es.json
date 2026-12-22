@@ -1398,6 +1398,7 @@
     "apiError_otpSendFailed": "No se ha podido enviar el código. Vuelve a intentarlo más tarde.",
     "apiError_tooManyAttempts": "Demasiados intentos. Pide un código nuevo.",
     "apiError_invalidCode": "Código no válido o caducado",
+    "apiError_accountSuspended": "Esta cuenta está suspendida. Para saber por qué, escribe a {email}.",
     "apiError_identityAlreadyOwned": "Esta dirección o este número ya lo usa otra cuenta.",
     "apiError_lastIdentity": "No puedes eliminar tu única forma de iniciar sesión.",
     "apiError_tooManyExports": "Demasiadas exportaciones hoy. Vuelve a intentarlo mañana.",

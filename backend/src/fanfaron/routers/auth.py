@@ -316,7 +316,10 @@ async def login(
 @router.post(
     "/login/verify",
     summary="Verify OTP code",
-    responses={400: {"description": "Invalid or expired code"}},
+    responses={
+        400: {"description": "Invalid or expired code"},
+        403: {"description": "Account suspended"},
+    },
 )
 async def login_verify(
     payload: LoginVerifyRequest,
@@ -367,6 +370,13 @@ async def login_verify(
 
     user_result = await session.execute(user_stmt)
     user = user_result.scalar_one_or_none()
+
+    if user and user.suspended_at:
+        raise ApiError(
+            status_code=status.HTTP_403_FORBIDDEN,
+            code=ErrorCode.ACCOUNT_SUSPENDED,
+            detail="Account suspended",
+        )
 
     user_exists = user is not None
     has_fanfares = False

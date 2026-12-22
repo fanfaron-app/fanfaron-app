@@ -1386,6 +1386,7 @@
     "apiError_otpSendFailed": "Non è stato possibile inviare il codice. Riprova più tardi.",
     "apiError_tooManyAttempts": "Troppi tentativi. Richiedi un nuovo codice.",
     "apiError_invalidCode": "Codice non valido o scaduto",
+    "apiError_accountSuspended": "Questo account è sospeso. Per sapere perché, scrivi a {email}.",
     "apiError_identityAlreadyOwned": "Questo indirizzo o numero è già usato da un altro account.",
     "apiError_lastIdentity": "Non puoi rimuovere il tuo unico modo di accedere.",
     "apiError_tooManyExports": "Troppe esportazioni oggi. Riprova domani.",

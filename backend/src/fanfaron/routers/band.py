@@ -39,6 +39,7 @@ from fanfaron.services.calendar import (
 from fanfaron.services.deletion import deletion_due_at
 from fanfaron.services.held_notifications import hold
 from fanfaron.services.logos import check_logo, delete_logo_files, store_logo
+from fanfaron.services.moderation import remove_logo
 from fanfaron.services.playability import resync_baselines
 from fanfaron.services.storage import logo_url
 from fanfaron.tasks import schedule_held
@@ -337,12 +338,7 @@ async def delete_logo(
     session: DbSession,
 ) -> None:
     """Delete the fanfare logo (board members only)."""
-    previous = fanfare.logo
-    fanfare.logo = None
-    fanfare.updated_at = datetime.now(UTC)
-    session.add(fanfare)
-    await session.commit()
-    await delete_logo_files(previous)
+    await remove_logo(session, fanfare)
 
 
 # --- Fanfare deletion ---

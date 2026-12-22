@@ -27,6 +27,7 @@ from fanfaron.services.deletion import BandFiles
 from fanfaron.services.export import build_export
 from fanfaron.services.identifier import NormalizedIdentifier
 from fanfaron.services.merge import merge_users
+from fanfaron.services.moderation import remove_avatar
 from fanfaron.services.otp import consume_otp, find_valid_otp, has_pending_otp
 from fanfaron.services.rate_limit import (
     check_export_quota,
@@ -264,12 +265,7 @@ async def delete_avatar(
     session: DbSession,
 ) -> None:
     """Delete the user avatar."""
-    previous = user.avatar
-    user.avatar = None
-    session.add(user)
-    await session.commit()
-    if previous:
-        await public_files.delete(previous)
+    await remove_avatar(session, user)
 
 
 # --- Identity management ---
@@ -322,6 +318,7 @@ async def request_identity_otp(
     responses={
         400: {"description": "Invalid or expired code"},
         401: {"description": "Not authenticated"},
+        403: {"description": "The identity belongs to a suspended account"},
         409: {"description": "Merge conflict", "model": MergeConflictResponse},
         429: {"description": "Too many attempts"},
     },
@@ -380,6 +377,14 @@ async def verify_identity(
     other_user = other_result.scalar_one_or_none()
 
     if other_user and other_user.id != user.id:
+        # Merging would take the account out of its suspension.
+        if other_user.suspended_at:
+            raise ApiError(
+                status_code=status.HTTP_403_FORBIDDEN,
+                code=ErrorCode.ACCOUNT_SUSPENDED,
+                detail="Account suspended",
+            )
+
         # Check if merge would lose the other user's second identity
         if is_email and other_user.phone:
             lost = {"type": "phone", "value": other_user.phone}

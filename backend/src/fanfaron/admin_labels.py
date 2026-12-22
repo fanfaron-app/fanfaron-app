@@ -188,6 +188,8 @@ COLUMN_LABELS = {
     "subscription": "Subscription",
     "subscription_id": "Subscription ID",
     "support_cents": "Support",
+    "suspended_at": "Suspended",
+    "suspension_reason": "Reason for the suspension",
     "tagline": "Tagline",
     "terms_acceptance_id": "Sales terms ID",
     "terms_version": "Sales terms",

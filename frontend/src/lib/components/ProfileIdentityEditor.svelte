@@ -189,9 +189,16 @@ async function verify(force = false) {
             cancelOtp();
             identifier = '';
         } else {
-            // 409 and 200 are handled above, so the only 400 left is a bad or
-            // expired code — worth naming, where anything else (a lost session,
-            // a server fault) has no better wording than the generic one.
+            // 409 and 200 are handled above. A 400 is a bad or expired code,
+            // a 403 an identity of a suspended account. Anything else (a lost
+            // session, a server fault) has no better wording than the generic one.
+            if (response.status === 403) {
+                error = await readApiError(
+                    response,
+                    m.profile_verificationFailed,
+                );
+                return;
+            }
             error =
                 response.status === 400
                     ? m.verify_invalidCode()

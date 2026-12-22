@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid7
 
@@ -7,6 +8,7 @@ from sqlmodel import Field, Relationship
 from fanfaron.models.base import Diet, GarmentCut, GarmentSize, new_calendar_token
 from fanfaron.models.labels import join
 from fanfaron.models.timestamps import TimestampMixin
+from fanfaron.models.types import TZDateTime
 
 if TYPE_CHECKING:
     from fanfaron.models.musician import Musician
@@ -53,6 +55,11 @@ class User(TimestampMixin, table=True):
     # in as them, and they go with their band. No foreign key: the band already
     # points to its owner, and the two would form a cycle.
     demo_fanfare_id: UUID | None = Field(default=None, index=True)
+    # Set by the operator in the backoffice. A suspended account cannot sign
+    # in, and its calendar feeds stop serving.
+    suspended_at: datetime | None = Field(default=None, sa_type=TZDateTime)
+    # Why, as the operator wrote it. The person will be sent it (DSA art. 17).
+    suspension_reason: str | None = Field(default=None)
 
     musicians: list["Musician"] = Relationship(
         back_populates="user", sa_relationship_kwargs={"passive_deletes": True}

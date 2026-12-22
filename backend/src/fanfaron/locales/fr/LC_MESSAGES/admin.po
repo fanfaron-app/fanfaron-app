@@ -316,6 +316,9 @@ msgstr "Réponses de présence"
 msgid "Attendances"
 msgstr "Présences"
 
+msgid "Back to the account"
+msgstr "Retour au compte"
+
 msgid "Band"
 msgstr "Fanfare"
 
@@ -677,6 +680,12 @@ msgstr "Reste :"
 msgid "Let them create bands"
 msgstr "Leur permettre de créer des fanfares"
 
+msgid "Lift the suspension"
+msgstr "Lever la suspension"
+
+msgid "Lift the suspension? The person can sign in again."
+msgstr "Lever la suspension ? La personne pourra de nouveau se connecter."
+
 msgid "Line-up change"
 msgstr "Changement d’effectif"
 
@@ -933,6 +942,10 @@ msgstr "Un e-mail ou un numéro de téléphone par ligne"
 msgid "Only a price waiting for its announcement can be announced."
 msgstr "Seul un prix en attente d’annonce peut être annoncé."
 
+#, python-format
+msgid "Only board member of: %(bands)s. Nobody else can manage these bands."
+msgstr "Seul membre du bureau de : %(bands)s. Personne d’autre ne peut gérer ces fanfares."
+
 msgid "Opened"
 msgstr "Ouverte"
 
@@ -962,6 +975,10 @@ msgstr "Paiements"
 
 msgid "Payments with no answer from Mollie"
 msgstr "Paiements sans réponse de Mollie"
+
+#, python-format
+msgid "Pays the subscription of: %(bands)s. The payments go on."
+msgstr "Paie l’abonnement de : %(bands)s. Les paiements continuent."
 
 msgid "Period"
 msgstr "Période"
@@ -1052,6 +1069,9 @@ msgstr "En lecture seule depuis"
 msgid "Real bands and accounts only"
 msgstr "Vraies fanfares et vrais comptes uniquement"
 
+msgid "Reason"
+msgstr "Motif"
+
 msgid "Recipients"
 msgstr "Destinataires"
 
@@ -1060,6 +1080,18 @@ msgstr "Refusé"
 
 msgid "Remove"
 msgstr "Retirer"
+
+msgid "Remove the logo"
+msgstr "Retirer le logo"
+
+msgid "Remove the photo"
+msgstr "Retirer la photo"
+
+msgid "Remove this account's photo? The file is deleted."
+msgstr "Retirer la photo de ce compte ? Le fichier est supprimé."
+
+msgid "Remove this band's logo? The file is deleted."
+msgstr "Retirer le logo de cette fanfare ? Le fichier est supprimé."
 
 msgid "Repertoire"
 msgstr "Répertoire"
@@ -1178,6 +1210,19 @@ msgstr "Abonnements"
 msgid "Subscriptions with a failed payment"
 msgstr "Abonnements avec un paiement échoué"
 
+msgid "Suspend"
+msgstr "Suspendre"
+
+#, python-format
+msgid "Suspend %(account)s"
+msgstr "Suspendre %(account)s"
+
+msgid "Suspend an account"
+msgstr "Suspendre un compte"
+
+msgid "Suspend the account"
+msgstr "Suspendre le compte"
+
 msgid "Take back"
 msgstr "Reprendre"
 
@@ -1223,11 +1268,17 @@ msgstr "L’e-mail n’a pas pu partir. Voir les journaux."
 msgid "The months come after the cover the band already has. A read-only band gets them from now on."
 msgstr "Les mois viennent après la couverture que la fanfare a déjà. Une fanfare en lecture seule les reçoit dès maintenant."
 
+msgid "The person is signed out on every device and can no longer sign in. Their devices stop getting notifications and their calendar feeds stop working. They stay a member of their bands, and what they wrote stays."
+msgstr "La personne est déconnectée de tous ses appareils et ne peut plus se connecter. Ses appareils ne reçoivent plus de notifications et ses flux d’agenda cessent de fonctionner. Elle reste membre de ses fanfares, et ce qu’elle a écrit reste en place."
+
 msgid "The price"
 msgstr "Le prix"
 
 msgid "The price must be above 0."
 msgstr "Le prix doit être supérieur à 0."
+
+msgid "The reason is kept. It is not sent to the person yet: write to them yourself."
+msgstr "Le motif est conservé. Il n’est pas encore envoyé à la personne : écrivez-lui vous-même."
 
 msgid "The values in this mail are made up."
 msgstr "Les valeurs de cet e-mail sont fictives."
@@ -1241,6 +1292,10 @@ msgid_plural "Their “Get started” card, in the first %(num)d days"
 msgstr[0] "Leur carte « Pour démarrer », le premier jour"
 msgstr[1] "Leur carte « Pour démarrer », dans les %(num)d premiers jours"
 msgstr[2] "Leur carte « Pour démarrer », dans les %(num)d premiers jours"
+
+#, python-format
+msgid "This account is suspended since %(day)s."
+msgstr "Ce compte est suspendu depuis le %(day)s."
 
 msgid "This band already has cover with no end."
 msgstr "Cette fanfare a déjà une couverture sans fin."
@@ -1320,6 +1375,9 @@ msgstr "Pourquoi (affiché ici seulement)"
 
 msgid "With something new in their feed"
 msgstr "Avec du nouveau dans leur fil"
+
+msgid "Write the reason."
+msgstr "Écrivez le motif."
 
 msgid "Yearly"
 msgstr "Annuel"

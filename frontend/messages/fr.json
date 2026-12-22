@@ -1386,6 +1386,7 @@
     "apiError_otpSendFailed": "Le code n’a pas pu être envoyé. Réessayez plus tard.",
     "apiError_tooManyAttempts": "Trop de tentatives. Demandez un nouveau code.",
     "apiError_invalidCode": "Code invalide ou expiré",
+    "apiError_accountSuspended": "Ce compte est suspendu. Pour en savoir plus, écrivez à {email}.",
     "apiError_identityAlreadyOwned": "Cette adresse ou ce numéro est déjà utilisé par un autre compte.",
     "apiError_lastIdentity": "Vous ne pouvez pas retirer votre seul moyen de connexion.",
     "apiError_tooManyExports": "Trop d’exports aujourd’hui. Réessayez demain.",

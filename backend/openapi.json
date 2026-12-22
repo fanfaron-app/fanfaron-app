@@ -92,6 +92,9 @@
           "400": {
             "description": "Invalid or expired code"
           },
+          "403": {
+            "description": "Account suspended"
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1473,6 +1476,9 @@
           },
           "401": {
             "description": "Not authenticated"
+          },
+          "403": {
+            "description": "The identity belongs to a suspended account"
           },
           "409": {
             "description": "Merge conflict",

@@ -26,6 +26,8 @@ const MESSAGES = {
     otp_send_failed: () => m.apiError_otpSendFailed(),
     too_many_attempts: () => m.apiError_tooManyAttempts(),
     invalid_code: () => m.apiError_invalidCode(),
+    account_suspended: () =>
+        m.apiError_accountSuspended({ email: CONTACT_EMAIL }),
     identity_already_owned: () => m.apiError_identityAlreadyOwned(),
     last_identity: () => m.apiError_lastIdentity(),
     too_many_exports: () => m.apiError_tooManyExports(),

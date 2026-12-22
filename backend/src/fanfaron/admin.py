@@ -14,7 +14,7 @@ from email_validator import EmailNotValidError, validate_email
 from fastapi import FastAPI
 from markupsafe import Markup
 from redis.asyncio import Redis
-from sqladmin import Admin, BaseView, ModelView, expose
+from sqladmin import Admin, BaseView, ModelView, action, expose
 from sqladmin import i18n as sqladmin_i18n
 from sqladmin.authentication import login_required
 from sqladmin.exceptions import ModelValidationError
@@ -37,7 +37,7 @@ from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 from starlette.datastructures import FormData
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 from starlette.staticfiles import StaticFiles
 from wtforms import IntegerField
 
@@ -139,6 +139,13 @@ from fanfaron.services.email import Mail, send_mail
 from fanfaron.services.event_deletion import delete_event_rows
 from fanfaron.services.identifier import InvalidIdentifierError, normalize_identifier
 from fanfaron.services.mail_samples import SAMPLES
+from fanfaron.services.moderation import (
+    lift_suspension,
+    remove_avatar,
+    remove_logo,
+    suspend_account,
+    suspension_impact,
+)
 from fanfaron.services.notification_kinds import (
     KINDS,
     NotificationCategory,
@@ -169,10 +176,10 @@ ADMIN_LOCALES = ("fr",)
 """The languages the backoffice texts are translated into."""
 
 
-# Columns only the app writes, which no form shows: secrets, the state of a
-# change waiting to be notified, when someone last saw or closed something,
-# who was invited and when a claim was settled, files stored under a generated
-# name, and the demo's bookkeeping.
+# Columns only the app or a backoffice action writes, which no form shows:
+# secrets, the state of a change waiting to be notified, when someone last saw
+# or closed something, who was invited and when a claim was settled, files
+# stored under a generated name, the demo's bookkeeping, and a suspension.
 APP_ONLY_COLUMNS = (
     "created_at",
     "updated_at",
@@ -186,6 +193,8 @@ APP_ONLY_COLUMNS = (
     "logo",
     "demo_fanfare_id",
     "demo_opened_at",
+    "suspended_at",
+    "suspension_reason",
 )
 # Set when the row is created, then shared in links that must keep working.
 FIXED_AFTER_CREATION = ("slug",)
@@ -427,10 +436,11 @@ class UserAdmin(BackofficeView, model=User):
         User.phone,
         User.can_create_bands,
         User.can_bulk_invite,
+        User.suspended_at,
         User.created_at,
     ]
     column_searchable_list = [User.name, User.email, User.phone]
-    column_sortable_list = [User.id, User.name, User.created_at]
+    column_sortable_list = [User.id, User.name, User.suspended_at, User.created_at]
     column_default_sort = [(User.created_at, True)]
     form_excluded_columns = [User.musicians, User.push_subscriptions]
     form_widget_args = {"email": {"type": "email"}, "phone": {"type": "tel"}}
@@ -486,6 +496,56 @@ class UserAdmin(BackofficeView, model=User):
     def count_query(self, request: Request) -> Select[Any]:
         """How many accounts of real people there are."""
         return super().count_query(request).where(col(User.demo_fanfare_id).is_(None))
+
+    @action(
+        name="remove-avatar",
+        label=lazy_gettext("Remove the photo"),
+        confirmation_message=lazy_gettext(
+            "Remove this account's photo? The file is deleted."
+        ),
+        add_in_list=False,
+        method="POST",
+    )
+    async def remove_avatar_action(self, request: Request) -> Response:
+        """Remove the account's photo."""
+        async with self.session_maker() as session:
+            user = await session.get_one(User, UUID(request.query_params["pks"]))
+            await remove_avatar(session, user)
+
+        return _back_to_details(request, self.identity)
+
+    @action(name="suspend", label=lazy_gettext("Suspend"), add_in_list=False)
+    async def suspend_action(self, request: Request) -> Response:
+        """Open the form that asks for the reason."""
+        url = request.url_for("admin:view-suspend-account")
+        return RedirectResponse(
+            url.include_query_params(pk=request.query_params["pks"]), status_code=303
+        )
+
+    @action(
+        name="lift-suspension",
+        label=lazy_gettext("Lift the suspension"),
+        confirmation_message=lazy_gettext(
+            "Lift the suspension? The person can sign in again."
+        ),
+        add_in_list=False,
+        method="POST",
+    )
+    async def lift_suspension_action(self, request: Request) -> Response:
+        """Let the account sign in again."""
+        async with self.session_maker() as session:
+            user = await session.get_one(User, UUID(request.query_params["pks"]))
+            await lift_suspension(session, user)
+
+        return _back_to_details(request, self.identity)
+
+
+def _back_to_details(request: Request, identity: str) -> Response:
+    """Back to the page of the row an action was run on."""
+    url = request.url_for(
+        "admin:details", identity=identity, pk=request.query_params["pks"]
+    )
+    return RedirectResponse(url, status_code=303)
 
 
 def _real_bands() -> SelectOfScalar[Fanfare]:
@@ -566,6 +626,23 @@ class FanfareAdmin(BackofficeView, model=Fanfare):
             fanfare = await session.get_one(Fanfare, UUID(pk))
             await end_for_band_deletion(session, fanfare, datetime.now(UTC))
             await purge_fanfare(session, fanfare)
+
+    @action(
+        name="remove-logo",
+        label=lazy_gettext("Remove the logo"),
+        confirmation_message=lazy_gettext(
+            "Remove this band's logo? The file is deleted."
+        ),
+        add_in_list=False,
+        method="POST",
+    )
+    async def remove_logo_action(self, request: Request) -> Response:
+        """Remove the band's logo."""
+        async with self.session_maker() as session:
+            fanfare = await session.get_one(Fanfare, UUID(request.query_params["pks"]))
+            await remove_logo(session, fanfare)
+
+        return _back_to_details(request, self.identity)
 
 
 class MusicianAdmin(BackofficeView, model=Musician):
@@ -1458,6 +1535,60 @@ async def _consume_form_token(redis: Redis, token: object) -> None:
         raise FormError(gettext("This form was already sent. Nothing was done again."))
 
 
+class SuspendAccountView(BaseView):
+    """Suspend an account, with the reason. Reached from the account's page."""
+
+    name = lazy_gettext("Suspend an account")
+    category = lazy_gettext("Accounts")
+
+    def is_visible(self, _request: Request) -> bool:
+        """Left out of the menu: the form needs an account."""
+        return False
+
+    @expose("/suspend-account", methods=["GET", "POST"], identity="suspend-account")
+    async def suspend_account(self, request: Request) -> Response:
+        """Show the form; on submit, suspend the account and go back to it."""
+        async with async_session() as session:
+            user = await _account(session, request.query_params.get("pk"))
+            if user is None:
+                return Response(status_code=404)
+
+            context: dict[str, Any] = {
+                "title": self.name,
+                "user": user,
+                "impact": await suspension_impact(session, user),
+                "error": None,
+                "reason": "",
+            }
+            if request.method == "POST":
+                form = await request.form()
+                context["reason"] = str(form.get("reason", "")).strip()
+                try:
+                    if not context["reason"]:
+                        raise FormError(gettext("Write the reason."))
+
+                    redis = await get_redis(request)
+                    await _consume_form_token(redis, form.get("token"))
+                    await suspend_account(session, redis, user, context["reason"])
+                    url = request.url_for("admin:details", identity="user", pk=user.id)
+                    return RedirectResponse(url, status_code=303)
+                except FormError as exc:
+                    context["error"] = _error_text(exc)
+
+        context["token"] = secrets.token_urlsafe(16)
+        return await self.templates.TemplateResponse(
+            request, "suspend_account.html", context
+        )
+
+
+async def _account(session: AsyncSession, value: object) -> User | None:
+    """The account a page is about, if the id is one."""
+    try:
+        return await session.get(User, UUID(str(value)))
+    except ValueError:
+        return None
+
+
 async def _chosen_band(session: AsyncSession, value: object) -> Fanfare:
     """The band picked in the form, or a FormError when there is none."""
     try:
@@ -1998,6 +2129,7 @@ def setup_admin(app: FastAPI, engine: AsyncEngine) -> Admin:
     admin.add_view(TermsAcceptanceAdmin)
     admin.add_base_view(PricesView)
     admin.add_view(UserAdmin)
+    admin.add_base_view(SuspendAccountView)
     admin.add_view(OTPCodeAdmin)
     admin.add_base_view(AdoptionView)
     admin.add_base_view(MailsView)

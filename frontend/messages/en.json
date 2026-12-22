@@ -1350,6 +1350,7 @@
     "apiError_otpSendFailed": "The code could not be sent. Try again later.",
     "apiError_tooManyAttempts": "Too many attempts. Request a new code.",
     "apiError_invalidCode": "Invalid or expired code",
+    "apiError_accountSuspended": "This account is suspended. To find out why, write to {email}.",
     "apiError_identityAlreadyOwned": "This address or number is already used by another account.",
     "apiError_lastIdentity": "You cannot remove your only way to log in.",
     "apiError_tooManyExports": "Too many exports today. Try again tomorrow.",

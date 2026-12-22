@@ -1350,6 +1350,7 @@
     "apiError_otpSendFailed": "De code kon niet worden verstuurd. Probeer het later opnieuw.",
     "apiError_tooManyAttempts": "Te veel pogingen. Vraag een nieuwe code aan.",
     "apiError_invalidCode": "Ongeldige of verlopen code",
+    "apiError_accountSuspended": "Dit account is geschorst. Schrijf naar {email} om te weten waarom.",
     "apiError_identityAlreadyOwned": "Dit adres of nummer wordt al door een ander account gebruikt.",
     "apiError_lastIdentity": "Je kunt je enige manier om in te loggen niet verwijderen.",
     "apiError_tooManyExports": "Te veel exports vandaag. Probeer het morgen opnieuw.",

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-21 14:55+0100\n"
+"POT-Creation-Date: 2026-12-22 18:26+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -302,6 +302,9 @@ msgid "Attendance answers"
 msgstr ""
 
 msgid "Attendances"
+msgstr ""
+
+msgid "Back to the account"
 msgstr ""
 
 msgid "Band"
@@ -664,6 +667,12 @@ msgstr ""
 msgid "Let them create bands"
 msgstr ""
 
+msgid "Lift the suspension"
+msgstr ""
+
+msgid "Lift the suspension? The person can sign in again."
+msgstr ""
+
 msgid "Line-up change"
 msgstr ""
 
@@ -916,6 +925,10 @@ msgstr ""
 msgid "Only a price waiting for its announcement can be announced."
 msgstr ""
 
+#, python-format
+msgid "Only board member of: %(bands)s. Nobody else can manage these bands."
+msgstr ""
+
 msgid "Opened"
 msgstr ""
 
@@ -944,6 +957,10 @@ msgid "Payments"
 msgstr ""
 
 msgid "Payments with no answer from Mollie"
+msgstr ""
+
+#, python-format
+msgid "Pays the subscription of: %(bands)s. The payments go on."
 msgstr ""
 
 msgid "Period"
@@ -1034,6 +1051,9 @@ msgstr ""
 msgid "Real bands and accounts only"
 msgstr ""
 
+msgid "Reason"
+msgstr ""
+
 msgid "Recipients"
 msgstr ""
 
@@ -1041,6 +1061,18 @@ msgid "Refused"
 msgstr ""
 
 msgid "Remove"
+msgstr ""
+
+msgid "Remove the logo"
+msgstr ""
+
+msgid "Remove the photo"
+msgstr ""
+
+msgid "Remove this account's photo? The file is deleted."
+msgstr ""
+
+msgid "Remove this band's logo? The file is deleted."
 msgstr ""
 
 msgid "Repertoire"
@@ -1159,6 +1191,19 @@ msgstr ""
 msgid "Subscriptions with a failed payment"
 msgstr ""
 
+msgid "Suspend"
+msgstr ""
+
+#, python-format
+msgid "Suspend %(account)s"
+msgstr ""
+
+msgid "Suspend an account"
+msgstr ""
+
+msgid "Suspend the account"
+msgstr ""
+
 msgid "Take back"
 msgstr ""
 
@@ -1204,10 +1249,16 @@ msgstr ""
 msgid "The months come after the cover the band already has. A read-only band gets them from now on."
 msgstr ""
 
+msgid "The person is signed out on every device and can no longer sign in. Their devices stop getting notifications and their calendar feeds stop working. They stay a member of their bands, and what they wrote stays."
+msgstr ""
+
 msgid "The price"
 msgstr ""
 
 msgid "The price must be above 0."
+msgstr ""
+
+msgid "The reason is kept. It is not sent to the person yet: write to them yourself."
 msgstr ""
 
 msgid "The values in this mail are made up."
@@ -1221,6 +1272,10 @@ msgid "Their “Get started” card, in the first %(num)d day"
 msgid_plural "Their “Get started” card, in the first %(num)d days"
 msgstr[0] ""
 msgstr[1] ""
+
+#, python-format
+msgid "This account is suspended since %(day)s."
+msgstr ""
 
 msgid "This band already has cover with no end."
 msgstr ""
@@ -1299,6 +1354,9 @@ msgid "Why (only shown here)"
 msgstr ""
 
 msgid "With something new in their feed"
+msgstr ""
+
+msgid "Write the reason."
 msgstr ""
 
 msgid "Yearly"

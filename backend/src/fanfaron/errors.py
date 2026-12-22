@@ -37,6 +37,7 @@ class ErrorCode(StrEnum):
     OTP_SEND_FAILED = "otp_send_failed"
     TOO_MANY_ATTEMPTS = "too_many_attempts"
     INVALID_CODE = "invalid_code"
+    ACCOUNT_SUSPENDED = "account_suspended"
     IDENTITY_ALREADY_OWNED = "identity_already_owned"
     LAST_IDENTITY = "last_identity"
     TOO_MANY_EXPORTS = "too_many_exports"

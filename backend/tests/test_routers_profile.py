@@ -966,6 +966,41 @@ async def test_verify_identity_merge_conflict_409(
 
 
 @pytest.mark.asyncio
+async def test_verify_identity_refuses_to_absorb_a_suspended_account(
+    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """Adding the identity of a suspended account merges nothing: the account
+    stays suspended, and the app is told why."""
+    alice = UserFactory(email="alice@example.com", phone=None)
+    bob = UserFactory(
+        email="bob@example.com", phone=None, suspended_at=datetime.now(UTC)
+    )
+    async_session.add_all([alice, bob])
+    await async_session.commit()
+
+    otp = OTPCodeFactory(
+        identifier="bob@example.com",
+        code="123456",
+        purpose=OTPPurpose.IDENTITY,
+        expires_at=datetime.now(UTC) + timedelta(minutes=5),
+    )
+    async_session.add(otp)
+    await async_session.commit()
+
+    await _auth_client(test_client, fake_redis, alice.id)
+
+    response = await test_client.post(
+        "/api/auth/profile/identity/verify",
+        json={"identifier": "bob@example.com", "code": "123456"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "account_suspended"
+    await async_session.refresh(bob)
+    assert bob.suspended_at is not None
+
+
+@pytest.mark.asyncio
 async def test_verify_identity_merge_force(
     test_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
