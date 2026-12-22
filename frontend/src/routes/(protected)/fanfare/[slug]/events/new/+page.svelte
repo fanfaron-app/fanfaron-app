@@ -26,7 +26,7 @@ import { uploadForm, writeJson } from '#lib/mutations/write.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
-import { followUp } from '#lib/query.ts';
+import { family, followUp } from '#lib/query.ts';
 import { toaster } from '#lib/toast.ts';
 import { totalSize } from '#lib/upload.ts';
 import { UploadTracker } from '#lib/upload-progress.svelte.ts';
@@ -164,7 +164,12 @@ const createEvent = createMutation(() => ({
             body,
         ),
     meta: {
-        invalidates: [['events'], ['event'], ['eventGroups'], ['eventGroup']],
+        invalidates: [
+            family('events'),
+            family('event'),
+            family('eventGroups'),
+            family('eventGroup'),
+        ],
     },
     onSuccess: async (created) => {
         if (files.length > 0) await uploadFiles(created.id);

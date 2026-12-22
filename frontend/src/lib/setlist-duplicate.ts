@@ -7,7 +7,7 @@ import { writeErrorMessage } from '#lib/errors.ts';
 import { writeJson } from '#lib/mutations/write.ts';
 import { setlistHref } from '#lib/nav.ts';
 import * as m from '#lib/paraglide/messages.js';
-import { queryClient } from '#lib/query.ts';
+import { family, queryClient } from '#lib/query.ts';
 import { toaster } from '#lib/toast.ts';
 import { goto } from '$app/navigation';
 
@@ -41,7 +41,7 @@ const duplicate = new MutationObserver(queryClient, {
             `/api/fanfare/${slug}/setlists/${setlistId}/duplicate`,
             { name: copyName(name) },
         ),
-    meta: { invalidates: [['setlists'], ['setlist']] },
+    meta: { invalidates: [family('setlists'), family('setlist')] },
 });
 
 /** Copy a setlist, then open the copy's edit page. The caller keeps a second

@@ -8,6 +8,7 @@ import { setlistLength, tunesLine } from '#lib/duration.ts';
 import { findListItem } from '#lib/list-query.ts';
 import { ALL_SCOPE } from '#lib/nav.ts';
 import type { SetlistSummary, SetlistTunes } from '#lib/queries/setlists.ts';
+import { family } from '#lib/query.ts';
 import { page } from '$app/state';
 import SetlistDetail from './SetlistDetail.svelte';
 import SetlistDetailSkeleton from './SetlistDetailSkeleton.svelte';
@@ -37,7 +38,7 @@ const query = createDetailQuery<SetlistTunes>(
 
 // What the list of setlists knew, shown while the tunes load.
 const seed = $derived(
-    findListItem<SetlistSummary>(['setlists'], data.setlistId),
+    findListItem<SetlistSummary>(family('setlists'), data.setlistId),
 );
 </script>
 

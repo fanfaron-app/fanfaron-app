@@ -46,8 +46,10 @@ import {
 import { musiciansOptions } from '#lib/queries/musicians.ts';
 import {
     apiQuery,
+    family,
     followUp,
     invalidateSection,
+    qk,
     queryClient,
     serverData,
     serverDataFailed,
@@ -204,7 +206,7 @@ let choosingEvents = $state(false);
 const candidatesQuery = createQuery(() => ({
     // Apart from the group's key: adding an event refreshes the group, and
     // must not refetch this list under the open sheet.
-    queryKey: ['eventGroupCandidates', slug, groupId] as const,
+    queryKey: qk.eventGroupCandidates(slug, groupId),
     queryFn: () => apiQuery<EventGroupCandidate[]>(`${apiPath}/candidates`),
     enabled: choosingEvents,
     staleTime: 0,
@@ -305,9 +307,9 @@ const choiceGroups = $derived.by(() => {
 /** Read the group and the lists again after its events changed. Resolves
  *  once the group is read again, which ticks the event in the sheet. */
 function eventsChanged(): Promise<void> {
-    void queryClient.invalidateQueries({ queryKey: ['eventGroups'] });
+    void queryClient.invalidateQueries({ queryKey: family('eventGroups') });
     invalidateSection('events', 'event');
-    return queryClient.invalidateQueries({ queryKey: ['eventGroup'] });
+    return queryClient.invalidateQueries({ queryKey: family('eventGroup') });
 }
 
 /** The key of the writes that add an event to the group or take it out. */

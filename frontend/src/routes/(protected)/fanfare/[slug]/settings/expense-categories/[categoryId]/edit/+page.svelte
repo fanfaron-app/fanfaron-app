@@ -12,7 +12,7 @@ import { rejectWrite, writeErrorMessage } from '#lib/errors.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { expenseCategoriesOptions } from '#lib/queries/expense-categories.ts';
-import { qk, serverData, serverDataFailed } from '#lib/query.ts';
+import { family, qk, serverData, serverDataFailed } from '#lib/query.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
@@ -61,8 +61,8 @@ $effect(() => {
 // Every claim reads as its category, so the claims lists change with it.
 const writeInvalidates = $derived([
     qk.expenseCategories(slug),
-    ['expenses'],
-    ['expense'],
+    family('expenses'),
+    family('expense'),
 ]);
 
 // A 404 means another board member deleted the category meanwhile: both writes

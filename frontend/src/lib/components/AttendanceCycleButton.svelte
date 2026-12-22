@@ -11,6 +11,7 @@ import {
 } from '#lib/mutations/attendance.ts';
 import { writeGuard } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { family } from '#lib/query.ts';
 
 interface Props {
     currentStatus: string | null;
@@ -112,7 +113,7 @@ const setStatus = createMutation(() => ({
           )),
     // Keep an open event detail (and its Musicians count) in sync with the
     // optimistic list change. Targeted so the event list never tears down.
-    meta: { invalidates: [['event']] },
+    meta: { invalidates: [family('event')] },
 }));
 
 function cycle(e: MouseEvent) {

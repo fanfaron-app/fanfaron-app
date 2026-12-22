@@ -40,7 +40,12 @@ import {
     serializeArrangers,
 } from '#lib/pieces.ts';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
-import { followUp, invalidateSection, queryClient } from '#lib/query.ts';
+import {
+    family,
+    followUp,
+    invalidateSection,
+    queryClient,
+} from '#lib/query.ts';
 import { foldText } from '#lib/search.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { offline } from '#lib/stores/network.ts';
@@ -559,7 +564,7 @@ function prepare(include: (field: string) => boolean): SaveBatch | null {
             if (['title', 'composer', 'duration'].some((f) => ready.has(f)))
                 invalidateSection('setlists', 'setlist');
             if (ready.has('duration'))
-                queryClient.invalidateQueries({ queryKey: ['event'] });
+                queryClient.invalidateQueries({ queryKey: family('event') });
             savedSomething = true;
             return null;
         },
@@ -788,7 +793,7 @@ const headerActions: HeaderAction[] = [
 const deleteMutation = createMutation(() => ({
     mutationFn: () =>
         writeDelete(`/api/fanfare/${page.params.slug}/pieces/${pieceId}`),
-    meta: { invalidates: [['pieces'], ['piece']] },
+    meta: { invalidates: [family('pieces'), family('piece')] },
     onSuccess: () => {
         // Also signals the offline keep-all library to reconcile.
         bumpPieces();

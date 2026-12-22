@@ -24,7 +24,7 @@ import { imminentOptions } from '#lib/queries/imminent.ts';
 import { matrixOptions, matrixShownFilters } from '#lib/queries/matrix.ts';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
 import { setlistsOptions } from '#lib/queries/setlists.ts';
-import { queryClient } from '#lib/query.ts';
+import { family, queryClient } from '#lib/query.ts';
 import { auth, type Fanfare } from '#lib/stores/auth.ts';
 
 // Each tab starts loading its list from its load function, which runs beside
@@ -153,7 +153,7 @@ export async function prefetchAgenda(
 ): Promise<void> {
     const opened = queryClient
         .getQueryCache()
-        .findAll({ queryKey: ['events', scope] })
+        .findAll({ queryKey: [...family('events'), scope] })
         .some((query) => {
             const filters = query.queryKey[2] as { filter?: string } | null;
             return (

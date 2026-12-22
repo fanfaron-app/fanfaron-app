@@ -5,7 +5,7 @@ import { writeErrorMessage } from '#lib/errors.ts';
 import { writeJson } from '#lib/mutations/write.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
-import { followUp } from '#lib/query.ts';
+import { family, followUp } from '#lib/query.ts';
 import { goto } from '$app/navigation';
 
 const { data } = $props();
@@ -19,7 +19,7 @@ const createSetlist = createMutation(() => ({
         writeJson<{ id: string }>('POST', `/api/fanfare/${slug}/setlists`, {
             name: setlistName,
         }),
-    meta: { invalidates: [['setlists']] },
+    meta: { invalidates: [family('setlists')] },
     onSuccess: (created) =>
         followUp(goto(`/fanfare/${slug}/partitions/setlists/${created.id}`)),
     onError: (err: Error) => {

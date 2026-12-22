@@ -21,7 +21,7 @@ import {
 } from '#lib/mutations/write.ts';
 import { blockedOffline, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
-import { qk } from '#lib/query.ts';
+import { family, qk } from '#lib/query.ts';
 import { auth } from '#lib/stores/auth.ts';
 import { UploadTracker } from '#lib/upload-progress.svelte.ts';
 import { refreshAll } from '$app/navigation';
@@ -126,7 +126,7 @@ const logoMutation = createMutation(() => ({
             form ?? new FormData(),
             logoUpload,
         ),
-    meta: { invalidates: [['fanfare']] },
+    meta: { invalidates: [family('fanfare')] },
     onSuccess: (result, { bandSlug }) => {
         auth.check(true);
         if (bandSlug !== slug) return;
@@ -142,7 +142,7 @@ const logoMutation = createMutation(() => ({
 const removeLogoMutation = createMutation(() => ({
     mutationFn: ({ bandSlug }: LogoChange) =>
         writeDelete(`/api/fanfare/${bandSlug}/logo`),
-    meta: { invalidates: [['fanfare']] },
+    meta: { invalidates: [family('fanfare')] },
     onSuccess: (_answer, { bandSlug }) => {
         auth.check(true);
         if (bandSlug !== slug) return;

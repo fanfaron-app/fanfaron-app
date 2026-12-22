@@ -6,6 +6,7 @@ import {
     writeDelete,
     writeJson,
 } from '#lib/mutations/write.ts';
+import { family } from '#lib/query.ts';
 import { badges } from '#lib/stores/badges.ts';
 import type { UploadTracker } from '#lib/upload-progress.svelte.ts';
 
@@ -22,7 +23,11 @@ export interface CreatedExpense {
     id: string;
 }
 
-const CLAIMS: readonly QueryKey[] = [['expenses'], ['expense'], ['activity']];
+const CLAIMS: readonly QueryKey[] = [
+    family('expenses'),
+    family('expense'),
+    family('activity'),
+];
 
 /**
  * What every write on claims shares: the lists and details change, and so

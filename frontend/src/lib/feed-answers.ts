@@ -1,7 +1,7 @@
 import type { InfiniteData } from '@tanstack/svelte-query';
 import type { InfinitePage } from '#lib/components/InfiniteList.svelte';
 import { IMMINENT_FILTER, type ImminentEvent } from '#lib/imminent.ts';
-import { queryClient } from '#lib/query.ts';
+import { family, queryClient } from '#lib/query.ts';
 
 /** The part of a feed entry an answer changes. */
 interface FeedEntry {
@@ -30,7 +30,7 @@ export function showAnswer(eventId: string, status: string | null): void {
             ),
     );
     queryClient.setQueriesData<InfiniteData<InfinitePage<FeedEntry>>>(
-        { queryKey: ['activity'] },
+        { queryKey: family('activity') },
         (old) =>
             old && {
                 ...old,
@@ -69,7 +69,7 @@ export function showAnswerInEventLists(
                 conflicts?: { event_id: string; my_status: string | null }[];
             }[];
         }[];
-    }>({ queryKey: ['events'] }, (old) => {
+    }>({ queryKey: family('events') }, (old) => {
         // ['events'] also matches the list page's non-paginated empty probe,
         // whose payload has no pages. Reaching for them there throws inside
         // onMutate, which cancels the mutation before it ever hits the network.
@@ -105,7 +105,7 @@ export function showAnswerInEventLists(
     // A group's page lists my answers too: it reads them again when it next
     // shows. Not at once: the group's page patches its own copy first.
     void queryClient.invalidateQueries({
-        queryKey: ['eventGroup'],
+        queryKey: family('eventGroup'),
         refetchType: 'none',
     });
 }
@@ -130,22 +130,26 @@ export function showAnswerInTables(
     musicianId: string | null,
     status: string | null,
 ): void {
-    queryClient.setQueriesData<AnswerPages>({ queryKey: ['matrix'] }, (old) => {
-        if (!old?.pages.some((p) => p.events.some((e) => e.id === eventId)))
-            return old;
-        return {
-            ...old,
-            pages: old.pages.map((table) => {
-                if (!table.events.some((e) => e.id === eventId)) return table;
-                const key = `${eventId}:${musicianId ?? table.current_musician_id}`;
-                const attendances = { ...table.attendances };
-                if (status && status !== 'NOT_ANSWERED')
-                    attendances[key] = status;
-                else delete attendances[key];
-                return { ...table, attendances };
-            }),
-        };
-    });
+    queryClient.setQueriesData<AnswerPages>(
+        { queryKey: family('matrix') },
+        (old) => {
+            if (!old?.pages.some((p) => p.events.some((e) => e.id === eventId)))
+                return old;
+            return {
+                ...old,
+                pages: old.pages.map((table) => {
+                    if (!table.events.some((e) => e.id === eventId))
+                        return table;
+                    const key = `${eventId}:${musicianId ?? table.current_musician_id}`;
+                    const attendances = { ...table.attendances };
+                    if (status && status !== 'NOT_ANSWERED')
+                        attendances[key] = status;
+                    else delete attendances[key];
+                    return { ...table, attendances };
+                }),
+            };
+        },
+    );
 }
 
 /** A musician's answer to an event, from the cached attendance table that
@@ -156,7 +160,7 @@ export function answerInTables(eventId: string, musicianId: string): string {
         table.events.some((e) => e.id === eventId);
     const tables = queryClient
         .getQueryCache()
-        .findAll({ queryKey: ['matrix'] })
+        .findAll({ queryKey: family('matrix') })
         .filter((query) =>
             (query.state.data as AnswerPages | undefined)?.pages.some(holds),
         )

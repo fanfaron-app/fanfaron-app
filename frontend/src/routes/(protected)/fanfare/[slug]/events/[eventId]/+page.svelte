@@ -6,6 +6,7 @@ import PageHeader from '#lib/components/PageHeader.svelte';
 import { createDetailQuery } from '#lib/detail-query.svelte.ts';
 import { eventLabel, eventTypeLabel } from '#lib/eventTypes.ts';
 import { findListItem } from '#lib/list-query.ts';
+import { family } from '#lib/query.ts';
 import { page } from '$app/state';
 import EventDetail from './EventDetail.svelte';
 import EventDetailSkeleton from './EventDetailSkeleton.svelte';
@@ -63,7 +64,7 @@ const query = createDetailQuery<EventResponse>(
 
 // What the agenda row knew, shown while the rest loads. Read when the page
 // opens on an event: the row does not change while it loads.
-const seed = $derived(findListItem<EventRow>(['events'], data.eventId));
+const seed = $derived(findListItem<EventRow>(family('events'), data.eventId));
 
 /** The props of the event page, from the API's answer. */
 function detailData(detail: EventResponse): DetailData {

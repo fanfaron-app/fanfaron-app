@@ -9,7 +9,7 @@ import { ALL_SCOPE } from '#lib/nav.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { type PieceDetailResponse, pieceDetailData } from '#lib/pieces.ts';
 import type { SetlistTunes } from '#lib/queries/setlists.ts';
-import { qk, queryClient } from '#lib/query.ts';
+import { family, qk, queryClient } from '#lib/query.ts';
 import { page } from '$app/state';
 import PieceDetail from './PieceDetail.svelte';
 import PieceDetailSkeleton from './PieceDetailSkeleton.svelte';
@@ -90,7 +90,7 @@ const seed = $derived.by(() => {
             };
         }
     }
-    const row = findListItem<PieceRow>(['pieces'], data.pieceId);
+    const row = findListItem<PieceRow>(family('pieces'), data.pieceId);
     if (!row) return undefined;
     return {
         title: row.title,

@@ -7,6 +7,7 @@ import PageHeader from '#lib/components/PageHeader.svelte';
 import { createDetailQuery } from '#lib/detail-query.svelte.ts';
 import { claimEventLabel, expenseTitle } from '#lib/expenses.ts';
 import { findListItem } from '#lib/list-query.ts';
+import { family } from '#lib/query.ts';
 import { page } from '$app/state';
 import ExpenseDetail, { claimBackHref } from './ExpenseDetail.svelte';
 import ExpenseDetailSkeleton from './ExpenseDetailSkeleton.svelte';
@@ -32,7 +33,9 @@ let { data, preview = false, committed = false, backHref }: Props = $props();
 
 // What the list row knew, shown while the rest loads: a member's list, or
 // the musician's or the event's claims the board opened it from.
-const seed = $derived(findListItem<ExpenseItem>(['expenses'], data.expenseId));
+const seed = $derived(
+    findListItem<ExpenseItem>(family('expenses'), data.expenseId),
+);
 
 const back = $derived(
     backHref ??

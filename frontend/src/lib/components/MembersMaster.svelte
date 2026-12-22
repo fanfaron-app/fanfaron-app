@@ -21,6 +21,7 @@ import {
     expiredInvitationsOptions,
     musiciansOptions,
 } from '#lib/queries/musicians.ts';
+import { family } from '#lib/query.ts';
 import { coarsePointer } from '#lib/stores/device.ts';
 import { morphToDetail } from '#lib/view-transition.ts';
 
@@ -75,7 +76,7 @@ const reinviteMutation = createMutation(() => ({
             identifier: mu.user_name,
             role: mu.role === 'BOARD' ? 'BOARD' : 'MEMBER',
         }),
-    meta: { invalidates: [['musicians']] },
+    meta: { invalidates: [family('musicians')] },
     onError: (err: Error) => {
         reinviteError = writeErrorMessage(err, m.musicians_failedToInvite);
     },

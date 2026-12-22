@@ -507,13 +507,16 @@ export async function followUp(task: Promise<unknown>): Promise<void> {
  * prev/next neighbour ids, so creating or deleting an item changes the *other*
  * items' details too — and a load served from a stale entry would navigate to
  * the wrong neighbour. Pass the two key prefixes, e.g. ('pieces', 'piece'). */
-export function invalidateSection(listKey: string, detailKey: string): void {
-    queryClient.invalidateQueries({ queryKey: [listKey] });
-    queryClient.invalidateQueries({ queryKey: [detailKey] });
+export function invalidateSection(
+    listKey: QueryFamily,
+    detailKey: QueryFamily,
+): void {
+    queryClient.invalidateQueries({ queryKey: family(listKey) });
+    queryClient.invalidateQueries({ queryKey: family(detailKey) });
 }
 
 // Query-key factory. Invalidation works by prefix: invalidateQueries({queryKey:
-// ['events']}) covers every filter/scope variant. `scope` is the effective band
+// family('events')}) covers every filter/scope variant. `scope` is the effective band
 // slug for detail keys, or 'all' for the aggregated list endpoints.
 export const qk = {
     config: () => ['config'] as const,
@@ -536,6 +539,13 @@ export const qk = {
     // from 'events': the answers patch the event lists by that prefix.
     eventGroups: (slug: string) => ['eventGroups', slug] as const,
     eventGroup: (slug: string, id: string) => ['eventGroup', slug, id] as const,
+    // The events a group's edit page offers to add to it.
+    eventGroupCandidates: (slug: string, id: string) =>
+        ['eventGroupCandidates', slug, id] as const,
+    // What a "#" in a text offers to cite: pieces that match, and events.
+    citePieces: (slug: string, term: string) =>
+        ['cite', slug, 'pieces', term] as const,
+    citeEvents: (slug: string) => ['cite', slug, 'events'] as const,
     // The attendance table. Not under 'events': a tap in a cell refreshes the
     // event lists, and must not reload the table it is changing.
     matrix: (slug: string, filters: unknown) =>
@@ -583,3 +593,12 @@ export const qk = {
     // The prices on the pricing page, the same for every band.
     prices: () => ['prices'] as const,
 };
+
+/** The first part of a key that qk makes. */
+export type QueryFamily = ReturnType<(typeof qk)[keyof typeof qk]>[0];
+
+/** The key that matches every query of a family, whatever its band or
+ *  filters. */
+export function family(name: QueryFamily): readonly [QueryFamily] {
+    return [name];
+}

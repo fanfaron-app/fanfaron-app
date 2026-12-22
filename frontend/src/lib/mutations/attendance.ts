@@ -9,7 +9,12 @@ import {
 import { writeErrorMessage } from '#lib/errors.ts';
 import { writeJson } from '#lib/mutations/write.ts';
 import * as m from '#lib/paraglide/messages.js';
-import { idempotentRetry, queryClient, retryQuery } from '#lib/query.ts';
+import {
+    family,
+    idempotentRetry,
+    queryClient,
+    retryQuery,
+} from '#lib/query.ts';
 import { badges } from '#lib/stores/badges.ts';
 import { toaster } from '#lib/toast.ts';
 
@@ -45,9 +50,9 @@ export function attendanceOptions(slug: string, eventId: string) {
 function answeredLists() {
     const cache = queryClient.getQueryCache();
     return [
-        ...cache.findAll({ queryKey: ['events'] }),
-        ...cache.findAll({ queryKey: ['activity'] }),
-        ...cache.findAll({ queryKey: ['matrix'] }),
+        ...cache.findAll({ queryKey: family('events') }),
+        ...cache.findAll({ queryKey: family('activity') }),
+        ...cache.findAll({ queryKey: family('matrix') }),
     ];
 }
 

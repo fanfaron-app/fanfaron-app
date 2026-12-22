@@ -15,7 +15,7 @@ import { writeJson } from '#lib/mutations/write.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { formatIdentifier } from '#lib/phone.ts';
-import { followUp } from '#lib/query.ts';
+import { family, followUp } from '#lib/query.ts';
 import { currentUser, userFanfares } from '#lib/stores/auth.ts';
 import { configState } from '#lib/stores/config.svelte.ts';
 import { coarsePointer } from '#lib/stores/device.ts';
@@ -216,7 +216,7 @@ const inviteMutation = createMutation(() => ({
             `/api/fanfare/${bandSlug}/musicians/invite`,
             { identifier: invited, role: offered },
         ),
-    meta: { invalidates: [['musicians']] },
+    meta: { invalidates: [family('musicians')] },
     onSuccess: (answer, { bandSlug, invited }) => {
         if (bandSlug !== slug) return;
         if (!onboarding) {

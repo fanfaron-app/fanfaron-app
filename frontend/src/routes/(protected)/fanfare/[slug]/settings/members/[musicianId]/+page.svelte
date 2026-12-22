@@ -25,7 +25,7 @@ import * as m from '#lib/paraglide/messages.js';
 import { formatPhone } from '#lib/phone.ts';
 import type { InstrumentInfo, MusicianItem } from '#lib/queries/musicians.ts';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
-import { apiQuery, followUp, qk, queryClient } from '#lib/query.ts';
+import { apiQuery, family, followUp, qk, queryClient } from '#lib/query.ts';
 import { userFanfares } from '#lib/stores/auth.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { toaster } from '#lib/toast.ts';
@@ -232,7 +232,9 @@ const removeMutation = createMutation(() => ({
         writeDelete(`/api/fanfare/${slug}/musicians/${mid}`),
     // Removing a musician takes their answers to the events to come: the
     // event lists, details and the feed's upcoming events count them no more.
-    meta: { invalidates: [['events'], ['event'], ['activity']] },
+    meta: {
+        invalidates: [family('events'), family('event'), family('activity')],
+    },
     onSuccess: (_result, mid: string) => {
         drop(mid);
         if (id === mid) goto(listHref);

@@ -31,7 +31,7 @@ import * as m from '#lib/paraglide/messages.js';
 import { providePieceNeighbors } from '#lib/piece-neighbors.ts';
 import type { SetlistContext } from '#lib/pieces.ts';
 import { type SetlistSummary, setlistOptions } from '#lib/queries/setlists.ts';
-import { loadDetail } from '#lib/query.ts';
+import { family, loadDetail } from '#lib/query.ts';
 import { shareThing } from '#lib/share.ts';
 import { userFanfares } from '#lib/stores/auth.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
@@ -208,7 +208,7 @@ $effect(() => {
         return;
     }
     const active =
-        findListItem<{ id: string; is_active: boolean }>(['pieces'], id)
+        findListItem<{ id: string; is_active: boolean }>(family('pieces'), id)
             ?.is_active ?? shown.data?.is_active;
     if (active === undefined) return;
     archiveCheck = null;
@@ -233,7 +233,7 @@ const readingTunes = createQuery(() => ({
 }));
 const readingSeed = $derived(
     masterMode === 'reading'
-        ? findListItem<SetlistSummary>(['setlists'], readingSetlistId)
+        ? findListItem<SetlistSummary>(family('setlists'), readingSetlistId)
         : undefined,
 );
 const readingContext = $derived(

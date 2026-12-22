@@ -22,7 +22,7 @@ import {
     serializeArrangers,
 } from '#lib/pieces.ts';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
-import { followUp } from '#lib/query.ts';
+import { family, followUp } from '#lib/query.ts';
 import { bumpPieces } from '#lib/stores/piecesVersion.ts';
 import { totalSize } from '#lib/upload.ts';
 import { UploadTracker } from '#lib/upload-progress.svelte.ts';
@@ -141,7 +141,7 @@ const createPiece = createMutation(() => ({
             form,
             upload,
         ),
-    meta: { invalidates: [['pieces'], ['piece']] },
+    meta: { invalidates: [family('pieces'), family('piece')] },
     onSuccess: async (created) => {
         // Also signals the offline keep-all library to reconcile.
         bumpPieces();

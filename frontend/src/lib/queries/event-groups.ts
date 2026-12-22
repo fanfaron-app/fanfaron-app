@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/svelte-query';
 import type { Attachment } from '#lib/attachments.ts';
 import type { GroupRef } from '#lib/event-groups.ts';
-import { apiQuery, qk, queryClient } from '#lib/query.ts';
+import { apiQuery, family, qk, queryClient } from '#lib/query.ts';
 
 /** A group of events: a festival, a weekend, a tour. */
 export interface EventGroupSummary extends GroupRef {
@@ -93,6 +93,6 @@ export function eventGroupOptions(slug: string, id: string) {
 
 /** Read the groups again: an event joined one, left one, or a group changed. */
 export function refreshEventGroups(): void {
-    void queryClient.invalidateQueries({ queryKey: ['eventGroups'] });
-    void queryClient.invalidateQueries({ queryKey: ['eventGroup'] });
+    void queryClient.invalidateQueries({ queryKey: family('eventGroups') });
+    void queryClient.invalidateQueries({ queryKey: family('eventGroup') });
 }

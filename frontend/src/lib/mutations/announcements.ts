@@ -5,11 +5,12 @@ import {
     uploadForm,
     writeDelete,
 } from '#lib/mutations/write.ts';
+import { family } from '#lib/query.ts';
 import type { UploadTracker } from '#lib/upload-progress.svelte.ts';
 
 const ANNOUNCEMENTS: readonly QueryKey[] = [
-    ['announcements'],
-    ['announcement'],
+    family('announcements'),
+    family('announcement'),
 ];
 
 /** An announcement as its creation answers it. */

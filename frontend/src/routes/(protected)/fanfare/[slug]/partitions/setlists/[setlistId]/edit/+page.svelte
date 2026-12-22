@@ -21,7 +21,7 @@ import { ALL_SCOPE, setlistTuneHref } from '#lib/nav.ts';
 import { writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import type { SetlistItem, SetlistTunes } from '#lib/queries/setlists.ts';
-import { followUp, invalidateSection } from '#lib/query.ts';
+import { family, followUp, invalidateSection } from '#lib/query.ts';
 import { duplicateSetlist } from '#lib/setlist-duplicate.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { offline } from '#lib/stores/network.ts';
@@ -107,7 +107,9 @@ const orderMutation = createMutation(() => ({
             item_ids: order.map((i) => i.id),
         }),
     scope: { id: tunesScope },
-    meta: { invalidates: [['setlists'], ['setlist'], ['piece']] },
+    meta: {
+        invalidates: [family('setlists'), family('setlist'), family('piece')],
+    },
     onError: () => {
         toaster.error({ description: m.setlists_failedToReorderTunes() });
         void refresh();
@@ -136,7 +138,7 @@ const removeTuneMutation = createMutation(() => ({
     mutationFn: (itemId: string) =>
         writeDelete(`${setlistPath()}/items/${itemId}`),
     scope: { id: tunesScope },
-    meta: { invalidates: [['setlists'], ['setlist']] },
+    meta: { invalidates: [family('setlists'), family('setlist')] },
     onError: (err: Error) => {
         toaster.error({
             description: writeErrorMessage(err, m.setlists_failedToRemoveTune),
@@ -171,7 +173,7 @@ const addTuneMutation = createMutation(() => ({
             piece_id: pieceId,
         }),
     scope: { id: tunesScope },
-    meta: { invalidates: [['setlists'], ['setlist']] },
+    meta: { invalidates: [family('setlists'), family('setlist')] },
     onError: (err: Error) => {
         toaster.error({
             description: writeErrorMessage(err, m.setlists_failedToAddTune),
@@ -281,7 +283,9 @@ const headerActions: HeaderAction[] = $derived([
 // The tunes read from the setlist lose their place in it.
 const deleteMutation = createMutation(() => ({
     mutationFn: () => writeDelete(setlistPath()),
-    meta: { invalidates: [['setlists'], ['setlist'], ['piece']] },
+    meta: {
+        invalidates: [family('setlists'), family('setlist'), family('piece')],
+    },
     onSuccess: () => followUp(goto(listHref)),
     onError: () => {
         deleting = false;

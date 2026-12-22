@@ -6,6 +6,7 @@ import PageHeader from '#lib/components/PageHeader.svelte';
 import { createDetailQuery } from '#lib/detail-query.svelte.ts';
 import { findListItem } from '#lib/list-query.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { family } from '#lib/query.ts';
 import { page } from '$app/state';
 import AnnouncementDetail from './AnnouncementDetail.svelte';
 import AnnouncementDetailSkeleton from './AnnouncementDetailSkeleton.svelte';
@@ -51,7 +52,7 @@ const query = createDetailQuery<DetailData['announcement']>(
 
 // What the list row knew, shown while the rest loads.
 const seed = $derived(
-    findListItem<AnnouncementRow>(['announcements'], data.announcementId),
+    findListItem<AnnouncementRow>(family('announcements'), data.announcementId),
 );
 </script>
 

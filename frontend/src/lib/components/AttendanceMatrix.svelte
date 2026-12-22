@@ -52,7 +52,7 @@ import {
 } from '#lib/mutations/attendance.ts';
 import { writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
-import { queryClient } from '#lib/query.ts';
+import { queryClient, family } from '#lib/query.ts';
 import { offline } from '#lib/stores/network.ts';
 import { readOnlyBand } from '#lib/stores/readOnlyBand.ts';
 
@@ -305,7 +305,7 @@ function handleCellClick(eventId: string, musicianId: string) {
         ),
         // An open event counts the answers. The event lists show only mine,
         // which is already there.
-        meta: { invalidates: [['event']] },
+        meta: { invalidates: [family('event')] },
     };
     tapHaptic();
     if (mine) {

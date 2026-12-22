@@ -35,7 +35,7 @@ import { portal } from '#lib/portal.ts';
 import type { MusicianItem } from '#lib/queries/musicians.ts';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
 import { setlistsOptions } from '#lib/queries/setlists.ts';
-import { apiQuery } from '#lib/query.ts';
+import { apiQuery, qk } from '#lib/query.ts';
 import {
     type CitationKind,
     citationEdit,
@@ -190,7 +190,7 @@ const emojiStart = $derived(wantsEmojis ? (trigger?.start ?? null) : null);
 const emojiQuery = $derived(wantsEmojis ? (trigger?.query ?? null) : null);
 
 const pieces = createQuery(() => ({
-    queryKey: ['cite', band, 'pieces', term] as const,
+    queryKey: qk.citePieces(band ?? '', term),
     queryFn: () =>
         apiQuery<{ items: PieceRow[] }>(
             `/api/fanfare/${band}/pieces?limit=6${term ? `&search=${encodeURIComponent(term)}` : ''}`,
@@ -207,7 +207,7 @@ const setlists = createQuery(() => ({
 }));
 
 const events = createQuery(() => ({
-    queryKey: ['cite', band, 'events'] as const,
+    queryKey: qk.citeEvents(band ?? ''),
     queryFn: () =>
         apiQuery<{ items: EventRow[] }>(
             `/api/fanfare/${band}/events?filter=upcoming&limit=20`,

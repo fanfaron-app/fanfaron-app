@@ -10,6 +10,7 @@ import { formatDay } from '#lib/format.ts';
 import { findListItem } from '#lib/list-query.ts';
 import { ALL_SCOPE } from '#lib/nav.ts';
 import * as m from '#lib/paraglide/messages.js';
+import { family } from '#lib/query.ts';
 import { userFanfares } from '#lib/stores/auth.ts';
 import { page } from '$app/state';
 import EventClaims from './EventClaims.svelte';
@@ -74,7 +75,7 @@ const query = createDetailQuery<{ items: ExpenseItem[] }>(
 // What the directory row knew, shown while the claims load. Only its rows
 // count claims: the claims under the same prefix carry an event id too.
 const row = $derived(
-    findListItem<DirectoryRow>(['expenses'], data.eventId, (r) =>
+    findListItem<DirectoryRow>(family('expenses'), data.eventId, (r) =>
         'claim_count' in r ? (r.event_id ?? NO_EVENT) : undefined,
     ),
 );

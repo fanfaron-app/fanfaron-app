@@ -53,7 +53,13 @@ import * as m from '#lib/paraglide/messages.js';
 import { refreshEventGroups } from '#lib/queries/event-groups.ts';
 import { musiciansOptions } from '#lib/queries/musicians.ts';
 import { setlistsOptions } from '#lib/queries/setlists.ts';
-import { ApiError, apiQuery, followUp, invalidateSection } from '#lib/query.ts';
+import {
+    ApiError,
+    apiQuery,
+    family,
+    followUp,
+    invalidateSection,
+} from '#lib/query.ts';
 import { badges } from '#lib/stores/badges.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
 import { offline } from '#lib/stores/network.ts';
@@ -464,7 +470,7 @@ const setlistChangeMutation = createMutation(() => ({
               })
             : writeDelete(`${setlistsPath()}/${change.setlistId}`),
     scope: { id: setlistWritesScope },
-    meta: { invalidates: [['setlists'], ['event']] },
+    meta: { invalidates: [family('setlists'), family('event')] },
     onError: (err: Error, change) => {
         toaster.error({
             description: writeErrorMessage(
@@ -517,7 +523,7 @@ const setlistOrderMutation = createMutation(() => ({
             setlist_ids: order.map((sl) => sl.id),
         }),
     scope: { id: setlistWritesScope },
-    meta: { invalidates: [['event']] },
+    meta: { invalidates: [family('event')] },
     onError: () => {
         toaster.error({ description: m.setlists_failedToReorderSetlists() });
     },
@@ -572,7 +578,7 @@ function attachmentsPath(): string {
 const uploadMutation = createMutation(() => ({
     mutationFn: (form: FormData) =>
         uploadForm(attachmentsPath(), form, attachmentUpload),
-    meta: { invalidates: [['event']] },
+    meta: { invalidates: [family('event')] },
     onSuccess: () => followUp(reloadAttachments()),
     onError: (err: Error) => {
         toaster.error({
@@ -584,7 +590,7 @@ const uploadMutation = createMutation(() => ({
 const deleteAttachmentMutation = createMutation(() => ({
     mutationFn: (attachmentId: string) =>
         writeDelete(`${attachmentsPath()}/${attachmentId}`),
-    meta: { invalidates: [['event']] },
+    meta: { invalidates: [family('event')] },
     onSuccess: () => followUp(reloadAttachments()),
 }));
 
@@ -593,7 +599,7 @@ const attachmentOrderMutation = createMutation(() => ({
         writeJson('PATCH', attachmentsPath(), {
             attachment_ids: order.map((a) => a.id),
         }),
-    meta: { invalidates: [['event']] },
+    meta: { invalidates: [family('event')] },
     // As for the setlists, a refused order reloads the server's.
     onError: () => {
         toaster.error({ description: m.events_failedToReorderAttachments() });
@@ -681,12 +687,12 @@ const deleteMutation = createMutation(() => ({
     // its last event.
     meta: {
         invalidates: [
-            ['events'],
-            ['event'],
-            ['expenses'],
-            ['expense'],
-            ['eventGroups'],
-            ['eventGroup'],
+            family('events'),
+            family('event'),
+            family('expenses'),
+            family('expense'),
+            family('eventGroups'),
+            family('eventGroup'),
         ],
     },
     onSuccess: () => followUp(goto(`/fanfare/${page.params.slug}/events`)),

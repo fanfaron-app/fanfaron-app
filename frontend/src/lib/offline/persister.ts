@@ -12,6 +12,7 @@ import {
     type QueryState,
     replaceEqualDeep,
 } from '@tanstack/svelte-query';
+import type { QueryFamily } from '#lib/query.ts';
 import { getDb, parseKeepAllSetKey } from './db';
 import { getCacheIdentity, isCurrentOwner, requestOwner } from './identity';
 import { getKeepAll } from './keep-all';
@@ -30,7 +31,11 @@ export const KEPT_BUSTER = `${QUERY_SHAPES}:${__KEPT_API_SCHEMA__}`;
 
 /** The families of queries a library kept offline needs: the band, the
  *  lists of its pieces and each piece. */
-const KEPT_FAMILIES = new Set(['fanfare', 'pieces', 'piece']);
+const KEPT_FAMILIES = new Set<string>([
+    'fanfare',
+    'pieces',
+    'piece',
+] satisfies QueryFamily[]);
 
 /** The buster a copy of a query is saved with. */
 function busterFor(queryKey: readonly unknown[]): string {
