@@ -1,0 +1,8 @@
+PUT /api/fanfare/{slug}/events/{event_id}/attendance added `#/components/schemas/AttendanceWriteResponse, #/components/schemas/AttendanceClearedResponse` to the response body `anyOf` list for the response status `200`
+PUT /api/fanfare/{slug}/events/{event_id}/attendance the response's body `type` changed from `object` to `any` for status `200`
+PUT /api/fanfare/{slug}/events/{event_id}/attendance removed the required property `alternate_instrument_id` from the response with the `200` status
+PUT /api/fanfare/{slug}/events/{event_id}/attendance removed the required property `comment` from the response with the `200` status
+PUT /api/fanfare/{slug}/events/{event_id}/attendance removed the required property `event_id` from the response with the `200` status
+PUT /api/fanfare/{slug}/events/{event_id}/attendance removed the required property `id` from the response with the `200` status
+PUT /api/fanfare/{slug}/events/{event_id}/attendance removed the required property `musician_id` from the response with the `200` status
+PUT /api/fanfare/{slug}/events/{event_id}/attendance removed the required property `status` from the response with the `200` status
