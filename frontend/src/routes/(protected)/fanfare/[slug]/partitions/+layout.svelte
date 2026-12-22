@@ -25,6 +25,7 @@ import {
 import { findListItem } from '#lib/list-query.ts';
 import { pieceFilter, pieceListSource } from '#lib/list-sources.ts';
 import { ALL_SCOPE, inAggregate, setlistHref } from '#lib/nav.ts';
+import { neighborPreview } from '#lib/neighbor-preview.svelte.ts';
 import { reconcile } from '#lib/offline/library.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { providePieceNeighbors } from '#lib/piece-neighbors.ts';
@@ -444,9 +445,6 @@ providePieceNeighbors({
 // is asserted once, on the way in.
 type PreviewData = ComponentProps<typeof PieceDetailPage>['data'];
 
-let prevPageData: PreviewData | null = $state(null);
-let nextPageData: PreviewData | null = $state(null);
-
 /** Load a neighbor for its swipe preview. The piece page opens before its
  *  piece (startDetail): the preview waits for the piece, and none shows for
  *  a piece that is gone or out of reach, as for a load that failed. The
@@ -464,30 +462,10 @@ async function loadPreview(href: string): Promise<PreviewData | null> {
     return result.data as PreviewData;
 }
 
-// The neighbor can change while its preview loads. A late answer for the
-// old one is dropped. A neighbor that fails to load clears the preview, so
-// the swipe never shows the piece from before.
-$effect(() => {
-    const href = previousHref;
-    if (!href) {
-        prevPageData = null;
-        return;
-    }
-    loadPreview(href).then((data) => {
-        if (href === previousHref) prevPageData = data;
-    });
-});
-
-$effect(() => {
-    const href = nextHref;
-    if (!href) {
-        nextPageData = null;
-        return;
-    }
-    loadPreview(href).then((data) => {
-        if (href === nextHref) nextPageData = data;
-    });
-});
+const previousNeighbor = neighborPreview(() => previousHref, loadPreview);
+const nextNeighbor = neighborPreview(() => nextHref, loadPreview);
+const prevPageData = $derived(previousNeighbor.data);
+const nextPageData = $derived(nextNeighbor.data);
 
 // Handed to the previews so the committed one declares the header while it
 // slides in, rather than the header waiting on the navigation behind it.

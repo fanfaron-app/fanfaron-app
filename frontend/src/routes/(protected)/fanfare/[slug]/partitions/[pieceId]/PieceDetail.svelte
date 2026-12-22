@@ -39,6 +39,7 @@ import { openFile } from '#lib/file-actions.ts';
 import { formatDay, formatList } from '#lib/format.ts';
 import { instrumentKindLabel, instrumentKindNames } from '#lib/instruments.ts';
 import { ALL_SCOPE, READ_PARAM } from '#lib/nav.ts';
+import { neighborPreview } from '#lib/neighbor-preview.svelte.ts';
 import { hasFile } from '#lib/offline/files.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { locales } from '#lib/paraglide/runtime.js';
@@ -498,9 +499,6 @@ const nextHref = $derived(
 // pane and SvelteKit caches the result, so this is not a second network fetch.
 // The same shape this component receives — it is a neighbour's copy of it.
 type NeighborData = Props['data'];
-let prevData = $state<NeighborData | null>(null);
-let nextData = $state<NeighborData | null>(null);
-
 /** A neighbour's props, once its piece is loaded. The page opens before its
  *  piece (startDetail), so its load returns where to find the piece. */
 async function loadNeighbor(href: string): Promise<NeighborData | null> {
@@ -517,39 +515,22 @@ async function loadNeighbor(href: string): Promise<NeighborData | null> {
     return neighbor ? pieceDetailData(context, neighbor) : null;
 }
 
-$effect(() => {
-    // In the reader, the neighbours are read at their reader address: the
-    // preload must be of that address to serve the navigation.
-    const href = viewerOpen ? readerPreviousHref : previousHref;
-    // A late answer for the piece beside before is dropped. A piece that is
-    // gone clears the preview, as in the partitions layout.
-    if (preview || !href) {
-        prevData = null;
-        return;
-    }
-    let current = true;
-    loadNeighbor(href).then((d) => {
-        if (current) prevData = d;
-    });
-    return () => {
-        current = false;
-    };
-});
-
-$effect(() => {
-    const href = viewerOpen ? readerNextHref : nextHref;
-    if (preview || !href) {
-        nextData = null;
-        return;
-    }
-    let current = true;
-    loadNeighbor(href).then((d) => {
-        if (current) nextData = d;
-    });
-    return () => {
-        current = false;
-    };
-});
+// In the reader, the neighbours are read at their reader address: the
+// preload must be of that address to serve the navigation. Opening or
+// closing the reader keeps the neighbours already loaded: the address
+// changes, not the piece. A preview loads none.
+const previousNeighbor = neighborPreview(
+    () => (preview ? null : viewerOpen ? readerPreviousHref : previousHref),
+    loadNeighbor,
+    closedHref,
+);
+const nextNeighbor = neighborPreview(
+    () => (preview ? null : viewerOpen ? readerNextHref : nextHref),
+    loadNeighbor,
+    closedHref,
+);
+const prevData = $derived(previousNeighbor.data);
+const nextData = $derived(nextNeighbor.data);
 
 // The part URL of a preloaded neighbor, mirroring this detail's own instrument
 // / first-voice selection so its sheet pre-renders the part the routed page
@@ -832,7 +813,7 @@ function readerHref(href: string): string {
 
 /** The same address with the reader closed. */
 function closedHref(href: string): string {
-    const url = new URL(href);
+    const url = new URL(href, page.url.href);
     url.searchParams.delete(READ_PARAM);
     return url.pathname + url.search;
 }

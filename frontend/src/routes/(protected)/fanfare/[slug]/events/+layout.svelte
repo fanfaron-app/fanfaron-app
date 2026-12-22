@@ -37,6 +37,7 @@ import { featureAvailable } from '#lib/features.ts';
 import { listNeighbors, neighborItemHref } from '#lib/list-neighbors.svelte.ts';
 import { eventListSource, type ListItem } from '#lib/list-sources.ts';
 import { ALL_SCOPE, inAggregate } from '#lib/nav.ts';
+import { neighborPreview } from '#lib/neighbor-preview.svelte.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { loadDetail, queryClient } from '#lib/query.ts';
 import { currentUser, userFanfares } from '#lib/stores/auth.ts';
@@ -436,9 +437,6 @@ type Preview =
           data: ComponentProps<typeof EventMusiciansPage>['data'];
       };
 
-let previousPreviewData = $state<Preview | null>(null);
-let nextPreviewData = $state<Preview | null>(null);
-
 /** The page an address leads to, without the rest of its query. The previews
  *  read the view of the musician list from the shared state, so a change of
  *  view does not load them again. With all the bands, `f` stays: it names
@@ -472,36 +470,10 @@ async function loadPreview(path: string): Promise<Preview | null> {
     return { path, kind, data: result.data } as Preview;
 }
 
-// The preview of the page beside, or none until it loads: never the page
-// that was beside the one before, nor an event that is gone. A slower answer
-// for a page no longer beside the list is dropped.
-$effect(() => {
-    const path = previousPath;
-    previousPreviewData = null;
-    if (!path) return;
-    void loadPreview(path).then((loaded) => {
-        if (path === untrack(() => previousPath)) {
-            previousPreviewData = loaded;
-        }
-    });
-});
-
-$effect(() => {
-    const path = nextPath;
-    nextPreviewData = null;
-    if (!path) return;
-    void loadPreview(path).then((loaded) => {
-        if (path === untrack(() => nextPath)) nextPreviewData = loaded;
-    });
-});
-
-// Only the copy of the page a swipe would show now.
-const prevPageData = $derived(
-    previousPreviewData?.path === previousPath ? previousPreviewData : null,
-);
-const nextPageData = $derived(
-    nextPreviewData?.path === nextPath ? nextPreviewData : null,
-);
+const previousNeighbor = neighborPreview(() => previousPath, loadPreview);
+const nextNeighbor = neighborPreview(() => nextPath, loadPreview);
+const prevPageData = $derived(previousNeighbor.data);
+const nextPageData = $derived(nextNeighbor.data);
 
 // Handed to the previews so the committed one declares the header while it
 // slides in, rather than the header waiting on the navigation behind it.

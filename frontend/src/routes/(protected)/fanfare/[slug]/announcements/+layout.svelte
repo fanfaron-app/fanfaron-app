@@ -20,6 +20,7 @@ import {
 } from '#lib/list-neighbors.svelte.ts';
 import { announcementListSource } from '#lib/list-sources.ts';
 import { ALL_SCOPE, inAggregate } from '#lib/nav.ts';
+import { neighborPreview } from '#lib/neighbor-preview.svelte.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { loadDetail } from '#lib/query.ts';
 import { userFanfares } from '#lib/stores/auth.ts';
@@ -129,9 +130,6 @@ const nextHref = $derived(
 // where the href that decided it is still in view.
 type PreviewData = ComponentProps<typeof AnnouncementPage>['data'];
 
-let prevPageData: PreviewData | null = $state(null);
-let nextPageData: PreviewData | null = $state(null);
-
 /** Load the page a swipe would show, as a preview. The announcement page
  *  opens before its data (startDetail): its preview waits for it. None
  *  shows for one that is gone, as for a load that failed. */
@@ -142,34 +140,10 @@ async function loadPreview(href: string): Promise<PreviewData | null> {
     return (await loadDetail(data.queryKey, data.path)) ? data : null;
 }
 
-// The preview of the page beside, or none until it loads: never the page
-// that was beside the one before. A slower answer for a page no longer
-// beside is dropped.
-$effect(() => {
-    const href = previousHref;
-    prevPageData = null;
-    if (!href) return;
-    let current = true;
-    void loadPreview(href).then((loaded) => {
-        if (current) prevPageData = loaded;
-    });
-    return () => {
-        current = false;
-    };
-});
-
-$effect(() => {
-    const href = nextHref;
-    nextPageData = null;
-    if (!href) return;
-    let current = true;
-    void loadPreview(href).then((loaded) => {
-        if (current) nextPageData = loaded;
-    });
-    return () => {
-        current = false;
-    };
-});
+const previousNeighbor = neighborPreview(() => previousHref, loadPreview);
+const nextNeighbor = neighborPreview(() => nextHref, loadPreview);
+const prevPageData = $derived(previousNeighbor.data);
+const nextPageData = $derived(nextNeighbor.data);
 
 // Handed to the previews so the committed one declares the header while it
 // slides in, rather than the header waiting on the navigation behind it.
