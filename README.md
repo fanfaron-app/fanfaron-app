@@ -61,7 +61,7 @@ The `justfile` runs the checks that the CI runs:
 
 | Command | Checks |
 |---|---|
-| `just check` | Linters and type checkers of the backend, frontend and e2e code. |
+| `just check` | Linters and type checkers of the backend, frontend and e2e code. Breaking API changes since the version in production, with podman or docker. |
 | `just test` | Backend and frontend unit tests. |
 | `just db-reset-e2e` then `just test-e2e` | Playwright scenarios, written in Gherkin in `features/`. |
 

@@ -34,7 +34,37 @@ test-e2e:
 test-e2e-ui:
     cd e2e && pnpm test:ui
 
-check: check-backend check-frontend check-e2e
+check: check-backend check-frontend check-e2e api-compat
+
+# Breaking API changes since the version in production, as the CI checks them.
+# Compares the backend/openapi.json of the working copy: run `just openapi`
+# first after changing a route. Runs the oasdiff image of the CI with podman,
+# or docker if podman is missing.
+api-compat:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    base=$(curl -fsS --max-time 20 https://fanfaron.app/api/health | jq -r '.version // empty') || base=""
+    if [ -z "$base" ]; then
+        echo "warning: cannot read the version in production, nothing to compare." >&2
+        exit 0
+    fi
+    if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+        echo "error: $base, the version in production, is not here. Run 'jj git fetch'." >&2
+        exit 1
+    fi
+    if ! git cat-file -e "$base:backend/openapi.json" 2>/dev/null; then
+        echo "No API description at $base: nothing to compare."
+        exit 0
+    fi
+    image=$(grep -o 'docker://tufin/oasdiff:[^ ]*' .github/workflows/ci.yml | sed 's|^docker://|docker.io/|')
+    runtime=$(command -v podman || command -v docker)
+    # Outside the repository: jj would track a new file in the working copy.
+    base_file=$(mktemp --suffix=.json)
+    trap 'rm -f "$base_file"' EXIT
+    git show "$base:backend/openapi.json" > "$base_file"
+    echo "Comparing with $base, the version in production."
+    "$runtime" run --rm -v "$PWD:/w:ro,Z" -v "$base_file:/base-openapi.json:ro,Z" -w /w "$image" \
+        breaking --config backend/.oasdiff.yaml /base-openapi.json backend/openapi.json
 
 # The API description the CI compares between versions. Run after changing a
 # route, then commit backend/openapi.json.

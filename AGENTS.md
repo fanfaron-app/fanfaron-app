@@ -23,7 +23,7 @@ The `justfile` at the root runs the common tasks:
 | `just db-reset` | Recreates the development database and fills it with sample bands. |
 | `just dev` | Starts Redis, the backend, the workers and the frontend. |
 | `just format` | Formats the backend, frontend and e2e code. |
-| `just check` | Runs the linters and the type checkers. |
+| `just check` | Runs the linters, the type checkers and the API compatibility check. |
 | `just test` | Runs the backend and frontend unit tests. |
 | `just db-reset-e2e` | Recreates the template database of the e2e scenarios. |
 | `just test-e2e` | Runs the Playwright scenarios. |
