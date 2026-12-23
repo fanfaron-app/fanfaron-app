@@ -12,6 +12,11 @@ const sections = [
         : []),
     { title: m.terms_use_title, body: m.terms_use_body, list: true },
     { title: m.terms_content_title, body: m.terms_content_body },
+    {
+        id: 'moderation',
+        title: m.terms_moderation_title,
+        body: m.terms_moderation_body,
+    },
     { title: m.terms_availability_title, body: m.terms_availability_body },
     { title: m.terms_liability_title, body: m.terms_liability_body },
     { title: m.terms_termination_title, body: m.terms_termination_body },
@@ -31,7 +36,7 @@ const sections = [
 		<p class="text-sm text-surface-600-400 leading-relaxed">{m.terms_intro()}</p>
 
 		{#each sections as section (section.title)}
-			<section class="space-y-2">
+			<section id={section.id} class="space-y-2">
 				<h2 class="text-base font-semibold">{section.title()}</h2>
 				{#if section.list}
 					<ul class="list-disc pl-5 space-y-1 text-sm text-surface-600-400 leading-relaxed">
