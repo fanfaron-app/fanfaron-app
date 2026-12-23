@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-22 18:26+0100\n"
+"POT-Creation-Date: 2026-12-24 08:35+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -43,6 +43,18 @@ msgstr ""
 
 #, python-format
 msgid "%(free)d in free months, %(read_only)d read-only"
+msgstr ""
+
+#, python-format
+msgid "%(name)s, by SMS to %(contact)s, in %(language)s"
+msgstr ""
+
+#, python-format
+msgid "%(name)s, by e-mail to %(contact)s, in %(language)s"
+msgstr ""
+
+#, python-format
+msgid "%(name)s, who has no e-mail and no phone: write to them yourself"
 msgstr ""
 
 #, python-format
@@ -181,6 +193,9 @@ msgstr ""
 msgid "A price already starts on that day."
 msgstr ""
 
+msgid "A report"
+msgstr ""
+
 msgid "A setlist created or changed"
 msgstr ""
 
@@ -307,6 +322,9 @@ msgstr ""
 msgid "Back to the account"
 msgstr ""
 
+msgid "Back to the band"
+msgstr ""
+
 msgid "Band"
 msgstr ""
 
@@ -381,6 +399,9 @@ msgstr ""
 msgid "Can create bands"
 msgstr ""
 
+msgid "Changed: a text or a name was edited"
+msgstr ""
+
 msgid "Channels"
 msgstr ""
 
@@ -399,7 +420,16 @@ msgstr ""
 msgid "Choose monthly or yearly."
 msgstr ""
 
+msgid "Choose the ground."
+msgstr ""
+
+msgid "Choose the origin."
+msgstr ""
+
 msgid "Contact"
+msgstr ""
+
+msgid "Content removed or changed"
 msgstr ""
 
 msgid "Counted each night since this page exists"
@@ -449,6 +479,9 @@ msgstr ""
 msgid "Demo bands"
 msgstr ""
 
+msgid "Describe the content."
+msgstr ""
+
 msgid "Details"
 msgstr ""
 
@@ -456,6 +489,10 @@ msgid "E-mail address"
 msgstr ""
 
 msgid "E-mail only"
+msgstr ""
+
+#, python-format
+msgid "E-mail to %(contact)s"
 msgstr ""
 
 msgid "Ends on"
@@ -568,6 +605,9 @@ msgid "Give the band a name."
 msgstr ""
 
 msgid "Given by musicians, or by the board for them"
+msgstr ""
+
+msgid "Ground"
 msgstr ""
 
 msgid "Growth"
@@ -701,6 +741,9 @@ msgstr ""
 msgid "Mandates"
 msgstr ""
 
+msgid "Measure"
+msgstr ""
+
 msgid "Members and board of the band, not the guests"
 msgstr ""
 
@@ -709,6 +752,24 @@ msgstr ""
 
 #, python-format
 msgid "Minimum build: %(build)s"
+msgstr ""
+
+msgid "Moderation"
+msgstr ""
+
+msgid "Moderation: account suspended"
+msgstr ""
+
+msgid "Moderation: content changed against the terms, to its author"
+msgstr ""
+
+msgid "Moderation: content removed against the law, to the board"
+msgstr ""
+
+msgid "Moderation: logo removed, to the board"
+msgstr ""
+
+msgid "Moderation: photo removed"
 msgstr ""
 
 msgid "Mollie sends this text, with the invoice attached."
@@ -814,6 +875,9 @@ msgstr ""
 msgid "No band was created, nobody could be invited. %(reasons)s"
 msgstr ""
 
+msgid "No e-mail and no phone"
+msgstr ""
+
 msgid "No price yet: no band can subscribe."
 msgstr ""
 
@@ -821,6 +885,9 @@ msgid "No subscription."
 msgstr ""
 
 msgid "No week counted yet. The first count shows once a whole week has gone by."
+msgstr ""
+
+msgid "Nobody got the notice: the band has no board member."
 msgstr ""
 
 msgid "Nobody on the board yet"
@@ -856,6 +923,12 @@ msgstr ""
 
 #, python-format
 msgid "Nothing waiting in %(sections)s."
+msgstr ""
+
+msgid "Notice not sent"
+msgstr ""
+
+msgid "Notice sent"
 msgstr ""
 
 msgid "Notification"
@@ -930,6 +1003,12 @@ msgid "Only board member of: %(bands)s. Nobody else can manage these bands."
 msgstr ""
 
 msgid "Opened"
+msgstr ""
+
+msgid "Origin"
+msgstr ""
+
+msgid "Our own check"
 msgstr ""
 
 msgid "Part"
@@ -1054,6 +1133,9 @@ msgstr ""
 msgid "Reason"
 msgstr ""
 
+msgid "Recipient"
+msgstr ""
+
 msgid "Recipients"
 msgstr ""
 
@@ -1066,16 +1148,30 @@ msgstr ""
 msgid "Remove the logo"
 msgstr ""
 
+msgid "Remove the logo and send the notice"
+msgstr ""
+
+#, python-format
+msgid "Remove the logo of %(name)s"
+msgstr ""
+
 msgid "Remove the photo"
 msgstr ""
 
-msgid "Remove this account's photo? The file is deleted."
+msgid "Remove the photo and send the notice"
 msgstr ""
 
-msgid "Remove this band's logo? The file is deleted."
+#, python-format
+msgid "Remove the photo of %(name)s"
+msgstr ""
+
+msgid "Removed"
 msgstr ""
 
 msgid "Repertoire"
+msgstr ""
+
+msgid "Result"
 msgstr ""
 
 msgid "Retry them with the second form once the cause is fixed."
@@ -1085,6 +1181,10 @@ msgid "Rhythm"
 msgstr ""
 
 msgid "Role changed"
+msgstr ""
+
+#, python-format
+msgid "SMS to %(contact)s"
 msgstr ""
 
 msgid "Sales terms accepted"
@@ -1103,13 +1203,26 @@ msgstr ""
 msgid "Sections bands use"
 msgstr ""
 
+msgid "See the mail"
+msgstr ""
+
 msgid "See the trends"
 msgstr ""
 
 msgid "Send"
 msgstr ""
 
+msgid "Send a moderation notice"
+msgstr ""
+
+#, python-format
+msgid "Send a moderation notice about %(name)s"
+msgstr ""
+
 msgid "Send as a test"
+msgstr ""
+
+msgid "Send the notice"
 msgstr ""
 
 #, python-format
@@ -1117,6 +1230,9 @@ msgid "Sends “%(mail)s” in %(language)s, as shown above, from the app's own 
 msgstr ""
 
 msgid "Sent"
+msgstr ""
+
+msgid "Sent by"
 msgstr ""
 
 msgid "Setlist"
@@ -1131,10 +1247,16 @@ msgstr ""
 msgid "Show"
 msgstr ""
 
+msgid "Shown in the notice. Fill it in only when the person needs it to contest, such as a rights holder. Leave it empty for a member."
+msgstr ""
+
 msgid "Shown on events: nothing to count"
 msgstr ""
 
 msgid "Signed up"
+msgstr ""
+
+msgid "So that the person knows which content it is, without opening the app."
 msgstr ""
 
 msgid "Someone adds a piece to the library."
@@ -1195,13 +1317,10 @@ msgid "Suspend"
 msgstr ""
 
 #, python-format
-msgid "Suspend %(account)s"
+msgid "Suspend %(name)s"
 msgstr ""
 
-msgid "Suspend an account"
-msgstr ""
-
-msgid "Suspend the account"
+msgid "Suspend and send the notice"
 msgstr ""
 
 msgid "Take back"
@@ -1216,13 +1335,25 @@ msgstr ""
 msgid "That musician"
 msgstr ""
 
+msgid "The account is suspended."
+msgstr ""
+
+msgid "The account no longer shows a photo, and its file is deleted."
+msgstr ""
+
 msgid "The band becomes read-only in 7 days, with the reminder sent by mail or SMS."
 msgstr ""
 
 msgid "The band has become read-only, with the notice sent by mail or SMS."
 msgstr ""
 
+msgid "The band has no board member: nobody will get the notice."
+msgstr ""
+
 msgid "The band is created empty, without you in it. Each contact receives an invitation and joins as a board member once they accept. The board then picks the instruments and invites the musicians."
+msgstr ""
+
+msgid "The band no longer shows a logo, and its files are deleted."
 msgstr ""
 
 msgid "The board makes a musician a guest, a member or a board member."
@@ -1240,16 +1371,41 @@ msgstr ""
 msgid "The export a board member asked for is ready."
 msgstr ""
 
+msgid "The facts, in a few words. The notice shows them as written: write in the language of the people who get it."
+msgstr ""
+
+msgid "The file could not be deleted from the storage. It stays reachable by its link until someone deletes it. The error is in the logs."
+msgstr ""
+
 msgid "The first price of a rhythm applies at once. A later one takes effect 30 days from today at the earliest."
+msgstr ""
+
+msgid "The law"
+msgstr ""
+
+msgid "The logo is removed."
 msgstr ""
 
 msgid "The mail could not be sent. See the logs."
 msgstr ""
 
+msgid "The measure stays in place. The person must get its reasons now: send them this text yourself."
+msgstr ""
+
 msgid "The months come after the cover the band already has. A read-only band gets them from now on."
 msgstr ""
 
+msgid "The notice goes to:"
+msgstr ""
+
+#, python-format
+msgid "The notice reached %(sent)s of %(total)s."
+msgstr ""
+
 msgid "The person is signed out on every device and can no longer sign in. Their devices stop getting notifications and their calendar feeds stop working. They stay a member of their bands, and what they wrote stays."
+msgstr ""
+
+msgid "The photo is removed."
 msgstr ""
 
 msgid "The price"
@@ -1258,7 +1414,10 @@ msgstr ""
 msgid "The price must be above 0."
 msgstr ""
 
-msgid "The reason is kept. It is not sent to the person yet: write to them yourself."
+msgid "The sessions of the account could not be deleted. The account is refused anyway. The error is in the logs."
+msgstr ""
+
+msgid "The terms of use"
 msgstr ""
 
 msgid "The values in this mail are made up."
@@ -1273,11 +1432,17 @@ msgid_plural "Their “Get started” card, in the first %(num)d days"
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "This account has no photo."
+msgstr ""
+
 #, python-format
 msgid "This account is suspended since %(day)s."
 msgstr ""
 
 msgid "This band already has cover with no end."
+msgstr ""
+
+msgid "This band has no logo."
 msgstr ""
 
 msgid "This cover is not there to take back."
@@ -1287,6 +1452,9 @@ msgid "This email address is not valid."
 msgstr ""
 
 msgid "This form was already sent. Nothing was done again."
+msgstr ""
+
+msgid "This page only sends the notice. Remove or change the content first, on its own page. Use it when the content breaks the terms of use or the law, not for a technical fix."
 msgstr ""
 
 msgid "This phone number is not valid."
@@ -1350,6 +1518,12 @@ msgstr ""
 msgid "Where active accounts use the app"
 msgstr ""
 
+msgid "Which law, with “The law”"
+msgstr ""
+
+msgid "Who reported, optional"
+msgstr ""
+
 msgid "Why (only shown here)"
 msgstr ""
 
@@ -1357,6 +1531,13 @@ msgid "With something new in their feed"
 msgstr ""
 
 msgid "Write the reason."
+msgstr ""
+
+#, python-format
+msgid "Write to %(name)s yourself"
+msgstr ""
+
+msgid "Write which law."
 msgstr ""
 
 msgid "Yearly"
@@ -1382,6 +1563,9 @@ msgstr ""
 
 #, python-format
 msgid "cancelled on %(day)s"
+msgstr ""
+
+msgid "copyright (French intellectual property code, article L122-4)"
 msgstr ""
 
 msgid "cover ending soon"

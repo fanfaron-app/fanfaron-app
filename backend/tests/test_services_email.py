@@ -46,6 +46,31 @@ async def test_send_email_relays_without_credentials():
 
 
 @pytest.mark.asyncio
+async def test_send_email_sets_the_reply_to():
+    """With `reply_to`, an answer goes to that address; without, the mail has
+    no Reply-To."""
+    with (
+        patch("fanfaron.services.email.settings") as mock_settings,
+        patch(
+            "fanfaron.services.email.aiosmtplib.send", new_callable=AsyncMock
+        ) as mock_send,
+    ):
+        mock_settings.debug = False
+        mock_settings.smtp_user = ""
+        mock_settings.smtp_password = ""
+        mock_settings.smtp_from = "noreply@example.com"
+
+        await send_email(
+            "a@example.com", "Subject", "Body", reply_to="team@example.com"
+        )
+        await send_email("b@example.com", "Subject", "Body")
+
+    replied, plain = (call.args[0] for call in mock_send.await_args_list)
+    assert replied["Reply-To"] == "team@example.com"
+    assert plain["Reply-To"] is None
+
+
+@pytest.mark.asyncio
 async def test_send_email_real_smtp_success():
     """With credentials, the e-mail goes out over STARTTLS with a Message-ID."""
     with (

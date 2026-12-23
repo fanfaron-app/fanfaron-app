@@ -18,8 +18,21 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "A person, with no automated tool"
+msgstr "Eine Person, ohne automatisiertes Werkzeug"
+
 msgid "A read-only band can still be read, sheet music included, offline too. But nobody can add or change an event, a piece or an announcement, nor answer an attendance, and its invitations are frozen."
 msgstr "Schreibgeschützt bleibt alles lesbar, auch die Noten, sogar offline. Aber niemand kann mehr Termine, Stücke oder Mitteilungen hinzufügen oder ändern oder zu- und absagen, und Einladungen sind ausgesetzt."
+
+msgid "A report"
+msgstr "Eine Meldung"
+
+#, python-brace-format
+msgid "A report from {notifier}"
+msgstr "Eine Meldung von {notifier}"
+
+msgid "Account suspended"
+msgstr "Konto gesperrt"
 
 msgid "Alto saxophone"
 msgstr "Altsaxophon"
@@ -91,11 +104,20 @@ msgstr "Partitur"
 msgid "Confirmed"
 msgstr "Bestätigt"
 
+msgid "Content changed"
+msgstr "Inhalt geändert"
+
+msgid "Content removed"
+msgstr "Inhalt entfernt"
+
 msgid "Contract"
 msgstr "Engagement"
 
 msgid "Date"
 msgstr "Datum"
+
+msgid "Decided by"
+msgstr "Entschieden von"
 
 msgid "Decision date"
 msgstr "Entscheidungsdatum"
@@ -121,6 +143,9 @@ msgstr "Essen und Getränke"
 
 msgid "Drums"
 msgstr "Schlagzeug"
+
+msgid "Duration"
+msgstr "Dauer"
 
 msgid "End"
 msgstr "Ende"
@@ -160,12 +185,32 @@ msgstr "Fanfaron.app hilft Bands, Termine zu organisieren, die Anwesenheit zu er
 msgid "Fanfaron: the payment for {band} failed. Pay it before {date}, or the band becomes read-only: {url}"
 msgstr "Fanfaron: Die Zahlung für {band} ist fehlgeschlagen. Bitte vor dem {date} bezahlen, sonst wird die Band schreibgeschützt: {url}"
 
+#, python-brace-format
+msgid "Fanfaron: we changed this content on {date}: {content}. Why: {reason} ({ground}). A person decided. To contest, write to {contact}. Your rights: {url}"
+msgstr "Fanfaron: Wir haben diesen Inhalt am {date} geändert: {content}. Grund: {reason} ({ground}). Ein Mensch hat entschieden. Widerspruch an {contact}. Deine Rechte: {url}"
+
+#, python-brace-format
+msgid "Fanfaron: we removed the logo of {band} on {date}. Why: {reason} ({ground}). A person decided. To contest, write to {contact}. Your rights: {url}"
+msgstr "Fanfaron: Wir haben am {date} das Logo von {band} entfernt. Grund: {reason} ({ground}). Ein Mensch hat entschieden. Widerspruch an {contact}. Deine Rechte: {url}"
+
+#, python-brace-format
+msgid "Fanfaron: we removed the photo of your account on {date}. Why: {reason} ({ground}). A person decided. To contest, write to {contact}. Your rights: {url}"
+msgstr "Fanfaron: Wir haben am {date} das Foto deines Kontos entfernt. Grund: {reason} ({ground}). Ein Mensch hat entschieden. Widerspruch an {contact}. Deine Rechte: {url}"
+
+#, python-brace-format
+msgid "Fanfaron: we removed this content on {date}: {content}. Why: {reason} ({ground}). A person decided. To contest, write to {contact}. Your rights: {url}"
+msgstr "Fanfaron: Wir haben diesen Inhalt am {date} entfernt: {content}. Grund: {reason} ({ground}). Ein Mensch hat entschieden. Widerspruch an {contact}. Deine Rechte: {url}"
+
 #. TRANSLATORS: a text message. Use only letters of the GSM 7-bit alphabet
 #. where the language allows it: a single other letter, such as ç or ã,
 #. halves its length and doubles its cost.
 #, python-brace-format
 msgid "Fanfaron: without a subscription, {band} becomes read-only on {date}. Manage it: {url}"
 msgstr "Fanfaron: Ohne Abo ist {band} ab {date} schreibgeschützt. Verwalten: {url}"
+
+#, python-brace-format
+msgid "Fanfaron: your account is suspended since {date}. Why: {reason} ({ground}). A person decided. To contest, write to {contact}. Your rights: {url}"
+msgstr "Fanfaron: Dein Konto ist seit dem {date} gesperrt. Grund: {reason} ({ground}). Ein Mensch hat entschieden. Widerspruch an {contact}. Deine Rechte: {url}"
 
 #. TRANSLATORS: a text message, in the GSM 7-bit alphabet where possible.
 #, python-brace-format
@@ -174,6 +219,9 @@ msgstr "Fanfaron: {band} ist jetzt schreibgeschützt. Wieder freischalten: {url}
 
 msgid "Festival"
 msgstr "Festival"
+
+msgid "Final"
+msgstr "Endgültig"
 
 msgid "Flute"
 msgstr "Flöte"
@@ -238,6 +286,9 @@ msgstr "Hier die Einzelheiten, eine Woche im Voraus."
 msgid "If you didn't request this code, please ignore this email."
 msgstr "Wenn du diesen Code nicht angefordert hast, ignoriere diese E-Mail einfach."
 
+msgid "If you disagree"
+msgstr "Wenn du nicht einverstanden bist"
+
 #, python-brace-format
 msgid "If you do not agree, cancel the subscription before {date}: {band} stays open to the end of the period paid, and nothing more is charged."
 msgstr "Wenn Sie nicht einverstanden sind, kündigen Sie das Abo vor dem {date}: {band} bleibt bis zum Ende des bezahlten Zeitraums offen, und es wird nichts mehr berechnet."
@@ -289,12 +340,18 @@ msgstr "Link"
 msgid "Location"
 msgstr "Ort"
 
+msgid "Logo removed"
+msgstr "Logo entfernt"
+
 #, python-brace-format
 msgid "Manage the subscription of {band}"
 msgstr "Abo von {band} verwalten"
 
 msgid "Mandate reference"
 msgstr "Mandatsreferenz"
+
+msgid "Measure"
+msgstr "Maßnahme"
 
 msgid "Monthly"
 msgstr "Monatlich"
@@ -360,6 +417,34 @@ msgstr "Es wird nichts mehr berechnet."
 msgid "Now read-only"
 msgstr "Jetzt schreibgeschützt"
 
+#, python-brace-format
+msgid "On {date}, the Fanfaron team changed this content in {band}:"
+msgstr "Am {date} hat das Fanfaron-Team diesen Inhalt in {band} geändert:"
+
+#, python-brace-format
+msgid "On {date}, the Fanfaron team changed this content:"
+msgstr "Am {date} hat das Fanfaron-Team diesen Inhalt geändert:"
+
+#, python-brace-format
+msgid "On {date}, the Fanfaron team removed the logo of {band}."
+msgstr "Am {date} hat das Fanfaron-Team das Logo von {band} entfernt."
+
+#, python-brace-format
+msgid "On {date}, the Fanfaron team removed the photo of your account."
+msgstr "Am {date} hat das Fanfaron-Team das Foto deines Kontos entfernt."
+
+#, python-brace-format
+msgid "On {date}, the Fanfaron team removed this content from {band}:"
+msgstr "Am {date} hat das Fanfaron-Team diesen Inhalt aus {band} entfernt:"
+
+#, python-brace-format
+msgid "On {date}, the Fanfaron team removed this content:"
+msgstr "Am {date} hat das Fanfaron-Team diesen Inhalt entfernt:"
+
+#, python-brace-format
+msgid "On {date}, the Fanfaron team suspended your account. You can no longer sign in, and your devices no longer get notifications. You stay a member of your bands, and what you wrote stays."
+msgstr "Am {date} hat das Fanfaron-Team dein Konto gesperrt. Du kannst dich nicht mehr anmelden, und deine Geräte erhalten keine Benachrichtigungen mehr. Du bleibst Mitglied deiner Bands, und was du geschrieben hast, bleibt erhalten."
+
 msgid "Open the app"
 msgstr "App öffnen"
 
@@ -375,6 +460,12 @@ msgstr "Oder kopiere diesen Link in deinen Browser:"
 msgid "Or open this link:"
 msgstr "Oder öffne diesen Link:"
 
+msgid "Origin"
+msgstr "Anlass"
+
+msgid "Our own check"
+msgstr "Unsere eigene Prüfung"
+
 #, python-brace-format
 msgid "Pay the amount due before {date}, by card or another way, in the subscription settings. Otherwise {band} becomes read-only on that day."
 msgstr "Bezahlen Sie den fälligen Betrag vor dem {date}, per Karte oder auf andere Weise, in den Abo-Einstellungen. Sonst ist {band} ab diesem Tag schreibgeschützt."
@@ -385,11 +476,17 @@ msgstr "Offen"
 msgid "Percussion"
 msgstr "Perkussion"
 
+msgid "Photo removed"
+msgstr "Foto entfernt"
+
 msgid "Piece archived"
 msgstr "Stück archiviert"
 
 msgid "Piece back in the library"
 msgstr "Stück wieder in der Bibliothek"
+
+msgid "Read the terms of use"
+msgstr "Nutzungsbedingungen lesen"
 
 msgid "Read-only soon"
 msgstr "Bald schreibgeschützt"
@@ -399,6 +496,9 @@ msgstr "Abgelehnt"
 
 msgid "Rehearsal"
 msgstr "Probe"
+
+msgid "Reply to this e-mail and tell us why. A person will read your answer and review the decision."
+msgstr "Antworte auf diese E-Mail und sag uns, warum. Ein Mensch liest deine Antwort und prüft die Entscheidung erneut."
 
 msgid "Residency"
 msgstr "Residenz"
@@ -510,8 +610,15 @@ msgid "The subscription of {band} renews on {date}"
 msgstr "Das Abo von {band} verlängert sich am {date}"
 
 #, python-brace-format
+msgid "The terms of use: {url}"
+msgstr "Die Nutzungsbedingungen: {url}"
+
+#, python-brace-format
 msgid "This archive holds the data of {band} on Fanfaron.app, on {date}."
 msgstr "Dieses Archiv enthält die Daten von {band} auf Fanfaron.app, Stand {date}."
+
+msgid "This breaks the terms of use."
+msgstr "Das verstößt gegen die Nutzungsbedingungen."
 
 #, python-brace-format
 msgid "This code is valid for {minutes} minutes."
@@ -519,6 +626,10 @@ msgstr "Dieser Code ist {minutes} Minuten gültig."
 
 msgid "This happens unless it subscribes before that day."
 msgstr "Es sei denn, sie schließt vorher ein Abo ab."
+
+#, python-brace-format
+msgid "This is against the law: {law}."
+msgstr "Das verstößt gegen das Gesetz: {law}."
 
 #, python-brace-format
 msgid "To download it: {url}"
@@ -550,6 +661,9 @@ msgstr "Tuba"
 msgid "Type"
 msgstr "Typ"
 
+msgid "Until further notice"
+msgstr "Bis auf Weiteres"
+
 msgid "Untitled event"
 msgstr "Termin ohne Titel"
 
@@ -558,6 +672,26 @@ msgstr "Ehrenamt"
 
 msgid "Way to pay"
 msgstr "Zahlungsart"
+
+msgid "We changed a content on Fanfaron"
+msgstr "Wir haben einen Inhalt auf Fanfaron geändert"
+
+msgid "We removed a content from Fanfaron"
+msgstr "Wir haben einen Inhalt von Fanfaron entfernt"
+
+#, python-brace-format
+msgid "We removed the logo of {band}"
+msgstr "Wir haben das Logo von {band} entfernt"
+
+msgid "We removed the photo of your Fanfaron account"
+msgstr "Wir haben das Foto deines Fanfaron-Kontos entfernt"
+
+#, python-brace-format
+msgid "We write to you as a board member of {band}: we do not know who added it."
+msgstr "Wir schreiben dir als Vorstandsmitglied von {band}: Wir wissen nicht, wer den Inhalt hinzugefügt hat."
+
+msgid "Why"
+msgstr "Warum"
 
 msgid "Yearly"
 msgstr "Jährlich"
@@ -571,6 +705,9 @@ msgstr "Du bist jetzt Gast und bekommst keine Benachrichtigungen mehr über die 
 msgid "You are now a member"
 msgstr "Du bist jetzt Mitglied"
 
+msgid "You can also complain to Arcom, the French regulator of online services, or take the matter to court."
+msgstr "Du kannst dich auch bei Arcom, der französischen Aufsichtsbehörde für Online-Dienste, beschweren oder vor Gericht gehen."
+
 msgid "You can change it, or go back to the price, at any time in the subscription settings."
 msgstr "Sie können ihn jederzeit in den Abo-Einstellungen ändern oder zum Preis zurückkehren."
 
@@ -583,6 +720,9 @@ msgstr "Du erhältst diese E-Mail wegen der Einladung einer Band an diese Adress
 
 msgid "You get this email because someone asked to sign in with this address on"
 msgstr "Du erhältst diese E-Mail wegen einer Anmeldeanfrage mit dieser Adresse auf"
+
+msgid "You get this email because the Fanfaron team took a decision about your account on"
+msgstr "Du erhältst diese E-Mail wegen einer Entscheidung des Fanfaron-Teams zu deinem Konto auf"
 
 #, python-brace-format
 msgid "You get this email because you asked for the export of {band} on"
@@ -614,6 +754,9 @@ msgstr "Du wurdest zu {band} auf Fanfaron eingeladen."
 msgid "You've been invited to join {band} on Fanfaron. {url}"
 msgstr "Du wurdest zu {band} auf Fanfaron eingeladen: {url}"
 
+msgid "Your Fanfaron account is suspended"
+msgstr "Dein Fanfaron-Konto ist gesperrt"
+
 #, python-brace-format
 msgid "Your attendance for {event} was updated by a board member"
 msgstr "Ein Vorstandsmitglied hat deine Anwesenheit für {event} geändert"
@@ -625,6 +768,17 @@ msgstr "Dein Anmeldecode für {name}"
 #, python-brace-format
 msgid "Your login code for {name} is:"
 msgstr "Dein Anmeldecode für {name} lautet:"
+
+#. TRANSLATORS: a part of a text message, in the GSM 7-bit alphabet where
+#. possible.
+#, python-brace-format
+msgid "against the law: {law}"
+msgstr "Verstoß gegen das Gesetz: {law}"
+
+#. TRANSLATORS: a part of a text message, in the GSM 7-bit alphabet where
+#. possible.
+msgid "against the terms of use"
+msgstr "Verstoß gegen die Nutzungsbedingungen"
 
 msgid "agenda.ics holds the events. Most calendar applications can import it."
 msgstr "agenda.ics enthält die Termine. Die meisten Kalender-Apps können sie importieren."

@@ -1,6 +1,7 @@
 import re
 import secrets
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from decimal import Decimal
 from pathlib import Path
@@ -146,6 +147,14 @@ from fanfaron.services.moderation import (
     suspend_account,
     suspension_impact,
 )
+from fanfaron.services.moderation_notices import (
+    Decision,
+    Ground,
+    Measure,
+    Origin,
+    board_members,
+    send_notice,
+)
 from fanfaron.services.notification_kinds import (
     KINDS,
     NotificationCategory,
@@ -153,7 +162,7 @@ from fanfaron.services.notification_kinds import (
 )
 from fanfaron.services.notification_samples import BAND as SAMPLE_BAND
 from fanfaron.services.notification_samples import SAMPLES as NOTIFICATION_SAMPLES
-from fanfaron.services.notifications import render_body
+from fanfaron.services.notifications import recipient_locale, render_body
 from fanfaron.services.search import holds
 from fanfaron.services.storage import private_files
 from fanfaron.services.storage_quota import (
@@ -498,29 +507,26 @@ class UserAdmin(BackofficeView, model=User):
         return super().count_query(request).where(col(User.demo_fanfare_id).is_(None))
 
     @action(
-        name="remove-avatar",
-        label=lazy_gettext("Remove the photo"),
-        confirmation_message=lazy_gettext(
-            "Remove this account's photo? The file is deleted."
-        ),
-        add_in_list=False,
-        method="POST",
+        name="remove-avatar", label=lazy_gettext("Remove the photo"), add_in_list=False
     )
     async def remove_avatar_action(self, request: Request) -> Response:
-        """Remove the account's photo."""
-        async with self.session_maker() as session:
-            user = await session.get_one(User, UUID(request.query_params["pks"]))
-            await remove_avatar(session, user)
-
-        return _back_to_details(request, self.identity)
+        """Open the form that asks for the reasons."""
+        return _to_moderation(request, "avatar", user=request.query_params["pks"])
 
     @action(name="suspend", label=lazy_gettext("Suspend"), add_in_list=False)
     async def suspend_action(self, request: Request) -> Response:
-        """Open the form that asks for the reason."""
-        url = request.url_for("admin:view-suspend-account")
-        return RedirectResponse(
-            url.include_query_params(pk=request.query_params["pks"]), status_code=303
-        )
+        """Open the form that asks for the reasons."""
+        return _to_moderation(request, "suspension", user=request.query_params["pks"])
+
+    @action(
+        name="moderation-notice",
+        label=lazy_gettext("Send a moderation notice"),
+        add_in_list=False,
+    )
+    async def notice_action(self, request: Request) -> Response:
+        """Open the form that tells the person of a content removed or
+        changed."""
+        return _to_moderation(request, "content", user=request.query_params["pks"])
 
     @action(
         name="lift-suspension",
@@ -538,6 +544,14 @@ class UserAdmin(BackofficeView, model=User):
             await lift_suspension(session, user)
 
         return _back_to_details(request, self.identity)
+
+
+def _to_moderation(request: Request, measure: str, **target: str) -> Response:
+    """To the moderation form of that measure, for an account or a band."""
+    url = request.url_for("admin:view-moderation")
+    return RedirectResponse(
+        url.include_query_params(measure=measure, **target), status_code=303
+    )
 
 
 def _back_to_details(request: Request, identity: str) -> Response:
@@ -628,21 +642,21 @@ class FanfareAdmin(BackofficeView, model=Fanfare):
             await purge_fanfare(session, fanfare)
 
     @action(
-        name="remove-logo",
-        label=lazy_gettext("Remove the logo"),
-        confirmation_message=lazy_gettext(
-            "Remove this band's logo? The file is deleted."
-        ),
-        add_in_list=False,
-        method="POST",
+        name="remove-logo", label=lazy_gettext("Remove the logo"), add_in_list=False
     )
     async def remove_logo_action(self, request: Request) -> Response:
-        """Remove the band's logo."""
-        async with self.session_maker() as session:
-            fanfare = await session.get_one(Fanfare, UUID(request.query_params["pks"]))
-            await remove_logo(session, fanfare)
+        """Open the form that asks for the reasons."""
+        return _to_moderation(request, "logo", fanfare=request.query_params["pks"])
 
-        return _back_to_details(request, self.identity)
+    @action(
+        name="moderation-notice",
+        label=lazy_gettext("Send a moderation notice"),
+        add_in_list=False,
+    )
+    async def notice_action(self, request: Request) -> Response:
+        """Open the form that tells the board of a content removed or
+        changed."""
+        return _to_moderation(request, "content", fanfare=request.query_params["pks"])
 
 
 class MusicianAdmin(BackofficeView, model=Musician):
@@ -1535,50 +1549,218 @@ async def _consume_form_token(redis: Redis, token: object) -> None:
         raise FormError(gettext("This form was already sent. Nothing was done again."))
 
 
-class SuspendAccountView(BaseView):
-    """Suspend an account, with the reason. Reached from the account's page."""
+@dataclass(frozen=True)
+class _Moderated:
+    """What a moderation page acts on, and who gets the notice."""
 
-    name = lazy_gettext("Suspend an account")
+    measure: str
+    """suspension, avatar, logo or content."""
+    name: str
+    """The account's or the band's name."""
+    user: User | None
+    fanfare: Fanfare | None
+    recipients: list[User]
+    back: str
+    """The page of the account or the band."""
+    done: str | None
+    """Why there is nothing left to do, such as a photo already gone."""
+
+
+_MODERATION_TITLES = {
+    "suspension": lazy_gettext("Suspend %(name)s"),
+    "avatar": lazy_gettext("Remove the photo of %(name)s"),
+    "logo": lazy_gettext("Remove the logo of %(name)s"),
+    "content": lazy_gettext("Send a moderation notice about %(name)s"),
+}
+
+
+class ModerationView(BaseView):
+    """Suspend an account or remove a photo or a logo, or tell of a content
+    removed or changed, and send the reasons to the people concerned. Reached
+    from the account's or the band's page."""
+
+    name = lazy_gettext("Moderation")
     category = lazy_gettext("Accounts")
 
     def is_visible(self, _request: Request) -> bool:
-        """Left out of the menu: the form needs an account."""
+        """Left out of the menu: the form needs an account or a band."""
         return False
 
-    @expose("/suspend-account", methods=["GET", "POST"], identity="suspend-account")
-    async def suspend_account(self, request: Request) -> Response:
-        """Show the form; on submit, suspend the account and go back to it."""
+    @expose("/moderation", methods=["GET", "POST"], identity="moderation")
+    async def moderation(self, request: Request) -> Response:
+        """Show the form; on submit, act and send the notice, then say to whom
+        it went."""
         async with async_session() as session:
-            user = await _account(session, request.query_params.get("pk"))
-            if user is None:
+            target = await _moderated(session, request)
+            if target is None:
                 return Response(status_code=404)
 
             context: dict[str, Any] = {
-                "title": self.name,
-                "user": user,
-                "impact": await suspension_impact(session, user),
+                "title": str(_MODERATION_TITLES[target.measure])
+                % {"name": target.name},
+                "target": target,
+                "impact": None,
                 "error": None,
-                "reason": "",
+                "values": {},
+                "deliveries": None,
+                "cleaned_up": True,
+                "sample": _MODERATION_SAMPLES[target.measure],
+                "locales": {code: _locale_name(code) for code in SUPPORTED_LOCALES},
+                "recipient_locale": recipient_locale,
             }
-            if request.method == "POST":
-                form = await request.form()
-                context["reason"] = str(form.get("reason", "")).strip()
-                try:
-                    if not context["reason"]:
-                        raise FormError(gettext("Write the reason."))
+            if target.measure == "suspension" and target.user is not None:
+                context["impact"] = await suspension_impact(session, target.user)
 
+            if request.method == "POST" and target.done is None:
+                form = await request.form()
+                context["values"] = form
+                try:
+                    decision = _decision(form, target)
                     redis = await get_redis(request)
                     await _consume_form_token(redis, form.get("token"))
-                    await suspend_account(session, redis, user, context["reason"])
-                    url = request.url_for("admin:details", identity="user", pk=user.id)
-                    return RedirectResponse(url, status_code=303)
+                    context["cleaned_up"] = await _apply(
+                        session, redis, target, decision.reason
+                    )
+                    context["deliveries"] = await send_notice(
+                        decision, target.recipients, redis
+                    )
                 except FormError as exc:
                     context["error"] = _error_text(exc)
 
         context["token"] = secrets.token_urlsafe(16)
         return await self.templates.TemplateResponse(
-            request, "suspend_account.html", context
+            request, "moderation.html", context
         )
+
+
+_MODERATION_SAMPLES = {
+    "suspension": "moderation_suspension",
+    "avatar": "moderation_avatar",
+    "logo": "moderation_logo",
+    "content": "moderation_content_removed",
+}
+"""The example mail of each page, in the list of mails."""
+
+
+async def _moderated(session: AsyncSession, request: Request) -> _Moderated | None:
+    """What the page acts on, from its address: an account, or a band for a
+    logo or a content. None when there is none."""
+    measure = request.query_params.get("measure", "")
+    if measure not in _MODERATION_TITLES:
+        return None
+
+    if measure in ("logo", "content") and "fanfare" in request.query_params:
+        fanfare = await _band(session, request.query_params["fanfare"])
+        if fanfare is None:
+            return None
+
+        back = request.url_for("admin:details", identity="fanfare", pk=fanfare.id)
+        done = (
+            gettext("This band has no logo.")
+            if measure == "logo" and not fanfare.logo
+            else None
+        )
+        return _Moderated(
+            measure,
+            fanfare.name,
+            None,
+            fanfare,
+            await board_members(session, fanfare.id),
+            str(back),
+            done,
+        )
+
+    if measure == "logo":
+        return None
+
+    user = await _account(session, request.query_params.get("user"))
+    if user is None:
+        return None
+
+    done = None
+    if measure == "suspension" and user.suspended_at:
+        done = gettext("This account is suspended since %(day)s.") % {
+            "day": day(user.suspended_at)
+        }
+    elif measure == "avatar" and not user.avatar:
+        done = gettext("This account has no photo.")
+
+    back = request.url_for("admin:details", identity="user", pk=user.id)
+    return _Moderated(measure, user.name, user, None, [user], str(back), done)
+
+
+def _decision(form: FormData, target: _Moderated) -> Decision:
+    """The measure and its reasons, as filled in. A FormError names what is
+    missing."""
+    reason = str(form.get("reason", "")).strip()
+    if not reason:
+        raise FormError(gettext("Write the reason."))
+
+    try:
+        ground = Ground(str(form.get("ground", "")))
+    except ValueError:
+        raise FormError(gettext("Choose the ground.")) from None
+
+    law = str(form.get("law", "")).strip() if ground is Ground.LAW else ""
+    if ground is Ground.LAW and not law:
+        raise FormError(gettext("Write which law."))
+
+    try:
+        origin = Origin(str(form.get("origin", "")))
+    except ValueError:
+        raise FormError(gettext("Choose the origin.")) from None
+
+    measure = Measure(target.measure) if target.measure != "content" else None
+    content = ""
+    if measure is None:
+        content = str(form.get("content", "")).strip()
+        if not content:
+            raise FormError(gettext("Describe the content."))
+
+        measure = (
+            Measure.CONTENT_CHANGED
+            if form.get("change") == "changed"
+            else Measure.CONTENT_REMOVED
+        )
+
+    notifier = str(form.get("notifier", "")).strip() if origin is Origin.REPORT else ""
+    return Decision(
+        measure=measure,
+        day=datetime.now(PARIS).date(),
+        reason=reason,
+        ground=ground,
+        origin=origin,
+        law=law,
+        notifier=notifier,
+        band=target.fanfare.name if target.fanfare else None,
+        content=content,
+        to_board=target.fanfare is not None,
+    )
+
+
+async def _apply(
+    session: AsyncSession, redis: Redis, target: _Moderated, reason: str
+) -> bool:
+    """Take the measure, and say whether its clean-up worked. A content was
+    already removed or changed on its own page."""
+    if target.measure == "suspension" and target.user is not None:
+        return await suspend_account(session, redis, target.user, reason)
+
+    if target.measure == "avatar" and target.user is not None:
+        return await remove_avatar(session, target.user)
+
+    if target.measure == "logo" and target.fanfare is not None:
+        return await remove_logo(session, target.fanfare)
+
+    return True
+
+
+async def _band(session: AsyncSession, value: object) -> Fanfare | None:
+    """The band a page is about, if the id is one."""
+    try:
+        return await session.get(Fanfare, UUID(str(value)))
+    except ValueError:
+        return None
 
 
 async def _account(session: AsyncSession, value: object) -> User | None:
@@ -1944,6 +2126,15 @@ def _mail_labels() -> dict[str, str]:
         "invoice": gettext("Invoice, sent by Mollie"),
         "invoice_year": gettext("Invoice of a year paid by transfer, sent by Mollie"),
         "band_export": gettext("Band export ready"),
+        "moderation_suspension": gettext("Moderation: account suspended"),
+        "moderation_avatar": gettext("Moderation: photo removed"),
+        "moderation_logo": gettext("Moderation: logo removed, to the board"),
+        "moderation_content_removed": gettext(
+            "Moderation: content removed against the law, to the board"
+        ),
+        "moderation_content_changed": gettext(
+            "Moderation: content changed against the terms, to its author"
+        ),
     }
     return labels
 
@@ -2129,7 +2320,7 @@ def setup_admin(app: FastAPI, engine: AsyncEngine) -> Admin:
     admin.add_view(TermsAcceptanceAdmin)
     admin.add_base_view(PricesView)
     admin.add_view(UserAdmin)
-    admin.add_base_view(SuspendAccountView)
+    admin.add_base_view(ModerationView)
     admin.add_view(OTPCodeAdmin)
     admin.add_base_view(AdoptionView)
     admin.add_base_view(MailsView)

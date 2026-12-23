@@ -1,5 +1,7 @@
 """Suspending an account, and removing the picture an account or a band shows."""
 
+import logging
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -19,6 +21,8 @@ from fanfaron.services.account import sole_board_bands
 from fanfaron.services.logos import delete_logo_files
 from fanfaron.services.session import delete_user_sessions
 from fanfaron.services.storage import public_files
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -45,10 +49,23 @@ async def suspension_impact(session: AsyncSession, user: User) -> SuspensionImpa
     )
 
 
+async def _cleaned_up(cleaning: Awaitable[object], what: str) -> bool:
+    """Whether the clean-up after a measure worked. The measure is already
+    committed, so a failure is logged and does not stop the notice."""
+    try:
+        await cleaning
+    except Exception:
+        logger.exception("Could not %s after a moderation measure", what)
+        return False
+
+    return True
+
+
 async def suspend_account(
     session: AsyncSession, redis: Redis, user: User, reason: str
-) -> None:
+) -> bool:
     """Sign the account out everywhere and keep it from signing in again.
+    Says whether its sessions were deleted.
 
     Its devices stop getting notifications. Its bands keep it as a member.
     """
@@ -59,7 +76,7 @@ async def suspend_account(
         delete(PushSubscription).where(col(PushSubscription.user_id) == user.id)
     )
     await session.commit()
-    await delete_user_sessions(redis, user.id)
+    return await _cleaned_up(delete_user_sessions(redis, user.id), "delete sessions")
 
 
 async def lift_suspension(session: AsyncSession, user: User) -> None:
@@ -70,21 +87,25 @@ async def lift_suspension(session: AsyncSession, user: User) -> None:
     await session.commit()
 
 
-async def remove_avatar(session: AsyncSession, user: User) -> None:
-    """Remove the account's photo, then its file once that is committed."""
+async def remove_avatar(session: AsyncSession, user: User) -> bool:
+    """Remove the account's photo, then its file once that is committed.
+    Says whether the file was deleted."""
     previous = user.avatar
     user.avatar = None
     session.add(user)
     await session.commit()
-    if previous:
-        await public_files.delete(previous)
+    if not previous:
+        return True
+
+    return await _cleaned_up(public_files.delete(previous), "delete a photo")
 
 
-async def remove_logo(session: AsyncSession, fanfare: Fanfare) -> None:
-    """Remove the band's logo, then its files once that is committed."""
+async def remove_logo(session: AsyncSession, fanfare: Fanfare) -> bool:
+    """Remove the band's logo, then its files once that is committed.
+    Says whether the files were deleted."""
     previous = fanfare.logo
     fanfare.logo = None
     fanfare.updated_at = datetime.now(UTC)
     session.add(fanfare)
     await session.commit()
-    await delete_logo_files(previous)
+    return await _cleaned_up(delete_logo_files(previous), "delete a logo")

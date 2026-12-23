@@ -49,6 +49,18 @@ msgid "%(free)d in free months, %(read_only)d read-only"
 msgstr "%(free)d en mois gratuits, %(read_only)d en lecture seule"
 
 #, python-format
+msgid "%(name)s, by SMS to %(contact)s, in %(language)s"
+msgstr "%(name)s, par SMS au %(contact)s, en %(language)s"
+
+#, python-format
+msgid "%(name)s, by e-mail to %(contact)s, in %(language)s"
+msgstr "%(name)s, par e-mail à %(contact)s, en %(language)s"
+
+#, python-format
+msgid "%(name)s, who has no e-mail and no phone: write to them yourself"
+msgstr "%(name)s, qui n’a ni e-mail ni téléphone : écrivez-lui vous-même"
+
+#, python-format
 msgid "%(name)s: %(part)d of %(whole)d"
 msgstr "%(name)s : %(part)d sur %(whole)d"
 
@@ -192,6 +204,9 @@ msgstr "Un morceau ajouté"
 msgid "A price already starts on that day."
 msgstr "Un prix commence déjà ce jour-là."
 
+msgid "A report"
+msgstr "Un signalement"
+
 msgid "A setlist created or changed"
 msgstr "Une setlist créée ou modifiée"
 
@@ -319,6 +334,9 @@ msgstr "Présences"
 msgid "Back to the account"
 msgstr "Retour au compte"
 
+msgid "Back to the band"
+msgstr "Retour à la fanfare"
+
 msgid "Band"
 msgstr "Fanfare"
 
@@ -393,6 +411,9 @@ msgstr "Build"
 msgid "Can create bands"
 msgstr "Peut créer des fanfares"
 
+msgid "Changed: a text or a name was edited"
+msgstr "Modifié : un texte ou un nom a été changé"
+
 msgid "Channels"
 msgstr "Canaux"
 
@@ -411,8 +432,17 @@ msgstr "Choisissez un prix."
 msgid "Choose monthly or yearly."
 msgstr "Choisissez mensuel ou annuel."
 
+msgid "Choose the ground."
+msgstr "Choisissez la base."
+
+msgid "Choose the origin."
+msgstr "Choisissez l’origine."
+
 msgid "Contact"
 msgstr "Contact"
+
+msgid "Content removed or changed"
+msgstr "Contenu retiré ou modifié"
 
 msgid "Counted each night since this page exists"
 msgstr "Compté chaque nuit depuis la création de cette page"
@@ -461,6 +491,9 @@ msgstr "Fanfare de démo"
 msgid "Demo bands"
 msgstr "Fanfares de démo"
 
+msgid "Describe the content."
+msgstr "Décrivez le contenu."
+
 msgid "Details"
 msgstr "Détails"
 
@@ -469,6 +502,10 @@ msgstr "Adresse e-mail"
 
 msgid "E-mail only"
 msgstr "E-mail seul"
+
+#, python-format
+msgid "E-mail to %(contact)s"
+msgstr "E-mail à %(contact)s"
 
 msgid "Ends on"
 msgstr "Finit le"
@@ -581,6 +618,9 @@ msgstr "Donnez un nom à la fanfare."
 
 msgid "Given by musicians, or by the board for them"
 msgstr "Données par les musiciens, ou par le bureau pour eux"
+
+msgid "Ground"
+msgstr "Base"
 
 msgid "Growth"
 msgstr "Croissance"
@@ -714,6 +754,9 @@ msgstr "Mandat"
 msgid "Mandates"
 msgstr "Mandats"
 
+msgid "Measure"
+msgstr "Mesure"
+
 msgid "Members and board of the band, not the guests"
 msgstr "Membres et bureau de la fanfare, sans les invités"
 
@@ -723,6 +766,24 @@ msgstr "Membres qui ont lu une annonce dans les 7 jours"
 #, python-format
 msgid "Minimum build: %(build)s"
 msgstr "Build minimal : %(build)s"
+
+msgid "Moderation"
+msgstr "Modération"
+
+msgid "Moderation: account suspended"
+msgstr "Modération : compte suspendu"
+
+msgid "Moderation: content changed against the terms, to its author"
+msgstr "Modération : contenu modifié pour les conditions, à son auteur"
+
+msgid "Moderation: content removed against the law, to the board"
+msgstr "Modération : contenu retiré pour la loi, au bureau"
+
+msgid "Moderation: logo removed, to the board"
+msgstr "Modération : logo retiré, au bureau"
+
+msgid "Moderation: photo removed"
+msgstr "Modération : photo retirée"
 
 msgid "Mollie sends this text, with the invoice attached."
 msgstr "Mollie envoie ce texte, avec la facture en pièce jointe."
@@ -828,6 +889,9 @@ msgstr "Aucune fanfare n’a de fichier."
 msgid "No band was created, nobody could be invited. %(reasons)s"
 msgstr "Aucune fanfare n’a été créée, personne n’a pu être invité. %(reasons)s"
 
+msgid "No e-mail and no phone"
+msgstr "Ni e-mail ni téléphone"
+
 msgid "No price yet: no band can subscribe."
 msgstr "Pas encore de prix : aucune fanfare ne peut s’abonner."
 
@@ -836,6 +900,9 @@ msgstr "Pas d’abonnement."
 
 msgid "No week counted yet. The first count shows once a whole week has gone by."
 msgstr "Aucune semaine comptée pour l’instant. Le premier compte s’affiche une fois une semaine entière écoulée."
+
+msgid "Nobody got the notice: the band has no board member."
+msgstr "Personne n’a reçu l’avis : la fanfare n’a pas de bureau."
 
 msgid "Nobody on the board yet"
 msgstr "Personne au bureau pour l’instant"
@@ -871,6 +938,12 @@ msgstr "Note"
 #, python-format
 msgid "Nothing waiting in %(sections)s."
 msgstr "Rien en attente dans %(sections)s."
+
+msgid "Notice not sent"
+msgstr "Avis non envoyé"
+
+msgid "Notice sent"
+msgstr "Avis envoyé"
 
 msgid "Notification"
 msgstr "Notification"
@@ -948,6 +1021,12 @@ msgstr "Seul membre du bureau de : %(bands)s. Personne d’autre ne peut gérer
 
 msgid "Opened"
 msgstr "Ouverte"
+
+msgid "Origin"
+msgstr "Origine"
+
+msgid "Our own check"
+msgstr "Notre propre vérification"
 
 msgid "Part"
 msgstr "Partition"
@@ -1072,6 +1151,9 @@ msgstr "Vraies fanfares et vrais comptes uniquement"
 msgid "Reason"
 msgstr "Motif"
 
+msgid "Recipient"
+msgstr "Destinataire"
+
 msgid "Recipients"
 msgstr "Destinataires"
 
@@ -1084,17 +1166,31 @@ msgstr "Retirer"
 msgid "Remove the logo"
 msgstr "Retirer le logo"
 
+msgid "Remove the logo and send the notice"
+msgstr "Retirer le logo et envoyer l’avis"
+
+#, python-format
+msgid "Remove the logo of %(name)s"
+msgstr "Retirer le logo de %(name)s"
+
 msgid "Remove the photo"
 msgstr "Retirer la photo"
 
-msgid "Remove this account's photo? The file is deleted."
-msgstr "Retirer la photo de ce compte ? Le fichier est supprimé."
+msgid "Remove the photo and send the notice"
+msgstr "Retirer la photo et envoyer l’avis"
 
-msgid "Remove this band's logo? The file is deleted."
-msgstr "Retirer le logo de cette fanfare ? Le fichier est supprimé."
+#, python-format
+msgid "Remove the photo of %(name)s"
+msgstr "Retirer la photo de %(name)s"
+
+msgid "Removed"
+msgstr "Retiré"
 
 msgid "Repertoire"
 msgstr "Répertoire"
+
+msgid "Result"
+msgstr "Résultat"
 
 msgid "Retry them with the second form once the cause is fixed."
 msgstr "Relancez-les avec le second formulaire une fois la cause corrigée."
@@ -1104,6 +1200,10 @@ msgstr "Rythme"
 
 msgid "Role changed"
 msgstr "Rôle modifié"
+
+#, python-format
+msgid "SMS to %(contact)s"
+msgstr "SMS au %(contact)s"
 
 msgid "Sales terms accepted"
 msgstr "CGV acceptées"
@@ -1121,14 +1221,27 @@ msgstr "Fonctionnalité"
 msgid "Sections bands use"
 msgstr "Fonctionnalités utilisées par les fanfares"
 
+msgid "See the mail"
+msgstr "Voir l’e-mail"
+
 msgid "See the trends"
 msgstr "Voir les tendances"
 
 msgid "Send"
 msgstr "Envoyer"
 
+msgid "Send a moderation notice"
+msgstr "Envoyer un avis de modération"
+
+#, python-format
+msgid "Send a moderation notice about %(name)s"
+msgstr "Envoyer un avis de modération concernant %(name)s"
+
 msgid "Send as a test"
 msgstr "Envoyer pour essai"
+
+msgid "Send the notice"
+msgstr "Envoyer l’avis"
 
 #, python-format
 msgid "Sends “%(mail)s” in %(language)s, as shown above, from the app's own address."
@@ -1136,6 +1249,9 @@ msgstr "Envoie « %(mail)s » en %(language)s, tel qu’affiché ci-dessus, de
 
 msgid "Sent"
 msgstr "Envoyée"
+
+msgid "Sent by"
+msgstr "Envoyé par"
 
 msgid "Setlist"
 msgstr "Setlist"
@@ -1149,11 +1265,17 @@ msgstr "Partitions"
 msgid "Show"
 msgstr "Afficher"
 
+msgid "Shown in the notice. Fill it in only when the person needs it to contest, such as a rights holder. Leave it empty for a member."
+msgstr "Affiché dans l’avis. À remplir seulement si la personne en a besoin pour contester, comme un ayant droit. Laisser vide pour un membre."
+
 msgid "Shown on events: nothing to count"
 msgstr "Affichée sur les événements : rien à compter"
 
 msgid "Signed up"
 msgstr "Inscrit le"
+
+msgid "So that the person knows which content it is, without opening the app."
+msgstr "Pour que la personne sache de quel contenu il s’agit, sans ouvrir l’application."
 
 msgid "Someone adds a piece to the library."
 msgstr "Quelqu’un ajoute un morceau à la bibliothèque."
@@ -1214,14 +1336,11 @@ msgid "Suspend"
 msgstr "Suspendre"
 
 #, python-format
-msgid "Suspend %(account)s"
-msgstr "Suspendre %(account)s"
+msgid "Suspend %(name)s"
+msgstr "Suspendre %(name)s"
 
-msgid "Suspend an account"
-msgstr "Suspendre un compte"
-
-msgid "Suspend the account"
-msgstr "Suspendre le compte"
+msgid "Suspend and send the notice"
+msgstr "Suspendre et envoyer l’avis"
 
 msgid "Take back"
 msgstr "Reprendre"
@@ -1235,14 +1354,26 @@ msgstr "Ce membre"
 msgid "That musician"
 msgstr "Ce musicien"
 
+msgid "The account is suspended."
+msgstr "Le compte est suspendu."
+
+msgid "The account no longer shows a photo, and its file is deleted."
+msgstr "Le compte n’affiche plus de photo, et son fichier est supprimé."
+
 msgid "The band becomes read-only in 7 days, with the reminder sent by mail or SMS."
 msgstr "La fanfare passe en lecture seule dans 7 jours, avec le rappel envoyé par e-mail ou SMS."
 
 msgid "The band has become read-only, with the notice sent by mail or SMS."
 msgstr "La fanfare est passée en lecture seule, avec l’avis envoyé par e-mail ou SMS."
 
+msgid "The band has no board member: nobody will get the notice."
+msgstr "La fanfare n’a pas de bureau : personne ne recevra l’avis."
+
 msgid "The band is created empty, without you in it. Each contact receives an invitation and joins as a board member once they accept. The board then picks the instruments and invites the musicians."
 msgstr "La fanfare est créée vide, sans vous. Chaque contact reçoit une invitation et rejoint le bureau une fois qu’il l’accepte. Le bureau choisit ensuite les instruments et invite les musiciens."
+
+msgid "The band no longer shows a logo, and its files are deleted."
+msgstr "La fanfare n’affiche plus de logo, et ses fichiers sont supprimés."
 
 msgid "The board makes a musician a guest, a member or a board member."
 msgstr "Le bureau fait d’un musicien un invité, un membre ou un membre du bureau."
@@ -1259,17 +1390,42 @@ msgstr "La tâche quotidienne les recherche chez Mollie. S’ils sont toujours l
 msgid "The export a board member asked for is ready."
 msgstr "L’export demandé par un membre du bureau est prêt."
 
+msgid "The facts, in a few words. The notice shows them as written: write in the language of the people who get it."
+msgstr "Les faits, en quelques mots. L’avis les reprend tels quels : écrivez dans la langue des destinataires."
+
+msgid "The file could not be deleted from the storage. It stays reachable by its link until someone deletes it. The error is in the logs."
+msgstr "Le fichier n’a pas pu être supprimé du stockage. Il reste accessible par son lien tant que personne ne le supprime. L’erreur est dans les journaux."
+
 msgid "The first price of a rhythm applies at once. A later one takes effect 30 days from today at the earliest."
 msgstr "Le premier prix d’un rythme s’applique tout de suite. Un prix suivant prend effet au plus tôt 30 jours après aujourd’hui."
+
+msgid "The law"
+msgstr "La loi"
+
+msgid "The logo is removed."
+msgstr "Le logo est retiré."
 
 msgid "The mail could not be sent. See the logs."
 msgstr "L’e-mail n’a pas pu partir. Voir les journaux."
 
+msgid "The measure stays in place. The person must get its reasons now: send them this text yourself."
+msgstr "La mesure reste en place. La personne doit en recevoir les motifs dès maintenant : envoyez-lui ce texte vous-même."
+
 msgid "The months come after the cover the band already has. A read-only band gets them from now on."
 msgstr "Les mois viennent après la couverture que la fanfare a déjà. Une fanfare en lecture seule les reçoit dès maintenant."
 
+msgid "The notice goes to:"
+msgstr "L’avis part à :"
+
+#, python-format
+msgid "The notice reached %(sent)s of %(total)s."
+msgstr "Avis reçu : %(sent)s sur %(total)s."
+
 msgid "The person is signed out on every device and can no longer sign in. Their devices stop getting notifications and their calendar feeds stop working. They stay a member of their bands, and what they wrote stays."
 msgstr "La personne est déconnectée de tous ses appareils et ne peut plus se connecter. Ses appareils ne reçoivent plus de notifications et ses flux d’agenda cessent de fonctionner. Elle reste membre de ses fanfares, et ce qu’elle a écrit reste en place."
+
+msgid "The photo is removed."
+msgstr "La photo est retirée."
 
 msgid "The price"
 msgstr "Le prix"
@@ -1277,8 +1433,11 @@ msgstr "Le prix"
 msgid "The price must be above 0."
 msgstr "Le prix doit être supérieur à 0."
 
-msgid "The reason is kept. It is not sent to the person yet: write to them yourself."
-msgstr "Le motif est conservé. Il n’est pas encore envoyé à la personne : écrivez-lui vous-même."
+msgid "The sessions of the account could not be deleted. The account is refused anyway. The error is in the logs."
+msgstr "Les sessions du compte n’ont pas pu être supprimées. Le compte est refusé quand même. L’erreur est dans les journaux."
+
+msgid "The terms of use"
+msgstr "Les conditions d’utilisation"
 
 msgid "The values in this mail are made up."
 msgstr "Les valeurs de cet e-mail sont fictives."
@@ -1293,12 +1452,18 @@ msgstr[0] "Leur carte « Pour démarrer », le premier jour"
 msgstr[1] "Leur carte « Pour démarrer », dans les %(num)d premiers jours"
 msgstr[2] "Leur carte « Pour démarrer », dans les %(num)d premiers jours"
 
+msgid "This account has no photo."
+msgstr "Ce compte n’a pas de photo."
+
 #, python-format
 msgid "This account is suspended since %(day)s."
 msgstr "Ce compte est suspendu depuis le %(day)s."
 
 msgid "This band already has cover with no end."
 msgstr "Cette fanfare a déjà une couverture sans fin."
+
+msgid "This band has no logo."
+msgstr "Cette fanfare n’a pas de logo."
 
 msgid "This cover is not there to take back."
 msgstr "Cette couverture n’est pas là pour être reprise."
@@ -1308,6 +1473,9 @@ msgstr "Cette adresse e-mail n’est pas valide."
 
 msgid "This form was already sent. Nothing was done again."
 msgstr "Ce formulaire a déjà été envoyé. Rien n’a été refait."
+
+msgid "This page only sends the notice. Remove or change the content first, on its own page. Use it when the content breaks the terms of use or the law, not for a technical fix."
+msgstr "Cette page envoie seulement l’avis. Retirez ou modifiez d’abord le contenu, sur sa page habituelle. À utiliser quand le contenu enfreint les conditions d’utilisation ou la loi, pas pour une correction technique."
 
 msgid "This phone number is not valid."
 msgstr "Ce numéro de téléphone n’est pas valide."
@@ -1370,6 +1538,12 @@ msgstr "Semaine du %(week)s : %(value)s"
 msgid "Where active accounts use the app"
 msgstr "Où les comptes actifs utilisent l’app"
 
+msgid "Which law, with “The law”"
+msgstr "Quelle loi, avec « La loi »"
+
+msgid "Who reported, optional"
+msgstr "Qui a signalé, facultatif"
+
 msgid "Why (only shown here)"
 msgstr "Pourquoi (affiché ici seulement)"
 
@@ -1378,6 +1552,13 @@ msgstr "Avec du nouveau dans leur fil"
 
 msgid "Write the reason."
 msgstr "Écrivez le motif."
+
+#, python-format
+msgid "Write to %(name)s yourself"
+msgstr "Écrivez vous-même à %(name)s"
+
+msgid "Write which law."
+msgstr "Indiquez quelle loi."
 
 msgid "Yearly"
 msgstr "Annuel"
@@ -1403,6 +1584,9 @@ msgstr "invitations au bureau"
 #, python-format
 msgid "cancelled on %(day)s"
 msgstr "résilié le %(day)s"
+
+msgid "copyright (French intellectual property code, article L122-4)"
+msgstr "droit d’auteur (code de la propriété intellectuelle, article L122-4)"
 
 msgid "cover ending soon"
 msgstr "couverture qui finit bientôt"

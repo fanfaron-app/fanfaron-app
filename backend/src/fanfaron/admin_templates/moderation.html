@@ -1,0 +1,206 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+<div class="col-12 d-block">
+  {% if error %}
+  <div class="alert alert-danger" role="alert">{{ error }}</div>
+  {% endif %}
+
+  {% if deliveries is not none %}
+  {% set sent = deliveries | selectattr("sent") | list %}
+  <div class="alert {{ 'alert-success' if deliveries and sent | length == deliveries | length else 'alert-warning' }}" role="status">
+    {% if target.measure == "suspension" %}{{ _("The account is suspended.") }}
+    {% elif target.measure == "avatar" %}{{ _("The photo is removed.") }}
+    {% elif target.measure == "logo" %}{{ _("The logo is removed.") }}
+    {% endif %}
+    {% if deliveries %}
+    {{ _("The notice reached %(sent)s of %(total)s.", sent=sent | length, total=deliveries | length) }}
+    {% else %}
+    {{ _("Nobody got the notice: the band has no board member.") }}
+    {% endif %}
+  </div>
+
+  {% if not cleaned_up %}
+  <div class="alert alert-warning" role="alert">
+    {% if target.measure == "suspension" %}{{ _("The sessions of the account could not be deleted. The account is refused anyway. The error is in the logs.") }}
+    {% else %}{{ _("The file could not be deleted from the storage. It stays reachable by its link until someone deletes it. The error is in the logs.") }}
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if deliveries %}
+  <div class="card mb-3">
+    <div class="table-responsive">
+      <table class="table card-table">
+        <thead>
+          <tr>
+            <th>{{ _("Recipient") }}</th>
+            <th>{{ _("Sent by") }}</th>
+            <th>{{ _("Language") }}</th>
+            <th>{{ _("Result") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for delivery in deliveries %}
+          <tr>
+            <td>{{ delivery.name }}</td>
+            <td>
+              {% if delivery.channel == "email" %}{{ _("E-mail to %(contact)s", contact=delivery.contact) }}
+              {% elif delivery.channel == "sms" %}{{ _("SMS to %(contact)s", contact=delivery.contact) }}
+              {% else %}{{ _("No e-mail and no phone") }}
+              {% endif %}
+            </td>
+            <td>{{ locales[delivery.locale] }}</td>
+            <td class="{{ 'text-success' if delivery.sent else 'text-danger' }} fw-bold">
+              {{ _("Notice sent") if delivery.sent else _("Notice not sent") }}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  {% for delivery in deliveries if not delivery.sent %}
+  <div class="card mb-3">
+    <div class="card-header">
+      <h3 class="card-title">{{ _("Write to %(name)s yourself", name=delivery.name) }}</h3>
+    </div>
+    <div class="card-body">
+      <p class="text-secondary">
+        {{ _("The measure stays in place. The person must get its reasons now: send them this text yourself.") }}
+      </p>
+      <pre class="mb-0 text-wrap">{{ delivery.text }}</pre>
+    </div>
+  </div>
+  {% endfor %}
+
+  <p><a href="{{ target.back }}">{{ _("Back to the band") if target.fanfare else _("Back to the account") }}</a></p>
+  {% else %}
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">{{ title }}</h3>
+    </div>
+    <div class="card-body">
+      {% if target.done %}
+      <p>{{ target.done }}</p>
+      {% else %}
+      <p class="text-secondary">
+        {% if target.measure == "suspension" %}
+        {{ _("The person is signed out on every device and can no longer sign in. Their devices stop getting notifications and their calendar feeds stop working. They stay a member of their bands, and what they wrote stays.") }}
+        {% elif target.measure == "avatar" %}
+        {{ _("The account no longer shows a photo, and its file is deleted.") }}
+        {% elif target.measure == "logo" %}
+        {{ _("The band no longer shows a logo, and its files are deleted.") }}
+        {% else %}
+        {{ _("This page only sends the notice. Remove or change the content first, on its own page. Use it when the content breaks the terms of use or the law, not for a technical fix.") }}
+        {% endif %}
+      </p>
+
+      {% if impact and impact.sole_board %}
+      <div class="alert alert-warning" role="alert">
+        {{ _("Only board member of: %(bands)s. Nobody else can manage these bands.", bands=impact.sole_board | join(', ')) }}
+      </div>
+      {% endif %}
+      {% if impact and impact.paid_for %}
+      <div class="alert alert-warning" role="alert">
+        {{ _("Pays the subscription of: %(bands)s. The payments go on.", bands=impact.paid_for | join(', ')) }}
+      </div>
+      {% endif %}
+
+      <form method="POST">
+        <input type="hidden" name="token" value="{{ token }}">
+
+        {% if target.measure == "content" %}
+        <div class="mb-3">
+          <label class="form-label" for="moderation-content">{{ _("Content removed or changed") }}</label>
+          <input class="form-control" type="text" id="moderation-content" name="content" value="{{ values.get('content', '') }}" required>
+          <small class="form-hint">{{ _("So that the person knows which content it is, without opening the app.") }}</small>
+        </div>
+        <fieldset class="mb-3">
+          <legend class="form-label">{{ _("Measure") }}</legend>
+          <label class="form-check">
+            <input class="form-check-input" type="radio" name="change" value="removed" {% if values.get('change') != 'changed' %}checked{% endif %}>
+            <span class="form-check-label">{{ _("Removed") }}</span>
+          </label>
+          <label class="form-check">
+            <input class="form-check-input" type="radio" name="change" value="changed" {% if values.get('change') == 'changed' %}checked{% endif %}>
+            <span class="form-check-label">{{ _("Changed: a text or a name was edited") }}</span>
+          </label>
+        </fieldset>
+        {% endif %}
+
+        <div class="mb-3">
+          <label class="form-label" for="moderation-reason">{{ _("Reason") }}</label>
+          <textarea class="form-control" id="moderation-reason" name="reason" rows="4" required>{{ values.get('reason', '') }}</textarea>
+          <small class="form-hint">{{ _("The facts, in a few words. The notice shows them as written: write in the language of the people who get it.") }}</small>
+        </div>
+
+        <fieldset class="mb-3">
+          <legend class="form-label">{{ _("Ground") }}</legend>
+          <label class="form-check">
+            <input class="form-check-input" type="radio" name="ground" value="terms" required {% if values.get('ground') == 'terms' %}checked{% endif %}>
+            <span class="form-check-label">{{ _("The terms of use") }}</span>
+          </label>
+          <label class="form-check">
+            <input class="form-check-input" type="radio" name="ground" value="law" {% if values.get('ground') == 'law' %}checked{% endif %}>
+            <span class="form-check-label">{{ _("The law") }}</span>
+          </label>
+          <label class="form-label text-secondary" for="moderation-law">{{ _("Which law, with “The law”") }}</label>
+          <input class="form-control" type="text" id="moderation-law" name="law" value="{{ values.get('law', '') }}" placeholder="{{ _('copyright (French intellectual property code, article L122-4)') }}">
+        </fieldset>
+
+        <fieldset class="mb-3">
+          <legend class="form-label">{{ _("Origin") }}</legend>
+          <label class="form-check">
+            <input class="form-check-input" type="radio" name="origin" value="report" required {% if values.get('origin') == 'report' %}checked{% endif %}>
+            <span class="form-check-label">{{ _("A report") }}</span>
+          </label>
+          <label class="form-check">
+            <input class="form-check-input" type="radio" name="origin" value="own_check" {% if values.get('origin') == 'own_check' %}checked{% endif %}>
+            <span class="form-check-label">{{ _("Our own check") }}</span>
+          </label>
+          <label class="form-label text-secondary" for="moderation-notifier">{{ _("Who reported, optional") }}</label>
+          <input class="form-control" type="text" id="moderation-notifier" name="notifier" value="{{ values.get('notifier', '') }}">
+          <small class="form-hint">{{ _("Shown in the notice. Fill it in only when the person needs it to contest, such as a rights holder. Leave it empty for a member.") }}</small>
+        </fieldset>
+
+        <div class="alert alert-info" role="note">
+          <div>
+          {% if target.recipients %}
+          <p class="mb-1">{{ _("The notice goes to:") }}</p>
+          <ul class="mb-1">
+            {% for user in target.recipients %}
+            <li>
+              {% if user.email %}{{ _("%(name)s, by e-mail to %(contact)s, in %(language)s", name=user.name, contact=user.email, language=locales[recipient_locale(user)] | lower) }}
+              {% elif user.phone %}{{ _("%(name)s, by SMS to %(contact)s, in %(language)s", name=user.name, contact=user.phone, language=locales[recipient_locale(user)] | lower) }}
+              {% else %}{{ _("%(name)s, who has no e-mail and no phone: write to them yourself", name=user.name) }}
+              {% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="mb-1">{{ _("The band has no board member: nobody will get the notice.") }}</p>
+          {% endif %}
+          <a href="{{ url_for('admin:view-mails').include_query_params(mail=sample) }}" target="_blank" rel="noopener">{{ _("See the mail") }}</a>
+          </div>
+        </div>
+
+        <button type="submit" class="btn {{ 'btn-primary' if target.measure == 'content' else 'btn-danger' }}">
+          {% if target.measure == "suspension" %}{{ _("Suspend and send the notice") }}
+          {% elif target.measure == "avatar" %}{{ _("Remove the photo and send the notice") }}
+          {% elif target.measure == "logo" %}{{ _("Remove the logo and send the notice") }}
+          {% else %}{{ _("Send the notice") }}
+          {% endif %}
+        </button>
+      </form>
+      {% endif %}
+      <p class="mt-3 mb-0">
+        <a href="{{ target.back }}">{{ _("Back to the band") if target.fanfare else _("Back to the account") }}</a>
+      </p>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

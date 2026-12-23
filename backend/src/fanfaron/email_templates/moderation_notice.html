@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<p style="margin:0 0 16px;font-size:20px;line-height:28px;font-weight:700;">{{ text.title }}</p>
+<p style="margin:0 0 16px;">{{ intro }}</p>
+{% if content %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;">
+<tr>
+<td style="border:1px solid #e5e7eb;border-radius:10px;padding:12px 16px;font-weight:600;">{{ content }}</td>
+</tr>
+</table>
+{% endif %}
+{% if board_line %}
+<p style="margin:0 0 16px;font-size:15px;line-height:22px;color:{{ muted_color }};">{{ board_line }}</p>
+{% endif %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;border-top:1px solid #e5e7eb;">
+{% for label, value in facts %}
+<tr>
+<td style="padding:8px 12px 8px 0;border-bottom:1px solid #e5e7eb;font-size:14px;line-height:20px;color:{{ muted_color }};">{{ label }}</td>
+<td style="padding:8px 0;border-bottom:1px solid #e5e7eb;font-size:16px;line-height:24px;font-weight:600;text-align:right;">{{ value }}</td>
+</tr>
+{% endfor %}
+</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;">
+<tr>
+<td style="border-radius:12px;background-color:#f6ecd6;padding:16px 20px;">
+<p style="margin:0 0 4px;font-size:14px;line-height:20px;font-weight:600;color:#5a3d0c;">{{ text.why }}</p>
+<p style="margin:0;font-size:17px;line-height:25px;color:#3b2606;white-space:pre-line;">{{ reason }}</p>
+</td>
+</tr>
+</table>
+<p style="margin:0 0 24px;">{{ ground }} <a href="{{ url }}" style="color:{{ link_color }};">{{ text.terms_link }}</a></p>
+<p style="margin:0 0 8px;font-size:17px;line-height:24px;font-weight:700;">{{ text.disagree }}</p>
+<p style="margin:0 0 16px;">{{ text.reply }}</p>
+<p style="margin:0;">{{ text.redress }}</p>
+{% endblock %}

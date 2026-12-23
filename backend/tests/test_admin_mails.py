@@ -83,7 +83,7 @@ async def test_the_team_sends_a_mail_as_a_test(client, monkeypatch):
         )
 
     assert "Mail sent to Team@example.com." in response.text
-    to, subject, _text, html = send.await_args.args
+    to, subject, _text, html, _reply_to = send.await_args.args
     assert to == "Team@example.com"
     assert subject == SAMPLES["invitation"]("de").subject
     assert BAND in html

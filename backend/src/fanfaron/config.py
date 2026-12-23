@@ -104,6 +104,8 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = "noreply@fanfaron.app"
+    contact_email: str = "contact@fanfaron.app"
+    """Where people write to the team. Moderation notices are answered there."""
 
     # Push - FCM (Android/iOS)
     fcm_service_account_json: str = ""

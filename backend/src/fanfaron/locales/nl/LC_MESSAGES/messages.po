@@ -18,8 +18,21 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
+msgid "A person, with no automated tool"
+msgstr "Een persoon, zonder geautomatiseerd hulpmiddel"
+
 msgid "A read-only band can still be read, sheet music included, offline too. But nobody can add or change an event, a piece or an announcement, nor answer an attendance, and its invitations are frozen."
 msgstr "In alleen-lezen blijft alles te bekijken, bladmuziek inbegrepen, ook offline. Maar niemand kan nog activiteiten, nummers of mededelingen toevoegen of wijzigen, of aanwezigheid doorgeven, en uitnodigingen liggen stil."
+
+msgid "A report"
+msgstr "Een melding"
+
+#, python-brace-format
+msgid "A report from {notifier}"
+msgstr "Een melding van {notifier}"
+
+msgid "Account suspended"
+msgstr "Account geschorst"
 
 msgid "Alto saxophone"
 msgstr "Altsaxofoon"
@@ -91,11 +104,20 @@ msgstr "Partituur"
 msgid "Confirmed"
 msgstr "Bevestigd"
 
+msgid "Content changed"
+msgstr "Inhoud gewijzigd"
+
+msgid "Content removed"
+msgstr "Inhoud verwijderd"
+
 msgid "Contract"
 msgstr "Optreden"
 
 msgid "Date"
 msgstr "Datum"
+
+msgid "Decided by"
+msgstr "Besloten door"
 
 msgid "Decision date"
 msgstr "Beslisdatum"
@@ -121,6 +143,9 @@ msgstr "Eten en drinken"
 
 msgid "Drums"
 msgstr "Drumstel"
+
+msgid "Duration"
+msgstr "Duur"
 
 msgid "End"
 msgstr "Einde"
@@ -160,12 +185,32 @@ msgstr "Fanfaron.app helpt fanfares en straatorkesten hun activiteiten te organi
 msgid "Fanfaron: the payment for {band} failed. Pay it before {date}, or the band becomes read-only: {url}"
 msgstr "Fanfaron: de betaling voor {band} is mislukt. Betaal voor {date}, anders gaat de band op alleen-lezen: {url}"
 
+#, python-brace-format
+msgid "Fanfaron: we changed this content on {date}: {content}. Why: {reason} ({ground}). A person decided. To contest, write to {contact}. Your rights: {url}"
+msgstr "Fanfaron: we hebben deze inhoud op {date} gewijzigd: {content}. Reden: {reason} ({ground}). Een persoon heeft besloten. Bezwaar? Schrijf naar {contact}. Je rechten: {url}"
+
+#, python-brace-format
+msgid "Fanfaron: we removed the logo of {band} on {date}. Why: {reason} ({ground}). A person decided. To contest, write to {contact}. Your rights: {url}"
+msgstr "Fanfaron: we hebben op {date} het logo van {band} verwijderd. Reden: {reason} ({ground}). Een persoon heeft besloten. Bezwaar? Schrijf naar {contact}. Je rechten: {url}"
+
+#, python-brace-format
+msgid "Fanfaron: we removed the photo of your account on {date}. Why: {reason} ({ground}). A person decided. To contest, write to {contact}. Your rights: {url}"
+msgstr "Fanfaron: we hebben op {date} de foto van je account verwijderd. Reden: {reason} ({ground}). Een persoon heeft besloten. Bezwaar? Schrijf naar {contact}. Je rechten: {url}"
+
+#, python-brace-format
+msgid "Fanfaron: we removed this content on {date}: {content}. Why: {reason} ({ground}). A person decided. To contest, write to {contact}. Your rights: {url}"
+msgstr "Fanfaron: we hebben deze inhoud op {date} verwijderd: {content}. Reden: {reason} ({ground}). Een persoon heeft besloten. Bezwaar? Schrijf naar {contact}. Je rechten: {url}"
+
 #. TRANSLATORS: a text message. Use only letters of the GSM 7-bit alphabet
 #. where the language allows it: a single other letter, such as ç or ã,
 #. halves its length and doubles its cost.
 #, python-brace-format
 msgid "Fanfaron: without a subscription, {band} becomes read-only on {date}. Manage it: {url}"
 msgstr "Fanfaron: zonder abonnement staat {band} vanaf {date} op alleen-lezen. Beheren: {url}"
+
+#, python-brace-format
+msgid "Fanfaron: your account is suspended since {date}. Why: {reason} ({ground}). A person decided. To contest, write to {contact}. Your rights: {url}"
+msgstr "Fanfaron: je account is sinds {date} geschorst. Reden: {reason} ({ground}). Een persoon heeft besloten. Bezwaar? Schrijf naar {contact}. Je rechten: {url}"
 
 #. TRANSLATORS: a text message, in the GSM 7-bit alphabet where possible.
 #, python-brace-format
@@ -174,6 +219,9 @@ msgstr "Fanfaron: {band} staat nu op alleen-lezen. Heropenen: {url}"
 
 msgid "Festival"
 msgstr "Festival"
+
+msgid "Final"
+msgstr "Definitief"
 
 msgid "Flute"
 msgstr "Fluit"
@@ -238,6 +286,9 @@ msgstr "Hier zijn de gegevens, een week van tevoren."
 msgid "If you didn't request this code, please ignore this email."
 msgstr "Heb je deze code niet aangevraagd? Dan kun je deze e-mail negeren."
 
+msgid "If you disagree"
+msgstr "Als je het er niet mee eens bent"
+
 #, python-brace-format
 msgid "If you do not agree, cancel the subscription before {date}: {band} stays open to the end of the period paid, and nothing more is charged."
 msgstr "Gaat u niet akkoord, zeg het abonnement dan op voor {date}: {band} blijft open tot het einde van de betaalde periode, en er wordt niets meer in rekening gebracht."
@@ -289,12 +340,18 @@ msgstr "Link"
 msgid "Location"
 msgstr "Locatie"
 
+msgid "Logo removed"
+msgstr "Logo verwijderd"
+
 #, python-brace-format
 msgid "Manage the subscription of {band}"
 msgstr "Abonnement van {band} beheren"
 
 msgid "Mandate reference"
 msgstr "Mandaatreferentie"
+
+msgid "Measure"
+msgstr "Maatregel"
 
 msgid "Monthly"
 msgstr "Maandelijks"
@@ -360,6 +417,34 @@ msgstr "Er wordt niets meer in rekening gebracht."
 msgid "Now read-only"
 msgstr "Nu alleen-lezen"
 
+#, python-brace-format
+msgid "On {date}, the Fanfaron team changed this content in {band}:"
+msgstr "Op {date} heeft het Fanfaron-team deze inhoud in {band} gewijzigd:"
+
+#, python-brace-format
+msgid "On {date}, the Fanfaron team changed this content:"
+msgstr "Op {date} heeft het Fanfaron-team deze inhoud gewijzigd:"
+
+#, python-brace-format
+msgid "On {date}, the Fanfaron team removed the logo of {band}."
+msgstr "Op {date} heeft het Fanfaron-team het logo van {band} verwijderd."
+
+#, python-brace-format
+msgid "On {date}, the Fanfaron team removed the photo of your account."
+msgstr "Op {date} heeft het Fanfaron-team de foto van je account verwijderd."
+
+#, python-brace-format
+msgid "On {date}, the Fanfaron team removed this content from {band}:"
+msgstr "Op {date} heeft het Fanfaron-team deze inhoud uit {band} verwijderd:"
+
+#, python-brace-format
+msgid "On {date}, the Fanfaron team removed this content:"
+msgstr "Op {date} heeft het Fanfaron-team deze inhoud verwijderd:"
+
+#, python-brace-format
+msgid "On {date}, the Fanfaron team suspended your account. You can no longer sign in, and your devices no longer get notifications. You stay a member of your bands, and what you wrote stays."
+msgstr "Op {date} heeft het Fanfaron-team je account geschorst. Je kunt niet meer inloggen en je apparaten krijgen geen meldingen meer. Je blijft lid van je fanfares, en wat je hebt geschreven blijft staan."
+
 msgid "Open the app"
 msgstr "App openen"
 
@@ -375,6 +460,12 @@ msgstr "Of kopieer deze link naar je browser:"
 msgid "Or open this link:"
 msgstr "Of open deze link:"
 
+msgid "Origin"
+msgstr "Aanleiding"
+
+msgid "Our own check"
+msgstr "Onze eigen controle"
+
 #, python-brace-format
 msgid "Pay the amount due before {date}, by card or another way, in the subscription settings. Otherwise {band} becomes read-only on that day."
 msgstr "Betaal het openstaande bedrag voor {date}, met een kaart of op een andere manier, in de abonnementsinstellingen. Anders staat {band} vanaf die dag op alleen-lezen."
@@ -385,11 +476,17 @@ msgstr "In afwachting"
 msgid "Percussion"
 msgstr "Percussie"
 
+msgid "Photo removed"
+msgstr "Foto verwijderd"
+
 msgid "Piece archived"
 msgstr "Nummer gearchiveerd"
 
 msgid "Piece back in the library"
 msgstr "Nummer terug in de bibliotheek"
+
+msgid "Read the terms of use"
+msgstr "Lees de gebruiksvoorwaarden"
 
 msgid "Read-only soon"
 msgstr "Binnenkort alleen-lezen"
@@ -399,6 +496,9 @@ msgstr "Afgewezen"
 
 msgid "Rehearsal"
 msgstr "Repetitie"
+
+msgid "Reply to this e-mail and tell us why. A person will read your answer and review the decision."
+msgstr "Beantwoord deze e-mail en vertel ons waarom. Een persoon leest je antwoord en bekijkt de beslissing opnieuw."
 
 msgid "Residency"
 msgstr "Residentie"
@@ -510,8 +610,15 @@ msgid "The subscription of {band} renews on {date}"
 msgstr "Het abonnement van {band} wordt verlengd op {date}"
 
 #, python-brace-format
+msgid "The terms of use: {url}"
+msgstr "De gebruiksvoorwaarden: {url}"
+
+#, python-brace-format
 msgid "This archive holds the data of {band} on Fanfaron.app, on {date}."
 msgstr "Dit archief bevat de gegevens van {band} op Fanfaron.app, op {date}."
+
+msgid "This breaks the terms of use."
+msgstr "Dit is in strijd met de gebruiksvoorwaarden."
 
 #, python-brace-format
 msgid "This code is valid for {minutes} minutes."
@@ -519,6 +626,10 @@ msgstr "Deze code is {minutes} minuten geldig."
 
 msgid "This happens unless it subscribes before that day."
 msgstr "Tenzij het orkest vóór die dag een abonnement neemt."
+
+#, python-brace-format
+msgid "This is against the law: {law}."
+msgstr "Dit is in strijd met de wet: {law}."
 
 #, python-brace-format
 msgid "To download it: {url}"
@@ -550,6 +661,9 @@ msgstr "Tuba"
 msgid "Type"
 msgstr "Type"
 
+msgid "Until further notice"
+msgstr "Tot nader order"
+
 msgid "Untitled event"
 msgstr "Activiteit zonder titel"
 
@@ -558,6 +672,26 @@ msgstr "Vrijwilligerswerk"
 
 msgid "Way to pay"
 msgstr "Betaalwijze"
+
+msgid "We changed a content on Fanfaron"
+msgstr "We hebben inhoud op Fanfaron gewijzigd"
+
+msgid "We removed a content from Fanfaron"
+msgstr "We hebben inhoud van Fanfaron verwijderd"
+
+#, python-brace-format
+msgid "We removed the logo of {band}"
+msgstr "We hebben het logo van {band} verwijderd"
+
+msgid "We removed the photo of your Fanfaron account"
+msgstr "We hebben de foto van je Fanfaron-account verwijderd"
+
+#, python-brace-format
+msgid "We write to you as a board member of {band}: we do not know who added it."
+msgstr "We schrijven je als bestuurslid van {band}: we weten niet wie het heeft toegevoegd."
+
+msgid "Why"
+msgstr "Waarom"
 
 msgid "Yearly"
 msgstr "Jaarlijks"
@@ -571,6 +705,9 @@ msgstr "Je bent nu gast en krijgt geen meldingen meer over het orkest"
 msgid "You are now a member"
 msgstr "Je bent nu lid"
 
+msgid "You can also complain to Arcom, the French regulator of online services, or take the matter to court."
+msgstr "Je kunt ook een klacht indienen bij Arcom, de Franse toezichthouder voor onlinediensten, of naar de rechter stappen."
+
 msgid "You can change it, or go back to the price, at any time in the subscription settings."
 msgstr "U kunt het op elk moment wijzigen, of teruggaan naar de prijs, in de abonnementsinstellingen."
 
@@ -583,6 +720,9 @@ msgstr "Je ontvangt deze e-mail omdat een orkest dit adres heeft uitgenodigd op"
 
 msgid "You get this email because someone asked to sign in with this address on"
 msgstr "Je ontvangt deze e-mail omdat iemand met dit adres wilde inloggen op"
+
+msgid "You get this email because the Fanfaron team took a decision about your account on"
+msgstr "Je ontvangt deze e-mail omdat het Fanfaron-team een beslissing heeft genomen over je account op"
 
 #, python-brace-format
 msgid "You get this email because you asked for the export of {band} on"
@@ -614,6 +754,9 @@ msgstr "Je bent uitgenodigd voor {band} op Fanfaron."
 msgid "You've been invited to join {band} on Fanfaron. {url}"
 msgstr "Je bent uitgenodigd voor {band} op Fanfaron: {url}"
 
+msgid "Your Fanfaron account is suspended"
+msgstr "Je Fanfaron-account is geschorst"
+
 #, python-brace-format
 msgid "Your attendance for {event} was updated by a board member"
 msgstr "Een bestuurslid heeft je aanwezigheid voor {event} gewijzigd"
@@ -625,6 +768,17 @@ msgstr "Je inlogcode voor {name}"
 #, python-brace-format
 msgid "Your login code for {name} is:"
 msgstr "Je inlogcode voor {name} is:"
+
+#. TRANSLATORS: a part of a text message, in the GSM 7-bit alphabet where
+#. possible.
+#, python-brace-format
+msgid "against the law: {law}"
+msgstr "in strijd met de wet: {law}"
+
+#. TRANSLATORS: a part of a text message, in the GSM 7-bit alphabet where
+#. possible.
+msgid "against the terms of use"
+msgstr "in strijd met de gebruiksvoorwaarden"
 
 msgid "agenda.ics holds the events. Most calendar applications can import it."
 msgstr "agenda.ics bevat de activiteiten. De meeste agenda-apps kunnen het importeren."

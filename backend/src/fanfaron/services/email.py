@@ -59,11 +59,13 @@ _templates.globals.update(
 
 @dataclass(frozen=True)
 class Mail:
-    """A mail ready to send: its subject, its text, and its HTML if it has one."""
+    """A mail ready to send: its subject, its text, and its HTML if it has one.
+    An answer goes to `reply_to` when it is set."""
 
     subject: str
     text: str
     html: str | None = None
+    reply_to: str | None = None
 
 
 def localize_texts(
@@ -109,11 +111,18 @@ def _save_preview(folder: Path, html: str) -> None:
     logger.info("[MOCK EMAIL] HTML version: %s", path)
 
 
-async def send_email(to: str, subject: str, body: str, html: str | None = None) -> bool:
+async def send_email(
+    to: str,
+    subject: str,
+    body: str,
+    html: str | None = None,
+    reply_to: str | None = None,
+) -> bool:
     """Send an email via SMTP (natively async, non-blocking).
 
     With `html`, the mail carries both versions and clients pick one: the text
-    stays first, for those that only read text.
+    stays first, for those that only read text. With `reply_to`, an answer goes
+    there rather than to the sender.
     """
     # `debug` alone, and never the presence of a credential: that cannot tell a
     # relay needing no account from a relay that is missing, and gating on
@@ -134,6 +143,9 @@ async def send_email(to: str, subject: str, body: str, html: str | None = None) 
     msg["Subject"] = subject
     msg["From"] = settings.smtp_from
     msg["To"] = to
+    if reply_to is not None:
+        msg["Reply-To"] = reply_to
+
     msg["Date"] = formatdate(localtime=True)
     # Message-ID domain aligned with the From address (DMARC / spam filters).
     msg["Message-ID"] = make_msgid(domain=settings.smtp_from.split("@")[-1])
@@ -160,7 +172,7 @@ async def send_email(to: str, subject: str, body: str, html: str | None = None) 
 
 async def send_mail(to: str, mail: Mail) -> bool:
     """Send a mail built by one of the `*_mail` functions."""
-    return await send_email(to, mail.subject, mail.text, mail.html)
+    return await send_email(to, mail.subject, mail.text, mail.html, mail.reply_to)
 
 
 def login_code_mail(code: str, fanfare_name: str, locale: str) -> Mail:

@@ -14,6 +14,13 @@ from fanfaron.services.cover_reminders import Due, reminder_mail
 from fanfaron.services.email import Mail, login_code_mail
 from fanfaron.services.invitations import invitation_mail
 from fanfaron.services.invoicing import invoice_mail
+from fanfaron.services.moderation_notices import (
+    Decision,
+    Ground,
+    Measure,
+    Origin,
+    moderation_mail,
+)
 from fanfaron.team_time import PARIS
 
 BAND = "Example Brass Band"
@@ -60,6 +67,26 @@ def _notice(
     return lambda locale: notice_mail(notice, locale)
 
 
+def _moderation(
+    measure: Measure, *, ground: Ground = Ground.TERMS, to_board: bool = False
+) -> Callable[[str], Mail]:
+    """A moderation notice of that measure, about the example band."""
+    content = measure in (Measure.CONTENT_REMOVED, Measure.CONTENT_CHANGED)
+    decision = Decision(
+        measure=measure,
+        day=WRITTEN_ON,
+        reason="[The reason, as the operator writes it]",
+        ground=ground,
+        origin=Origin.REPORT if ground is Ground.LAW else Origin.OWN_CHECK,
+        law="[The law]" if ground is Ground.LAW else "",
+        notifier="[Who reported]" if ground is Ground.LAW else "",
+        band=BAND if to_board else None,
+        content="[The content, as the operator describes it]" if content else "",
+        to_board=to_board,
+    )
+    return lambda locale: moderation_mail(decision, locale)
+
+
 SAMPLES: dict[str, Callable[[str], Mail]] = {
     "login_code": lambda locale: login_code_mail(CODE, "Fanfaron", locale),
     "invitation": lambda locale: invitation_mail(
@@ -86,5 +113,12 @@ SAMPLES: dict[str, Callable[[str], Mail]] = {
     "invoice": lambda locale: invoice_mail(BAND, SLUG, locale),
     "invoice_year": lambda locale: invoice_mail(BAND, SLUG, locale, subscribed=False),
     "band_export": lambda locale: export_ready_mail(BAND, SLUG, DUE_ON, locale),
+    "moderation_suspension": _moderation(Measure.SUSPENSION),
+    "moderation_avatar": _moderation(Measure.AVATAR),
+    "moderation_logo": _moderation(Measure.LOGO, to_board=True),
+    "moderation_content_removed": _moderation(
+        Measure.CONTENT_REMOVED, ground=Ground.LAW, to_board=True
+    ),
+    "moderation_content_changed": _moderation(Measure.CONTENT_CHANGED),
 }
 """Each mail, by name, built in a language."""
