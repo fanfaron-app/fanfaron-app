@@ -2,7 +2,7 @@
 import { Capacitor } from '@capacitor/core';
 import PublicFooter from '#lib/components/PublicFooter.svelte';
 import PublicPageHeader from '#lib/components/PublicPageHeader.svelte';
-import { CONTACT_EMAIL } from '#lib/contact.ts';
+import { CONTACT_EMAIL, contactMailto } from '#lib/contact.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { PUBLISHER as publisher, telHref } from '#lib/publisher.ts';
 
@@ -13,11 +13,23 @@ const host = {
     phone: '+33 9 78 80 93 18',
 };
 
+// The four elements a report must hold (Digital Services Act, art. 16(2)).
+const reportElements = [
+    m.legal_notice_why,
+    m.legal_notice_where,
+    m.legal_notice_who,
+    m.legal_notice_faith,
+];
+// The link goes in a message, inside a single-quoted attribute, and
+// encodeURIComponent keeps the apostrophe as is.
+const reportMailto = $derived(
+    contactMailto(
+        m.legal_notice_mailSubject(),
+        m.legal_notice_mailBody(),
+    ).replaceAll("'", '%27'),
+);
+
 const notes = [
-    {
-        title: m.legal_notice_title,
-        body: () => m.legal_notice_body({ email: CONTACT_EMAIL }),
-    },
     { title: m.legal_privacy_title, body: m.legal_privacy_body },
     // The native apps say nothing of payment.
     ...(!Capacitor.isNativePlatform()
@@ -65,6 +77,19 @@ const notes = [
 				<dt>{m.legal_phone()}</dt>
 				<dd><a href={telHref(host.phone)}>{host.phone}</a></dd>
 			</dl>
+		</section>
+
+		<section id="report" class="space-y-2">
+			<h2 class="text-base font-semibold text-surface-950-50">{m.legal_notice_title()}</h2>
+			<p>{@html m.legal_notice_intro({ mailto: reportMailto, email: CONTACT_EMAIL })}</p>
+			<ul class="list-disc ps-5 space-y-1">
+				{#each reportElements as element (element)}
+					<li>{element()}</li>
+				{/each}
+			</ul>
+			<p>{m.legal_notice_next()}</p>
+			<p>{@html m.legal_notice_urgent()}</p>
+			<p>{m.legal_notice_contact()}</p>
 		</section>
 
 		{#each notes as note (note.title)}

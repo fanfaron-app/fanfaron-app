@@ -17,6 +17,18 @@ afterNavigate(({ from, type }) => {
     openedInApp = !!from && (type === 'link' || type === 'goto');
 });
 
+// An anchor link (/terms#moderation) scrolls its section below this sticky
+// header: the scroll padding of app.css reads --header-height.
+let headerHeight = $state(0);
+$effect(() => {
+    if (headerHeight > 0) {
+        document.documentElement.style.setProperty(
+            '--header-height',
+            `${headerHeight}px`,
+        );
+    }
+});
+
 /** Back to the page that opened this one, else to the home page. */
 function back() {
     if (openedInApp) history.back();
@@ -26,7 +38,7 @@ function back() {
 
 <!-- The header of the pages seen without an account: About, Terms, Privacy,
      Legal notice. -->
-<header class="public-page-header safe-bleed-x sticky top-0 z-30 bg-surface-50-950 border-b border-surface-200-800 py-3">
+<header bind:clientHeight={headerHeight} class="public-page-header safe-bleed-x sticky top-0 z-30 bg-surface-50-950 border-b border-surface-200-800 py-3">
 	<div class="flex items-center gap-3 max-w-3xl mx-auto px-4">
 		<button
 			type="button"
