@@ -140,7 +140,10 @@ async def send_email(
     # EmailMessage picks UTF-8 + a suitable transfer-encoding for non-ASCII
     # bodies/subjects on its own (localized mails carry accents).
     msg = EmailMessage()
-    msg["Subject"] = subject
+    # A subject made from a user's input (a band name sent through the API)
+    # can hold a line break, and the email package refuses in a header every
+    # one that str.splitlines() knows.
+    msg["Subject"] = " ".join(subject.splitlines())
     msg["From"] = settings.smtp_from
     msg["To"] = to
     if reply_to is not None:

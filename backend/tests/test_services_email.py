@@ -71,6 +71,26 @@ async def test_send_email_sets_the_reply_to():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("line_break", ["\r\n", "\u2028", "\x85", "\x0b"])
+async def test_send_email_puts_a_subject_on_one_line(line_break):
+    """A line break in the subject, from a band name, becomes a space: the
+    mail still leaves."""
+    with (
+        patch("fanfaron.services.email.settings") as mock_settings,
+        patch(
+            "fanfaron.services.email.aiosmtplib.send", new_callable=AsyncMock
+        ) as mock_send,
+    ):
+        mock_settings.debug = False
+        mock_settings.smtp_from = "noreply@example.com"
+
+        sent = await send_email("a@example.com", f"Join Bad{line_break}Band", "Body")
+
+    assert sent is True
+    assert mock_send.await_args.args[0]["Subject"] == "Join Bad Band"
+
+
+@pytest.mark.asyncio
 async def test_send_email_real_smtp_success():
     """With credentials, the e-mail goes out over STARTTLS with a Message-ID."""
     with (
