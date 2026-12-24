@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-24 08:35+0100\n"
+"POT-Creation-Date: 2026-12-24 09:42+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1452,6 +1452,9 @@ msgid "This email address is not valid."
 msgstr ""
 
 msgid "This form was already sent. Nothing was done again."
+msgstr ""
+
+msgid "This is the only part of its piece. Delete the piece."
 msgstr ""
 
 msgid "This page only sends the notice. Remove or change the content first, on its own page. Use it when the content breaks the terms of use or the law, not for a technical fix."

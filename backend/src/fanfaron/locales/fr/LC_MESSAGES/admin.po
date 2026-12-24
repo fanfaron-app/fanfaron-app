@@ -1474,6 +1474,9 @@ msgstr "Cette adresse e-mail n’est pas valide."
 msgid "This form was already sent. Nothing was done again."
 msgstr "Ce formulaire a déjà été envoyé. Rien n’a été refait."
 
+msgid "This is the only part of its piece. Delete the piece."
+msgstr "C’est la seule partition de ce morceau. Supprimez le morceau."
+
 msgid "This page only sends the notice. Remove or change the content first, on its own page. Use it when the content breaks the terms of use or the law, not for a technical fix."
 msgstr "Cette page envoie seulement l’avis. Retirez ou modifiez d’abord le contenu, sur sa page habituelle. À utiliser quand le contenu enfreint les conditions d’utilisation ou la loi, pas pour une correction technique."
 

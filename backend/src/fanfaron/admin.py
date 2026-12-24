@@ -24,7 +24,7 @@ from sqladmin.formatters import BASE_FORMATTERS
 from sqladmin.forms import ModelConverter, converts
 from sqladmin.i18n import I18nConfig, gettext, lazy_gettext, ngettext
 from sqladmin.models import ModelViewMeta
-from sqlalchemy import Select, String, cast, false, inspect, or_
+from sqlalchemy import Select, String, cast, false, func, inspect, or_
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from sqlalchemy.orm import (
     ColumnProperty,
@@ -163,6 +163,7 @@ from fanfaron.services.notification_kinds import (
 from fanfaron.services.notification_samples import BAND as SAMPLE_BAND
 from fanfaron.services.notification_samples import SAMPLES as NOTIFICATION_SAMPLES
 from fanfaron.services.notifications import recipient_locale, render_body
+from fanfaron.services.pieces import delete_piece_rows, drop_unused_other_instruments
 from fanfaron.services.search import holds
 from fanfaron.services.storage import private_files
 from fanfaron.services.storage_quota import (
@@ -1150,7 +1151,13 @@ class EventGroupAttachmentAdmin(FileOwnerView, model=EventGroupAttachment):
     category = lazy_gettext("Agenda")
 
 
-class PieceAdmin(BackofficeView, model=Piece):
+def _changed(piece: Piece) -> None:
+    """Stamp a piece whose parts or attachments changed. The kept offline
+    library sees a change by this stamp."""
+    piece.updated_at = datetime.now(UTC)
+
+
+class PieceAdmin(FileOwnerView, model=Piece):
     column_list = [
         Piece.id,
         Piece.title,
@@ -1165,15 +1172,24 @@ class PieceAdmin(BackofficeView, model=Piece):
     column_default_sort = [(Piece.created_at, True)]
     can_create = False
     can_edit = False
-    can_delete = False
+    can_delete = True
     can_view_details = True
+    delete_options = (
+        selectinload(Piece.parts).selectinload(Part.instruments),
+        selectinload(Piece.attachments),
+    )
     name = lazy_gettext("Piece")
     name_plural = lazy_gettext("Pieces")
     icon = "fa-solid fa-book-open"
     category = lazy_gettext("Repertoire")
 
+    async def delete_rows(self, session: AsyncSession, row: Any) -> list[str]:
+        """Delete the piece as the app does, without its notices. Returns the
+        files of its parts and attachments."""
+        return await delete_piece_rows(session, row)
 
-class PartAdmin(BackofficeView, model=Part):
+
+class PartAdmin(FileOwnerView, model=Part):
     column_list = [
         Part.id,
         Part.label,
@@ -1187,15 +1203,35 @@ class PartAdmin(BackofficeView, model=Part):
     column_default_sort = [(Part.created_at, True)]
     can_create = False
     can_edit = False
-    can_delete = False
+    can_delete = True
     can_view_details = True
+    delete_options = (selectinload(Part.instruments), selectinload(Part.piece))
     name = lazy_gettext("Part")
     name_plural = lazy_gettext("Parts")
     icon = "fa-solid fa-file-lines"
     category = lazy_gettext("Repertoire")
 
+    async def delete_rows(self, session: AsyncSession, row: Any) -> list[str]:
+        """Delete the part, and the instruments off the line-up it was the last
+        to be written for. Returns its file. A piece keeps at least one part,
+        as in the app."""
+        others = await session.scalar(
+            select(func.count())
+            .select_from(Part)
+            .where(col(Part.piece_id) == row.piece_id, col(Part.id) != row.id)
+        )
+        if not others:
+            raise FormError(
+                str(gettext("This is the only part of its piece. Delete the piece."))
+            )
 
-class PieceAttachmentAdmin(BackofficeView, model=PieceAttachment):
+        await session.delete(row)
+        _changed(row.piece)
+        await drop_unused_other_instruments(session, row.piece.fanfare_id)
+        return [row.filename]
+
+
+class PieceAttachmentAdmin(FileOwnerView, model=PieceAttachment):
     column_list = [
         PieceAttachment.id,
         PieceAttachment.original_name,
@@ -1207,12 +1243,19 @@ class PieceAttachmentAdmin(BackofficeView, model=PieceAttachment):
     column_default_sort = [(PieceAttachment.created_at, True)]
     can_create = False
     can_edit = False
-    can_delete = False
+    can_delete = True
     can_view_details = True
+    delete_options = (selectinload(PieceAttachment.piece),)
     name = lazy_gettext("Piece Attachment")
     name_plural = lazy_gettext("Piece Attachments")
     icon = "fa-solid fa-paperclip"
     category = lazy_gettext("Repertoire")
+
+    async def delete_rows(self, session: AsyncSession, row: Any) -> list[str]:
+        """Delete the attachment. Returns its file."""
+        await session.delete(row)
+        _changed(row.piece)
+        return [row.filename]
 
 
 class SetlistAdmin(BackofficeView, model=Setlist):
@@ -1228,7 +1271,7 @@ class SetlistAdmin(BackofficeView, model=Setlist):
     column_default_sort = [(Setlist.created_at, True)]
     can_create = False
     can_edit = False
-    can_delete = False
+    can_delete = True
     can_view_details = True
     name = lazy_gettext("Setlist")
     name_plural = lazy_gettext("Setlists")

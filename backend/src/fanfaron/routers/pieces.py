@@ -56,7 +56,7 @@ from fanfaron.services.activity import record_piece_added
 from fanfaron.services.attachments import (
     PIECE_FILES,
 )
-from fanfaron.services.held_notifications import hold, hold_change, release
+from fanfaron.services.held_notifications import hold, hold_change
 from fanfaron.services.pieces import (
     PartMeta,
     PartUpdate,
@@ -65,6 +65,7 @@ from fanfaron.services.pieces import (
     build_parts,
     can_edit_piece,
     check_limits,
+    delete_piece_rows,
     drop_unused_other_instruments,
     load_instruments,
     parse_meta_list,
@@ -701,12 +702,6 @@ async def delete_piece(
             detail="Not allowed",
         )
 
-    files = [part.filename for part in piece.parts] + [
-        attachment.filename for attachment in piece.attachments
-    ]
-    await session.delete(piece)
-    await release(session, HeldTopic.PIECE_CREATED, piece.id)
-    await release(session, HeldTopic.PIECE_STATE, piece.id)
-    await drop_unused_other_instruments(session, fanfare.id)
+    files = await delete_piece_rows(session, piece)
     await session.commit()
     await delete_private_files(files)

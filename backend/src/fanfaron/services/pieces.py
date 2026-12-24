@@ -17,6 +17,7 @@ from sqlmodel.sql.expression import SelectOfScalar
 
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
+    HeldTopic,
     Instrument,
     InstrumentKind,
     Musician,
@@ -29,6 +30,7 @@ from fanfaron.models import (
 from fanfaron.schemas import DocModel
 from fanfaron.services import filetype
 from fanfaron.services.attachments import PIECE_FILES, read_valid_files, store_files
+from fanfaron.services.held_notifications import release
 from fanfaron.services.storage import private_files
 from fanfaron.tasks import schedule_thumbnail
 
@@ -218,6 +220,20 @@ async def drop_unused_other_instruments(
             ),
         )
     )
+
+
+async def delete_piece_rows(session: AsyncSession, piece: Piece) -> list[str]:
+    """Delete a piece, its parts and its attachments, without committing.
+    Returns their files. The piece comes with its parts, their instruments and
+    its attachments loaded."""
+    files = [part.filename for part in piece.parts] + [
+        attachment.filename for attachment in piece.attachments
+    ]
+    await session.delete(piece)
+    await release(session, HeldTopic.PIECE_CREATED, piece.id)
+    await release(session, HeldTopic.PIECE_STATE, piece.id)
+    await drop_unused_other_instruments(session, piece.fanfare_id)
+    return files
 
 
 async def read_part_files(
