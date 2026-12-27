@@ -205,7 +205,7 @@ importers:
         version: 9.2.0
       '@capacitor/file-transfer':
         specifier: ^3.0.1
-        version: 3.0.1(@capacitor/core@9.2.0)
+        version: 3.0.2(@capacitor/core@9.2.0)
       '@capacitor/filesystem':
         specifier: ^9.0.0
         version: 9.0.0(@capacitor/core@9.2.0)
@@ -495,8 +495,8 @@ packages:
   '@capacitor/core@9.2.0':
     resolution: {integrity: sha512-9vQsUqeDrHHhfZPcqbgcg2X/0QEy3rzIlt6UxL2ozgSnET3ELJBDxJedMl9bHyfeCrOnEmdYBLDyuGPgEVUiWA==}
 
-  '@capacitor/file-transfer@3.0.1':
-    resolution: {integrity: sha512-/tva00dQ7LTr5iHjDg8jPc9HBGLFUSUQj/cU6xJzWfH6qF8Kem6+HZhFnjwhl9xKDsCkxurI9+drnjQiw2DXcw==}
+  '@capacitor/file-transfer@3.0.2':
+    resolution: {integrity: sha512-uYKX+x/XlvOfzTOaF/a5T9UUkaqQ2DstgZeBye+o6u9auPSUhE4tglD6+79J2Hew55MGdQW48it2LHfCD5OrcQ==}
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
@@ -2741,7 +2741,7 @@ snapshots:
     dependencies:
       tslib: 2.9.1
 
-  '@capacitor/file-transfer@3.0.1(@capacitor/core@9.2.0)':
+  '@capacitor/file-transfer@3.0.2(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
       '@capacitor/synapse': 1.0.4
