@@ -187,7 +187,7 @@ importers:
     dependencies:
       '@capacitor/action-sheet':
         specifier: ^9.0.2
-        version: 9.0.2(@capacitor/core@9.2.0)
+        version: 9.0.3(@capacitor/core@9.2.0)
       '@capacitor/android':
         specifier: ^9.2.0
         version: 9.2.0(@capacitor/core@9.2.0)
@@ -467,8 +467,8 @@ packages:
   '@bytecodealliance/preview3-shim@0.6.1':
     resolution: {integrity: sha512-61mEfjfgGmZhEMA0H3waawPKvYd3za9y0vJ7pmQz/9yvm4FR6Ef+cmqhnxDE7ezsM07MY1btP92ymmgsgFwxmg==}
 
-  '@capacitor/action-sheet@9.0.2':
-    resolution: {integrity: sha512-DN5Zo765r7In012K4GIj/15JNwoB+o/VCNM7MtqH5PrPVyIS3i8wr6AK/DEw8Kq/ByVOwoCxV+3bVXBkFqnZqw==}
+  '@capacitor/action-sheet@9.0.3':
+    resolution: {integrity: sha512-aI79K2nGawAMePWdaF0ou8Bse23JFnfgOwkn0pdtqy98IWeTfCHPqh2AD1gMbHtHWKGo/FGFaE0Kr0xACICYZA==}
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
@@ -2697,7 +2697,7 @@ snapshots:
       '@bytecodealliance/jco-node-fs': 0.3.2
       '@bytecodealliance/preview2-shim': 0.25.0
 
-  '@capacitor/action-sheet@9.0.2(@capacitor/core@9.2.0)':
+  '@capacitor/action-sheet@9.0.3(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
 
