@@ -86,7 +86,6 @@ async def _activities_for(session, event_id):
     return list(result.scalars().all())
 
 
-@pytest.mark.asyncio
 async def test_playability_flip_to_unplayable(async_session):
     """The board gets one notice, with no actor, when an event stops being complete."""
     _, event, _ = await _make_event(async_session, attendance_status=None)
@@ -104,7 +103,6 @@ async def test_playability_flip_to_unplayable(async_session):
     assert event.notified_complete is False
 
 
-@pytest.mark.asyncio
 async def test_playability_flip_to_playable(async_session):
     """An event that becomes complete sends one notice and is marked complete."""
     _, event, _ = await _make_event(
@@ -122,7 +120,6 @@ async def test_playability_flip_to_playable(async_session):
     assert event.notified_complete is True
 
 
-@pytest.mark.asyncio
 async def test_playability_no_change_is_silent(async_session):
     """An event that stays incomplete sends no notice."""
     _, event, _ = await _make_event(async_session, attendance_status=None)
@@ -134,7 +131,6 @@ async def test_playability_no_change_is_silent(async_session):
     assert await _activities_for(async_session, event.id) == []
 
 
-@pytest.mark.asyncio
 async def test_playability_past_event_skipped(async_session):
     """A past event sends no notice, even when its state changed."""
     _, event, _ = await _make_event(
@@ -148,7 +144,6 @@ async def test_playability_past_event_skipped(async_session):
     assert await _activities_for(async_session, event.id) == []
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("was_complete", "expected"),
     [(True, [ActivityType.EVENT_BECAME_UNPLAYABLE]), (False, [])],
@@ -174,7 +169,6 @@ def test_band_without_required_desks_is_complete():
     assert is_complete(None) is True
 
 
-@pytest.mark.asyncio
 async def test_fanout_board_plus_non_board_organizer(async_session):
     """Besides the board notice, only the organizer outside the board gets a copy."""
     fanfare, event, _ = await _make_event(async_session, attendance_status=None)
@@ -211,7 +205,6 @@ async def test_fanout_board_plus_non_board_organizer(async_session):
     assert user_acts[0].visible_to_user_id == nb_user.id
 
 
-@pytest.mark.asyncio
 async def test_unknown_event_is_noop(async_session):
     """A check on an unknown event does nothing."""
     await run_event_notification_check(async_session, uuid4())
@@ -223,7 +216,6 @@ def test_compute_playability_without_pupitres_is_none():
     assert compute_playability([], []) is None
 
 
-@pytest.mark.asyncio
 async def test_actor_impl_opens_a_session(async_session, monkeypatch):
     """The background task opens its own session to run the check."""
 
@@ -247,7 +239,6 @@ def test_build_broker_uses_redis_outside_tests(monkeypatch):
     assert isinstance(_build_broker(), RedisBroker)
 
 
-@pytest.mark.asyncio
 async def test_playability_disabled_is_noop(async_session):
     """A task still in flight when the band switched playability off does nothing."""
     fanfare, event, _ = await _make_event(async_session, attendance_status=None)
@@ -262,7 +253,6 @@ async def test_playability_disabled_is_noop(async_session):
     assert event.notified_complete is True
 
 
-@pytest.mark.asyncio
 async def test_debounced_actor_impls_open_a_session(async_session, monkeypatch):
     """Each delayed check opens its own session; unknown ids leave nothing to do."""
 
@@ -328,7 +318,6 @@ async def _stored(session, sql, **params):
     return UUID(str((await session.execute(text(sql), params)).scalar_one()))
 
 
-@pytest.mark.asyncio
 async def test_attendance_check_leaves_a_newer_change_to_its_own_check(
     async_session, monkeypatch
 ):

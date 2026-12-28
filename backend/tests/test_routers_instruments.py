@@ -1,33 +1,26 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-import fakeredis.aioredis
 import pytest
-from httpx2 import ASGITransport, AsyncClient
+from httpx2 import AsyncClient
 from sqlalchemy import event as sa_event
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from fanfaron.database import get_session
-from fanfaron.main import app
 from fanfaron.models import (
     Activity,
     Attendance,
     AttendanceStatus,
     InstrumentKind,
     Musician,
-    MusicianRole,
     Pupitre,
 )
 from fanfaron.models.instrument import kind_for_musicxml_sound
-from fanfaron.routers.dependencies import get_redis
 from fanfaron.services.playability import absorb_line_up_change, load_line_up
-from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests.factories import (
     AttendanceFactory,
     EventFactory,
-    FanfareFactory,
     InstrumentFactory,
     MusicianFactory,
     PartFactory,
@@ -35,70 +28,17 @@ from tests.factories import (
     PupitreFactory,
     UserFactory,
 )
-
-
-@pytest.fixture
-async def fake_redis():
-    """An in-memory Redis for the test."""
-    return fakeredis.aioredis.FakeRedis()
-
-
-@pytest.fixture
-async def test_client(async_session: AsyncSession, fake_redis):
-    """A client of the app, on the test database and Redis."""
-
-    async def override_session():
-        yield async_session
-
-    async def override_redis():
-        return fake_redis
-
-    app.dependency_overrides[get_session] = override_session
-    app.dependency_overrides[get_redis] = override_redis
-
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test",
-        headers={"Sec-Fetch-Site": "same-origin"},
-    ) as client:
-        yield client
-
-    app.dependency_overrides.clear()
-
-
-async def _setup_member(
-    session: AsyncSession, fake_redis, client: AsyncClient, *, is_board=False
-):
-    """Create a fanfare with an active non-pending musician and authenticate."""
-    fanfare = FanfareFactory()
-    user = UserFactory()
-    session.add_all([fanfare, user])
-    await session.commit()
-
-    musician = MusicianFactory(
-        user_id=user.id,
-        fanfare_id=fanfare.id,
-        role=MusicianRole.BOARD if is_board else MusicianRole.MEMBER,
-    )
-    session.add(musician)
-    await session.commit()
-
-    session_id = await create_session(fake_redis, user.id)
-    client.cookies.set(SESSION_COOKIE, session_id)
-
-    return fanfare, user, musician
-
+from tests.helpers import setup_member
 
 # --- List instruments ---
 
 
-@pytest.mark.asyncio
 async def test_list_instruments(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """List instruments returns kind, minimum_required and musician_count."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -123,7 +63,7 @@ async def test_list_instruments(
     async_session.add(other_musician)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
 
     assert response.status_code == 200
     data = response.json()
@@ -133,20 +73,19 @@ async def test_list_instruments(
     assert data[0]["musician_count"] == 1
 
 
-@pytest.mark.asyncio
 async def test_list_instruments_no_pupitre(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Instrument without pupitre returns minimum_required as null."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="BANJO")
     async_session.add(instrument)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
 
     assert response.status_code == 200
     data = response.json()
@@ -158,16 +97,15 @@ async def test_list_instruments_no_pupitre(
 # --- Create instrument ---
 
 
-@pytest.mark.asyncio
 async def test_create_instrument(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Activate a catalog instrument without pupitre."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/instruments",
         json={"kind": "CLARINET"},
     )
@@ -179,16 +117,15 @@ async def test_create_instrument(
     assert data["musician_count"] == 0
 
 
-@pytest.mark.asyncio
 async def test_create_instrument_with_pupitre(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Create instrument with minimum_required creates a pupitre."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/instruments",
         json={"kind": "TRUMPET", "minimum_required": 2},
     )
@@ -199,41 +136,39 @@ async def test_create_instrument_with_pupitre(
     assert data["minimum_required"] == 2
 
 
-@pytest.mark.asyncio
 async def test_create_instrument_auto_position(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Created instruments get sequential positions."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    await test_client.post(
+    await api_client.post(
         f"/api/fanfare/{fanfare.slug}/instruments", json={"kind": "TRUMPET"}
     )
-    await test_client.post(
+    await api_client.post(
         f"/api/fanfare/{fanfare.slug}/instruments", json={"kind": "TUBA"}
     )
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
     data = response.json()
     assert [d["kind"] for d in data] == ["TRUMPET", "TUBA"]
 
 
-@pytest.mark.asyncio
 async def test_create_instrument_duplicate(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Activating a kind already in the list returns 400."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
     async_session.add(instrument)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/instruments",
         json={"kind": "TRUMPET"},
     )
@@ -242,16 +177,15 @@ async def test_create_instrument_duplicate(
     assert "already in the list" in response.json()["detail"]
 
 
-@pytest.mark.asyncio
 async def test_create_instrument_invalid_kind(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A kind outside the fixed catalog is rejected with 422."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/instruments",
         json={"kind": "KAZOO"},
     )
@@ -262,20 +196,19 @@ async def test_create_instrument_invalid_kind(
 # --- Update instrument ---
 
 
-@pytest.mark.asyncio
 async def test_update_instrument_add_pupitre(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Setting minimum_required on instrument without pupitre creates one."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
     async_session.add(instrument)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}",
         json={"minimum_required": 3},
     )
@@ -286,16 +219,15 @@ async def test_update_instrument_add_pupitre(
     assert body["minimum_required"] == 3
 
 
-@pytest.mark.asyncio
 async def test_update_instrument_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Updating a non-existent instrument returns 404."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/{uuid4()}",
         json={"minimum_required": 1},
     )
@@ -304,13 +236,12 @@ async def test_update_instrument_not_found(
     assert response.json()["detail"] == "Instrument not found"
 
 
-@pytest.mark.asyncio
 async def test_update_instrument_existing_pupitre(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Updating minimum_required on an instrument with existing pupitre updates it."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -323,7 +254,7 @@ async def test_update_instrument_existing_pupitre(
     async_session.add(pupitre)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}",
         json={"minimum_required": 5},
     )
@@ -332,20 +263,19 @@ async def test_update_instrument_existing_pupitre(
     assert response.json()["minimum_required"] == 5
 
 
-@pytest.mark.asyncio
 async def test_update_instrument_set_zero_without_pupitre(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Setting minimum_required to 0 on an instrument without pupitre is a no-op."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
     async_session.add(instrument)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}",
         json={"minimum_required": 0},
     )
@@ -354,13 +284,12 @@ async def test_update_instrument_set_zero_without_pupitre(
     assert response.json()["minimum_required"] is None
 
 
-@pytest.mark.asyncio
 async def test_update_instrument_remove_pupitre(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Setting minimum_required to 0 removes the pupitre."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -373,7 +302,7 @@ async def test_update_instrument_remove_pupitre(
     async_session.add(pupitre)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}",
         json={"minimum_required": 0},
     )
@@ -382,20 +311,19 @@ async def test_update_instrument_remove_pupitre(
     assert response.json()["minimum_required"] is None
 
 
-@pytest.mark.asyncio
 async def test_update_instrument_no_fields(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Updating with an empty body is a no-op and returns the current state."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
     async_session.add(instrument)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}",
         json={},
     )
@@ -415,13 +343,12 @@ async def _keep_another_instrument(session: AsyncSession, fanfare_id) -> None:
 # --- Delete instrument ---
 
 
-@pytest.mark.asyncio
 async def test_delete_instrument(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Delete an instrument."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -429,23 +356,22 @@ async def test_delete_instrument(
     await async_session.commit()
 
     await _keep_another_instrument(async_session, fanfare.id)
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}"
     )
 
     assert response.status_code == 204
 
 
-@pytest.mark.asyncio
 async def test_delete_instrument_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Deleting a non-existent instrument returns 404."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{uuid4()}"
     )
 
@@ -453,13 +379,12 @@ async def test_delete_instrument_not_found(
     assert response.json()["detail"] == "Instrument not found"
 
 
-@pytest.mark.asyncio
 async def test_delete_instrument_with_pupitre(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Deleting an instrument also deletes its associated pupitre."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -473,7 +398,7 @@ async def test_delete_instrument_with_pupitre(
     await async_session.commit()
 
     await _keep_another_instrument(async_session, fanfare.id)
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}"
     )
     assert response.status_code == 204
@@ -486,13 +411,12 @@ async def test_delete_instrument_with_pupitre(
     assert result.scalar_one_or_none() is None
 
 
-@pytest.mark.asyncio
 async def test_delete_instrument_nullifies_musicians(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Deleting instrument sets primary_instrument_id to null on musicians."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -511,7 +435,7 @@ async def test_delete_instrument_nullifies_musicians(
     await async_session.commit()
 
     await _keep_another_instrument(async_session, fanfare.id)
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}"
     )
     assert response.status_code == 204
@@ -523,13 +447,12 @@ async def test_delete_instrument_nullifies_musicians(
     assert updated.primary_instrument_id is None
 
 
-@pytest.mark.asyncio
 async def test_delete_instrument_nullifies_attendances(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Deleting instrument sets alternate_instrument_id to null on attendances."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA")
@@ -550,7 +473,7 @@ async def test_delete_instrument_nullifies_attendances(
     await async_session.commit()
 
     await _keep_another_instrument(async_session, fanfare.id)
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}"
     )
     assert response.status_code == 204
@@ -562,13 +485,12 @@ async def test_delete_instrument_nullifies_attendances(
     assert updated.alternate_instrument_id is None
 
 
-@pytest.mark.asyncio
 async def test_the_last_instrument_stays(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Everyone plays: the last instrument of the line-up cannot be removed."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
     async_session.add(trumpet)
@@ -577,7 +499,7 @@ async def test_the_last_instrument_stays(
     )
     await async_session.commit()
 
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{trumpet.id}"
     )
 
@@ -587,21 +509,20 @@ async def test_the_last_instrument_stays(
     assert trumpet.on_line_up is True
 
 
-@pytest.mark.asyncio
 async def test_an_instrument_off_the_line_up_can_go_after_the_last(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Removing an instrument kept for its sheet music leaves the line-up as it
     is, so the rule does not apply."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
     tuba = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA", on_line_up=False)
     async_session.add_all([trumpet, tuba])
     await async_session.commit()
 
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{tuba.id}"
     )
 
@@ -611,13 +532,12 @@ async def test_an_instrument_off_the_line_up_can_go_after_the_last(
 # --- Reorder instruments ---
 
 
-@pytest.mark.asyncio
 async def test_reorder_instruments(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Reorder instruments updates positions and list order."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     i1 = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET", position=0)
@@ -627,7 +547,7 @@ async def test_reorder_instruments(
     await async_session.commit()
 
     # Reorder: Drums, Trumpet, Tuba
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/reorder",
         json={"instrument_ids": [str(i3.id), str(i1.id), str(i2.id)]},
     )
@@ -637,26 +557,25 @@ async def test_reorder_instruments(
     assert [d["kind"] for d in data] == ["DRUMS", "TRUMPET", "TUBA"]
 
     # Verify list endpoint returns new order
-    list_response = await test_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
+    list_response = await api_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
     assert list_response.status_code == 200
     kinds = [d["kind"] for d in list_response.json()]
     assert kinds == ["DRUMS", "TRUMPET", "TUBA"]
 
 
-@pytest.mark.asyncio
 async def test_reorder_instruments_invalid_ids(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Reorder with wrong IDs returns 400."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     i1 = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET", position=0)
     async_session.add(i1)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/reorder",
         json={"instrument_ids": [str(i1.id), str(uuid4())]},
     )
@@ -665,16 +584,15 @@ async def test_reorder_instruments_invalid_ids(
     assert "exactly all instrument IDs" in response.json()["detail"]
 
 
-@pytest.mark.asyncio
 async def test_reorder_instruments_requires_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Reorder requires board membership."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/reorder",
         json={"instrument_ids": []},
     )
@@ -685,17 +603,16 @@ async def test_reorder_instruments_requires_board(
 # --- Auth ---
 
 
-@pytest.mark.asyncio
 async def test_instruments_requires_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """POST/PUT/DELETE require board membership."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     # POST
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/instruments",
         json={"kind": "TRUMPET"},
     )
@@ -707,51 +624,50 @@ async def test_instruments_requires_board(
     await async_session.commit()
 
     # PUT
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}",
         json={"minimum_required": 1},
     )
     assert response.status_code == 403
 
     # DELETE
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}"
     )
     assert response.status_code == 403
 
     # REORDER
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/reorder",
         json={"instrument_ids": []},
     )
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
-async def test_instruments_requires_auth(test_client: AsyncClient):
+async def test_instruments_requires_auth(api_client: AsyncClient):
     """All instrument endpoints require authentication."""
-    response = await test_client.get("/api/fanfare/nonexistent/instruments")
+    response = await api_client.get("/api/fanfare/nonexistent/instruments")
     assert response.status_code == 401
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/fanfare/nonexistent/instruments",
         json={"kind": "TRUMPET"},
     )
     assert response.status_code == 401
 
-    response = await test_client.put(
+    response = await api_client.put(
         "/api/fanfare/nonexistent/instruments/reorder",
         json={"instrument_ids": []},
     )
     assert response.status_code == 401
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/nonexistent/instruments/{uuid4()}",
         json={"minimum_required": 1},
     )
     assert response.status_code == 401
 
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/nonexistent/instruments/{uuid4()}"
     )
     assert response.status_code == 401
@@ -760,15 +676,14 @@ async def test_instruments_requires_auth(test_client: AsyncClient):
 # --- Left musician exclusion from count ---
 
 
-@pytest.mark.asyncio
 async def test_instruments_exclude_left_musician_from_count(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Left musicians are not counted in musician_count."""
     from datetime import UTC, datetime
 
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -800,7 +715,7 @@ async def test_instruments_exclude_left_musician_from_count(
     async_session.add(left_musician)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
 
     assert response.status_code == 200
     data = response.json()
@@ -812,13 +727,12 @@ async def test_instruments_exclude_left_musician_from_count(
 # --- Playability toggle ---
 
 
-@pytest.mark.asyncio
 async def test_list_instruments_hides_minimums_when_playability_off(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A band with playability off reads every minimum_required as null."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     fanfare.playability_enabled = False
 
@@ -832,25 +746,24 @@ async def test_list_instruments_hides_minimums_when_playability_off(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
 
     assert response.status_code == 200
     assert response.json()[0]["minimum_required"] is None
 
 
-@pytest.mark.asyncio
 async def test_create_instrument_with_minimum_rejected_when_playability_off(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Creating a pupitre is refused while playability is off."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     fanfare.playability_enabled = False
     async_session.add(fanfare)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/instruments",
         json={"kind": "TRUMPET", "minimum_required": 2},
     )
@@ -860,19 +773,18 @@ async def test_create_instrument_with_minimum_rejected_when_playability_off(
     assert result.scalars().all() == []
 
 
-@pytest.mark.asyncio
 async def test_create_instrument_without_minimum_allowed_when_playability_off(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Adding an instrument stays possible: only the pupitre part is gated."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     fanfare.playability_enabled = False
     async_session.add(fanfare)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/instruments",
         json={"kind": "TRUMPET"},
     )
@@ -881,13 +793,12 @@ async def test_create_instrument_without_minimum_allowed_when_playability_off(
     assert response.json()["minimum_required"] is None
 
 
-@pytest.mark.asyncio
 async def test_update_instrument_minimum_rejected_when_playability_off(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Even clearing a minimum is refused: the stored pupitres stay untouched."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     fanfare.playability_enabled = False
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -900,7 +811,7 @@ async def test_update_instrument_minimum_rejected_when_playability_off(
     )
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/{instrument.id}",
         json={"minimum_required": 0},
     )
@@ -922,13 +833,14 @@ async def _part_for(session: AsyncSession, fanfare_id, instrument):
     await session.commit()
 
 
-@pytest.mark.asyncio
 async def test_list_leaves_out_instruments_off_the_line_up(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The list holds the line-up only: an instrument kept for sheet music has
     no section to set."""
-    fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
+    )
     async_session.add_all(
         [
             InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET"),
@@ -939,25 +851,24 @@ async def test_list_leaves_out_instruments_off_the_line_up(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
 
     assert [i["kind"] for i in response.json()] == ["TRUMPET"]
 
 
-@pytest.mark.asyncio
 async def test_adding_an_instrument_kept_for_sheet_music_puts_it_on_the_line_up(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Adding a kind the band already keeps parts for brings that instrument
     onto the line-up, with its parts."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     tuba = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA", on_line_up=False)
     async_session.add(tuba)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/instruments", json={"kind": "TUBA"}
     )
 
@@ -967,13 +878,12 @@ async def test_adding_an_instrument_kept_for_sheet_music_puts_it_on_the_line_up(
     assert tuba.on_line_up is True
 
 
-@pytest.mark.asyncio
 async def test_deleting_an_instrument_with_parts_keeps_it_off_the_line_up(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Its parts stay readable: the instrument leaves the line-up, not the band."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     tuba = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA")
     async_session.add(tuba)
@@ -981,24 +891,23 @@ async def test_deleting_an_instrument_with_parts_keeps_it_off_the_line_up(
     await _part_for(async_session, fanfare.id, tuba)
 
     await _keep_another_instrument(async_session, fanfare.id)
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{tuba.id}"
     )
 
     assert response.status_code == 204
     await async_session.refresh(tuba)
     assert tuba.on_line_up is False
-    listed = await test_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
+    listed = await api_client.get(f"/api/fanfare/{fanfare.slug}/instruments")
     assert [i["kind"] for i in listed.json()] == ["BANJO"]
 
 
-@pytest.mark.asyncio
 async def test_an_instrument_off_the_line_up_has_no_minimum_to_set(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Its section cannot be edited: it has none."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     conductor = InstrumentFactory(
         fanfare_id=fanfare.id, kind="CONDUCTOR", on_line_up=False
@@ -1006,7 +915,7 @@ async def test_an_instrument_off_the_line_up_has_no_minimum_to_set(
     async_session.add(conductor)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/{conductor.id}",
         json={"minimum_required": 1},
     )
@@ -1014,14 +923,13 @@ async def test_an_instrument_off_the_line_up_has_no_minimum_to_set(
     assert response.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_reorder_takes_the_line_up_only(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The order sent names the line-up, as listed: instruments off it are left
     alone."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET", position=0)
     tuba = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA", position=1)
@@ -1031,7 +939,7 @@ async def test_reorder_takes_the_line_up_only(
     async_session.add_all([trumpet, tuba, conductor])
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/reorder",
         json={"instrument_ids": [str(tuba.id), str(trumpet.id)]},
     )
@@ -1040,12 +948,13 @@ async def test_reorder_takes_the_line_up_only(
     assert [i["kind"] for i in response.json()] == ["TUBA", "TRUMPET"]
 
 
-@pytest.mark.asyncio
 async def test_the_band_context_lists_other_instruments_apart(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Old clients read `instruments` as the line-up; the others come apart."""
-    fanfare, _, _ = await _setup_member(async_session, fake_redis, test_client)
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
+    )
     async_session.add_all(
         [
             InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET"),
@@ -1056,19 +965,18 @@ async def test_the_band_context_lists_other_instruments_apart(
     )
     await async_session.commit()
 
-    body = (await test_client.get(f"/api/fanfare/{fanfare.slug}")).json()
+    body = (await api_client.get(f"/api/fanfare/{fanfare.slug}")).json()
 
     assert [i["kind"] for i in body["instruments"]] == ["TRUMPET"]
     assert [i["kind"] for i in body["other_instruments"]] == ["CONDUCTOR"]
 
 
-@pytest.mark.asyncio
 async def test_an_instrument_off_the_line_up_is_nobody_s_instrument(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Nobody plays it: it cannot be a musician's instrument."""
-    fanfare, _, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     conductor = InstrumentFactory(
         fanfare_id=fanfare.id, kind="CONDUCTOR", on_line_up=False
@@ -1076,7 +984,7 @@ async def test_an_instrument_off_the_line_up_is_nobody_s_instrument(
     async_session.add(conductor)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/musicians/me",
         json={"primary_instrument_id": str(conductor.id)},
     )
@@ -1097,16 +1005,15 @@ def test_a_musicxml_sound_finds_its_kind():
     assert kind_for_musicxml_sound("keyboard.piano") is None
 
 
-@pytest.mark.asyncio
 async def test_the_conductor_never_joins_the_line_up(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Nobody plays it: it only carries sheet music."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/instruments", json={"kind": "CONDUCTOR"}
     )
 
@@ -1143,13 +1050,12 @@ async def _complete_event(session: AsyncSession, fanfare, *, notified: bool):
     return event, trumpet, tuba
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("change", "complete"),
     [("raise", False), ("add", False), ("delete", True)],
 )
 async def test_a_line_up_change_resyncs_the_announced_state_silently(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     change,
@@ -1158,8 +1064,8 @@ async def test_a_line_up_change_resyncs_the_announced_state_silently(
     """A board change that flips an event moves its announced state along,
     without a feed entry, so the next answer announces no flip it did not
     cause."""
-    fanfare, _user, _board = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _user, _board = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event, trumpet, tuba = await _complete_event(
         async_session, fanfare, notified=not complete
@@ -1175,15 +1081,15 @@ async def test_a_line_up_change_resyncs_the_announced_state_silently(
         await async_session.commit()
 
     if change == "raise":
-        response = await test_client.put(
+        response = await api_client.put(
             f"{base}/{trumpet.id}", json={"minimum_required": 2}
         )
     elif change == "add":
-        response = await test_client.post(
+        response = await api_client.post(
             base, json={"kind": "TROMBONE", "minimum_required": 1}
         )
     else:
-        response = await test_client.delete(f"{base}/{tuba.id}")
+        response = await api_client.delete(f"{base}/{tuba.id}")
 
     assert response.status_code < 300
     await async_session.refresh(event)
@@ -1194,13 +1100,12 @@ async def test_a_line_up_change_resyncs_the_announced_state_silently(
     assert activities.scalars().all() == []
 
 
-@pytest.mark.asyncio
 async def test_deleting_an_instrument_without_playability_resyncs_nothing(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A band that turned playability off keeps its stored state untouched."""
-    fanfare, _user, _board = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _user, _board = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     fanfare.playability_enabled = False
     async_session.add(fanfare)
@@ -1209,7 +1114,7 @@ async def test_deleting_an_instrument_without_playability_resyncs_nothing(
         async_session, fanfare, notified=False
     )
 
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/instruments/{trumpet.id}"
     )
 
@@ -1218,15 +1123,14 @@ async def test_deleting_an_instrument_without_playability_resyncs_nothing(
     assert event.notified_complete is False
 
 
-@pytest.mark.asyncio
 async def test_a_line_up_change_leaves_a_pending_flip_to_its_check(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An answer made the event incomplete and its check has not run yet. A
     board edit that does not change the event keeps the old announced state,
     so the check still announces the flip."""
-    fanfare, _user, _board = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _user, _board = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event, trumpet, _tuba = await _complete_event(async_session, fanfare, notified=True)
     answer = (
@@ -1238,7 +1142,7 @@ async def test_a_line_up_change_leaves_a_pending_flip_to_its_check(
     async_session.add(answer)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/instruments/{trumpet.id}",
         json={"minimum_required": 1},
     )
@@ -1248,14 +1152,13 @@ async def test_a_line_up_change_leaves_a_pending_flip_to_its_check(
     assert event.notified_complete is True
 
 
-@pytest.mark.asyncio
 async def test_an_answer_given_during_a_line_up_change_is_left_to_its_check(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An answer saved while the board edits the desks is not taken for the
     board's change: its own check still announces it."""
-    fanfare, _user, _board = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _user, _board = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event, _trumpet, _tuba = await _complete_event(
         async_session, fanfare, notified=True
@@ -1274,14 +1177,13 @@ async def test_an_answer_given_during_a_line_up_change_is_left_to_its_check(
     assert event.notified_complete is True
 
 
-@pytest.mark.asyncio
 async def test_a_line_up_change_reads_the_same_whatever_the_number_of_events(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Moving the announced state costs as many queries for many events as for
     one."""
-    fanfare, _user, _board = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _user, _board = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     await _complete_event(async_session, fanfare, notified=True)
     engine = async_session.bind.sync_engine

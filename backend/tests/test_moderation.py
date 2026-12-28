@@ -4,12 +4,10 @@ sends."""
 
 from datetime import UTC, date, datetime, timedelta
 
-import fakeredis.aioredis
 import pytest
 from httpx2 import ASGITransport, AsyncClient
 from sqlmodel import select
 
-from fanfaron.database import get_session
 from fanfaron.main import app
 from fanfaron.models import (
     Fanfare,
@@ -20,7 +18,6 @@ from fanfaron.models import (
     SubscriptionStatus,
     User,
 )
-from fanfaron.routers.dependencies import get_redis
 from fanfaron.services import moderation
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests.factories import (
@@ -38,12 +35,6 @@ REASONS = {
     "ground": "terms",
     "origin": "own_check",
 }
-
-
-@pytest.fixture
-def fake_redis():
-    """A Redis of its own for each test."""
-    return fakeredis.aioredis.FakeRedis()
 
 
 @pytest.fixture
@@ -87,30 +78,6 @@ def sent(monkeypatch):
     )
     monkeypatch.setattr("fanfaron.services.moderation_notices.send_sms", fake_send_sms)
     return notices
-
-
-@pytest.fixture
-async def api(async_session, fake_redis):
-    """A client of the app, on the test database and Redis."""
-
-    async def override_session():
-        """The test database session."""
-        yield async_session
-
-    async def override_redis():
-        """The test Redis."""
-        return fake_redis
-
-    app.dependency_overrides[get_session] = override_session
-    app.dependency_overrides[get_redis] = override_redis
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test",
-        headers={"Sec-Fetch-Site": "same-origin"},
-    ) as client:
-        yield client
-
-    app.dependency_overrides.clear()
 
 
 async def _add(session_maker, *rows):
@@ -591,7 +558,9 @@ async def test_a_band_without_board_gets_no_notice(backoffice, db_session_maker,
     assert sent == []
 
 
-async def test_a_suspended_account_cannot_sign_in(api, async_session, fake_redis):
+async def test_a_suspended_account_cannot_sign_in(
+    api_client, async_session, fake_redis
+):
     """The right code of a suspended account opens no session: the app is told
     the account is suspended."""
     user = UserFactory(email="suspended@example.com", suspended_at=datetime.now(UTC))
@@ -607,7 +576,7 @@ async def test_a_suspended_account_cannot_sign_in(api, async_session, fake_redis
     )
     await async_session.commit()
 
-    response = await api.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "suspended@example.com", "code": "123456"},
     )
@@ -618,7 +587,7 @@ async def test_a_suspended_account_cannot_sign_in(api, async_session, fake_redis
 
 
 async def test_a_session_of_a_suspended_account_is_refused(
-    api, async_session, fake_redis
+    api_client, async_session, fake_redis
 ):
     """A session left to a suspended account opens nothing."""
     user = UserFactory(suspended_at=datetime.now(UTC))
@@ -626,13 +595,13 @@ async def test_a_session_of_a_suspended_account_is_refused(
     await async_session.commit()
     session_id = await create_session(fake_redis, user.id)
 
-    api.cookies.set(SESSION_COOKIE, session_id)
-    response = await api.get("/api/auth/me")
+    api_client.cookies.set(SESSION_COOKIE, session_id)
+    response = await api_client.get("/api/auth/me")
 
     assert response.status_code == 401
 
 
-async def test_the_feeds_of_a_suspended_account_stop(api, async_session):
+async def test_the_feeds_of_a_suspended_account_stop(api_client, async_session):
     """The personal feed and the band feeds of a suspended account answer as
     an unknown token does."""
     user = UserFactory(suspended_at=datetime.now(UTC))
@@ -643,8 +612,8 @@ async def test_the_feeds_of_a_suspended_account_stop(api, async_session):
     async_session.add(musician)
     await async_session.commit()
 
-    personal = await api.get(f"/api/calendar/user/{user.calendar_token}.ics")
-    band = await api.get(f"/api/calendar/fanfare/{musician.calendar_token}.ics")
+    personal = await api_client.get(f"/api/calendar/user/{user.calendar_token}.ics")
+    band = await api_client.get(f"/api/calendar/fanfare/{musician.calendar_token}.ics")
 
     assert personal.status_code == 404
     assert band.status_code == 404

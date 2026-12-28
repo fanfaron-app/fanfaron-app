@@ -7,7 +7,6 @@ from fanfaron.services import email as email_service
 from fanfaron.services.email import SMTP_TIMEOUT, send_email, send_otp_email
 
 
-@pytest.mark.asyncio
 async def test_send_email_debug_mode():
     """In debug, sending an e-mail reports success without an SMTP server."""
     with patch("fanfaron.services.email.settings") as mock_settings:
@@ -19,7 +18,6 @@ async def test_send_email_debug_mode():
     assert result is True
 
 
-@pytest.mark.asyncio
 async def test_send_email_relays_without_credentials():
     """An empty SMTP user relays anyway: only DEBUG decides to mock."""
     with (
@@ -45,7 +43,6 @@ async def test_send_email_relays_without_credentials():
     assert kwargs["start_tls"] is False
 
 
-@pytest.mark.asyncio
 async def test_send_email_sets_the_reply_to():
     """With `reply_to`, an answer goes to that address; without, the mail has
     no Reply-To."""
@@ -70,7 +67,6 @@ async def test_send_email_sets_the_reply_to():
     assert plain["Reply-To"] is None
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("line_break", ["\r\n", "\u2028", "\x85", "\x0b"])
 async def test_send_email_puts_a_subject_on_one_line(line_break):
     """A line break in the subject, from a band name, becomes a space: the
@@ -90,7 +86,6 @@ async def test_send_email_puts_a_subject_on_one_line(line_break):
     assert mock_send.await_args.args[0]["Subject"] == "Join Bad Band"
 
 
-@pytest.mark.asyncio
 async def test_send_email_real_smtp_success():
     """With credentials, the e-mail goes out over STARTTLS with a Message-ID."""
     with (
@@ -122,7 +117,6 @@ async def test_send_email_real_smtp_success():
     assert "@example.com>" in sent["Message-ID"]
 
 
-@pytest.mark.asyncio
 async def test_send_email_real_smtp_failure():
     """An SMTP error makes the send report failure instead of raising."""
     with (
@@ -145,7 +139,6 @@ async def test_send_email_real_smtp_failure():
     assert result is False
 
 
-@pytest.mark.asyncio
 async def test_send_email_smtp_without_auth():
     """No auth when the password is empty: username/password None, no STARTTLS."""
     with (
@@ -170,7 +163,6 @@ async def test_send_email_smtp_without_auth():
     assert kwargs["start_tls"] is False
 
 
-@pytest.mark.asyncio
 async def test_send_otp_email():
     """The login e-mail has the band name in its subject and the code in its body."""
     with patch("fanfaron.services.email.send_email") as mock_send:
@@ -186,7 +178,6 @@ async def test_send_otp_email():
     assert "123456" in args[0][2]  # Body
 
 
-@pytest.mark.asyncio
 async def test_send_otp_email_localized_fr():
     """The login e-mail is written in French when the locale is French."""
     with patch("fanfaron.services.email.send_email") as mock_send:
@@ -200,7 +191,6 @@ async def test_send_otp_email_localized_fr():
     assert "123456" in body
 
 
-@pytest.mark.asyncio
 async def test_send_email_carries_text_then_html():
     """Clients that only read text get the first part; the others pick HTML."""
     with (
@@ -222,7 +212,6 @@ async def test_send_email_carries_text_then_html():
     assert parts == ["text/plain", "text/html"]
 
 
-@pytest.mark.asyncio
 async def test_send_email_debug_saves_the_html(tmp_path):
     """In debug, with a preview folder, the HTML version is written there."""
     with patch("fanfaron.services.email.settings") as mock_settings:
@@ -235,7 +224,6 @@ async def test_send_email_debug_saves_the_html(tmp_path):
     assert saved.read_text() == "<p>Body</p>"
 
 
-@pytest.mark.asyncio
 async def test_send_email_debug_without_a_preview_folder_writes_nothing(tmp_path):
     """No folder set, as in the e2e runs: nothing piles up anywhere."""
     with (
@@ -251,7 +239,6 @@ async def test_send_email_debug_without_a_preview_folder_writes_nothing(tmp_path
     save.assert_not_called()
 
 
-@pytest.mark.asyncio
 async def test_send_email_debug_survives_a_preview_it_cannot_write(tmp_path):
     """A preview that cannot be written does not fail the send."""
     blocker = tmp_path / "file"
@@ -265,7 +252,6 @@ async def test_send_email_debug_survives_a_preview_it_cannot_write(tmp_path):
     assert result is True
 
 
-@pytest.mark.asyncio
 async def test_send_otp_email_html_shows_the_code_and_escapes_the_name():
     """The code is in the HTML, and a name with markup stays text."""
     with patch("fanfaron.services.email.send_email") as mock_send:

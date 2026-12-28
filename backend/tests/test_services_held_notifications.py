@@ -47,8 +47,6 @@ from tests.factories import (
 )
 from tests.test_services_event_notifications import _race_after_read, _stored
 
-pytestmark = pytest.mark.asyncio
-
 
 async def _band(session):
     """A band with one member, and the user who acts."""

@@ -1,7 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-import fakeredis.aioredis
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -24,12 +23,6 @@ from tests.factories import (
 )
 
 NOW = datetime(2026, 11, 19, 18, 0, tzinfo=UTC)
-
-
-@pytest.fixture
-async def fake_redis():
-    """An in-memory Redis for the test."""
-    return fakeredis.aioredis.FakeRedis()
 
 
 async def _band(session: AsyncSession):
@@ -77,7 +70,6 @@ async def _events(session: AsyncSession, fanfare_id, musicians):
     return past, started, today, upcoming
 
 
-@pytest.mark.asyncio
 async def test_leaving_drops_only_the_answers_to_come(async_session: AsyncSession):
     """The answers to the events still to come go; the past and the events
     going on keep theirs, and so does everybody else."""
@@ -99,7 +91,6 @@ async def test_leaving_drops_only_the_answers_to_come(async_session: AsyncSessio
     }
 
 
-@pytest.mark.asyncio
 async def test_leaving_drops_a_pending_notice_of_the_board(
     async_session: AsyncSession,
 ):
@@ -127,7 +118,6 @@ async def test_leaving_drops_a_pending_notice_of_the_board(
     assert set(notices.scalars().all()) == {past.id}
 
 
-@pytest.mark.asyncio
 async def test_closing_an_account_drops_its_answers_to_come(
     async_session: AsyncSession, fake_redis, debounced
 ):
@@ -149,7 +139,6 @@ async def test_closing_an_account_drops_its_answers_to_come(
     ]
 
 
-@pytest.mark.asyncio
 async def test_closing_an_account_declines_its_invitations(
     async_session: AsyncSession, fake_redis, debounced
 ):
@@ -182,7 +171,6 @@ async def test_closing_an_account_declines_its_invitations(
     assert accepted.identifier is None
 
 
-@pytest.mark.asyncio
 async def test_a_failed_commit_keeps_the_avatar_of_a_closing_account(
     async_session: AsyncSession, fake_redis, storage_dir, failing_commit
 ):

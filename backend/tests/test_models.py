@@ -56,7 +56,6 @@ def test_generate_slug_unique():
 # --- User ---
 
 
-@pytest.mark.asyncio
 async def test_create_user(async_session: AsyncSession):
     """A user can be saved with a name and an e-mail."""
     user = UserFactory()
@@ -91,7 +90,6 @@ def test_user_str_without_name_nor_contact():
 # --- Fanfare ---
 
 
-@pytest.mark.asyncio
 async def test_create_fanfare(async_session: AsyncSession):
     """A band can be saved with a name and a slug."""
     fanfare = FanfareFactory()
@@ -113,7 +111,6 @@ def test_fanfare_str():
 # --- Instrument ---
 
 
-@pytest.mark.asyncio
 async def test_create_instrument(async_session: AsyncSession):
     """An instrument can be saved in a band."""
     fanfare = FanfareFactory()
@@ -171,7 +168,6 @@ def test_piece_attachment_str():
 # --- Musician ---
 
 
-@pytest.mark.asyncio
 async def test_create_musician(async_session: AsyncSession):
     """A musician saved as a plain member is not on the board."""
     user = UserFactory()
@@ -191,7 +187,6 @@ async def test_create_musician(async_session: AsyncSession):
     assert musician.is_board is False
 
 
-@pytest.mark.asyncio
 async def test_musician_with_instrument(async_session: AsyncSession):
     """A musician can have a main instrument."""
     user = UserFactory()
@@ -215,7 +210,6 @@ async def test_musician_with_instrument(async_session: AsyncSession):
     assert musician.primary_instrument_id == instrument.id
 
 
-@pytest.mark.asyncio
 async def test_musician_board_member(async_session: AsyncSession):
     """A musician with the board role is on the board."""
     user = UserFactory()
@@ -235,7 +229,6 @@ async def test_musician_board_member(async_session: AsyncSession):
     assert musician.is_board is True
 
 
-@pytest.mark.asyncio
 async def test_one_membership_per_account_and_band(async_session: AsyncSession):
     """A former member who comes back gets their old membership back, never a
     second one."""
@@ -270,7 +263,6 @@ def test_invitation_is_pending_until_answered():
     assert not invitation.is_pending
 
 
-@pytest.mark.asyncio
 async def test_one_invitation_waits_per_person_and_band(async_session: AsyncSession):
     """Answered invitations pile up; only one may wait at a time."""
     user = UserFactory()
@@ -302,7 +294,6 @@ def test_musician_str():
 # --- Pupitre ---
 
 
-@pytest.mark.asyncio
 async def test_create_pupitre(async_session: AsyncSession):
     """A section can be saved with the minimum number of players it needs."""
     fanfare = FanfareFactory()
@@ -347,7 +338,6 @@ def test_invitation_link_str():
 # --- Event ---
 
 
-@pytest.mark.asyncio
 async def test_create_event(async_session: AsyncSession):
     """An event can be saved in a band."""
     fanfare = FanfareFactory()
@@ -363,7 +353,6 @@ async def test_create_event(async_session: AsyncSession):
     assert event.fanfare_id == fanfare.id
 
 
-@pytest.mark.asyncio
 async def test_event_with_type(async_session: AsyncSession):
     """An event keeps its type."""
     fanfare = FanfareFactory()
@@ -389,7 +378,6 @@ def test_event_str():
 # --- Attendance ---
 
 
-@pytest.mark.asyncio
 async def test_create_attendance(async_session: AsyncSession):
     """An attendance can be saved for a musician at an event."""
     user = UserFactory()
@@ -416,7 +404,6 @@ async def test_create_attendance(async_session: AsyncSession):
     assert attendance.status == AttendanceStatus.PRESENT
 
 
-@pytest.mark.asyncio
 async def test_attendance_statuses(async_session: AsyncSession):
     """An attendance can be saved with each status."""
     user = UserFactory()
@@ -479,7 +466,6 @@ async def _band_with_an_answer(session: AsyncSession):
     return user, fanfare, instrument, musician
 
 
-@pytest.mark.asyncio
 async def test_deleting_a_band_cascades_in_the_database(async_session: AsyncSession):
     """The ORM used to null the children's fanfare_id, which NOT NULL refused."""
     _, fanfare, _, musician = await _band_with_an_answer(async_session)
@@ -491,7 +477,6 @@ async def test_deleting_a_band_cascades_in_the_database(async_session: AsyncSess
     assert await async_session.get(Musician, musician.id) is None
 
 
-@pytest.mark.asyncio
 async def test_deleting_an_account_or_an_instrument_lets_the_database_cascade(
     async_session: AsyncSession,
 ):

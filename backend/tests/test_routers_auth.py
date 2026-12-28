@@ -2,16 +2,13 @@ from datetime import UTC, date, datetime, timedelta
 from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
-import fakeredis.aioredis
 import pytest
-from httpx2 import ASGITransport, AsyncClient
+from httpx2 import AsyncClient
 from sqlalchemy import event as sa_event
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from fanfaron.config import settings
-from fanfaron.database import get_session
-from fanfaron.main import app
 from fanfaron.models import (
     AttendanceStatus,
     EventSetlist,
@@ -24,7 +21,7 @@ from fanfaron.models import (
     SetlistItem,
     User,
 )
-from fanfaron.routers.dependencies import client_ip, get_redis
+from fanfaron.routers.dependencies import client_ip
 from fanfaron.services.identifier import normalize_identifier
 from fanfaron.services.session import (
     SESSION_COOKIE,
@@ -46,48 +43,17 @@ from tests.factories import (
     UserFactory,
 )
 
-
-@pytest.fixture
-async def fake_redis():
-    """An in-memory Redis for the test."""
-    return fakeredis.aioredis.FakeRedis()
-
-
-@pytest.fixture
-async def test_client(async_session: AsyncSession, fake_redis):
-    """Yield an HTTP client that uses the test session and the fake Redis."""
-
-    async def override_session():
-        yield async_session
-
-    async def override_redis():
-        return fake_redis
-
-    app.dependency_overrides[get_session] = override_session
-    app.dependency_overrides[get_redis] = override_redis
-
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test",
-        headers={"Sec-Fetch-Site": "same-origin"},
-    ) as client:
-        yield client
-
-    app.dependency_overrides.clear()
-
-
 # --- Login tests ---
 
 
-@pytest.mark.asyncio
 async def test_login_request_code_email(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """Asking for a code with an e-mail address sends it by e-mail."""
     with patch("fanfaron.routers.auth.send_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (True, "email")
 
-        response = await test_client.post(
+        response = await api_client.post(
             "/api/auth/login",
             json={"identifier": "test@example.com"},
         )
@@ -96,15 +62,14 @@ async def test_login_request_code_email(
     assert response.json()["sent_to"] == "email"
 
 
-@pytest.mark.asyncio
 async def test_login_request_code_phone(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """Asking for a code with a phone number sends it by SMS."""
     with patch("fanfaron.routers.auth.send_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (True, "phone")
 
-        response = await test_client.post(
+        response = await api_client.post(
             "/api/auth/login",
             json={"identifier": "+33612345678"},
         )
@@ -113,12 +78,11 @@ async def test_login_request_code_phone(
     assert response.json()["sent_to"] == "phone"
 
 
-@pytest.mark.asyncio
 async def test_login_rejects_invalid_identifier(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """Asking for a code with a malformed identifier returns 422."""
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login",
         json={"identifier": "not-a-valid-input"},
     )
@@ -128,12 +92,11 @@ async def test_login_rejects_invalid_identifier(
     assert any(e["loc"] == ["body", "identifier"] for e in detail)
 
 
-@pytest.mark.asyncio
 async def test_login_verify_rejects_invalid_identifier(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """Checking a code with a malformed identifier returns 422."""
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "garbage", "code": "123456"},
     )
@@ -143,15 +106,14 @@ async def test_login_verify_rejects_invalid_identifier(
     assert any(e["loc"] == ["body", "identifier"] for e in detail)
 
 
-@pytest.mark.asyncio
 async def test_login_send_otp_failure(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """When the code cannot be sent, login returns 500 with a stable error code."""
     with patch("fanfaron.routers.auth.send_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (False, "email")
 
-        response = await test_client.post(
+        response = await api_client.post(
             "/api/auth/login",
             json={"identifier": "test@example.com"},
         )
@@ -178,14 +140,13 @@ def test_client_ip_missing():
     assert client_ip(request) == "unknown"
 
 
-@pytest.mark.asyncio
 async def test_login_returns_retry_after(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """After a code is sent, the reply gives the wait before another can be asked."""
     with patch("fanfaron.routers.auth.send_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (True, "email")
-        response = await test_client.post(
+        response = await api_client.post(
             "/api/auth/login", json={"identifier": "rl@example.com"}
         )
 
@@ -193,17 +154,16 @@ async def test_login_returns_retry_after(
     assert response.json()["retry_after"] == settings.otp_resend_base_cooldown_seconds
 
 
-@pytest.mark.asyncio
 async def test_login_second_request_is_rate_limited(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """A second code request for the same address returns 429 with Retry-After."""
     with patch("fanfaron.routers.auth.send_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (True, "email")
-        first = await test_client.post(
+        first = await api_client.post(
             "/api/auth/login", json={"identifier": "rl2@example.com"}
         )
-        second = await test_client.post(
+        second = await api_client.post(
             "/api/auth/login", json={"identifier": "rl2@example.com"}
         )
 
@@ -212,19 +172,18 @@ async def test_login_second_request_is_rate_limited(
     assert int(second.headers["retry-after"]) > 0
 
 
-@pytest.mark.asyncio
 async def test_login_a_second_casing_shares_the_first_one_s_cooldown(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """Every counter is keyed on the identifier, so an unfolded address bought a
     fresh budget: thirty codes reached one mailbox where the backoff allows one,
     and the exponential resend delay never grew because each casing started it."""
     with patch("fanfaron.routers.auth.send_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (True, "email")
-        first = await test_client.post(
+        first = await api_client.post(
             "/api/auth/login", json={"identifier": "ampli@example.com"}
         )
-        second = await test_client.post(
+        second = await api_client.post(
             "/api/auth/login", json={"identifier": "AMPLI@Example.COM"}
         )
 
@@ -232,9 +191,8 @@ async def test_login_a_second_casing_shares_the_first_one_s_cooldown(
     assert second.status_code == 429
 
 
-@pytest.mark.asyncio
 async def test_login_verify_folds_two_casings_into_one_account(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """One mailbox is one person, whichever way the address was typed in.
 
@@ -259,7 +217,7 @@ async def test_login_verify_folds_two_casings_into_one_account(
         )
         await async_session.commit()
 
-        response = await test_client.post(
+        response = await api_client.post(
             "/api/auth/login/verify",
             json={"identifier": casing, "code": code},
         )
@@ -270,14 +228,13 @@ async def test_login_verify_folds_two_casings_into_one_account(
     assert [user.email for user in found.scalars().all()] == ["twice@example.com"]
 
 
-@pytest.mark.asyncio
 async def test_login_region_blocked(
-    test_client: AsyncClient, async_session: AsyncSession, monkeypatch
+    api_client: AsyncClient, async_session: AsyncSession, monkeypatch
 ):
     """A number outside the allowed regions is rejected with a 400."""
     monkeypatch.setattr(settings, "sms_allowed_regions", ["BE"])
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login", json={"identifier": "+33612345678"}
     )
 
@@ -285,12 +242,11 @@ async def test_login_region_blocked(
     assert response.json()["detail"] == "This phone number is not supported"
 
 
-@pytest.mark.asyncio
 async def test_login_landline_rejected(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """A valid landline (right region) can't receive an SMS: 400."""
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login", json={"identifier": "+33123456789"}
     )
 
@@ -301,14 +257,13 @@ async def test_login_landline_rejected(
     }
 
 
-@pytest.mark.asyncio
 async def test_login_global_sms_cap_returns_503(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Once the hourly SMS cap of the whole app is reached, phone logins return 503."""
     await fake_redis.set("sms:g:h", settings.sms_global_max_per_hour, ex=3600)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login", json={"identifier": "+33612345678"}
     )
 
@@ -317,14 +272,13 @@ async def test_login_global_sms_cap_returns_503(
     assert int(response.headers["retry-after"]) > 0
 
 
-@pytest.mark.asyncio
 async def test_login_sms_disabled_returns_503(
-    test_client: AsyncClient, async_session: AsyncSession, monkeypatch
+    api_client: AsyncClient, async_session: AsyncSession, monkeypatch
 ):
     """The SMS kill-switch rejects phone logins with a non-transient 503."""
     monkeypatch.setattr(settings, "sms_enabled", False)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login", json={"identifier": "+33612345678"}
     )
 
@@ -333,16 +287,15 @@ async def test_login_sms_disabled_returns_503(
     assert "retry-after" not in response.headers
 
 
-@pytest.mark.asyncio
 async def test_login_verify_too_many_attempts(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """After too many wrong codes, checking a code returns 429 with Retry-After."""
     await fake_redis.set(
         "otp:verify:test@example.com", settings.otp_verify_max_attempts, ex=300
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "test@example.com", "code": "123456"},
     )
@@ -352,9 +305,8 @@ async def test_login_verify_too_many_attempts(
     assert int(response.headers["retry-after"]) > 0
 
 
-@pytest.mark.asyncio
 async def test_login_verify_invalid_code_counts_attempt(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A wrong guess at a code that exists spends that identifier's budget."""
     otp = OTPCodeFactory(
@@ -365,7 +317,7 @@ async def test_login_verify_invalid_code_counts_attempt(
     async_session.add(otp)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "counted@example.com", "code": "999999"},
     )
@@ -374,9 +326,8 @@ async def test_login_verify_invalid_code_counts_attempt(
     assert int(await fake_redis.get("otp:verify:counted@example.com")) == 1
 
 
-@pytest.mark.asyncio
 async def test_login_verify_cannot_lock_a_victim_out_of_their_own_code(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The denial that made this endpoint cheap to abuse: no code, no budget spent.
 
@@ -384,7 +335,7 @@ async def test_login_verify_cannot_lock_a_victim_out_of_their_own_code(
     name, and the owner's real code was refused afterwards.
     """
     for _ in range(settings.otp_verify_max_attempts):
-        response = await test_client.post(
+        response = await api_client.post(
             "/api/auth/login/verify",
             json={"identifier": "victim@example.com", "code": "000001"},
         )
@@ -400,7 +351,7 @@ async def test_login_verify_cannot_lock_a_victim_out_of_their_own_code(
     async_session.add(otp)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "victim@example.com", "code": "123456"},
     )
@@ -408,12 +359,11 @@ async def test_login_verify_cannot_lock_a_victim_out_of_their_own_code(
     assert response.status_code == 200
 
 
-@pytest.mark.asyncio
 async def test_login_verify_bounds_a_source_that_names_many_identifiers(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """What the per-identifier budget stops charging, the per-IP one still counts."""
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "first@example.com", "code": "000001"},
     )
@@ -423,7 +373,7 @@ async def test_login_verify_bounds_a_source_that_names_many_identifiers(
     assert len(keys) == 1
     await fake_redis.set(keys[0], settings.otp_verify_max_per_hour_ip, ex=3600)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "second@example.com", "code": "000001"},
     )
@@ -432,9 +382,8 @@ async def test_login_verify_bounds_a_source_that_names_many_identifiers(
     assert response.json()["detail"] == "Too many attempts"
 
 
-@pytest.mark.asyncio
 async def test_login_verify_success_resets_limits(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A correct code clears the failed attempts and the resend wait."""
     await fake_redis.set("otp:verify:success@example.com", 2, ex=300)
@@ -448,7 +397,7 @@ async def test_login_verify_success_resets_limits(
     async_session.add(otp)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "success@example.com", "code": "123456"},
     )
@@ -458,9 +407,8 @@ async def test_login_verify_success_resets_limits(
     assert await fake_redis.get("otp:cooldown:success@example.com") is None
 
 
-@pytest.mark.asyncio
 async def test_login_verify_new_user(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """A correct code for a new address opens a session, with no account or band yet."""
     otp = OTPCodeFactory(
@@ -471,7 +419,7 @@ async def test_login_verify_new_user(
     async_session.add(otp)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "newuser@example.com", "code": "123456"},
     )
@@ -484,9 +432,8 @@ async def test_login_verify_new_user(
     assert SESSION_COOKIE in response.cookies
 
 
-@pytest.mark.asyncio
 async def test_login_verify_sets_a_cookie_no_subdomain_can_forge(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """The `__Host-` prefix, and the three attributes a browser demands with it.
 
@@ -502,7 +449,7 @@ async def test_login_verify_sets_a_cookie_no_subdomain_can_forge(
     async_session.add(otp)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "prefixed@example.com", "code": "123456"},
     )
@@ -516,9 +463,8 @@ async def test_login_verify_sets_a_cookie_no_subdomain_can_forge(
     assert "Domain" not in header
 
 
-@pytest.mark.asyncio
 async def test_login_verify_existing_user_with_fanfares(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """A correct code for a member says the account exists and has a band."""
     user = UserFactory(email="existing@example.com")
@@ -538,7 +484,7 @@ async def test_login_verify_existing_user_with_fanfares(
     async_session.add(otp)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "existing@example.com", "code": "123456"},
     )
@@ -549,7 +495,6 @@ async def test_login_verify_existing_user_with_fanfares(
     assert data["has_fanfares"] is True
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("fields", "has_fanfares"),
     [
@@ -562,7 +507,7 @@ async def test_login_verify_existing_user_with_fanfares(
     ],
 )
 async def test_login_verify_counts_an_invitation_still_waiting(
-    test_client: AsyncClient, async_session: AsyncSession, fields, has_fanfares
+    api_client: AsyncClient, async_session: AsyncSession, fields, has_fanfares
 ):
     """Someone invited lands on the invitation, not on creating a band. An
     invitation answered long ago, or past its date, is no band."""
@@ -582,7 +527,7 @@ async def test_login_verify_counts_an_invitation_still_waiting(
     )
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "invited@example.com", "code": "123456"},
     )
@@ -591,9 +536,8 @@ async def test_login_verify_counts_an_invitation_still_waiting(
     assert response.json()["has_fanfares"] is has_fanfares
 
 
-@pytest.mark.asyncio
 async def test_get_me_shows_an_invitation_as_a_membership_not_joined(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The app draws the invitation from it: the role offered, the invitation's
     id, no instrument."""
@@ -606,9 +550,9 @@ async def test_get_me_shows_an_invitation_as_a_membership_not_joined(
     )
     async_session.add(invitation)
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
-    response = await test_client.get("/api/auth/me")
+    response = await api_client.get("/api/auth/me")
 
     [membership] = response.json()["fanfares"]
     assert membership["slug"] == fanfare.slug
@@ -619,9 +563,8 @@ async def test_get_me_shows_an_invitation_as_a_membership_not_joined(
     assert membership["primary_instrument_id"] is None
 
 
-@pytest.mark.asyncio
 async def test_get_me_tells_who_invited_and_until_when(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A lapsed invitation is gone, even before the sweep closes it."""
     user = UserFactory()
@@ -640,9 +583,9 @@ async def test_get_me_tells_who_invited_and_until_when(
     )
     async_session.add_all([invitation, lapsed])
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
-    response = await test_client.get("/api/auth/me")
+    response = await api_client.get("/api/auth/me")
 
     [membership] = response.json()["fanfares"]
     assert membership["slug"] == fanfare.slug
@@ -651,9 +594,8 @@ async def test_get_me_tells_who_invited_and_until_when(
     assert expires_at == invitation.expires_at
 
 
-@pytest.mark.asyncio
 async def test_get_me_shows_the_board_invitation_on_the_membership(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member invited onto the board answers from their membership: the band
     is listed once, not a second time as an invitation."""
@@ -675,9 +617,9 @@ async def test_get_me_shows_the_board_invitation_on_the_membership(
     )
     async_session.add(invitation)
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
-    response = await test_client.get("/api/auth/me")
+    response = await api_client.get("/api/auth/me")
 
     (membership,) = response.json()["fanfares"]
     assert membership["is_pending"] is False
@@ -686,9 +628,8 @@ async def test_get_me_shows_the_board_invitation_on_the_membership(
     assert membership["board_invitation"]["invited_by_name"] == "Bea"
 
 
-@pytest.mark.asyncio
 async def test_get_me_says_when_a_board_seat_is_needed(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A band with nobody on its board needs the seat taken. The name of an
     inviter whose account was deleted is not shown."""
@@ -715,9 +656,9 @@ async def test_get_me_says_when_a_board_seat_is_needed(
         ]
     )
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
-    response = await test_client.get("/api/auth/me")
+    response = await api_client.get("/api/auth/me")
 
     bands = {f["slug"]: f for f in response.json()["fanfares"]}
     assert bands[empty.slug]["board_seat_needed"] is True
@@ -725,12 +666,11 @@ async def test_get_me_says_when_a_board_seat_is_needed(
     assert bands[seated.slug]["board_seat_needed"] is False
 
 
-@pytest.mark.asyncio
 async def test_login_verify_invalid_code(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """A wrong code is refused with 400."""
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "test@example.com", "code": "999999"},
     )
@@ -739,9 +679,8 @@ async def test_login_verify_invalid_code(
     assert response.json()["detail"] == "Invalid or expired code"
 
 
-@pytest.mark.asyncio
 async def test_login_verify_with_phone(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """Test login verification using phone number."""
     user = UserFactory(phone="+33612345678", email=None)
@@ -756,7 +695,7 @@ async def test_login_verify_with_phone(
     async_session.add(otp)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "+33612345678", "code": "123456"},
     )
@@ -769,9 +708,8 @@ async def test_login_verify_with_phone(
 # --- Me endpoint tests ---
 
 
-@pytest.mark.asyncio
 async def test_get_me_success(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """/me returns the user, their bands and roles, and the right to create bands."""
     fanfare = FanfareFactory(name="My Fanfare")
@@ -786,9 +724,9 @@ async def test_get_me_success(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/me")
+    response = await api_client.get("/api/auth/me")
 
     assert response.status_code == 200
     data = response.json()
@@ -802,29 +740,27 @@ async def test_get_me_success(
     assert data["user"]["can_create_bands"] is True
 
 
-@pytest.mark.asyncio
 async def test_get_me_tells_whether_the_account_may_create_bands(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, monkeypatch
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, monkeypatch
 ):
     """While creation is closed, /me says no unless the operator allowed it."""
     monkeypatch.setattr("fanfaron.config.settings.band_creation_open", False)
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
-    closed = await test_client.get("/api/auth/me")
+    closed = await api_client.get("/api/auth/me")
     user.can_create_bands = True
     await async_session.commit()
-    allowed = await test_client.get("/api/auth/me")
+    allowed = await api_client.get("/api/auth/me")
 
     assert closed.json()["user"]["can_create_bands"] is False
     assert allowed.json()["user"]["can_create_bands"] is True
 
 
-@pytest.mark.asyncio
 async def test_get_me_with_bearer_token(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Auth via Authorization Bearer header instead of cookie."""
     user = UserFactory(name="Bearer User", email="bearer@example.com")
@@ -838,7 +774,7 @@ async def test_get_me_with_bearer_token(
 
     session_id = await create_session(fake_redis, user.id)
 
-    response = await test_client.get(
+    response = await api_client.get(
         "/api/auth/me",
         headers={"Authorization": f"Bearer {session_id}"},
     )
@@ -847,20 +783,18 @@ async def test_get_me_with_bearer_token(
     assert response.json()["user"]["name"] == "Bearer User"
 
 
-@pytest.mark.asyncio
-async def test_get_me_with_malformed_bearer(test_client: AsyncClient):
+async def test_get_me_with_malformed_bearer(api_client: AsyncClient):
     """Malformed Authorization header falls back to cookie (absent → 401)."""
     for header_value in ["Bearer", "Bearer ", "Basic abc123", ""]:
-        response = await test_client.get(
+        response = await api_client.get(
             "/api/auth/me",
             headers={"Authorization": header_value},
         )
         assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_logout_with_bearer_token(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Logout via Bearer token deletes the session."""
     user = UserFactory()
@@ -869,7 +803,7 @@ async def test_logout_with_bearer_token(
 
     session_id = await create_session(fake_redis, user.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/logout",
         headers={"Authorization": f"Bearer {session_id}"},
     )
@@ -881,36 +815,33 @@ async def test_logout_with_bearer_token(
     assert user_id is None
 
 
-@pytest.mark.asyncio
-async def test_get_me_no_session(test_client: AsyncClient):
+async def test_get_me_no_session(api_client: AsyncClient):
     """/me without a session cookie returns 401."""
-    response = await test_client.get("/api/auth/me")
+    response = await api_client.get("/api/auth/me")
 
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
-async def test_get_me_invalid_session(test_client: AsyncClient):
+async def test_get_me_invalid_session(api_client: AsyncClient):
     """/me with an unknown session returns 401."""
-    test_client.cookies.set(SESSION_COOKIE, "invalid")
+    api_client.cookies.set(SESSION_COOKIE, "invalid")
 
-    response = await test_client.get("/api/auth/me")
+    response = await api_client.get("/api/auth/me")
 
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_get_me_user_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """/me with a session for a user who no longer exists returns 401."""
     from uuid import uuid4
 
     fake_user_id = uuid4()
     session_id = await create_session(fake_redis, fake_user_id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/me")
+    response = await api_client.get("/api/auth/me")
 
     assert response.status_code == 401
 
@@ -918,9 +849,8 @@ async def test_get_me_user_not_found(
 # --- Logout tests ---
 
 
-@pytest.mark.asyncio
 async def test_logout_with_session(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Logout ends the current session."""
     user = UserFactory()
@@ -928,9 +858,9 @@ async def test_logout_with_session(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.post("/api/auth/logout")
+    response = await api_client.post("/api/auth/logout")
 
     assert response.status_code == 200
     assert response.json()["success"] is True
@@ -939,10 +869,9 @@ async def test_logout_with_session(
     assert user_id is None
 
 
-@pytest.mark.asyncio
-async def test_logout_without_session(test_client: AsyncClient):
+async def test_logout_without_session(api_client: AsyncClient):
     """Logout without a session still succeeds."""
-    response = await test_client.post("/api/auth/logout")
+    response = await api_client.post("/api/auth/logout")
 
     assert response.status_code == 200
     assert response.json()["success"] is True
@@ -951,16 +880,14 @@ async def test_logout_without_session(test_client: AsyncClient):
 # --- My events tests ---
 
 
-@pytest.mark.asyncio
-async def test_list_my_events_not_authenticated(test_client: AsyncClient):
+async def test_list_my_events_not_authenticated(api_client: AsyncClient):
     """Unauthenticated request returns 401."""
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_no_fanfares(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """User with no fanfares gets empty list."""
     user = UserFactory()
@@ -968,16 +895,15 @@ async def test_list_my_events_no_fanfares(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     assert response.status_code == 200
     assert response.json() == {"items": [], "next_cursor": None}
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_no_upcoming_events(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """User with a fanfare but no upcoming events gets empty list."""
     user = UserFactory()
@@ -990,16 +916,15 @@ async def test_list_my_events_no_upcoming_events(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     assert response.status_code == 200
     assert response.json() == {"items": [], "next_cursor": None}
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_with_events(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Returns upcoming events with correct my_status and fanfare info."""
     user = UserFactory()
@@ -1035,9 +960,9 @@ async def test_list_my_events_with_events(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     assert response.status_code == 200
     data = response.json()["items"]
 
@@ -1057,9 +982,8 @@ async def test_list_my_events_with_events(
     assert data[1]["event_type"] is None
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_multiple_fanfares(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Events from multiple fanfares are sorted chronologically."""
     user = UserFactory()
@@ -1087,9 +1011,9 @@ async def test_list_my_events_multiple_fanfares(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     assert response.status_code == 200
     data = response.json()["items"]
 
@@ -1100,9 +1024,8 @@ async def test_list_my_events_multiple_fanfares(
     assert data[1]["fanfare_slug"] == "band-a"
 
 
-@pytest.mark.asyncio
 async def test_aggregated_lists_exclude_guest_bands(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The aggregated scope covers the bands played in, not the ones guested for."""
     user = UserFactory()
@@ -1146,21 +1069,20 @@ async def test_aggregated_lists_exclude_guest_bands(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    events = await test_client.get("/api/auth/events")
+    events = await api_client.get("/api/auth/events")
     assert [e["name"] for e in events.json()["items"]] == ["Roster Gig"]
 
-    announcements = await test_client.get("/api/auth/announcements")
+    announcements = await api_client.get("/api/auth/announcements")
     assert [a["title"] for a in announcements.json()] == ["Roster News"]
 
-    pieces = await test_client.get("/api/auth/pieces")
+    pieces = await api_client.get("/api/auth/pieces")
     assert [p["title"] for p in pieces.json()["items"]] == ["Roster Tune"]
 
 
-@pytest.mark.asyncio
 async def test_badge_counts_cover_guest_bands(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Badge counts stay per band, guests included, so browsing one still badges it."""
     user = UserFactory()
@@ -1186,16 +1108,15 @@ async def test_badge_counts_cover_guest_bands(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/badge-counts")
+    response = await api_client.get("/api/auth/badge-counts")
     assert response.status_code == 200
     assert response.json()["band-b"]["unread_announcements"] == 1
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_skips_band_with_events_disabled(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Bands that disabled events are excluded from the aggregated list."""
     user = UserFactory()
@@ -1229,17 +1150,16 @@ async def test_list_my_events_skips_band_with_events_disabled(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     assert response.status_code == 200
     data = response.json()["items"]
     assert [e["fanfare_slug"] for e in data] == ["band-b"]
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_excludes_past(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Past events are excluded."""
     user = UserFactory()
@@ -1265,9 +1185,9 @@ async def test_list_my_events_excludes_past(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     assert response.status_code == 200
     data = response.json()["items"]
 
@@ -1275,9 +1195,8 @@ async def test_list_my_events_excludes_past(
     assert data[0]["name"] == "Future"
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_lists_an_ongoing_event_in_both_periods(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An event going on is both upcoming and past, in every band's list."""
     user = UserFactory()
@@ -1295,18 +1214,17 @@ async def test_list_my_events_lists_an_ongoing_event_in_both_periods(
         )
     )
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
-    upcoming = await test_client.get("/api/auth/events")
-    past = await test_client.get("/api/auth/events?filter=past")
+    upcoming = await api_client.get("/api/auth/events")
+    past = await api_client.get("/api/auth/events?filter=past")
 
     assert [e["name"] for e in upcoming.json()["items"]] == ["Ongoing"]
     assert [e["name"] for e in past.json()["items"]] == ["Ongoing"]
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_past_filter(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """filter=past returns past events without conflict detection."""
     user = UserFactory()
@@ -1332,9 +1250,9 @@ async def test_list_my_events_past_filter(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events?filter=past")
+    response = await api_client.get("/api/auth/events?filter=past")
     assert response.status_code == 200
     data = response.json()["items"]
 
@@ -1343,9 +1261,8 @@ async def test_list_my_events_past_filter(
     assert data[0]["conflicts"] == []
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_ended_filter(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """filter=ended returns the events over, without the one going on, and
     finds no clash between them."""
@@ -1379,18 +1296,17 @@ async def test_list_my_events_ended_filter(
         ]
     )
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
-    response = await test_client.get("/api/auth/events?filter=ended")
+    response = await api_client.get("/api/auth/events?filter=ended")
 
     items = response.json()["items"]
     assert [e["name"] for e in items] == ["Over here", "Over there"]
     assert all(e["conflicts"] == [] for e in items)
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_ended_comes_in_pages(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The events over come a page at a time, the latest first, with the
     filters applied."""
@@ -1420,24 +1336,23 @@ async def test_list_my_events_ended_comes_in_pages(
         ]
     )
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
     url = "/api/auth/events?filter=ended&limit=2&event_type=BUSKING"
 
-    first = (await test_client.get(url)).json()
-    rest = (await test_client.get(f"{url}&cursor={first['next_cursor']}")).json()
+    first = (await api_client.get(url)).json()
+    rest = (await api_client.get(f"{url}&cursor={first['next_cursor']}")).json()
 
     assert [e["name"] for e in first["items"]] == ["Day 2", "Day 3"]
     assert [e["name"] for e in rest["items"]] == ["Day 4"]
     assert rest["next_cursor"] is None
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("filter_", "offset", "descending"),
     [("upcoming", timedelta(days=1), False), ("past", timedelta(days=-2), True)],
 )
 async def test_list_my_events_ties_keep_their_order(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     filter_,
@@ -1460,17 +1375,16 @@ async def test_list_my_events_ties_keep_their_order(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get(f"/api/auth/events?filter={filter_}")
+    response = await api_client.get(f"/api/auth/events?filter={filter_}")
     assert response.status_code == 200
     ids = [item["id"] for item in response.json()["items"]]
     assert ids == sorted((str(e.id) for e in events), reverse=descending)
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_imminent_filter(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """filter=imminent returns the events going on and the next two days'."""
     user = UserFactory()
@@ -1502,9 +1416,9 @@ async def test_list_my_events_imminent_filter(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events?filter=imminent")
+    response = await api_client.get("/api/auth/events?filter=imminent")
     assert response.status_code == 200
     items = response.json()["items"]
     assert [e["name"] for e in items] == ["Ongoing", "Tomorrow"]
@@ -1513,9 +1427,8 @@ async def test_list_my_events_imminent_filter(
     )
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_status_filter(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Cancelled events are hidden by default and shown when requested."""
     user = UserFactory()
@@ -1543,20 +1456,19 @@ async def test_list_my_events_status_filter(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    default_resp = await test_client.get("/api/auth/events")
+    default_resp = await api_client.get("/api/auth/events")
     default_names = {e["name"] for e in default_resp.json()["items"]}
     assert default_names == {"Confirmed"}
 
-    cancelled_resp = await test_client.get("/api/auth/events?status=CANCELLED")
+    cancelled_resp = await api_client.get("/api/auth/events?status=CANCELLED")
     cancelled_names = {e["name"] for e in cancelled_resp.json()["items"]}
     assert cancelled_names == {"Cancelled"}
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_type_filter(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event type filter narrows the results; a non-matching filter is empty."""
     user = UserFactory()
@@ -1578,19 +1490,18 @@ async def test_list_my_events_type_filter(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    match_resp = await test_client.get("/api/auth/events?event_type=FESTIVAL")
+    match_resp = await api_client.get("/api/auth/events?event_type=FESTIVAL")
     assert {e["name"] for e in match_resp.json()["items"]} == {"Festival"}
 
     # A filter matching nothing yields an empty page (no attendance lookup).
-    empty_resp = await test_client.get("/api/auth/events?event_type=REHEARSAL")
+    empty_resp = await api_client.get("/api/auth/events?event_type=REHEARSAL")
     assert empty_resp.json()["items"] == []
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_excludes_pending_musician(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Pending musicians don't see events."""
     user = UserFactory()
@@ -1610,16 +1521,15 @@ async def test_list_my_events_excludes_pending_musician(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     assert response.status_code == 200
     assert response.json() == {"items": [], "next_cursor": None}
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_excludes_deleted_fanfare(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Fanfares with deletion_requested_at are excluded."""
     user = UserFactory()
@@ -1639,9 +1549,9 @@ async def test_list_my_events_excludes_deleted_fanfare(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     assert response.status_code == 200
     assert response.json() == {"items": [], "next_cursor": None}
 
@@ -1649,9 +1559,8 @@ async def test_list_my_events_excludes_deleted_fanfare(
 # --- Cancelled events exclusion ---
 
 
-@pytest.mark.asyncio
 async def test_my_events_excludes_cancelled(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """GET /events excludes cancelled events."""
     user = UserFactory()
@@ -1678,9 +1587,9 @@ async def test_my_events_excludes_cancelled(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     assert response.status_code == 200
     data = response.json()["items"]
     assert len(data) == 1
@@ -1691,9 +1600,8 @@ async def test_my_events_excludes_cancelled(
 # --- Left musician exclusion ---
 
 
-@pytest.mark.asyncio
 async def test_me_excludes_left_musician(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """GET /me excludes fanfares where the musician has left."""
     user = UserFactory(name="Left User")
@@ -1710,18 +1618,17 @@ async def test_me_excludes_left_musician(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/me")
+    response = await api_client.get("/api/auth/me")
 
     assert response.status_code == 200
     data = response.json()
     assert data["fanfares"] == []
 
 
-@pytest.mark.asyncio
 async def test_events_excludes_left_musician(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """GET /events excludes events from fanfares where the musician has left."""
     user = UserFactory()
@@ -1745,16 +1652,15 @@ async def test_events_excludes_left_musician(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     assert response.status_code == 200
     assert response.json() == {"items": [], "next_cursor": None}
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_with_conflicts(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Dashboard events include cross-fanfare conflicts."""
     user = UserFactory()
@@ -1785,9 +1691,9 @@ async def test_list_my_events_with_conflicts(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     assert response.status_code == 200
     data = response.json()["items"]
     assert len(data) == 2
@@ -1805,9 +1711,8 @@ async def test_list_my_events_with_conflicts(
     assert ev_b["conflicts"][0]["event_type"] is None
 
 
-@pytest.mark.asyncio
 async def test_my_events_send_a_conflict_with_no_name_with_its_type(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The client names the other event from its type, in its own language."""
     user = UserFactory()
@@ -1830,18 +1735,17 @@ async def test_my_events_send_a_conflict_with_no_name_with_its_type(
         ]
     )
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
 
     gig = next(e for e in response.json()["items"] if e["name"] == "Gig A")
     conflict = gig["conflicts"][0]
     assert (conflict["event_name"], conflict["event_type"]) == (None, "REHEARSAL")
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_conflict_has_status_and_my_answer(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A clash carries the other event's status and my answer to it."""
     user = UserFactory()
@@ -1877,10 +1781,10 @@ async def test_list_my_events_conflict_has_status_and_my_answer(
         )
     )
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
     # One event per page: the answer to the other event is not on the page.
-    response = await test_client.get("/api/auth/events?limit=1")
+    response = await api_client.get("/api/auth/events?limit=1")
 
     assert response.status_code == 200
     [gig_a] = response.json()["items"]
@@ -1890,9 +1794,8 @@ async def test_list_my_events_conflict_has_status_and_my_answer(
     assert clash["my_status"] == "MAYBE"
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_shows_the_instrument_of_my_answer(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A row names the instrument I answered with when it is not my main one
     in that band."""
@@ -1920,18 +1823,17 @@ async def test_list_my_events_shows_the_instrument_of_my_answer(
         )
     )
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
 
     assert response.status_code == 200
     [row] = response.json()["items"]
     assert row["my_alternate_instrument_kind"] == "BASS_DRUM"
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_past_shows_the_clashes_of_an_event_going_on(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """In the past list, an event going on shows its clashes as it does in the
     upcoming list, with events not started yet too. An event over shows none."""
@@ -1977,10 +1879,10 @@ async def test_list_my_events_past_shows_the_clashes_of_an_event_going_on(
         ]
     )
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
-    past = (await test_client.get("/api/auth/events?filter=past")).json()["items"]
-    upcoming = (await test_client.get("/api/auth/events")).json()["items"]
+    past = (await api_client.get("/api/auth/events?filter=past")).json()["items"]
+    upcoming = (await api_client.get("/api/auth/events")).json()["items"]
 
     by_name = {e["name"]: e for e in past}
     assert [c["event_name"] for c in by_name["Parade A"]["conflicts"]] == ["Gig B"]
@@ -1990,9 +1892,8 @@ async def test_list_my_events_past_shows_the_clashes_of_an_event_going_on(
     assert [c["event_name"] for c in parade["conflicts"]] == ["Gig B"]
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_same_day_conflict(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Dashboard events detect same-day conflicts across fanfares."""
     user = UserFactory()
@@ -2023,9 +1924,9 @@ async def test_list_my_events_same_day_conflict(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     data = response.json()["items"]
     ev_a = next(e for e in data if e["name"] == "Morning Gig")
     assert len(ev_a["conflicts"]) == 1
@@ -2033,9 +1934,8 @@ async def test_list_my_events_same_day_conflict(
     assert ev_a["conflicts"][0]["event_name"] == "Evening Gig"
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_no_conflicts_same_fanfare(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Events from the same fanfare do not conflict with each other."""
     user = UserFactory()
@@ -2064,17 +1964,16 @@ async def test_list_my_events_no_conflicts_same_fanfare(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     data = response.json()["items"]
     for ev in data:
         assert ev["conflicts"] == []
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_includes_fanfare_logo(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Dashboard events include fanfare_logo field."""
     user = UserFactory()
@@ -2094,18 +1993,17 @@ async def test_list_my_events_includes_fanfare_logo(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     data = response.json()["items"]
     assert len(data) == 1
     assert data[0]["fanfare_logo"] is None
     assert data[0]["conflicts"] == []
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_pagination(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Dashboard events support cursor-based pagination."""
     user = UserFactory()
@@ -2129,17 +2027,17 @@ async def test_list_my_events_pagination(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
     # First page: limit=2
-    response = await test_client.get("/api/auth/events?limit=2")
+    response = await api_client.get("/api/auth/events?limit=2")
     assert response.status_code == 200
     body = response.json()
     assert len(body["items"]) == 2
     assert body["next_cursor"] is not None
 
     # Second page
-    response2 = await test_client.get(
+    response2 = await api_client.get(
         f"/api/auth/events?limit=2&cursor={body['next_cursor']}"
     )
     assert response2.status_code == 200
@@ -2148,9 +2046,8 @@ async def test_list_my_events_pagination(
     assert body2["next_cursor"] is None
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_invalid_cursor(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Invalid cursor returns 400."""
     user = UserFactory()
@@ -2158,18 +2055,17 @@ async def test_list_my_events_invalid_cursor(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events?cursor=not-valid")
+    response = await api_client.get("/api/auth/events?cursor=not-valid")
     assert response.status_code == 400
 
 
 # --- Announcements dashboard ---
 
 
-@pytest.mark.asyncio
 async def test_list_my_announcements(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """GET /announcements returns announcements from multiple fanfares."""
     user = UserFactory()
@@ -2197,9 +2093,9 @@ async def test_list_my_announcements(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/announcements")
+    response = await api_client.get("/api/auth/announcements")
     assert response.status_code == 200
     data = response.json()
     assert len(data) == 2
@@ -2209,9 +2105,8 @@ async def test_list_my_announcements(
     assert all("fanfare_slug" in d for d in data)
 
 
-@pytest.mark.asyncio
 async def test_list_my_announcements_hides_a_departed_author_contact(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The aggregated feed serves the same announcements as the per-band one,
     and used to be the site where the same rule was missing."""
@@ -2248,9 +2143,9 @@ async def test_list_my_announcements_hides_a_departed_author_contact(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/announcements")
+    response = await api_client.get("/api/auth/announcements")
     assert response.status_code == 200
 
     item = response.json()[0]
@@ -2260,9 +2155,8 @@ async def test_list_my_announcements_hides_a_departed_author_contact(
     assert item["author_avatar"] is None
 
 
-@pytest.mark.asyncio
 async def test_aggregated_routes_refused_without_a_name(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The aggregated scope reads several bands at once without going through
     `get_fanfare_and_musician`, so it carries the identity check itself."""
@@ -2275,18 +2169,17 @@ async def test_aggregated_routes_refused_without_a_name(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    assert (await test_client.get("/api/auth/announcements")).status_code == 403
-    assert (await test_client.get("/api/auth/events")).status_code == 403
-    assert (await test_client.get("/api/auth/badge-counts")).status_code == 403
+    assert (await api_client.get("/api/auth/announcements")).status_code == 403
+    assert (await api_client.get("/api/auth/events")).status_code == 403
+    assert (await api_client.get("/api/auth/badge-counts")).status_code == 403
     # The account still reaches what it needs to fix the situation.
-    assert (await test_client.get("/api/auth/me")).status_code == 200
+    assert (await api_client.get("/api/auth/me")).status_code == 200
 
 
-@pytest.mark.asyncio
 async def test_list_my_announcements_excludes_deleted_fanfare(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """GET /announcements excludes fanfares with deletion_requested_at."""
     user = UserFactory()
@@ -2307,9 +2200,9 @@ async def test_list_my_announcements_excludes_deleted_fanfare(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/announcements")
+    response = await api_client.get("/api/auth/announcements")
     assert response.status_code == 200
     assert response.json() == []
 
@@ -2317,16 +2210,14 @@ async def test_list_my_announcements_excludes_deleted_fanfare(
 # --- Pieces dashboard ---
 
 
-@pytest.mark.asyncio
-async def test_list_my_pieces_not_authenticated(test_client: AsyncClient):
+async def test_list_my_pieces_not_authenticated(api_client: AsyncClient):
     """GET /pieces requires authentication."""
-    response = await test_client.get("/api/auth/pieces")
+    response = await api_client.get("/api/auth/pieces")
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_list_my_pieces_no_fanfares(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A user with no active membership gets an empty list."""
     user = UserFactory()
@@ -2334,16 +2225,15 @@ async def test_list_my_pieces_no_fanfares(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/pieces")
+    response = await api_client.get("/api/auth/pieces")
     assert response.status_code == 200
     assert response.json() == {"items": [], "next_cursor": None}
 
 
-@pytest.mark.asyncio
 async def test_list_my_pieces_across_fanfares(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Pieces from several fanfares are merged and sorted alphabetically."""
     user = UserFactory()
@@ -2366,9 +2256,9 @@ async def test_list_my_pieces_across_fanfares(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/pieces")
+    response = await api_client.get("/api/auth/pieces")
     assert response.status_code == 200
     data = response.json()["items"]
 
@@ -2382,9 +2272,8 @@ async def test_list_my_pieces_across_fanfares(
     assert data[1]["part_count"] == 1
 
 
-@pytest.mark.asyncio
 async def test_list_my_pieces_search(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The search filter matches piece titles case-insensitively."""
     user = UserFactory()
@@ -2404,17 +2293,16 @@ async def test_list_my_pieces_search(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/pieces?search=TAN")
+    response = await api_client.get("/api/auth/pieces?search=TAN")
     assert response.status_code == 200
     data = response.json()["items"]
     assert [p["title"] for p in data] == ["Tango"]
 
 
-@pytest.mark.asyncio
 async def test_list_my_pieces_search_ignores_accents(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Typing a title without its accents still finds it, as in a band."""
     user = UserFactory()
@@ -2432,16 +2320,15 @@ async def test_list_my_pieces_search_ignores_accents(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/pieces?search=ete")
+    response = await api_client.get("/api/auth/pieces?search=ete")
     assert response.status_code == 200
     assert [p["title"] for p in response.json()["items"]] == ["Été indien"]
 
 
-@pytest.mark.asyncio
 async def test_list_my_pieces_by_state(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The aggregated library keeps inactive pieces apart on demand."""
     user = UserFactory()
@@ -2457,10 +2344,10 @@ async def test_list_my_pieces_by_state(
     )
     await async_session.commit()
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    active = (await test_client.get("/api/auth/pieces?active=true")).json()
-    inactive = (await test_client.get("/api/auth/pieces?active=false")).json()
+    active = (await api_client.get("/api/auth/pieces?active=true")).json()
+    inactive = (await api_client.get("/api/auth/pieces?active=false")).json()
 
     assert [p["title"] for p in active["items"]] == ["Bourree"]
     assert [(p["title"], p["is_active"]) for p in inactive["items"]] == [
@@ -2468,9 +2355,8 @@ async def test_list_my_pieces_by_state(
     ]
 
 
-@pytest.mark.asyncio
 async def test_list_my_pieces_pagination(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Pieces support cursor-based pagination."""
     user = UserFactory()
@@ -2487,14 +2373,14 @@ async def test_list_my_pieces_pagination(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/pieces?limit=2")
+    response = await api_client.get("/api/auth/pieces?limit=2")
     body = response.json()
     assert [p["title"] for p in body["items"]] == ["Aaa", "Bbb"]
     assert body["next_cursor"] is not None
 
-    response2 = await test_client.get(
+    response2 = await api_client.get(
         f"/api/auth/pieces?limit=2&cursor={body['next_cursor']}"
     )
     body2 = response2.json()
@@ -2502,9 +2388,8 @@ async def test_list_my_pieces_pagination(
     assert body2["next_cursor"] is None
 
 
-@pytest.mark.asyncio
 async def test_list_my_pieces_invalid_cursor(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An invalid pieces cursor returns 400."""
     user = UserFactory()
@@ -2516,15 +2401,14 @@ async def test_list_my_pieces_invalid_cursor(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/pieces?cursor=not-valid")
+    response = await api_client.get("/api/auth/pieces?cursor=not-valid")
     assert response.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_list_my_pieces_excludes_deleted_fanfare(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Pieces from a fanfare pending deletion are hidden."""
     user = UserFactory()
@@ -2552,9 +2436,9 @@ async def test_list_my_pieces_excludes_deleted_fanfare(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/pieces")
+    response = await api_client.get("/api/auth/pieces")
     data = response.json()["items"]
     assert [p["title"] for p in data] == ["Kept"]
 
@@ -2562,16 +2446,14 @@ async def test_list_my_pieces_excludes_deleted_fanfare(
 # --- Setlists dashboard ---
 
 
-@pytest.mark.asyncio
-async def test_list_my_setlists_not_authenticated(test_client: AsyncClient):
+async def test_list_my_setlists_not_authenticated(api_client: AsyncClient):
     """GET /setlists requires authentication."""
-    response = await test_client.get("/api/auth/setlists")
+    response = await api_client.get("/api/auth/setlists")
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_list_my_setlists_no_fanfares(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A user with no active membership gets an empty list."""
     user = UserFactory()
@@ -2579,16 +2461,15 @@ async def test_list_my_setlists_no_fanfares(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/setlists")
+    response = await api_client.get("/api/auth/setlists")
     assert response.status_code == 200
     assert response.json() == []
 
 
-@pytest.mark.asyncio
 async def test_list_my_setlists_across_fanfares(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Setlists from several fanfares are merged, sorted, tagged, and counted."""
     user = UserFactory()
@@ -2626,9 +2507,9 @@ async def test_list_my_setlists_across_fanfares(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/setlists")
+    response = await api_client.get("/api/auth/setlists")
     assert response.status_code == 200
     data = response.json()
 
@@ -2648,16 +2529,14 @@ async def test_list_my_setlists_across_fanfares(
 # --- Expenses dashboard ---
 
 
-@pytest.mark.asyncio
-async def test_list_my_expenses_not_authenticated(test_client: AsyncClient):
+async def test_list_my_expenses_not_authenticated(api_client: AsyncClient):
     """GET /expenses requires authentication."""
-    response = await test_client.get("/api/auth/expenses")
+    response = await api_client.get("/api/auth/expenses")
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_list_my_expenses_no_fanfares(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A user with no active membership gets an empty list."""
     user = UserFactory()
@@ -2665,16 +2544,15 @@ async def test_list_my_expenses_no_fanfares(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses")
+    response = await api_client.get("/api/auth/expenses")
     assert response.status_code == 200
     assert response.json() == {"items": [], "next_cursor": None}
 
 
-@pytest.mark.asyncio
 async def test_list_my_expenses_scopes_by_role(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board sees every claim in their fanfare; members only their own."""
     user = UserFactory()
@@ -2736,9 +2614,9 @@ async def test_list_my_expenses_scopes_by_role(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses")
+    response = await api_client.get("/api/auth/expenses")
     assert response.status_code == 200
     data = response.json()["items"]
 
@@ -2750,9 +2628,8 @@ async def test_list_my_expenses_scopes_by_role(
     assert by_desc["member-mine"]["fanfare_logo"] is None
 
 
-@pytest.mark.asyncio
 async def test_list_my_expenses_reads_the_event_from_the_join(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """No second statement for the event, which is where the 500 came from.
 
@@ -2785,8 +2662,8 @@ async def test_list_my_expenses_reads_the_event_from_the_join(
     sa_event.listen(engine, "before_cursor_execute", record)
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
-    response = await test_client.get("/api/auth/expenses")
+    api_client.cookies.set(SESSION_COOKIE, session_id)
+    response = await api_client.get("/api/auth/expenses")
 
     sa_event.remove(engine, "before_cursor_execute", record)
 
@@ -2796,9 +2673,8 @@ async def test_list_my_expenses_reads_the_event_from_the_join(
     assert not [s for s in statements if "FROM event WHERE" in s]
 
 
-@pytest.mark.asyncio
 async def test_list_my_expenses_pagination(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Expenses support cursor-based pagination, newest first."""
     user = UserFactory()
@@ -2833,14 +2709,14 @@ async def test_list_my_expenses_pagination(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses?limit=2")
+    response = await api_client.get("/api/auth/expenses?limit=2")
     body = response.json()
     assert [e["comment"] for e in body["items"]] == ["Expense 0", "Expense 1"]
     assert body["next_cursor"] is not None
 
-    response2 = await test_client.get(
+    response2 = await api_client.get(
         f"/api/auth/expenses?limit=2&cursor={body['next_cursor']}"
     )
     body2 = response2.json()
@@ -2848,9 +2724,8 @@ async def test_list_my_expenses_pagination(
     assert body2["next_cursor"] is None
 
 
-@pytest.mark.asyncio
 async def test_list_my_expenses_invalid_cursor(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An invalid expenses cursor returns 400."""
     user = UserFactory()
@@ -2868,15 +2743,14 @@ async def test_list_my_expenses_invalid_cursor(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses?cursor=not-valid")
+    response = await api_client.get("/api/auth/expenses?cursor=not-valid")
     assert response.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_list_my_expenses_status_filter(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The aggregated list can be filtered by status."""
     user = UserFactory()
@@ -2919,24 +2793,22 @@ async def test_list_my_expenses_status_filter(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses?status=PENDING")
+    response = await api_client.get("/api/auth/expenses?status=PENDING")
     assert response.status_code == 200
     descs = {e["comment"] for e in response.json()["items"]}
     assert descs == {"pending"}
 
 
-@pytest.mark.asyncio
-async def test_my_expenses_by_musician_not_authenticated(test_client: AsyncClient):
+async def test_my_expenses_by_musician_not_authenticated(api_client: AsyncClient):
     """The aggregated by-musician pivot requires authentication."""
-    response = await test_client.get("/api/auth/expenses/by-musician")
+    response = await api_client.get("/api/auth/expenses/by-musician")
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_my_expenses_by_musician_no_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A user who is board nowhere gets an empty by-musician pivot."""
     user = UserFactory()
@@ -2948,16 +2820,15 @@ async def test_my_expenses_by_musician_no_board(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses/by-musician")
+    response = await api_client.get("/api/auth/expenses/by-musician")
     assert response.status_code == 200
     assert response.json() == {"items": [], "next_offset": None}
 
 
-@pytest.mark.asyncio
 async def test_my_expenses_by_musician_board_lists_roster_up_to_date(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A board fanfare with no expenses still lists its roster as up to date."""
     user = UserFactory()
@@ -2975,9 +2846,9 @@ async def test_my_expenses_by_musician_board_lists_roster_up_to_date(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses/by-musician")
+    response = await api_client.get("/api/auth/expenses/by-musician")
     assert response.status_code == 200
     items = response.json()["items"]
     assert len(items) == 1
@@ -2986,9 +2857,8 @@ async def test_my_expenses_by_musician_board_lists_roster_up_to_date(
     assert items[0]["has_left"] is False
 
 
-@pytest.mark.asyncio
 async def test_my_expenses_by_musician_keeps_an_unsettled_departure(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The aggregated pivot mirrors the mono one: a departure stays listed while
     a claim of theirs is pending, and drops off once it is decided."""
@@ -3045,9 +2915,9 @@ async def test_my_expenses_by_musician_keeps_an_unsettled_departure(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses/by-musician")
+    response = await api_client.get("/api/auth/expenses/by-musician")
     assert response.status_code == 200
     by_id = {i["musician_id"]: i for i in response.json()["items"]}
 
@@ -3056,9 +2926,8 @@ async def test_my_expenses_by_musician_keeps_an_unsettled_departure(
     assert str(settled.id) not in by_id
 
 
-@pytest.mark.asyncio
 async def test_my_expenses_by_musician_aggregates(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Pivot aggregates pending totals per musician over board fanfares only."""
     user = UserFactory(avatar=None)
@@ -3123,9 +2992,9 @@ async def test_my_expenses_by_musician_aggregates(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses/by-musician")
+    response = await api_client.get("/api/auth/expenses/by-musician")
     assert response.status_code == 200
     items = response.json()["items"]
 
@@ -3149,9 +3018,8 @@ async def test_my_expenses_by_musician_aggregates(
     assert row_other["pending_due"] == 8000
 
 
-@pytest.mark.asyncio
 async def test_my_expenses_by_musician_lists_my_own_row_where_i_am_a_member(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """In a band where I am a plain member, the directory lists my own row and
     nobody else's, and only once I have claimed something there."""
@@ -3210,9 +3078,9 @@ async def test_my_expenses_by_musician_lists_my_own_row_where_i_am_a_member(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses/by-musician")
+    response = await api_client.get("/api/auth/expenses/by-musician")
     assert response.status_code == 200
     items = response.json()["items"]
     ids = {i["musician_id"] for i in items}
@@ -3225,9 +3093,8 @@ async def test_my_expenses_by_musician_lists_my_own_row_where_i_am_a_member(
     assert str(me_quiet.id) not in ids
 
 
-@pytest.mark.asyncio
 async def test_my_expenses_by_musician_pagination(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The by-musician pivot supports offset pagination."""
     user = UserFactory()
@@ -3268,30 +3135,28 @@ async def test_my_expenses_by_musician_pagination(
         await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses/by-musician?limit=2")
+    response = await api_client.get("/api/auth/expenses/by-musician?limit=2")
     body = response.json()
     # Full roster: the three others (3000/2000/1000) plus board "me" up to date (0).
     assert [i["pending_total"] for i in body["items"]] == [3000, 2000]
     assert body["next_offset"] == 2
 
-    response2 = await test_client.get("/api/auth/expenses/by-musician?limit=2&offset=2")
+    response2 = await api_client.get("/api/auth/expenses/by-musician?limit=2&offset=2")
     body2 = response2.json()
     assert [i["pending_total"] for i in body2["items"]] == [1000, 0]
     assert body2["next_offset"] is None
 
 
-@pytest.mark.asyncio
-async def test_my_expenses_by_event_not_authenticated(test_client: AsyncClient):
+async def test_my_expenses_by_event_not_authenticated(api_client: AsyncClient):
     """The aggregated by-event pivot requires authentication."""
-    response = await test_client.get("/api/auth/expenses/by-event")
+    response = await api_client.get("/api/auth/expenses/by-event")
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_my_expenses_by_event_no_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A user who is board nowhere gets an empty by-event pivot."""
     user = UserFactory()
@@ -3303,16 +3168,15 @@ async def test_my_expenses_by_event_no_board(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses/by-event")
+    response = await api_client.get("/api/auth/expenses/by-event")
     assert response.status_code == 200
     assert response.json() == {"items": [], "next_offset": None}
 
 
-@pytest.mark.asyncio
 async def test_my_expenses_by_event_aggregates(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Pivot totals event cost (reimbursed/pending) over board fanfares only."""
     user = UserFactory()
@@ -3382,9 +3246,9 @@ async def test_my_expenses_by_event_aggregates(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses/by-event")
+    response = await api_client.get("/api/auth/expenses/by-event")
     assert response.status_code == 200
     items = response.json()["items"]
 
@@ -3408,9 +3272,8 @@ async def test_my_expenses_by_event_aggregates(
     assert row_b["fanfare_logo"] is None
 
 
-@pytest.mark.asyncio
 async def test_my_expenses_by_event_pagination(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The by-event pivot supports offset pagination."""
     user = UserFactory()
@@ -3446,23 +3309,22 @@ async def test_my_expenses_by_event_pagination(
         await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/expenses/by-event?limit=2")
+    response = await api_client.get("/api/auth/expenses/by-event?limit=2")
     body = response.json()
     # Newest first: Gig 2, Gig 1.
     assert [i["event_name"] for i in body["items"]] == ["Gig 2", "Gig 1"]
     assert body["next_offset"] == 2
 
-    response2 = await test_client.get("/api/auth/expenses/by-event?limit=2&offset=2")
+    response2 = await api_client.get("/api/auth/expenses/by-event?limit=2&offset=2")
     body2 = response2.json()
     assert [i["event_name"] for i in body2["items"]] == ["Gig 0"]
     assert body2["next_offset"] is None
 
 
-@pytest.mark.asyncio
 async def test_list_my_events_all_day_conflicts(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A gig on the day of an all-day event in another band overlaps it."""
     user = UserFactory()
@@ -3489,9 +3351,9 @@ async def test_list_my_events_all_day_conflicts(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/auth/events")
+    response = await api_client.get("/api/auth/events")
     items = {e["name"]: e for e in response.json()["items"]}
     assert items["Market"]["all_day"] is True
     assert [(c["type"], c["event_name"]) for c in items["Market"]["conflicts"]] == [
@@ -3500,9 +3362,8 @@ async def test_list_my_events_all_day_conflicts(
     assert items["Gig"]["conflicts"][0]["all_day"] is True
 
 
-@pytest.mark.asyncio
 async def test_my_expenses_include_the_claims_with_no_event(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The aggregated list and, when asked, the by-event directory carry the
     claims with no event, each in its band."""
@@ -3527,11 +3388,11 @@ async def test_my_expenses_include_the_claims_with_no_event(
         )
 
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
 
-    listed = await test_client.get("/api/auth/expenses")
-    plain = await test_client.get("/api/auth/expenses/by-event")
-    asked = await test_client.get(
+    listed = await api_client.get("/api/auth/expenses")
+    plain = await api_client.get("/api/auth/expenses/by-event")
+    asked = await api_client.get(
         "/api/auth/expenses/by-event", params={"include_no_event": "true"}
     )
 
@@ -3545,7 +3406,6 @@ async def test_my_expenses_include_the_claims_with_no_event(
     ]
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("filter_", "days", "through", "names"),
     [
@@ -3554,7 +3414,7 @@ async def test_my_expenses_include_the_claims_with_no_event(
     ],
 )
 async def test_list_my_events_first_page_reaches_an_event(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     filter_,
@@ -3581,20 +3441,19 @@ async def test_list_my_events_first_page_reaches_an_event(
     async_session.add_all(events)
     await async_session.commit()
     ids = {e.name: e.id for e in events}
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
     url = f"/api/auth/events?filter={filter_}&limit=1"
 
-    first = (await test_client.get(f"{url}&through={ids[through]}")).json()
-    rest = (await test_client.get(f"{url}&cursor={first['next_cursor']}")).json()
+    first = (await api_client.get(f"{url}&through={ids[through]}")).json()
+    rest = (await api_client.get(f"{url}&cursor={first['next_cursor']}")).json()
 
     assert [e["name"] for e in first["items"]] == names
     assert [e["name"] for e in rest["items"]] == [f"Day {days[-1]}"]
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("filter_", ["ended", "upcoming"])
 async def test_list_my_events_through_too_far_is_ignored(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     monkeypatch,
@@ -3615,12 +3474,12 @@ async def test_list_my_events_through_too_far_is_ignored(
     ]
     async_session.add_all(events)
     await async_session.commit()
-    test_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
     url = f"/api/auth/events?filter={filter_}&limit=1"
 
-    too_far = (await test_client.get(f"{url}&through={events[2].id}")).json()
-    unknown = (await test_client.get(f"{url}&through={uuid4()}")).json()
-    broken = await test_client.get(f"{url}&through=not-an-id")
+    too_far = (await api_client.get(f"{url}&through={events[2].id}")).json()
+    unknown = (await api_client.get(f"{url}&through={uuid4()}")).json()
+    broken = await api_client.get(f"{url}&through=not-an-id")
 
     assert len(too_far["items"]) == 1
     assert len(unknown["items"]) == 1

@@ -1,18 +1,14 @@
 from datetime import UTC, datetime
 from uuid import uuid7
 
-import fakeredis.aioredis
 import pytest
-from httpx2 import ASGITransport, AsyncClient
+from httpx2 import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 from starlette.datastructures import Headers
 
 from fanfaron.admin import _build_date
-from fanfaron.database import get_session
-from fanfaron.main import app
 from fanfaron.models import ClientVersion, User
-from fanfaron.routers.dependencies import get_redis
 from fanfaron.services.client_version import (
     Client,
     client_from_headers,
@@ -28,34 +24,6 @@ ANDROID = {
     "X-Client-Platform": "android",
     "X-Client-Native": "29875540",
 }
-
-
-@pytest.fixture
-async def fake_redis():
-    """A Redis of the test's own."""
-    return fakeredis.aioredis.FakeRedis()
-
-
-@pytest.fixture
-async def test_client(async_session: AsyncSession, fake_redis):
-    """A client on the test's database and Redis."""
-
-    async def override_session():
-        yield async_session
-
-    async def override_redis():
-        return fake_redis
-
-    app.dependency_overrides[get_session] = override_session
-    app.dependency_overrides[get_redis] = override_redis
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test",
-        headers={"Sec-Fetch-Site": "same-origin"},
-    ) as client:
-        yield client
-
-    app.dependency_overrides.clear()
 
 
 async def _signed_in(session: AsyncSession, fake_redis, client: AsyncClient):
@@ -101,15 +69,14 @@ def test_the_client_comes_from_the_headers(headers, client):
     assert client_from_headers(Headers(headers)) == client
 
 
-@pytest.mark.asyncio
 async def test_a_signed_in_request_records_the_version(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """One row per platform and build, with the native build."""
-    user_id = (await _signed_in(async_session, fake_redis, test_client)).id
+    user_id = (await _signed_in(async_session, fake_redis, api_client)).id
 
-    await test_client.get("/api/auth/me", headers=WEB)
-    await test_client.get("/api/auth/me", headers=ANDROID)
+    await api_client.get("/api/auth/me", headers=WEB)
+    await api_client.get("/api/auth/me", headers=ANDROID)
 
     versions = await _versions(async_session)
     assert [(v.user_id, v.platform, v.build, v.native_build) for v in versions] == [
@@ -118,23 +85,22 @@ async def test_a_signed_in_request_records_the_version(
     ]
 
 
-@pytest.mark.asyncio
 async def test_the_same_build_is_written_once_every_few_hours(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A second request with the same build leaves the row alone. A new build
     gets a row of its own at once, and the old one keeps when it was last
     seen."""
-    await _signed_in(async_session, fake_redis, test_client)
-    await test_client.get("/api/auth/me", headers=WEB)
+    await _signed_in(async_session, fake_redis, api_client)
+    await api_client.get("/api/auth/me", headers=WEB)
     (first,) = await _versions(async_session)
     seen = first.updated_at
 
-    await test_client.get("/api/auth/me", headers=WEB)
+    await api_client.get("/api/auth/me", headers=WEB)
     (same,) = await _versions(async_session)
     assert same.updated_at == seen
 
-    await test_client.get(
+    await api_client.get(
         "/api/auth/me", headers={**WEB, "X-Client-Build": "1795999999999"}
     )
     older, newer = await _versions(async_session)
@@ -142,15 +108,14 @@ async def test_the_same_build_is_written_once_every_few_hours(
     assert newer.build == "1795999999999"
 
 
-@pytest.mark.asyncio
 async def test_a_client_without_the_headers_reads_as_unknown(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A client from before the headers is seen too, so that its last use
     shows."""
-    await _signed_in(async_session, fake_redis, test_client)
+    await _signed_in(async_session, fake_redis, api_client)
 
-    response = await test_client.get("/api/auth/me")
+    response = await api_client.get("/api/auth/me")
 
     assert response.status_code == 200
     (version,) = await _versions(async_session)
@@ -161,15 +126,14 @@ async def test_a_client_without_the_headers_reads_as_unknown(
     )
 
 
-@pytest.mark.asyncio
 async def test_the_preloaded_session_check_records_no_version(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The web app's first session check comes without the headers, in no-cors
     mode: it does not count as a client from before the headers."""
-    await _signed_in(async_session, fake_redis, test_client)
+    await _signed_in(async_session, fake_redis, api_client)
 
-    response = await test_client.get(
+    response = await api_client.get(
         "/api/auth/me", headers={"Sec-Fetch-Mode": "no-cors"}
     )
 
@@ -177,9 +141,8 @@ async def test_the_preloaded_session_check_records_no_version(
     assert await _versions(async_session) == []
 
 
-@pytest.mark.asyncio
 async def test_a_request_tags_its_errors_with_the_version(
-    test_client: AsyncClient, monkeypatch
+    api_client: AsyncClient, monkeypatch
 ):
     """Signed in or not, an error report says which version of the app sent
     the request."""
@@ -188,7 +151,7 @@ async def test_a_request_tags_its_errors_with_the_version(
         "fanfaron.services.client_version.sentry_sdk.set_tag", tags.__setitem__
     )
 
-    await test_client.get("/api/config", headers=ANDROID)
+    await api_client.get("/api/config", headers=ANDROID)
 
     assert tags == {
         "client.platform": "android",
@@ -197,9 +160,8 @@ async def test_a_request_tags_its_errors_with_the_version(
     }
 
 
-@pytest.mark.asyncio
 async def test_a_request_without_the_headers_sets_no_tag(
-    test_client: AsyncClient, monkeypatch
+    api_client: AsyncClient, monkeypatch
 ):
     """Nothing to say, so nothing is said."""
     tags: dict[str, str] = {}
@@ -207,12 +169,11 @@ async def test_a_request_without_the_headers_sets_no_tag(
         "fanfaron.services.client_version.sentry_sdk.set_tag", tags.__setitem__
     )
 
-    await test_client.get("/api/config", headers=WEB | {"X-Client-Build": ""})
+    await api_client.get("/api/config", headers=WEB | {"X-Client-Build": ""})
 
     assert tags == {}
 
 
-@pytest.mark.asyncio
 async def test_the_export_lists_the_versions(async_session: AsyncSession):
     """The versions are personal data like the rest of the account."""
     user = UserFactory()
@@ -258,7 +219,6 @@ def test_the_backoffice_shows_a_web_build_as_its_date(build, shown):
     assert _build_date(version, "build") == shown
 
 
-@pytest.mark.asyncio
 async def test_a_failed_write_leaves_the_request_alone(
     async_session: AsyncSession, fake_redis
 ):
@@ -279,7 +239,6 @@ async def test_a_failed_write_leaves_the_request_alone(
     assert (await async_session.get(User, user_id)) is not None
 
 
-@pytest.mark.asyncio
 async def test_a_session_with_pending_changes_is_not_committed(
     async_session: AsyncSession, fake_redis
 ):

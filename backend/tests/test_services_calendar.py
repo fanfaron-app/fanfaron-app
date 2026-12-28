@@ -1,6 +1,5 @@
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fanfaron.models import EventType
@@ -42,7 +41,6 @@ def test_feed_urls_carry_the_token_and_nothing_else():
     )
 
 
-@pytest.mark.asyncio
 async def test_build_user_calendar_includes_present_events(
     async_session: AsyncSession,
 ):
@@ -77,7 +75,6 @@ async def test_build_user_calendar_includes_present_events(
     assert "Gig" in ical_str
 
 
-@pytest.mark.asyncio
 async def test_build_user_calendar_excludes_absent_events(
     async_session: AsyncSession,
 ):
@@ -109,7 +106,6 @@ async def test_build_user_calendar_excludes_absent_events(
     assert "BEGIN:VEVENT" not in ical_str
 
 
-@pytest.mark.asyncio
 async def test_build_user_calendar_empty_when_no_present(
     async_session: AsyncSession,
 ):
@@ -136,7 +132,6 @@ async def test_build_user_calendar_empty_when_no_present(
     assert "BEGIN:VEVENT" not in ical_str
 
 
-@pytest.mark.asyncio
 async def test_build_user_calendar_multi_fanfare(async_session: AsyncSession):
     """Events from multiple fanfares are included."""
     user = UserFactory()
@@ -175,7 +170,6 @@ async def test_build_user_calendar_multi_fanfare(async_session: AsyncSession):
     assert "Gig B" in ical_str
 
 
-@pytest.mark.asyncio
 async def test_build_user_calendar_musicians_but_no_events(
     async_session: AsyncSession,
 ):
@@ -196,7 +190,6 @@ async def test_build_user_calendar_musicians_but_no_events(
     assert "X-WR-CALNAME:" in ical_str
 
 
-@pytest.mark.asyncio
 async def test_build_user_calendar_no_musicians(async_session: AsyncSession):
     """Calendar is empty when user has no active musicians."""
     user = UserFactory()
@@ -210,7 +203,6 @@ async def test_build_user_calendar_no_musicians(async_session: AsyncSession):
     assert "X-WR-CALNAME:" in ical_str
 
 
-@pytest.mark.asyncio
 async def test_build_fanfare_calendar_all_events(async_session: AsyncSession):
     """All events of the fanfare are included."""
     fanfare = FanfareFactory(name="Test Band")
@@ -240,7 +232,6 @@ async def test_build_fanfare_calendar_all_events(async_session: AsyncSession):
     assert "Test Band" in ical_str
 
 
-@pytest.mark.asyncio
 async def test_build_fanfare_calendar_confirmed_only(
     async_session: AsyncSession,
 ):
@@ -274,7 +265,6 @@ async def test_build_fanfare_calendar_confirmed_only(
     assert f"X-WR-CALNAME:{fanfare.name} (confirmed)" in ical_str
 
 
-@pytest.mark.asyncio
 async def test_build_fanfare_calendar_names_the_confirmed_feed_in_the_language(
     async_session: AsyncSession,
 ):
@@ -290,7 +280,6 @@ async def test_build_fanfare_calendar_names_the_confirmed_feed_in_the_language(
     assert "X-WR-CALNAME:Turbo (confirmés)" in cal.to_ical().decode()
 
 
-@pytest.mark.asyncio
 async def test_build_fanfare_calendar_includes_all_statuses(
     async_session: AsyncSession,
 ):
@@ -340,7 +329,6 @@ async def test_build_fanfare_calendar_includes_all_statuses(
     assert "DTEND" in ical_str
 
 
-@pytest.mark.asyncio
 async def test_build_fanfare_calendar_unknown_status(
     async_session: AsyncSession,
 ):
@@ -435,7 +423,6 @@ def test_build_single_event_calendar_speaks_the_given_language():
     assert "SUMMARY:Répétition" in ical_str
 
 
-@pytest.mark.asyncio
 async def test_build_user_calendar_speaks_the_user_language(
     async_session: AsyncSession,
 ):

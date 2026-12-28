@@ -259,7 +259,6 @@ def test_generate_stores_nothing_for_a_file_it_cannot_draw(private_storage_dir):
     assert not (private_storage_dir / "piece-broken.pdf.thumb.webp").exists()
 
 
-@pytest.mark.asyncio
 async def test_deleting_a_file_deletes_its_thumbnail(private_storage_dir):
     """A file goes with its thumbnail, and the other files stay."""
     private_files.sync.save(_pdf(), "piece-abc.pdf")
@@ -271,7 +270,6 @@ async def test_deleting_a_file_deletes_its_thumbnail(private_storage_dir):
     assert files.stored(private_storage_dir) == ["piece-def.pdf"]
 
 
-@pytest.mark.asyncio
 async def test_deleting_a_file_without_a_thumbnail(private_storage_dir):
     """A file that never had a thumbnail is deleted all the same."""
     private_files.sync.save(b"ID3", "piece-abc.mp3")

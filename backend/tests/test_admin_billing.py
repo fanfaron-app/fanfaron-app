@@ -40,9 +40,19 @@ from fanfaron.services.billing import paris_today
 from tests.factories import FanfareFactory, UserFactory
 
 PRICES = "/admin/prices"
-NOW = datetime.now(UTC)
-TODAY = paris_today(NOW)
 DASHBOARD = "https://www.mollie.com/dashboard/org_1"
+
+
+@pytest.fixture
+def now() -> datetime:
+    """The time the test starts."""
+    return datetime.now(UTC)
+
+
+@pytest.fixture
+def today(now) -> date:
+    """The day the test starts, in Paris."""
+    return paris_today(now)
 
 
 @pytest.fixture
@@ -80,19 +90,20 @@ async def _add(session_maker, *rows) -> None:
         await session.commit()
 
 
-async def _band_past_due(session_maker) -> SimpleNamespace:
+async def _band_past_due(session_maker, now) -> SimpleNamespace:
     """A band whose monthly debit failed four days ago."""
+    today = paris_today(now)
     user = UserFactory(name="Alice")
     fanfare = FanfareFactory(
         name="Brass Band", created_at=datetime(2019, 1, 1, tzinfo=UTC)
     )
-    failed_on = TODAY - timedelta(days=4)
+    failed_on = today - timedelta(days=4)
     mandate = Mandate(
         fanfare_id=fanfare.id,
         mollie_mandate_id="mdt_1",
         mollie_customer_id="cst_1",
         method=MandateMethod.DIRECT_DEBIT,
-        signed_at=NOW,
+        signed_at=now,
         ip="192.0.2.1",
         iban_last4="0000",
     )
@@ -119,43 +130,43 @@ async def _band_past_due(session_maker) -> SimpleNamespace:
         period_start=failed_on,
         period_end=failed_on + timedelta(days=30),
         status=PaymentStatus.FAILED,
-        failed_at=NOW,
+        failed_at=now,
     )
     await _add(session_maker, user, fanfare, mandate, subscription, payment)
     return SimpleNamespace(fanfare=fanfare, subscription=subscription)
 
 
-def test_amounts_read_in_euros():
+def test_amounts_read_in_euros(today):
     """The lists show euros, not cents."""
     subscription = Subscription(
         band_name="B",
         rhythm=Rhythm.MONTHLY,
         amount_cents=1050,
         anchor_day=1,
-        next_due_on=TODAY,
+        next_due_on=today,
     )
     format_amount = SubscriptionAdmin.column_formatters[Subscription.amount_cents]
     assert format_amount(subscription, "amount_cents") == "€10.50"
 
 
-def test_an_amount_chosen_reads_in_euros_or_as_the_price():
+def test_an_amount_chosen_reads_in_euros_or_as_the_price(now, today):
     """An amount the board chose, or the price it went back to."""
     format_amount = SubscriptionAmountAdmin.column_formatters[
         SubscriptionAmount.total_cents
     ]
     chosen = SubscriptionAmount(
-        subscription_id=UUID(int=1), total_cents=1500, effective_on=TODAY, set_at=NOW
+        subscription_id=UUID(int=1), total_cents=1500, effective_on=today, set_at=now
     )
     price = SubscriptionAmount(
-        subscription_id=UUID(int=1), total_cents=None, effective_on=TODAY, set_at=NOW
+        subscription_id=UUID(int=1), total_cents=None, effective_on=today, set_at=now
     )
     assert format_amount(chosen, "total_cents") == "€15.00"
     assert format_amount(price, "total_cents") == "The price"
-    assert str(chosen) == f"15.00 EUR from {TODAY}"
-    assert str(price) == f"the price from {TODAY}"
+    assert str(chosen) == f"15.00 EUR from {today}"
+    assert str(price) == f"the price from {today}"
 
 
-def test_mollie_ids_link_to_the_dashboard(monkeypatch):
+def test_mollie_ids_link_to_the_dashboard(monkeypatch, now):
     """With the organization's dashboard set, an id opens its page there."""
     payment = Payment(
         band_name="B",
@@ -177,7 +188,7 @@ def test_mollie_ids_link_to_the_dashboard(monkeypatch):
         mollie_mandate_id="mdt_1",
         mollie_customer_id="cst_1",
         method=MandateMethod.CARD,
-        signed_at=NOW,
+        signed_at=now,
         ip="::1",
     )
     payment_link = PaymentAdmin.column_formatters[Payment.mollie_payment_id]
@@ -197,9 +208,9 @@ def test_mollie_ids_link_to_the_dashboard(monkeypatch):
     assert payment_link(payment, "mollie_payment_id") is None
 
 
-async def test_the_band_cover_page_shows_the_subscription(client, session_maker):
+async def test_the_band_cover_page_shows_the_subscription(client, session_maker, now):
     """The amount due, the way to pay and who pays, with a link to the row."""
-    band = await _band_past_due(session_maker)
+    band = await _band_past_due(session_maker, now)
     await _add(
         session_maker,
         Price(rhythm=Rhythm.MONTHLY, amount_cents=1000, effective_on=date(2020, 1, 1)),
@@ -224,16 +235,16 @@ async def test_the_band_cover_page_says_when_there_is_no_subscription(
     assert "No subscription." in page.text
 
 
-async def test_the_home_lists_failed_and_stuck_payments(client, session_maker):
+async def test_the_home_lists_failed_and_stuck_payments(client, session_maker, now):
     """A failed debit, and a payment Mollie never answered for a day."""
-    band = await _band_past_due(session_maker)
+    band = await _band_past_due(session_maker, now)
     stuck = Payment(
         fanfare_id=band.fanfare.id,
         band_name="Brass Band",
         kind=PaymentKind.TRANSFER_YEAR,
         method=PaymentMethod.BANK_TRANSFER,
         amount_cents=12000,
-        created_at=NOW - timedelta(days=2),
+        created_at=now - timedelta(days=2),
     )
     recent = Payment(
         fanfare_id=band.fanfare.id,
@@ -319,7 +330,7 @@ async def test_the_team_sets_the_first_prices(client, session_maker):
     assert price.amount_cents == 1000
 
 
-async def test_a_later_price_waits_for_its_announcement(client, session_maker):
+async def test_a_later_price_waits_for_its_announcement(client, session_maker, today):
     """It takes effect 30 days from today at the earliest, and can be removed
     until the subscribers are told."""
     await _add(
@@ -331,7 +342,7 @@ async def test_a_later_price_waits_for_its_announcement(client, session_maker):
         action="add",
         rhythm="yearly",
         amount="120",
-        effective_on=str(TODAY + timedelta(days=10)),
+        effective_on=str(today + timedelta(days=10)),
     )
     assert "30 days from today at the earliest" in too_soon.text
     assert 'value="120"' in too_soon.text
@@ -341,7 +352,7 @@ async def test_a_later_price_waits_for_its_announcement(client, session_maker):
         action="add",
         rhythm="yearly",
         amount="120,50",
-        effective_on=str(TODAY + timedelta(days=40)),
+        effective_on=str(today + timedelta(days=40)),
     )
     assert "Not announced" in added.text
     later = (await _prices(session_maker))[-1]
@@ -352,18 +363,18 @@ async def test_a_later_price_waits_for_its_announcement(client, session_maker):
     assert len(await _prices(session_maker)) == 1
 
 
-async def test_a_price_bands_paid_stays(client, session_maker):
+async def test_a_price_bands_paid_stays(client, session_maker, now, today):
     """The first price stays once a band subscribed, and so does an announced
     one."""
-    band = await _band_past_due(session_maker)
+    band = await _band_past_due(session_maker, now)
     first = Price(
         rhythm=Rhythm.MONTHLY, amount_cents=1000, effective_on=date(2020, 1, 1)
     )
     told = Price(
         rhythm=Rhythm.MONTHLY,
         amount_cents=1200,
-        effective_on=TODAY + timedelta(days=40),
-        announced_at=NOW,
+        effective_on=today + timedelta(days=40),
+        announced_at=now,
     )
     await _add(session_maker, first, told)
     assert band.subscription is not None
@@ -475,9 +486,9 @@ async def test_the_prices_form_says_what_is_wrong(client, session_maker, form, e
     assert await _prices(session_maker) == []
 
 
-async def test_the_same_day_twice_is_refused(client, session_maker):
+async def test_the_same_day_twice_is_refused(client, session_maker, today):
     """Two prices of a rhythm cannot start on the same day."""
-    day = TODAY + timedelta(days=40)
+    day = today + timedelta(days=40)
     await _add(
         session_maker,
         Price(rhythm=Rhythm.MONTHLY, amount_cents=1000, effective_on=date(2020, 1, 1)),
@@ -512,14 +523,14 @@ async def test_a_superseded_price_is_past(client, session_maker):
     assert page.text.count(">In effect<") == 1
 
 
-async def test_a_new_price_starts_after_the_first_one(client, session_maker):
+async def test_a_new_price_starts_after_the_first_one(client, session_maker, today):
     """Dated before the first price, it would apply at once, untold."""
     await _add(
         session_maker,
         Price(
             rhythm=Rhythm.MONTHLY,
             amount_cents=500,
-            effective_on=TODAY + timedelta(days=60),
+            effective_on=today + timedelta(days=60),
         ),
     )
     response = await _post(
@@ -527,13 +538,15 @@ async def test_a_new_price_starts_after_the_first_one(client, session_maker):
         action="add",
         rhythm="monthly",
         amount="9",
-        effective_on=str(TODAY + timedelta(days=40)),
+        effective_on=str(today + timedelta(days=40)),
     )
     assert "A new price starts after the first price of its rhythm." in response.text
     assert len(await _prices(session_maker)) == 1
 
 
-async def test_a_price_older_than_the_one_in_effect_is_past(client, session_maker):
+async def test_a_price_older_than_the_one_in_effect_is_past(
+    client, session_maker, now, today
+):
     """Announced too late, it never applies: a newer price already does."""
     await _add(
         session_maker,
@@ -541,14 +554,14 @@ async def test_a_price_older_than_the_one_in_effect_is_past(client, session_make
         Price(
             rhythm=Rhythm.MONTHLY,
             amount_cents=1100,
-            effective_on=TODAY - timedelta(days=30),
-            announced_at=NOW - timedelta(days=5),
+            effective_on=today - timedelta(days=30),
+            announced_at=now - timedelta(days=5),
         ),
         Price(
             rhythm=Rhythm.MONTHLY,
             amount_cents=1200,
-            effective_on=TODAY - timedelta(days=20),
-            announced_at=NOW - timedelta(days=60),
+            effective_on=today - timedelta(days=20),
+            announced_at=now - timedelta(days=60),
         ),
     )
     page = await client.get(PRICES)
@@ -566,7 +579,7 @@ def test_an_invoice_links_to_the_pdf_the_app_keeps():
     assert formatter(SimpleNamespace(pdf_key=None), "pdf_key") is None
 
 
-async def test_the_team_announces_a_waiting_price(client, session_maker):
+async def test_the_team_announces_a_waiting_price(client, session_maker, today):
     """Announcing a price tells the subscribers and fixes it in place."""
     await _add(
         session_maker,
@@ -574,7 +587,7 @@ async def test_the_team_announces_a_waiting_price(client, session_maker):
         Price(
             rhythm=Rhythm.MONTHLY,
             amount_cents=1200,
-            effective_on=TODAY + timedelta(days=40),
+            effective_on=today + timedelta(days=40),
         ),
     )
     later = (await _prices(session_maker))[-1]

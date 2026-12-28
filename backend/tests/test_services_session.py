@@ -32,7 +32,6 @@ async def redis():
     return fakeredis.aioredis.FakeRedis()
 
 
-@pytest.mark.asyncio
 async def test_create_session(redis):
     """A new session is stored in Redis with the user's id."""
     user_id = uuid4()
@@ -44,7 +43,6 @@ async def test_create_session(redis):
     assert stored.decode() == str(user_id)
 
 
-@pytest.mark.asyncio
 async def test_get_session_user_id_valid(redis):
     """A known session returns its user's id."""
     user_id = uuid4()
@@ -54,14 +52,12 @@ async def test_get_session_user_id_valid(redis):
     assert retrieved == user_id
 
 
-@pytest.mark.asyncio
 async def test_get_session_user_id_invalid(redis):
     """An unknown session returns no user."""
     retrieved = await get_session_user_id(redis, "nonexistent")
     assert retrieved is None
 
 
-@pytest.mark.asyncio
 async def test_delete_session(redis):
     """A deleted session no longer returns its user."""
     user_id = uuid4()
@@ -74,14 +70,12 @@ async def test_delete_session(redis):
     assert retrieved is None
 
 
-@pytest.mark.asyncio
 async def test_delete_session_nonexistent(redis):
     """Deleting an unknown session reports that nothing was deleted."""
     result = await delete_session(redis, "nonexistent")
     assert result is False
 
 
-@pytest.mark.asyncio
 async def test_refresh_session(redis):
     """Refreshing a known session reports success."""
     user_id = uuid4()
@@ -91,7 +85,6 @@ async def test_refresh_session(redis):
     assert result is True
 
 
-@pytest.mark.asyncio
 async def test_refresh_session_nonexistent(redis):
     """Refreshing an unknown session reports failure."""
     result = await refresh_session(redis, "nonexistent")

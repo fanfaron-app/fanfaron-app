@@ -17,13 +17,15 @@ dev-frontend:
 
 test: test-backend test-frontend
 
+# 12 workers run the suite as fast as one per thread (22 here), and start ten
+# fewer copies of the app.
 test-backend:
-    cd backend && uv run pytest
+    cd backend && uv run pytest -n 12
 
 # The backend tests on SQLite and on PostgreSQL, as the CI runs them. Needs
 # PostgreSQL's server binaries (pg_ctl) on this machine.
 test-backend-postgresql:
-    cd backend && uv run pytest --db sqlite --db postgresql
+    cd backend && uv run pytest -n 12 --db sqlite --db postgresql
 
 test-frontend:
     cd frontend && pnpm test --run

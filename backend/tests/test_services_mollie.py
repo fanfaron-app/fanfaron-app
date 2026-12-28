@@ -28,20 +28,32 @@ VALID_IBAN = "NL55INGB0000000000"
 WEBHOOK = "https://app.test/api/billing/webhook"
 
 
-def answer(monkeypatch: pytest.MonkeyPatch, status: int, body: object) -> None:
-    """Make every call to Mollie get `body`: JSON as Mollie sends it, or a
-    page from something else when it is a string."""
-    response = (
-        httpx.Response(status, text=body)
-        if isinstance(body, str)
-        else httpx.Response(
-            status, json=body, headers={"content-type": "application/hal+json"}
-        )
+def response(status: int, body: object) -> httpx.Response:
+    """`body` as Mollie sends it: JSON, or a page from something else when it
+    is a string."""
+    if isinstance(body, str):
+        return httpx.Response(status, text=body)
+
+    return httpx.Response(
+        status, json=body, headers={"content-type": "application/hal+json"}
     )
-    monkeypatch.setattr(
-        mollie, "_transport", httpx.MockTransport(lambda _request: response)
-    )
+
+
+def answer(
+    monkeypatch: pytest.MonkeyPatch, *responses: httpx.Response
+) -> list[httpx.Request]:
+    """Make the calls to Mollie get these responses in order, then the last one
+    again. Return the requests Mollie got."""
+    seen: list[httpx.Request] = []
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        """The next response."""
+        seen.append(request)
+        return responses[min(len(seen), len(responses)) - 1]
+
+    monkeypatch.setattr(mollie, "_transport", httpx.MockTransport(reply))
     monkeypatch.setattr(settings, "mollie_api_key", "test_key")
+    return seen
 
 
 async def customer() -> str:
@@ -432,7 +444,7 @@ async def test_an_unknown_payment_status_is_an_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A status the app does not know is not taken for another."""
-    answer(monkeypatch, 200, payment_body(status="frozen"))
+    answer(monkeypatch, response(200, payment_body(status="frozen")))
     with pytest.raises(MollieError, match="Unknown payment status: frozen"):
         await mollie.get_payment("tr_1")
 
@@ -442,7 +454,7 @@ async def test_an_unknown_method_and_odd_metadata_are_left_out(
 ) -> None:
     """A new payment method reads as none, metadata that is not ours as empty."""
     body = payment_body(method="twint", metadata="text", details={"cardNumber": "1234"})
-    answer(monkeypatch, 200, body)
+    answer(monkeypatch, response(200, body))
     payment = await mollie.get_payment("tr_1")
     assert payment.method is None
     assert payment.metadata == {}
@@ -481,7 +493,7 @@ async def test_an_unknown_mandate_is_an_error(
     monkeypatch: pytest.MonkeyPatch, changes: dict[str, str], error: str
 ) -> None:
     """A mandate the app does not know is not taken for another."""
-    answer(monkeypatch, 200, mandate_body(**changes))
+    answer(monkeypatch, response(200, mandate_body(**changes)))
     with pytest.raises(MollieError, match=error):
         await mollie.get_mandate("cst_1", "mdt_1")
 
@@ -490,7 +502,7 @@ async def test_a_mandate_without_an_iban_has_no_last_digits(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A field Mollie sets to null reads as none."""
-    answer(monkeypatch, 200, mandate_body())
+    answer(monkeypatch, response(200, mandate_body()))
     assert (await mollie.get_mandate("cst_1", "mdt_1")).iban_last4 is None
 
 
@@ -498,22 +510,51 @@ async def test_a_mandate_without_an_iban_has_no_last_digits(
 async def test_an_error_that_is_not_mollies_keeps_its_status(
     monkeypatch: pytest.MonkeyPatch, body: str
 ) -> None:
-    """A proxy's error page has no reason or field to read."""
-    answer(monkeypatch, 502, body)
+    """A proxy's error page has no reason or field to read. The call was tried
+    again first."""
+    seen = answer(monkeypatch, response(502, body))
     with pytest.raises(MollieError) as refused:
         await mollie.get_payment("tr_1")
 
     assert refused.value.status == 502
     assert refused.value.field is None
+    assert len(seen) > 1
+
+
+async def test_a_call_mollie_fails_once_is_tried_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A 503, then the payment: the second try gets it."""
+    seen = answer(
+        monkeypatch, response(503, "Service Unavailable"), response(200, payment_body())
+    )
+
+    payment = await mollie.get_payment("tr_1")
+
+    assert payment.id == "tr_1"
+    assert len(seen) == 2
+
+
+async def test_a_refusal_is_not_tried_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A 422 is Mollie's answer: asking again would get the same one."""
+    seen = answer(monkeypatch, response(422, {"detail": "No", "status": 422}))
+
+    with pytest.raises(MollieError):
+        await mollie.get_payment("tr_1")
+
+    assert len(seen) == 1
 
 
 async def test_mollie_out_of_reach_is_an_error_without_status(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A network failure is a MollieError too."""
+    """A network failure is a MollieError too, once tried again."""
+
+    seen: list[httpx.Request] = []
 
     def down(request: httpx.Request) -> httpx.Response:
         """Fail as a network would."""
+        seen.append(request)
         raise httpx.ConnectError("down", request=request)
 
     monkeypatch.setattr(mollie, "_transport", httpx.MockTransport(down))
@@ -521,6 +562,7 @@ async def test_mollie_out_of_reach_is_an_error_without_status(
         await mollie.get_payment("tr_1")
 
     assert refused.value.status is None
+    assert len(seen) > 1
 
 
 async def test_an_empty_payment_list_finds_nothing(
@@ -537,7 +579,7 @@ async def test_an_empty_payment_list_finds_nothing(
             "documentation": {"href": "z", "type": "text/html"},
         },
     }
-    answer(monkeypatch, 200, body)
+    answer(monkeypatch, response(200, body))
     assert await mollie.find_payment("cst_1", UUID(int=1)) is None
 
 
@@ -677,7 +719,7 @@ async def test_a_draft_and_an_unknown_type_are_read_as_mollie_gives_them(
         },
         "_links": {"next": None},
     }
-    answer(monkeypatch, 200, page)
+    answer(monkeypatch, response(200, page))
     [document] = await every_document()
     assert document.kind is InvoiceKind.INVOICE
     assert document.payment_id is None
@@ -708,7 +750,7 @@ async def test_an_invoice_refused_says_why(
     monkeypatch: pytest.MonkeyPatch, body: object, field: str | None
 ) -> None:
     """Mollie's reason and the field it blames, when it gives them."""
-    answer(monkeypatch, 422, body)
+    answer(monkeypatch, response(422, body))
     with pytest.raises(MollieError) as refused:
         await issue()
 

@@ -2,7 +2,6 @@
 
 from datetime import UTC, date, datetime
 
-import fakeredis.aioredis
 import pytest
 
 from fanfaron.models import MusicianRole
@@ -34,12 +33,6 @@ def _decision(**changes):
         "origin": Origin.OWN_CHECK,
     }
     return Decision(**{**values, **changes})
-
-
-@pytest.fixture
-def fake_redis():
-    """A Redis of its own for each test."""
-    return fakeredis.aioredis.FakeRedis()
 
 
 def test_the_mail_tells_what_why_and_how_to_contest():

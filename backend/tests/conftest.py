@@ -1,19 +1,24 @@
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
+import fakeredis.aioredis
 import httpx
 import pytest
 from httpx2 import ASGITransport, AsyncClient, MockTransport, Response
+from mollie.utils import BackoffStrategy, RetryConfig
 from pytest_postgresql import factories
 from pytest_postgresql.janitor import DatabaseJanitor
-from sqlalchemy import URL, create_engine, text
+from sqlalchemy import URL, create_engine, event, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import ORMExecuteState
 from sqlmodel import SQLModel
 
 # Must be set before importing the app so the Dramatiq broker starts in stub mode.
@@ -34,7 +39,9 @@ from fastapi_storages import FileSystemStorage  # noqa: E402
 from fanfaron import fake_mollie, tasks  # noqa: E402
 from fanfaron.admin import add_backoffice_translations  # noqa: E402
 from fanfaron.config import settings  # noqa: E402
+from fanfaron.database import get_session  # noqa: E402
 from fanfaron.main import app  # noqa: E402
+from fanfaron.routers.dependencies import get_redis  # noqa: E402
 from fanfaron.services import mollie as mollie_mod  # noqa: E402
 from fanfaron.services import storage as storage_mod  # noqa: E402
 from fanfaron.services.held_notifications import run_held_check  # noqa: E402
@@ -75,18 +82,25 @@ def private_storage_dir(storage_dirs):
 
 
 @pytest.fixture
-def failing_commit(async_session, monkeypatch):
+def failing_commit(async_session, db_session_maker, monkeypatch):
     """Make the next commits fail, as when the database goes away. Call it
-    once the test has set up its rows."""
+    once the test has set up its rows.
 
-    def arm() -> None:
-        """Replace the session's commit with one that fails."""
+    It reaches the test's session and the sessions the requests open.
+    `arm(error)` fails with another error.
+    """
 
-        async def fail() -> None:
+    def arm(error: Exception | None = None) -> None:
+        """Replace the commit of the sessions with one that fails."""
+        raised = error or RuntimeError("database went away")
+
+        async def fail(*_args) -> None:
             """Fail the commit."""
-            raise RuntimeError("database went away")
+            raise raised
 
+        failing = type("FailingSession", (AsyncSession,), {"commit": fail})
         monkeypatch.setattr(async_session, "commit", fail)
+        monkeypatch.setattr(db_session_maker, "class_", failing)
 
     return arm
 
@@ -100,6 +114,69 @@ async def client() -> AsyncClient:
     without it is refused as forged — `services/csrf.py` has its own tests for
     the refusal.
     """
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        headers={"Sec-Fetch-Site": "same-origin"},
+    ) as ac:
+        yield ac
+
+
+@pytest.fixture
+def fake_redis():
+    """An in-memory Redis of its own for the test."""
+    return fakeredis.aioredis.FakeRedis()
+
+
+def _read_through(session: AsyncSession, monkeypatch) -> None:
+    """Make the session's reads go to the database.
+
+    The requests write through sessions of their own, and the test's session
+    keeps the rows it loaded before, with their old values. A row a read
+    returns, or `get` finds, is reloaded instead, so an assertion after a
+    request sees what the request stored.
+    """
+
+    def reload(state: ORMExecuteState) -> None:
+        """Reload the rows a select returns."""
+        if state.is_select:
+            state.update_execution_options(populate_existing=True)
+
+    event.listen(session.sync_session, "do_orm_execute", reload)
+    monkeypatch.setattr(session, "get", partial(session.get, populate_existing=True))
+
+
+@pytest.fixture
+async def api_client(
+    async_session, db_session_maker, fake_redis, monkeypatch
+) -> AsyncClient:
+    """A client of the app, on the test database and the fake Redis.
+
+    Each request gets its own database session, as in production, so a route
+    that forgets to commit loses its changes here too. It sends the same
+    fetch-metadata header as `client`.
+    """
+
+    async def override_session():
+        """A session of its own for the request, as in production.
+
+        The test's session commits first. This shows its rows to the request,
+        and on PostgreSQL it releases the locks the request would wait for.
+        `AsyncSession.commit` is called directly, so a `failing_commit` set
+        for the request does not fail this step.
+        """
+        await AsyncSession.commit(async_session)
+
+        async with db_session_maker() as session:
+            yield session
+
+    async def override_redis():
+        """The test Redis."""
+        return fake_redis
+
+    monkeypatch.setitem(app.dependency_overrides, get_session, override_session)
+    monkeypatch.setitem(app.dependency_overrides, get_redis, override_redis)
+    _read_through(async_session, monkeypatch)
     async with AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://test",
@@ -147,6 +224,13 @@ def no_real_mollie(monkeypatch):
     monkeypatch.setattr(mollie_mod, "_transport", httpx.MockTransport(refuse))
 
 
+@pytest.fixture(autouse=True)
+def quick_mollie_retries(monkeypatch):
+    """Try failed Mollie calls again for 0.1 s rather than 7.5 s, every 1 ms."""
+    quick = RetryConfig("backoff", BackoffStrategy(1, 1, 1, 100, jitter_ms=0), True)
+    monkeypatch.setattr(mollie_mod, "_RETRIES", quick)
+
+
 @pytest.fixture
 def mollie_webhooks() -> list[str]:
     """The payment ids the fake Mollie sent to the webhook."""
@@ -177,7 +261,7 @@ def mollie_fake(monkeypatch, mollie_app) -> AsyncClient:
 
 
 # The databases a test that touches one runs against. SQLite is the default:
-# it is quick and lives in memory. PostgreSQL is what production runs. With
+# it is quick and needs no server. PostgreSQL is what production runs. With
 # `--db postgresql`, each worker starts a throwaway server with `pg_ctl`.
 DATABASES = ("sqlite", "postgresql")
 
@@ -193,6 +277,36 @@ def pytest_configure(config):
         cwd=Path(__file__).parent.parent,
         check=True,
     )
+
+
+# Tests that take seconds each, the slowest first. They start first, so that
+# they do not end the run on one worker while the others wait.
+SLOW_FIRST = ("test_migrations.py", "test_entry_points.py")
+
+
+def pytest_collection_modifyitems(items):
+    """Move the slow tests to the front, one per xdist worker.
+
+    xdist's load scheduler hands each worker a first chunk of consecutive tests,
+    a quarter of its share. One slow test at the head of each chunk spreads them
+    over the workers.
+    """
+    workers = int(os.environ.get("PYTEST_XDIST_WORKER_COUNT", "1"))
+    if workers < 2:
+        return
+
+    slow = sorted(
+        (item for item in items if item.path.name in SLOW_FIRST),
+        key=lambda item: SLOW_FIRST.index(item.path.name),
+    )
+    rest = [item for item in items if item.path.name not in SLOW_FIRST]
+    chunk = max(len(items) // workers // 4, 1)
+    ordered = []
+    for item in slow:
+        ordered += [item, *rest[: chunk - 1]]
+        rest = rest[chunk - 1 :]
+
+    items[:] = ordered + rest
 
 
 def pytest_addoption(parser):
@@ -266,11 +380,26 @@ def _postgresql_database(request, *, with_schema: bool) -> Iterator[str]:
         ).render_as_string(hide_password=False)
 
 
+@pytest.fixture(scope="session")
+def sqlite_template(tmp_path_factory) -> Path:
+    """A SQLite file with the schema, built once per worker.
+
+    Each test gets a copy, which is much quicker than building the schema.
+    """
+    path = tmp_path_factory.mktemp("sqlite") / "template.db"
+    engine = create_engine(f"sqlite:///{path}")
+    SQLModel.metadata.create_all(engine)
+    engine.dispose()
+    return path
+
+
 @pytest.fixture
-def db_url(request) -> Iterator[str]:
+def db_url(request, tmp_path) -> Iterator[str]:
     """The database URL of a new database with the schema, for one test."""
     if request.param == "sqlite":
-        yield "sqlite+aiosqlite:///:memory:"
+        path = tmp_path / "test.db"
+        shutil.copyfile(request.getfixturevalue("sqlite_template"), path)
+        yield f"sqlite+aiosqlite:///{path}"
         return
 
     with _postgresql_database(request, with_schema=True) as url:
@@ -290,12 +419,8 @@ def empty_db_url(request, tmp_path) -> Iterator[str]:
 
 @pytest.fixture
 async def db_engine(db_url):
-    """An engine on the test's database. SQLite gets its schema here."""
+    """An engine on the test's database."""
     engine = create_async_engine(db_url)
-    if db_url.startswith("sqlite"):
-        async with engine.begin() as conn:
-            await conn.run_sync(SQLModel.metadata.create_all)
-
     yield engine
     await engine.dispose()
 
@@ -331,7 +456,7 @@ def debounced(monkeypatch):
     """Hold the checks a request queues for once its edits settle.
 
     `settle(session)` runs them in order through the worker's own entry points,
-    as the worker would after the delay.
+    as the worker would after the delay, on the session's database.
     """
     queued: list[tuple[str, tuple[str, ...]]] = []
 
@@ -351,14 +476,11 @@ def debounced(monkeypatch):
         monkeypatch.setattr(f"fanfaron.routers.{router}.schedule_held", capture_held)
 
     async def settle(session) -> None:
-        """Run the checks held so far, in the given session."""
-
-        @asynccontextmanager
-        async def same_session():
-            """Hand the worker the test's session."""
-            yield session
-
-        monkeypatch.setattr(tasks, "async_session", same_session)
+        """Run the checks held so far, as the worker would: once the given
+        session has committed, each in a session of its own."""
+        await session.commit()
+        worker_sessions = async_sessionmaker(session.bind, expire_on_commit=False)
+        monkeypatch.setattr(tasks, "async_session", worker_sessions)
         while queued:
             name, args = queued.pop(0)
             await getattr(tasks, name)(*args)
@@ -367,12 +489,13 @@ def debounced(monkeypatch):
 
 
 @pytest.fixture
-def held_at_once(monkeypatch, async_session):
+def held_at_once(monkeypatch, db_session_maker):
     """Send held notifications at once, as if their wait were over."""
 
     async def at_once(topic, subject_id, change_id):
-        """Run the check the wait would have queued."""
-        await run_held_check(async_session, topic, subject_id, change_id)
+        """Run the check the wait would have queued, in a session of its own."""
+        async with db_session_maker() as session:
+            await run_held_check(session, topic, subject_id, change_id)
 
     for router in HELD_ROUTERS:
         monkeypatch.setattr(f"fanfaron.routers.{router}.schedule_held", at_once)

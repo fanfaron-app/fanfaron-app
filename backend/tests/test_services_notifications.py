@@ -103,7 +103,6 @@ def _mention(label: Localized) -> EventMention:
     )
 
 
-@pytest.mark.asyncio
 async def test_send_fcm_success():
     """FCM send succeeds with a 200 response."""
     fake_creds = MagicMock()
@@ -127,7 +126,6 @@ async def test_send_fcm_success():
         assert result is True
 
 
-@pytest.mark.asyncio
 async def test_send_fcm_stale_token_returns_false():
     """FCM returns False on 404 (stale token)."""
     fake_creds = MagicMock()
@@ -151,7 +149,6 @@ async def test_send_fcm_stale_token_returns_false():
         assert result is False
 
 
-@pytest.mark.asyncio
 async def test_send_fcm_skipped_when_not_configured():
     """FCM send returns True (skip) when credentials are not configured."""
     with patch(
@@ -162,7 +159,6 @@ async def test_send_fcm_skipped_when_not_configured():
         assert result is True
 
 
-@pytest.mark.asyncio
 async def test_send_fcm_refreshes_expired_credentials():
     """FCM refreshes credentials when they are not valid."""
     fake_creds = MagicMock()
@@ -187,7 +183,6 @@ async def test_send_fcm_refreshes_expired_credentials():
         fake_creds.refresh.assert_called_once()
 
 
-@pytest.mark.asyncio
 async def test_send_fcm_with_data():
     """FCM send includes data payload."""
     fake_creds = MagicMock()
@@ -221,7 +216,6 @@ async def test_send_fcm_with_data():
         assert sent_body["message"]["data"] == {"key": "value"}
 
 
-@pytest.mark.asyncio
 async def test_send_fcm_server_error_returns_true():
     """FCM returns True on server errors (non-404) — don't remove subscription."""
     fake_creds = MagicMock()
@@ -257,7 +251,6 @@ def _browser_subscription(
     return json.dumps({"endpoint": endpoint, "keys": {"p256dh": "key", "auth": "auth"}})
 
 
-@pytest.mark.asyncio
 async def test_send_web_push_success():
     """Web Push send succeeds."""
     subscription = _browser_subscription()
@@ -278,7 +271,6 @@ async def test_send_web_push_success():
         assert result is True
 
 
-@pytest.mark.asyncio
 async def test_send_web_push_expired_returns_false():
     """Web Push returns False on 410 (expired subscription)."""
     subscription = _browser_subscription()
@@ -300,7 +292,6 @@ async def test_send_web_push_expired_returns_false():
         assert result is False
 
 
-@pytest.mark.asyncio
 async def test_send_web_push_skipped_when_not_configured():
     """Web Push returns True (skip) when VAPID key is not set."""
     with patch("fanfaron.services.notifications.settings") as mock_settings:
@@ -310,7 +301,6 @@ async def test_send_web_push_skipped_when_not_configured():
         assert result is True
 
 
-@pytest.mark.asyncio
 async def test_send_web_push_drops_an_endpoint_off_the_allowlist():
     """A row stored before the endpoint was ever checked is dropped, not fetched."""
     subscription = _browser_subscription("https://169.254.169.254/latest/meta-data/")
@@ -376,7 +366,6 @@ def test_validate_web_push_token_refuses_a_malformed_subscription():
             validate_web_push_token(token)
 
 
-@pytest.mark.asyncio
 async def test_send_web_push_404_returns_false():
     """Web Push returns False on 404 (not found)."""
     subscription = _browser_subscription()
@@ -398,7 +387,6 @@ async def test_send_web_push_404_returns_false():
         assert result is False
 
 
-@pytest.mark.asyncio
 async def test_send_web_push_other_error_returns_true():
     """Web Push returns True on non-stale errors (don't remove subscription)."""
     subscription = _browser_subscription()
@@ -417,7 +405,6 @@ async def test_send_web_push_other_error_returns_true():
         assert result is True
 
 
-@pytest.mark.asyncio
 async def test_send_web_push_non_stale_error_with_response_returns_true():
     """Web Push returns True when response has non-stale status code (e.g. 500)."""
     subscription = _browser_subscription()
@@ -439,7 +426,6 @@ async def test_send_web_push_non_stale_error_with_response_returns_true():
         assert result is True
 
 
-@pytest.mark.asyncio
 async def test_send_web_push_keeps_the_notification_for_an_offline_browser():
     """The push service keeps the notification until the browser comes back."""
     with (
@@ -452,7 +438,6 @@ async def test_send_web_push_keeps_the_notification_for_an_offline_browser():
     assert mock_webpush.call_args.kwargs["timeout"] == PUSH_TIMEOUT
 
 
-@pytest.mark.asyncio
 async def test_send_web_push_network_error_keeps_the_subscription():
     """A push service that cannot be reached does not mean the browser is gone."""
     with (
@@ -465,7 +450,6 @@ async def test_send_web_push_network_error_keeps_the_subscription():
         assert await send_web_push(_browser_subscription(), "Title", "Body") is True
 
 
-@pytest.mark.asyncio
 async def test_send_fcm_network_error_keeps_the_token():
     """An FCM call that times out does not mean the device is gone."""
     fake_creds = MagicMock()
@@ -493,7 +477,6 @@ async def test_send_fcm_network_error_keeps_the_token():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
 async def test_notify_skips_musician_with_disabled_preference(
     async_session: AsyncSession,
 ):
@@ -528,7 +511,6 @@ async def test_notify_skips_musician_with_disabled_preference(
         mock_fcm.assert_not_called()
 
 
-@pytest.mark.asyncio
 async def test_notify_skips_actor(async_session: AsyncSession):
     """The actor (exclude_user_ids) should not receive notifications."""
     user = UserFactory()
@@ -558,7 +540,6 @@ async def test_notify_skips_actor(async_session: AsyncSession):
         mock_fcm.assert_not_called()
 
 
-@pytest.mark.asyncio
 async def test_notify_defaults_enabled_when_no_preference_row(
     async_session: AsyncSession,
 ):
@@ -589,7 +570,6 @@ async def test_notify_defaults_enabled_when_no_preference_row(
         mock_fcm.assert_called_once()
 
 
-@pytest.mark.asyncio
 async def test_notify_expenses_muted_when_disabled(async_session: AsyncSession):
     """The expenses category is muted when the member disabled it."""
     user = UserFactory()
@@ -622,7 +602,6 @@ async def test_notify_expenses_muted_when_disabled(async_session: AsyncSession):
         mock_fcm.assert_not_called()
 
 
-@pytest.mark.asyncio
 async def test_notify_personal_category_never_muted(async_session: AsyncSession):
     """Personal notifications have no preference column, so they are always sent."""
     user = UserFactory()
@@ -662,7 +641,6 @@ async def test_notify_personal_category_never_muted(async_session: AsyncSession)
         mock_fcm.assert_called_once()
 
 
-@pytest.mark.asyncio
 async def test_notify_empty_musician_ids(async_session: AsyncSession):
     """notify_musicians returns immediately with empty list."""
     with patch(
@@ -677,7 +655,6 @@ async def test_notify_empty_musician_ids(async_session: AsyncSession):
         mock_fcm.assert_not_called()
 
 
-@pytest.mark.asyncio
 async def test_notify_web_push_transport(async_session: AsyncSession):
     """Web Push subscriptions are sent via send_web_push."""
     user = UserFactory()
@@ -710,7 +687,6 @@ async def test_notify_web_push_transport(async_session: AsyncSession):
         mock_wp.assert_called_once()
 
 
-@pytest.mark.asyncio
 async def test_notify_reaches_every_device_when_one_is_unreachable(
     async_session: AsyncSession,
 ):
@@ -751,7 +727,6 @@ async def test_notify_reaches_every_device_when_one_is_unreachable(
     assert len(subscriptions.scalars().all()) == 2
 
 
-@pytest.mark.asyncio
 async def test_stale_subscription_deleted_on_failed_send(async_session: AsyncSession):
     """Stale subscriptions are deleted when send returns False."""
     user = UserFactory()
@@ -783,7 +758,6 @@ async def test_stale_subscription_deleted_on_failed_send(async_session: AsyncSes
     assert result is None
 
 
-@pytest.mark.asyncio
 async def test_stale_subscription_already_deleted(async_session: AsyncSession):
     """No error when stale subscription was already deleted before cleanup."""
     user = UserFactory()
@@ -824,7 +798,6 @@ async def test_stale_subscription_already_deleted(async_session: AsyncSession):
         )
 
 
-@pytest.mark.asyncio
 async def test_notify_exception_does_not_raise(async_session: AsyncSession):
     """notify_musicians catches all exceptions and doesn't raise."""
     with patch(
@@ -845,7 +818,6 @@ async def test_notify_exception_does_not_raise(async_session: AsyncSession):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
 async def test_notify_event_created_sends_to_active_musicians(
     async_session: AsyncSession,
 ):
@@ -886,7 +858,6 @@ async def test_notify_event_created_sends_to_active_musicians(
         }
 
 
-@pytest.mark.asyncio
 async def test_notify_event_cancelled_sends_to_present_and_board(
     async_session: AsyncSession,
 ):
@@ -940,7 +911,6 @@ async def test_notify_event_cancelled_sends_to_present_and_board(
         assert tokens_called == {"tp", "tb"}
 
 
-@pytest.mark.asyncio
 async def test_notify_event_confirmed_sends_to_present_and_maybe(
     async_session: AsyncSession,
 ):
@@ -987,7 +957,6 @@ async def test_notify_event_confirmed_sends_to_present_and_maybe(
         assert tokens_called == {"sp", "sm"}
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(("board", "tokens"), [(True, {"tp", "tb"}), (False, {"tp"})])
 async def test_notify_event_deleted(async_session: AsyncSession, board, tokens):
     """notify_event_deleted sends to who answered present, and to the board
@@ -1025,7 +994,6 @@ async def test_notify_event_deleted(async_session: AsyncSession, board, tokens):
     assert {call.args[0] for call in mock_fcm.call_args_list} == tokens
 
 
-@pytest.mark.asyncio
 async def test_notify_announcement_created(async_session: AsyncSession):
     """notify_announcement_created sends to all active musicians."""
     user = UserFactory()
@@ -1055,7 +1023,6 @@ async def test_notify_announcement_created(async_session: AsyncSession):
         }
 
 
-@pytest.mark.asyncio
 async def test_notify_deletion_requested(async_session: AsyncSession):
     """notify_deletion_requested sends to all active musicians."""
     user = UserFactory()
@@ -1081,7 +1048,6 @@ async def test_notify_deletion_requested(async_session: AsyncSession):
         assert mock_fcm.call_args[0][3] is None
 
 
-@pytest.mark.asyncio
 async def test_notify_musician_role_changed(async_session: AsyncSession):
     """notify_musician_role_changed sends to the target musician."""
     user = UserFactory()
@@ -1105,7 +1071,6 @@ async def test_notify_musician_role_changed(async_session: AsyncSession):
         mock_fcm.assert_called_once()
 
 
-@pytest.mark.asyncio
 async def test_notify_musician_left_notifies_board(async_session: AsyncSession):
     """notify_musician_left sends to board members."""
     user_board = UserFactory(email="board@example.com")
@@ -1141,7 +1106,6 @@ async def test_notify_musician_left_notifies_board(async_session: AsyncSession):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
 async def test_get_roster_musician_ids(async_session: AsyncSession):
     """_get_roster_musician_ids returns only the line-up: no invitation, no guest."""
     user1 = UserFactory(email="a1@example.com")
@@ -1165,7 +1129,6 @@ async def test_get_roster_musician_ids(async_session: AsyncSession):
     assert ids == [m_active.id]
 
 
-@pytest.mark.asyncio
 async def test_get_attending_musician_ids(async_session: AsyncSession):
     """_get_attending_musician_ids filters by attendance status."""
     user = UserFactory()
@@ -1198,7 +1161,6 @@ async def test_get_attending_musician_ids(async_session: AsyncSession):
     assert ids_maybe == []
 
 
-@pytest.mark.asyncio
 async def test_get_attending_musician_ids_drops_the_ones_who_left(
     async_session: AsyncSession,
 ):
@@ -1247,7 +1209,6 @@ async def test_get_attending_musician_ids_drops_the_ones_who_left(
     assert set(ids) == {member.id, guest.id}
 
 
-@pytest.mark.asyncio
 async def test_get_board_musician_ids(async_session: AsyncSession):
     """_get_board_musician_ids returns only board members."""
     user1 = UserFactory(email="b1@example.com")
@@ -1325,7 +1286,6 @@ def test_get_fcm_credentials_retries_after_a_failure(monkeypatch, fresh_fcm_cach
         assert _get_fcm_credentials() == (credentials, "test-project")
 
 
-@pytest.mark.asyncio
 async def test_notify_board_own_role_changed_reaches_the_board(
     async_session: AsyncSession,
 ):
@@ -1363,7 +1323,6 @@ async def test_notify_board_own_role_changed_reaches_the_board(
         assert "is now a guest" in mock_fcm.call_args.args[2]
 
 
-@pytest.mark.asyncio
 async def test_notify_board_own_role_changed_skips_the_actor(
     async_session: AsyncSession,
 ):
@@ -1403,7 +1362,6 @@ async def test_notify_board_own_role_changed_skips_the_actor(
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
 async def test_send_fcm_with_image():
     """FCM send puts the picture in the notification."""
     fake_creds = MagicMock()
@@ -1435,7 +1393,6 @@ async def test_send_fcm_with_image():
     }
 
 
-@pytest.mark.asyncio
 async def test_send_web_push_with_icon():
     """Web Push send puts the icon in the payload."""
     with (
@@ -1484,7 +1441,6 @@ def test_band_logo_keeps_a_media_domain_url():
     assert url == "https://media.test/logo-1.webp"
 
 
-@pytest.mark.asyncio
 async def test_notify_shows_the_band_name_and_logo(async_session: AsyncSession):
     """Each notification starts with the band name and carries its logo."""
     fcm_user = UserFactory(locale="en")
@@ -1534,7 +1490,6 @@ async def test_notify_shows_the_band_name_and_logo(async_session: AsyncSession):
     assert mock_wp.call_args.kwargs["icon"] == logo
 
 
-@pytest.mark.asyncio
 async def test_notify_writes_in_the_language_of_each_user(
     async_session: AsyncSession,
 ):
@@ -1595,7 +1550,6 @@ async def test_notify_writes_in_the_language_of_each_user(
 _NO_MUSICIAN = SimpleNamespace(get=AsyncMock(return_value=None))
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("amounts", "body"),
     [
@@ -1617,7 +1571,6 @@ async def test_notify_expense_processed_counts_the_claims(amounts, body):
     assert mock_notify.call_args.args[3].render("fr") == body
 
 
-@pytest.mark.asyncio
 async def test_notify_expense_processed_carries_the_note_of_one_claim():
     """A single claim settled for nothing says why, from the board's note."""
     expenses = [SimpleNamespace(reimbursed_amount=0, board_note="**No** receipt")]
@@ -1631,7 +1584,6 @@ async def test_notify_expense_processed_carries_the_note_of_one_claim():
     )
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("role", [MusicianRole.MEMBER, MusicianRole.BOARD])
 async def test_settled_claims_open_the_claims_of_the_musician(
     async_session: AsyncSession, role
@@ -1668,7 +1620,6 @@ def test_several_claims_settled_leave_the_notes_out():
     assert settlement(expenses) == (2, 1200, None)  # type: ignore[arg-type]
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("read_only", "title", "body"),
     [
@@ -1709,7 +1660,6 @@ async def test_notify_cover_ending_tells_the_board_neutrally(
     assert sent_body.render("fr") == body
 
 
-@pytest.mark.asyncio
 async def test_notify_dates_an_event_in_the_time_zone_of_each_user(
     async_session: AsyncSession,
 ):
@@ -1754,7 +1704,6 @@ async def test_notify_dates_an_event_in_the_time_zone_of_each_user(
     }
 
 
-@pytest.mark.asyncio
 async def test_a_library_change_reaches_the_line_up_but_its_author(
     async_session: AsyncSession,
 ):
@@ -1800,7 +1749,6 @@ async def test_a_library_change_reaches_the_line_up_but_its_author(
     assert data == {"link": f"/fanfare/{fanfare.slug}/partitions/zombie"}
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("send", "title", "body"),
     [
@@ -1858,7 +1806,6 @@ async def test_a_held_notification_reaches_a_board_member(
     assert body is None or sent_body == body
 
 
-@pytest.mark.asyncio
 async def test_a_board_invitation_opens_the_invitation(async_session: AsyncSession):
     """A tap on a board invitation opens the invitation, where it is answered."""
     user = UserFactory(locale="en")
@@ -1883,7 +1830,6 @@ async def test_a_board_invitation_opens_the_invitation(async_session: AsyncSessi
     }
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("sender", ["event", "library"])
 async def test_a_new_thing_spares_who_brought_it_back(async_session, sender):
     """Who created it and who brought it back both know of it."""
@@ -1921,7 +1867,6 @@ async def test_a_new_thing_spares_who_brought_it_back(async_session, sender):
 SUBJECT = UUID("01a27a40-0000-7000-8000-000000000001")
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("send", "page"),
     [
@@ -1950,6 +1895,7 @@ SUBJECT = UUID("01a27a40-0000-7000-8000-000000000001")
             f"expenses/{SUBJECT}",
         ),
     ],
+    ids=["event-cancelled", "event-confirmed", "attendance-set", "expense"],
 )
 async def test_a_tap_opens_the_page_of_the_change(
     async_session: AsyncSession, send, page

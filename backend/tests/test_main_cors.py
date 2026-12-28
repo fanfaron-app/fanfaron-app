@@ -1,7 +1,3 @@
-import pytest
-
-
-@pytest.mark.asyncio
 async def test_cors_preflight_allows_capacitor_origin(client):
     """The Capacitor mobile origin is allowed to call the API cross-origin."""
     response = await client.options(
@@ -17,7 +13,6 @@ async def test_cors_preflight_allows_capacitor_origin(client):
     assert response.headers["access-control-allow-credentials"] == "true"
 
 
-@pytest.mark.asyncio
 async def test_cors_rejects_unknown_origin(client):
     """An unlisted origin gets no allow-origin header (browser blocks it)."""
     response = await client.options(
@@ -31,7 +26,6 @@ async def test_cors_rejects_unknown_origin(client):
     assert "access-control-allow-origin" not in response.headers
 
 
-@pytest.mark.asyncio
 async def test_cors_preflight_answer_is_cached_for_hours(client):
     """A preflight holds long enough that a sync pass does not repeat it."""
     response = await client.options(
@@ -46,7 +40,6 @@ async def test_cors_preflight_answer_is_cached_for_hours(client):
     assert response.headers["access-control-max-age"] == "7200"
 
 
-@pytest.mark.asyncio
 async def test_cors_lets_the_app_read_how_long_to_wait(client):
     """A cross-origin response lets the app read Retry-After, which a refused
     login uses to say how long to wait."""

@@ -54,7 +54,6 @@ async def _board(session_maker, fanfare_name: str) -> list[Invitation]:
         return list(result.scalars())
 
 
-@pytest.mark.asyncio
 async def test_page_lists_the_bands(client, session_maker):
     """The second form offers every existing band."""
     async with session_maker() as session:
@@ -68,7 +67,6 @@ async def test_page_lists_the_bands(client, session_maker):
     assert "Existing Band" in response.text
 
 
-@pytest.mark.asyncio
 async def test_found_a_band_invites_its_board(client, session_maker):
     """The band is created with its board invited, and the operator not in it."""
     response = await client.post(
@@ -96,7 +94,6 @@ async def test_found_a_band_invites_its_board(client, session_maker):
     assert fanfare.shows_getting_started
 
 
-@pytest.mark.asyncio
 async def test_invite_to_an_existing_band_board(client, session_maker):
     """The second form adds board members to a band that already exists."""
     async with session_maker() as session:
@@ -119,7 +116,6 @@ async def test_invite_to_an_existing_band_board(client, session_maker):
     assert [m.role for m in board] == [MusicianRole.BOARD]
 
 
-@pytest.mark.asyncio
 async def test_board_invitations_speak_the_operator_language(client):
     """The invitee's language is not known yet, so the operator's is used."""
     with patch(
@@ -142,7 +138,6 @@ async def test_board_invitations_speak_the_operator_language(client):
     )
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("data", "message"),
     [
@@ -171,7 +166,6 @@ async def test_a_form_that_cannot_be_acted_on_creates_nothing(
         assert (await session.execute(select(Fanfare))).first() is None
 
 
-@pytest.mark.asyncio
 async def test_a_form_is_acted_on_once(client, session_maker):
     """Sending the same form again (a reload of the result) founds nothing more."""
     data = {
@@ -189,7 +183,6 @@ async def test_a_form_is_acted_on_once(client, session_maker):
         assert len((await session.execute(select(Fanfare))).all()) == 1
 
 
-@pytest.mark.asyncio
 async def test_a_success_does_not_fill_the_form_back_in(client):
     """One more click on a filled-in form would found the band twice."""
     response = await client.post(
@@ -205,7 +198,6 @@ async def test_a_success_does_not_fill_the_form_back_in(client):
     assert 'value="Les Cuivres Sauvages"' not in response.text
 
 
-@pytest.mark.asyncio
 async def test_a_refusal_with_a_value_is_translated_with_it(client):
     """The contacts refused show in the French text, a % in them included."""
     response = await client.post(

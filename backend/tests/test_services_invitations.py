@@ -58,7 +58,6 @@ async def _answered_elsewhere(session, invitation, outcome):
     await session.commit()
 
 
-@pytest.mark.asyncio
 async def test_an_invitation_accepted_twice_joins_once(async_session):
     """Of two requests accepting at once, the second gets a 404 and adds nothing."""
     invitation = await _invitation(async_session)
@@ -74,7 +73,6 @@ async def test_an_invitation_accepted_twice_joins_once(async_session):
     assert members.scalars().all() == []
 
 
-@pytest.mark.asyncio
 async def test_an_invitation_withdrawn_meanwhile_cannot_be_declined(async_session):
     """An invitation withdrawn by another request can no longer be declined."""
     invitation = await _invitation(async_session, identifier="ana@example.com")
@@ -86,7 +84,6 @@ async def test_an_invitation_withdrawn_meanwhile_cannot_be_declined(async_sessio
     assert raised.value.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_joining_brings_back_a_membership_the_invitation_misses(async_session):
     """One membership per account and band, even when the invitation does not
     point at the old one, as after two accounts merge."""
@@ -108,7 +105,6 @@ async def test_joining_brings_back_a_membership_the_invitation_misses(async_sess
     assert invitation.outcome == InvitationOutcome.ACCEPTED
 
 
-@pytest.mark.asyncio
 async def test_two_invitations_at_once_refuse_the_second(async_session):
     """The check passed for both: the database refuses the second, and the board
     gets the usual answer rather than a server error."""
@@ -144,7 +140,6 @@ async def _band(session):
     return fanfare
 
 
-@pytest.mark.asyncio
 async def test_a_board_seat_needs_a_notified_invitee(async_session):
     """A board seat waits for an answer, so it cannot be given in silence."""
     fanfare = await _band(async_session)
@@ -171,7 +166,6 @@ async def test_a_board_seat_needs_a_notified_invitee(async_session):
         (MusicianRole.BOARD, 14, "Invitation to join the board of {band}"),
     ],
 )
-@pytest.mark.asyncio
 async def test_an_invitation_lasts_less_for_a_board_seat(
     async_session, role, days, subject
 ):
@@ -199,7 +193,6 @@ async def test_an_invitation_lasts_less_for_a_board_seat(
     assert "The invitation is valid until" in mail.call_args[0][2]
 
 
-@pytest.mark.asyncio
 async def test_a_board_seat_by_sms_says_so():
     """An invitation to the board sent by SMS says it is for the board."""
     with patch(
@@ -220,7 +213,6 @@ async def test_a_board_seat_by_sms_says_so():
     assert "join the board of Band" in sms.call_args[0][1]
 
 
-@pytest.mark.asyncio
 async def test_an_invitation_past_its_date_cannot_be_accepted(async_session):
     """Before the sweep closes it, it already takes no answer."""
     invitation = await _invitation(
@@ -233,7 +225,6 @@ async def test_an_invitation_past_its_date_cannot_be_accepted(async_session):
     assert raised.value.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_a_lapsed_invitation_does_not_stop_a_new_one(async_session):
     """The board can invite the person again at once: the old invitation is
     closed as expired, on the day it lapsed."""
@@ -283,7 +274,6 @@ async def _member(session):
     return member, board_user
 
 
-@pytest.mark.asyncio
 async def test_inviting_onto_the_board_twice_at_once_makes_one_invitation(
     async_session,
 ):
@@ -308,7 +298,6 @@ async def test_inviting_onto_the_board_twice_at_once_makes_one_invitation(
     assert [i.id for i in rows] == [first.id]
 
 
-@pytest.mark.asyncio
 async def test_joining_as_member_through_a_lapsed_invitation_fails(async_session):
     """An invitation answered or lapsed meanwhile cannot be kept waiting."""
     invitation = await _invitation(async_session, role=MusicianRole.BOARD)
@@ -320,7 +309,6 @@ async def test_joining_as_member_through_a_lapsed_invitation_fails(async_session
     assert raised.value.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_joining_as_member_keeps_the_board_invitation(async_session):
     """The instrument is taken, and the invitation turns into one onto the
     board, for the membership just made."""

@@ -1,5 +1,5 @@
 from datetime import UTC, date, datetime
-from uuid import uuid7
+from uuid import UUID, uuid7
 
 import pytest
 from sqlmodel import SQLModel
@@ -41,7 +41,7 @@ from fanfaron.models import (
 )
 
 MOMENT = datetime(2026, 12, 3, 14, 5, tzinfo=UTC)
-ID = uuid7()
+ID = UUID("01a27a40-0000-7000-8000-000000000001")
 
 
 def _table_models() -> list[type[SQLModel]]:
@@ -51,7 +51,8 @@ def _table_models() -> list[type[SQLModel]]:
     while pending:
         for model in pending.pop().__subclasses__():
             pending.append(model)
-            if hasattr(model, "__table__"):
+            # A model with two stored parents is reached twice.
+            if hasattr(model, "__table__") and model not in models:
                 models.append(model)
 
     return models
@@ -219,7 +220,7 @@ def test_every_table_model_has_a_label(model):
             "yearly 100.00 EUR from 2027-01-01",
         ),
     ],
-    ids=lambda value: type(value).__name__ if isinstance(value, SQLModel) else "",
+    ids=lambda value: type(value).__name__ if isinstance(value, SQLModel) else None,
 )
 def test_a_row_shows_its_own_data(row, text):
     """Each row reads well on its own, without loading another table."""

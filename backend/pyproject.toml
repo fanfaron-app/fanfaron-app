@@ -163,7 +163,13 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
-addopts = "-ra -q -n auto"
+asyncio_default_fixture_loop_scope = "function"
+asyncio_default_test_loop_scope = "function"
+# The just recipes and CI choose the number of workers: a single file runs in
+# one process.
+addopts = "-ra -q"
+strict = true
+filterwarnings = ["error"]
 
 [tool.coverage.run]
 source = ["src/fanfaron"]

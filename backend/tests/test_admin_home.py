@@ -40,7 +40,11 @@ from tests.factories import (
     UserFactory,
 )
 
-NOW = datetime.now(UTC)
+
+@pytest.fixture
+def now() -> datetime:
+    """The time the test starts."""
+    return datetime.now(UTC)
 
 
 @pytest.fixture
@@ -77,13 +81,14 @@ async def _add(session_maker, *rows):
 
 def _seen(user, *, days, platform="pwa", build="1764000000000", native=None):
     """A build of the app the account ran some days ago."""
+    seen_at = datetime.now(UTC) - timedelta(days=days)
     return ClientVersion(
         user_id=user.id,
         platform=platform,
         build=build,
         native_build=native,
-        created_at=NOW - timedelta(days=days),
-        updated_at=NOW - timedelta(days=days),
+        created_at=seen_at,
+        updated_at=seen_at,
     )
 
 
@@ -106,25 +111,25 @@ async def test_an_empty_home_says_nothing_waits(client):
 
 
 async def test_the_home_lists_what_waits_for_the_team(
-    client, session_maker, monkeypatch
+    client, session_maker, monkeypatch, now
 ):
     """Board invitations, new bands, accounts without a band and bands being
     deleted, each with a way to act."""
     monkeypatch.setattr("fanfaron.config.settings.band_creation_open", False)
     empty = FanfareFactory(
-        name="Tilleuls", shows_getting_started=True, created_at=NOW - timedelta(days=12)
+        name="Tilleuls", shows_getting_started=True, created_at=now - timedelta(days=12)
     )
     running = FanfareFactory(
-        name="Cuivres", shows_getting_started=True, created_at=NOW - timedelta(days=18)
+        name="Cuivres", shows_getting_started=True, created_at=now - timedelta(days=18)
     )
     moving = FanfareFactory(
-        name="Port", shows_getting_started=True, created_at=NOW - timedelta(days=5)
+        name="Port", shows_getting_started=True, created_at=now - timedelta(days=5)
     )
-    going = FanfareFactory(name="Essai", deletion_requested_at=NOW - timedelta(days=10))
+    going = FanfareFactory(name="Essai", deletion_requested_at=now - timedelta(days=10))
     invited = UserFactory(name="", email="ana@example.com")
     founder = UserFactory(name="Founder")
     mover = UserFactory(name="Mover")
-    dominique = UserFactory(name="Dominique", created_at=NOW - timedelta(days=2))
+    dominique = UserFactory(name="Dominique", created_at=now - timedelta(days=2))
     creator = UserFactory(name="Creator", can_create_bands=True)
     demo = FanfareFactory(name="Demo", demo_owner_id=dominique.id)
     await _add(
@@ -144,7 +149,7 @@ async def test_the_home_lists_what_waits_for_the_team(
             fanfare_id=empty.id,
             role=MusicianRole.BOARD,
             identifier="ana@example.com",
-            created_at=NOW - timedelta(days=12),
+            created_at=now - timedelta(days=12),
         ),
         MusicianFactory(
             user_id=founder.id,
@@ -160,13 +165,13 @@ async def test_the_home_lists_what_waits_for_the_team(
             fanfare_id=running.id,
             type=ActivityType.MEMBER_JOINED,
             payload={},
-            created_at=NOW - timedelta(days=15),
+            created_at=now - timedelta(days=15),
         ),
         Activity(
             fanfare_id=moving.id,
             type=ActivityType.MEMBER_JOINED,
             payload={},
-            created_at=NOW - timedelta(days=2),
+            created_at=now - timedelta(days=2),
         ),
         _seen(dominique, days=1),
         _seen(creator, days=1),
@@ -199,7 +204,7 @@ async def test_the_home_lists_what_waits_for_the_team(
 
 
 async def test_the_home_lists_the_covers_once_billing_is_launched(
-    client, session_maker, monkeypatch
+    client, session_maker, monkeypatch, now
 ):
     """Free months ending soon, read-only bands, and the bands with cover."""
     monkeypatch.setattr(
@@ -207,8 +212,8 @@ async def test_the_home_lists_the_covers_once_billing_is_launched(
     )
     await _add(
         session_maker,
-        FanfareFactory(name="Ending", created_at=NOW - timedelta(days=170)),
-        FanfareFactory(name="Old", created_at=NOW - timedelta(days=500)),
+        FanfareFactory(name="Ending", created_at=now - timedelta(days=170)),
+        FanfareFactory(name="Old", created_at=now - timedelta(days=500)),
     )
 
     response = await client.get("/admin/")
@@ -224,21 +229,21 @@ async def test_the_home_lists_the_covers_once_billing_is_launched(
 
 
 async def test_the_home_shows_an_offered_cover_ending(
-    client, session_maker, monkeypatch
+    client, session_maker, monkeypatch, now
 ):
     """A band living on offered time says so, and nothing else waits."""
     monkeypatch.setattr(
         "fanfaron.config.settings.billing_launch_date", date(2020, 1, 1)
     )
-    fanfare = FanfareFactory(name="Gifted", created_at=NOW - timedelta(days=400))
+    fanfare = FanfareFactory(name="Gifted", created_at=now - timedelta(days=400))
     await _add(
         session_maker,
         fanfare,
         BandCover(
             fanfare_id=fanfare.id,
             source=CoverSource.GIFT,
-            starts_at=NOW - timedelta(days=20),
-            ends_at=NOW + timedelta(days=10),
+            starts_at=now - timedelta(days=20),
+            ends_at=now + timedelta(days=10),
         ),
     )
 

@@ -33,7 +33,6 @@ def _task_session(async_session, monkeypatch):
     monkeypatch.setattr("fanfaron.tasks.async_session", fake_session)
 
 
-@pytest.mark.asyncio
 async def test_purge_old_activities_impl_removes_stale(async_session, _task_session):
     """The job deletes feed entries past the retention period and keeps recent ones."""
     fanfare = FanfareFactory()
@@ -60,7 +59,6 @@ async def test_purge_old_activities_impl_removes_stale(async_session, _task_sess
     assert [a.id for a in remaining] == [recent.id]
 
 
-@pytest.mark.asyncio
 async def test_record_held_events_impl_records_and_commits(
     async_session, _task_session
 ):
@@ -87,7 +85,6 @@ async def test_record_held_events_impl_records_and_commits(
     ]
 
 
-@pytest.mark.asyncio
 async def test_purge_deleted_fanfares_impl_only_takes_the_overdue(
     async_session, _task_session, caplog
 ):
@@ -109,7 +106,6 @@ async def test_purge_deleted_fanfares_impl_only_takes_the_overdue(
     assert overdue.slug in caplog.text
 
 
-@pytest.mark.asyncio
 async def test_purge_expired_otps_impl_removes_expired(async_session, _task_session):
     """The job deletes expired login codes and keeps valid ones."""
     expired = OTPCode(
@@ -133,7 +129,6 @@ async def test_purge_expired_otps_impl_removes_expired(async_session, _task_sess
     assert [o.identifier for o in remaining] == ["c@d.co"]
 
 
-@pytest.mark.asyncio
 async def test_send_cover_reminders_impl_runs_the_reminders(
     async_session, _task_session, monkeypatch
 ):
@@ -148,7 +143,6 @@ async def test_send_cover_reminders_impl_runs_the_reminders(
     assert now.tzinfo is not None
 
 
-@pytest.mark.asyncio
 async def test_record_daily_usage_impl_counts_the_day_before(
     async_session, _task_session
 ):
@@ -159,7 +153,6 @@ async def test_record_daily_usage_impl_counts_the_day_before(
     assert usage.active_1d == 0
 
 
-@pytest.mark.asyncio
 async def test_run_billing_impl_runs_the_billing_job(async_session, _task_session):
     """The daily job charges and ends subscriptions with the current time."""
     with patch("fanfaron.tasks.run_billing", new_callable=AsyncMock) as run:
@@ -170,7 +163,6 @@ async def test_run_billing_impl_runs_the_billing_job(async_session, _task_sessio
     assert now.tzinfo is not None
 
 
-@pytest.mark.asyncio
 async def test_expire_invitations_impl_closes_the_overdue_ones(
     async_session, _task_session
 ):

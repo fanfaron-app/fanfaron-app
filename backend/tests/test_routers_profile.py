@@ -2,15 +2,12 @@ from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from unittest.mock import AsyncMock, patch
 
-import fakeredis.aioredis
 import pytest
-from httpx2 import ASGITransport, AsyncClient
+from httpx2 import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from fanfaron.config import settings
-from fanfaron.database import get_session
-from fanfaron.main import app
 from fanfaron.models import (
     ClientVersion,
     Diet,
@@ -24,7 +21,6 @@ from fanfaron.models import (
     PushSubscription,
     User,
 )
-from fanfaron.routers.dependencies import get_redis
 from fanfaron.services.account import close_account
 from fanfaron.services.session import (
     SESSION_COOKIE,
@@ -41,35 +37,6 @@ from tests.factories import (
 )
 
 
-@pytest.fixture
-async def fake_redis():
-    """An in-memory Redis for the test."""
-    return fakeredis.aioredis.FakeRedis()
-
-
-@pytest.fixture
-async def test_client(async_session: AsyncSession, fake_redis):
-    """A client of the app, on the test database and Redis."""
-
-    async def override_session():
-        yield async_session
-
-    async def override_redis():
-        return fake_redis
-
-    app.dependency_overrides[get_session] = override_session
-    app.dependency_overrides[get_redis] = override_redis
-
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test",
-        headers={"Sec-Fetch-Site": "same-origin"},
-    ) as client:
-        yield client
-
-    app.dependency_overrides.clear()
-
-
 async def _auth_client(client: AsyncClient, redis, user_id) -> AsyncClient:
     """Set a valid session cookie on the client."""
     session_id = await create_session(redis, user_id)
@@ -80,17 +47,16 @@ async def _auth_client(client: AsyncClient, redis, user_id) -> AsyncClient:
 # --- Update name ---
 
 
-@pytest.mark.asyncio
 async def test_update_name(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Update user name via PATCH /api/auth/profile."""
     user = UserFactory(name="Old Name")
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.patch(
+    await _auth_client(api_client, fake_redis, user.id)
+    response = await api_client.patch(
         "/api/auth/profile",
         json={"name": "New Name"},
     )
@@ -101,19 +67,17 @@ async def test_update_name(
     assert data["id"] == str(user.id)
 
 
-@pytest.mark.asyncio
-async def test_update_name_not_authenticated(test_client: AsyncClient):
+async def test_update_name_not_authenticated(api_client: AsyncClient):
     """401 when not authenticated."""
-    response = await test_client.patch(
+    response = await api_client.patch(
         "/api/auth/profile",
         json={"name": "New Name"},
     )
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_update_profile_refuses_an_unknown_field(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A field the model does not declare is an error, not something to skip.
 
@@ -124,8 +88,8 @@ async def test_update_profile_refuses_an_unknown_field(
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.patch(
+    await _auth_client(api_client, fake_redis, user.id)
+    response = await api_client.patch(
         "/api/auth/profile",
         json={"name": "New Name", "is_admin": True},
     )
@@ -138,17 +102,16 @@ async def test_update_profile_refuses_an_unknown_field(
 # --- Garment and diet ---
 
 
-@pytest.mark.asyncio
 async def test_update_garment_and_diet(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The three logistics fields are set through the same profile PATCH."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.patch(
+    await _auth_client(api_client, fake_redis, user.id)
+    response = await api_client.patch(
         "/api/auth/profile",
         json={"garment_cut": "FITTED", "garment_size": "L", "diet": "VEGAN"},
     )
@@ -163,9 +126,8 @@ async def test_update_garment_and_diet(
     assert user.diet == Diet.VEGAN
 
 
-@pytest.mark.asyncio
 async def test_clearing_a_logistics_field_takes_the_answer_back(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Sending null clears the value: leaving a field empty is the whole
     consent mechanism, so taking an answer back has to be possible."""
@@ -173,8 +135,8 @@ async def test_clearing_a_logistics_field_takes_the_answer_back(
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.patch("/api/auth/profile", json={"diet": None})
+    await _auth_client(api_client, fake_redis, user.id)
+    response = await api_client.patch("/api/auth/profile", json={"diet": None})
 
     assert response.status_code == 200
     assert response.json()["diet"] is None
@@ -185,17 +147,16 @@ async def test_clearing_a_logistics_field_takes_the_answer_back(
     assert user.garment_size == GarmentSize.L
 
 
-@pytest.mark.asyncio
 async def test_update_rejects_a_size_that_is_not_on_the_order_form(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A value outside the enum is refused rather than stored."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.patch(
+    await _auth_client(api_client, fake_redis, user.id)
+    response = await api_client.patch(
         "/api/auth/profile", json={"garment_size": "XXXXL"}
     )
 
@@ -204,9 +165,8 @@ async def test_update_rejects_a_size_that_is_not_on_the_order_form(
     assert user.garment_size is None
 
 
-@pytest.mark.asyncio
 async def test_me_carries_the_logistics_fields(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The profile form reads them back from /me, like the name and avatar."""
     user = UserFactory(
@@ -215,8 +175,8 @@ async def test_me_carries_the_logistics_fields(
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.get("/api/auth/me")
+    await _auth_client(api_client, fake_redis, user.id)
+    response = await api_client.get("/api/auth/me")
 
     assert response.status_code == 200
     assert response.json()["user"]["garment_cut"] == "UNISEX"
@@ -227,37 +187,35 @@ async def test_me_carries_the_logistics_fields(
 # --- Language ---
 
 
-@pytest.mark.asyncio
 async def test_update_locale(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The app saves the language it is read in, and /me gives it back."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.patch("/api/auth/profile", json={"locale": "fr"})
+    await _auth_client(api_client, fake_redis, user.id)
+    response = await api_client.patch("/api/auth/profile", json={"locale": "fr"})
 
     assert response.status_code == 200
     assert response.json()["locale"] == "fr"
     await async_session.refresh(user)
     assert user.locale == "fr"
-    response = await test_client.get("/api/auth/me")
+    response = await api_client.get("/api/auth/me")
     assert response.json()["user"]["locale"] == "fr"
 
 
-@pytest.mark.asyncio
 async def test_update_rejects_an_unsupported_locale(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Only the languages the app is translated into are stored."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.patch("/api/auth/profile", json={"locale": "ja"})
+    await _auth_client(api_client, fake_redis, user.id)
+    response = await api_client.patch("/api/auth/profile", json={"locale": "ja"})
 
     assert response.status_code == 422
     await async_session.refresh(user)
@@ -267,17 +225,16 @@ async def test_update_rejects_an_unsupported_locale(
 # --- Time zone ---
 
 
-@pytest.mark.asyncio
 async def test_update_timezone(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The app saves the time zone it is read in, and /me gives it back."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.patch(
+    await _auth_client(api_client, fake_redis, user.id)
+    response = await api_client.patch(
         "/api/auth/profile", json={"timezone": "America/New_York"}
     )
 
@@ -285,22 +242,21 @@ async def test_update_timezone(
     assert response.json()["timezone"] == "America/New_York"
     await async_session.refresh(user)
     assert user.timezone == "America/New_York"
-    response = await test_client.get("/api/auth/me")
+    response = await api_client.get("/api/auth/me")
     assert response.json()["user"]["timezone"] == "America/New_York"
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("name", ["Nowhere/Town", "../etc/passwd", ""])
 async def test_update_rejects_an_unknown_timezone(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, name: str
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, name: str
 ):
     """Only the names the time zone database knows are stored."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.patch("/api/auth/profile", json={"timezone": name})
+    await _auth_client(api_client, fake_redis, user.id)
+    response = await api_client.patch("/api/auth/profile", json={"timezone": name})
 
     assert response.status_code == 422
     await async_session.refresh(user)
@@ -310,19 +266,18 @@ async def test_update_rejects_an_unknown_timezone(
 # --- Upload avatar ---
 
 
-@pytest.mark.asyncio
 async def test_upload_avatar(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Upload avatar via POST /api/auth/profile/avatar."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
     fake_image = BytesIO(b"\xff\xd8\xff\xe0" + b"\x00" * 100)
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/avatar",
         files={"file": ("avatar.jpg", fake_image, "image/jpeg")},
     )
@@ -333,19 +288,18 @@ async def test_upload_avatar(
     assert data["avatar"].endswith(".jpg")
 
 
-@pytest.mark.asyncio
 async def test_upload_avatar_invalid_type(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """400 when file type is not allowed."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
     fake_file = BytesIO(b"not an image")
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/avatar",
         files={"file": ("avatar.txt", fake_file, "text/plain")},
     )
@@ -354,9 +308,8 @@ async def test_upload_avatar_invalid_type(
     assert response.json()["detail"] == "File must be JPEG, PNG, or WebP"
 
 
-@pytest.mark.asyncio
 async def test_upload_avatar_believes_the_bytes_and_not_the_declared_type(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A page announced as an image is a page, and is refused as one.
 
@@ -367,9 +320,9 @@ async def test_upload_avatar_believes_the_bytes_and_not_the_declared_type(
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/avatar",
         files={"file": ("avatar.png", BytesIO(files.HTML), "image/png")},
     )
@@ -378,9 +331,8 @@ async def test_upload_avatar_believes_the_bytes_and_not_the_declared_type(
     assert response.json()["detail"] == "File must be JPEG, PNG, or WebP"
 
 
-@pytest.mark.asyncio
 async def test_upload_avatar_ignores_the_extension_the_client_asked_for(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The stored name comes from the bytes; the client does not get a say.
 
@@ -390,9 +342,9 @@ async def test_upload_avatar_ignores_the_extension_the_client_asked_for(
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/avatar",
         files={"file": ("evil.html", BytesIO(files.PNG), "image/png")},
     )
@@ -401,19 +353,18 @@ async def test_upload_avatar_ignores_the_extension_the_client_asked_for(
     assert response.json()["avatar"].endswith(".webp")
 
 
-@pytest.mark.asyncio
 async def test_upload_avatar_too_large(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """400 when file exceeds 2 MB."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
     big_file = BytesIO(b"\x00" * (3 * 1024 * 1024))
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/avatar",
         files={"file": ("avatar.jpg", big_file, "image/jpeg")},
     )
@@ -422,10 +373,9 @@ async def test_upload_avatar_too_large(
     assert response.json()["detail"] == "File must be under 2 MB"
 
 
-@pytest.mark.asyncio
 @pytest.mark.filterwarnings("ignore::PIL.Image.DecompressionBombWarning")
 async def test_upload_avatar_too_many_pixels(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, storage_dir
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, storage_dir
 ):
     """The byte cap bounds nothing here: 69 bytes of header announce 56
     megapixels, which used to be decoded in full on the event loop."""
@@ -433,9 +383,9 @@ async def test_upload_avatar_too_many_pixels(
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/avatar",
         files={"file": ("avatar.png", BytesIO(files.PNG_BOMB), "image/png")},
     )
@@ -445,20 +395,19 @@ async def test_upload_avatar_too_many_pixels(
     assert not list(storage_dir.iterdir())
 
 
-@pytest.mark.asyncio
 async def test_upload_avatar_replaces_old(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, storage_dir
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, storage_dir
 ):
     """Uploading a new avatar deletes the old file."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
     # Upload first avatar
     fake_image1 = BytesIO(b"\xff\xd8\xff\xe0" + b"\x00" * 100)
-    response1 = await test_client.post(
+    response1 = await api_client.post(
         "/api/auth/profile/avatar",
         files={"file": ("avatar1.jpg", fake_image1, "image/jpeg")},
     )
@@ -469,7 +418,7 @@ async def test_upload_avatar_replaces_old(
 
     # Upload second avatar
     fake_image2 = BytesIO(b"\xff\xd8\xff\xe0" + b"\x00" * 200)
-    response2 = await test_client.post(
+    response2 = await api_client.post(
         "/api/auth/profile/avatar",
         files={"file": ("avatar2.jpg", fake_image2, "image/jpeg")},
     )
@@ -482,20 +431,19 @@ async def test_upload_avatar_replaces_old(
 # --- Delete avatar ---
 
 
-@pytest.mark.asyncio
 async def test_delete_avatar(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, storage_dir
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, storage_dir
 ):
     """Delete avatar via DELETE /api/auth/profile/avatar."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
     # Upload first
     fake_image = BytesIO(b"\xff\xd8\xff\xe0" + b"\x00" * 100)
-    upload_response = await test_client.post(
+    upload_response = await api_client.post(
         "/api/auth/profile/avatar",
         files={"file": ("avatar.jpg", fake_image, "image/jpeg")},
     )
@@ -504,45 +452,43 @@ async def test_delete_avatar(
     assert (storage_dir / filename).exists()
 
     # Delete
-    response = await test_client.delete("/api/auth/profile/avatar")
+    response = await api_client.delete("/api/auth/profile/avatar")
     assert response.status_code == 204
 
     # File should be gone
     assert not (storage_dir / filename).exists()
 
 
-@pytest.mark.asyncio
 async def test_delete_avatar_none(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """204 no-op when user has no avatar."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.delete("/api/auth/profile/avatar")
+    response = await api_client.delete("/api/auth/profile/avatar")
     assert response.status_code == 204
 
 
 # --- Identity: POST /identity ---
 
 
-@pytest.mark.asyncio
 async def test_request_identity_otp_email(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """POST /identity sends OTP and returns sent_to."""
     user = UserFactory(email="alice@example.com", phone=None)
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
     with patch("fanfaron.routers.auth.send_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (True, "email")
-        response = await test_client.post(
+        response = await api_client.post(
             "/api/auth/profile/identity",
             json={"identifier": "new@example.com"},
         )
@@ -551,18 +497,17 @@ async def test_request_identity_otp_email(
     assert response.json()["sent_to"] == "email"
 
 
-@pytest.mark.asyncio
 async def test_request_identity_otp_already_owned(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """400 when the identifier is already owned by the user."""
     user = UserFactory(email="alice@example.com", phone=None)
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity",
         json={"identifier": "alice@example.com"},
     )
@@ -574,9 +519,8 @@ async def test_request_identity_otp_already_owned(
 # --- Identity: POST /identity/verify ---
 
 
-@pytest.mark.asyncio
 async def test_verify_identity_add_phone(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Verify OTP adds a phone to an email-only user."""
     user = UserFactory(email="alice@example.com", phone=None)
@@ -592,9 +536,9 @@ async def test_verify_identity_add_phone(
     async_session.add(otp)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity/verify",
         json={"identifier": "+33612345678", "code": "123456"},
     )
@@ -605,9 +549,8 @@ async def test_verify_identity_add_phone(
     assert data["email"] == "alice@example.com"
 
 
-@pytest.mark.asyncio
 async def test_verify_identity_add_email(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Verify OTP adds an email to a phone-only user."""
     user = UserFactory(email=None, phone="+33612345678", name="Alice")
@@ -623,9 +566,9 @@ async def test_verify_identity_add_email(
     async_session.add(otp)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity/verify",
         json={"identifier": "alice@example.com", "code": "123456"},
     )
@@ -636,9 +579,8 @@ async def test_verify_identity_add_email(
     assert data["phone"] == "+33612345678"
 
 
-@pytest.mark.asyncio
 async def test_verify_identity_change_email(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Verify OTP replaces an existing email."""
     user = UserFactory(email="old@example.com", phone="+33612345678")
@@ -654,9 +596,9 @@ async def test_verify_identity_change_email(
     async_session.add(otp)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity/verify",
         json={"identifier": "new@example.com", "code": "123456"},
     )
@@ -666,18 +608,17 @@ async def test_verify_identity_change_email(
     assert data["email"] == "new@example.com"
 
 
-@pytest.mark.asyncio
 async def test_verify_identity_invalid_code(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """400 when the OTP code is invalid."""
     user = UserFactory(email="alice@example.com", phone=None)
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity/verify",
         json={"identifier": "new@example.com", "code": "999999"},
     )
@@ -686,9 +627,8 @@ async def test_verify_identity_invalid_code(
     assert response.json()["detail"] == "Invalid or expired code"
 
 
-@pytest.mark.asyncio
 async def test_the_debug_code_adds_an_address(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """In development, 000000 adds an address as it signs in: no code is
     stored, so none is consumed."""
@@ -696,10 +636,10 @@ async def test_the_debug_code_adds_an_address(
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
     with patch("fanfaron.services.otp.settings", debug=True):
-        response = await test_client.post(
+        response = await api_client.post(
             "/api/auth/profile/identity/verify",
             json={"identifier": "new@example.com", "code": "000000"},
         )
@@ -708,9 +648,8 @@ async def test_the_debug_code_adds_an_address(
     assert response.json()["email"] == "new@example.com"
 
 
-@pytest.mark.asyncio
 async def test_verify_identity_too_many_attempts(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """429 once the code has been guessed at too many times."""
     user = UserFactory(email="alice@example.com", phone=None)
@@ -726,12 +665,12 @@ async def test_verify_identity_too_many_attempts(
     async_session.add(otp)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
     await fake_redis.set(
         "otp:verify:new@example.com", settings.otp_verify_max_attempts, ex=300
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity/verify",
         json={"identifier": "new@example.com", "code": "123456"},
     )
@@ -744,9 +683,8 @@ async def test_verify_identity_too_many_attempts(
     assert user.email == "alice@example.com"
 
 
-@pytest.mark.asyncio
 async def test_identity_guesses_burn_the_login_attempts(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """One budget of guesses per identifier, whichever route burns it.
 
@@ -767,16 +705,16 @@ async def test_identity_guesses_burn_the_login_attempts(
     async_session.add(otp)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
     for _ in range(settings.otp_verify_max_attempts):
-        response = await test_client.post(
+        response = await api_client.post(
             "/api/auth/profile/identity/verify",
             json={"identifier": "victim@example.com", "code": "999999"},
         )
         assert response.status_code == 400
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "victim@example.com", "code": "999999"},
     )
@@ -785,9 +723,8 @@ async def test_identity_guesses_burn_the_login_attempts(
     assert response.json()["detail"] == "Too many attempts"
 
 
-@pytest.mark.asyncio
 async def test_verify_identity_clears_the_attempt_counter(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A right code clears the failures, so near misses never lock the owner out."""
     user = UserFactory(email="alice@example.com", phone=None)
@@ -803,12 +740,12 @@ async def test_verify_identity_clears_the_attempt_counter(
     async_session.add(otp)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
     await fake_redis.set(
         "otp:verify:new@example.com", settings.otp_verify_max_attempts - 1, ex=300
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity/verify",
         json={"identifier": "new@example.com", "code": "123456"},
     )
@@ -817,9 +754,8 @@ async def test_verify_identity_clears_the_attempt_counter(
     assert await fake_redis.get("otp:verify:new@example.com") is None
 
 
-@pytest.mark.asyncio
 async def test_a_login_code_does_not_open_an_identity_change(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The login route mails a code to whoever asks, no session required.
 
@@ -840,9 +776,9 @@ async def test_a_login_code_does_not_open_an_identity_change(
     async_session.add(otp)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity/verify",
         json={"identifier": "victim@example.com", "code": "123456"},
     )
@@ -852,9 +788,8 @@ async def test_a_login_code_does_not_open_an_identity_change(
     assert victim.email == "victim@example.com"
 
 
-@pytest.mark.asyncio
 async def test_an_identity_code_does_not_open_a_session(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """And the other way round: a code minted to move an address is no login."""
     user = UserFactory(email="alice@example.com", phone=None)
@@ -870,7 +805,7 @@ async def test_an_identity_code_does_not_open_a_session(
     async_session.add(otp)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/login/verify",
         json={"identifier": "alice@example.com", "code": "123456"},
     )
@@ -879,9 +814,8 @@ async def test_an_identity_code_does_not_open_a_session(
     assert SESSION_COOKIE not in response.cookies
 
 
-@pytest.mark.asyncio
 async def test_verify_identity_merge(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Merge when identity belongs to another user (no conflict)."""
     alice = UserFactory(name="Alice", email="alice@example.com", phone=None)
@@ -903,9 +837,9 @@ async def test_verify_identity_merge(
     async_session.add(otp)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, alice.id)
+    await _auth_client(api_client, fake_redis, alice.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity/verify",
         json={"identifier": "+33600000001", "code": "123456"},
     )
@@ -928,9 +862,8 @@ async def test_verify_identity_merge(
     assert fanfare.id in fanfare_ids
 
 
-@pytest.mark.asyncio
 async def test_verify_identity_merge_conflict_409(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """409 when merge would lose the other user's second identity."""
     alice = UserFactory(name="Alice", email="alice@example.com", phone=None)
@@ -947,9 +880,9 @@ async def test_verify_identity_merge_conflict_409(
     async_session.add(otp)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, alice.id)
+    await _auth_client(api_client, fake_redis, alice.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity/verify",
         json={"identifier": "+33600000001", "code": "123456"},
     )
@@ -965,9 +898,8 @@ async def test_verify_identity_merge_conflict_409(
     assert result.scalar_one_or_none() is not None
 
 
-@pytest.mark.asyncio
 async def test_verify_identity_refuses_to_absorb_a_suspended_account(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Adding the identity of a suspended account merges nothing: the account
     stays suspended, and the app is told why."""
@@ -987,9 +919,9 @@ async def test_verify_identity_refuses_to_absorb_a_suspended_account(
     async_session.add(otp)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, alice.id)
+    await _auth_client(api_client, fake_redis, alice.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity/verify",
         json={"identifier": "bob@example.com", "code": "123456"},
     )
@@ -1000,9 +932,8 @@ async def test_verify_identity_refuses_to_absorb_a_suspended_account(
     assert bob.suspended_at is not None
 
 
-@pytest.mark.asyncio
 async def test_verify_identity_merge_force(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """force=true proceeds with merge despite identity loss."""
     alice = UserFactory(name="Alice", email="alice@example.com", phone=None)
@@ -1019,9 +950,9 @@ async def test_verify_identity_merge_force(
     async_session.add(otp)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, alice.id)
+    await _auth_client(api_client, fake_redis, alice.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity/verify",
         json={
             "identifier": "+33600000001",
@@ -1042,18 +973,17 @@ async def test_verify_identity_merge_force(
 # --- Identity: DELETE /identity ---
 
 
-@pytest.mark.asyncio
 async def test_delete_identity_email(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Remove email when phone is present."""
     user = UserFactory(email="alice@example.com", phone="+33612345678")
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.request(
+    response = await api_client.request(
         "DELETE",
         "/api/auth/profile/identity",
         json={"type": "email"},
@@ -1065,18 +995,17 @@ async def test_delete_identity_email(
     assert data["phone"] == "+33612345678"
 
 
-@pytest.mark.asyncio
 async def test_delete_identity_phone(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Remove phone when email is present."""
     user = UserFactory(email="alice@example.com", phone="+33612345678")
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.request(
+    response = await api_client.request(
         "DELETE",
         "/api/auth/profile/identity",
         json={"type": "phone"},
@@ -1088,18 +1017,17 @@ async def test_delete_identity_phone(
     assert data["email"] == "alice@example.com"
 
 
-@pytest.mark.asyncio
 async def test_delete_identity_last_identity(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """400 when trying to remove the last identity."""
     user = UserFactory(email="alice@example.com", phone=None)
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.request(
+    response = await api_client.request(
         "DELETE",
         "/api/auth/profile/identity",
         json={"type": "email"},
@@ -1109,18 +1037,17 @@ async def test_delete_identity_last_identity(
     assert response.json()["detail"] == "Cannot remove last identity"
 
 
-@pytest.mark.asyncio
 async def test_delete_identity_last_phone(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """400 when trying to remove phone as last identity."""
     user = UserFactory(email=None, phone="+33612345678")
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.request(
+    response = await api_client.request(
         "DELETE",
         "/api/auth/profile/identity",
         json={"type": "phone"},
@@ -1130,20 +1057,19 @@ async def test_delete_identity_last_phone(
     assert response.json()["detail"] == "Cannot remove last identity"
 
 
-@pytest.mark.asyncio
 async def test_request_identity_otp_send_failure(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """500 when OTP sending fails."""
     user = UserFactory(email="alice@example.com", phone=None)
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
     with patch("fanfaron.routers.auth.send_otp", new_callable=AsyncMock) as mock_send:
         mock_send.return_value = (False, "email")
-        response = await test_client.post(
+        response = await api_client.post(
             "/api/auth/profile/identity",
             json={"identifier": "new@example.com"},
         )
@@ -1152,9 +1078,8 @@ async def test_request_identity_otp_send_failure(
     assert response.json()["detail"] == "Failed to send OTP"
 
 
-@pytest.mark.asyncio
 async def test_request_identity_otp_sms_disabled(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, monkeypatch
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, monkeypatch
 ):
     """The SMS kill-switch also blocks adding a phone identity."""
     monkeypatch.setattr(settings, "sms_enabled", False)
@@ -1162,9 +1087,9 @@ async def test_request_identity_otp_sms_disabled(
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity",
         json={"identifier": "+33612345678"},
     )
@@ -1173,9 +1098,8 @@ async def test_request_identity_otp_sms_disabled(
     assert response.json()["detail"] == "SMS temporarily unavailable"
 
 
-@pytest.mark.asyncio
 async def test_request_identity_otp_region_blocked(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, monkeypatch
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, monkeypatch
 ):
     """A phone outside the allowed regions can't be added as an identity."""
     monkeypatch.setattr(settings, "sms_allowed_regions", ["BE"])
@@ -1183,9 +1107,9 @@ async def test_request_identity_otp_region_blocked(
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity",
         json={"identifier": "+33612345678"},
     )
@@ -1194,9 +1118,8 @@ async def test_request_identity_otp_region_blocked(
     assert response.json()["detail"] == "This phone number is not supported"
 
 
-@pytest.mark.asyncio
 async def test_verify_identity_merge_conflict_phone_lost(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """409 when taking email from a user who also has a phone."""
     alice = UserFactory(name="Alice", email=None, phone="+33600000001")
@@ -1213,9 +1136,9 @@ async def test_verify_identity_merge_conflict_phone_lost(
     async_session.add(otp)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, alice.id)
+    await _auth_client(api_client, fake_redis, alice.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity/verify",
         json={"identifier": "bob@example.com", "code": "123456"},
     )
@@ -1227,9 +1150,8 @@ async def test_verify_identity_merge_conflict_phone_lost(
     assert data["lost_identity"]["value"] == "+33600000002"
 
 
-@pytest.mark.asyncio
 async def test_verify_identity_merge_email_force(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Force merge via email path."""
     alice = UserFactory(name="Alice", email=None, phone="+33600000001")
@@ -1246,9 +1168,9 @@ async def test_verify_identity_merge_email_force(
     async_session.add(otp)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, alice.id)
+    await _auth_client(api_client, fake_redis, alice.id)
 
-    response = await test_client.post(
+    response = await api_client.post(
         "/api/auth/profile/identity/verify",
         json={"identifier": "bob@example.com", "code": "123456", "force": True},
     )
@@ -1285,17 +1207,16 @@ async def _sole_board(async_session, name="Solo Band"):
 # --- Data export ---
 
 
-@pytest.mark.asyncio
 async def test_export_downloads_a_named_json_file(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The export arrives as an attachment the browser saves under a dated name."""
     user = UserFactory(name="Exporting User")
     async_session.add(user)
     await async_session.commit()
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.get("/api/auth/profile/export")
+    response = await api_client.get("/api/auth/profile/export")
 
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/json")
@@ -1305,45 +1226,41 @@ async def test_export_downloads_a_named_json_file(
     assert response.json()["account"]["name"] == "Exporting User"
 
 
-@pytest.mark.asyncio
-async def test_export_not_authenticated(test_client: AsyncClient):
+async def test_export_not_authenticated(api_client: AsyncClient):
     """401 when not authenticated."""
-    response = await test_client.get("/api/auth/profile/export")
+    response = await api_client.get("/api/auth/profile/export")
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_export_is_capped_per_day(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Past the daily cap the endpoint refuses with a retry delay."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
     with patch.object(settings, "export_max_per_day", 1):
-        assert (await test_client.get("/api/auth/profile/export")).status_code == 200
-        response = await test_client.get("/api/auth/profile/export")
+        assert (await api_client.get("/api/auth/profile/export")).status_code == 200
+        response = await api_client.get("/api/auth/profile/export")
 
     assert response.status_code == 429
     assert int(response.headers["retry-after"]) > 0
 
 
-@pytest.mark.asyncio
-async def test_deletion_blockers_sole_board(test_client, async_session, fake_redis):
+async def test_deletion_blockers_sole_board(api_client, async_session, fake_redis):
     """A sole board member's band blocks closure."""
     user, _ = await _sole_board(async_session, name="Solo Band")
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.get("/api/auth/profile/deletion-blockers")
+    response = await api_client.get("/api/auth/profile/deletion-blockers")
 
     assert response.status_code == 200
     assert response.json() == {"bands": ["Solo Band"]}
 
 
-@pytest.mark.asyncio
-async def test_deletion_blockers_with_co_board(test_client, async_session, fake_redis):
+async def test_deletion_blockers_with_co_board(api_client, async_session, fake_redis):
     """A band with a second board member does not block closure."""
     user = UserFactory()
     other = UserFactory()
@@ -1365,16 +1282,15 @@ async def test_deletion_blockers_with_co_board(test_client, async_session, fake_
         ]
     )
     await async_session.commit()
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.get("/api/auth/profile/deletion-blockers")
+    response = await api_client.get("/api/auth/profile/deletion-blockers")
 
     assert response.status_code == 200
     assert response.json() == {"bands": []}
 
 
-@pytest.mark.asyncio
-async def test_deletion_blockers_plain_member(test_client, async_session, fake_redis):
+async def test_deletion_blockers_plain_member(api_client, async_session, fake_redis):
     """A non-board membership never blocks closure."""
     user = UserFactory()
     fanfare = FanfareFactory()
@@ -1382,23 +1298,22 @@ async def test_deletion_blockers_plain_member(test_client, async_session, fake_r
     await async_session.commit()
     async_session.add(MusicianFactory(user_id=user.id, fanfare_id=fanfare.id))
     await async_session.commit()
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.get("/api/auth/profile/deletion-blockers")
+    response = await api_client.get("/api/auth/profile/deletion-blockers")
 
     assert response.status_code == 200
     assert response.json() == {"bands": []}
 
 
-@pytest.mark.asyncio
 async def test_close_account_blocked_for_sole_board(
-    test_client, async_session, fake_redis
+    api_client, async_session, fake_redis
 ):
     """Closing is refused while the user is a band's only board member."""
     user, _ = await _sole_board(async_session, name="Solo Band")
-    await _auth_client(test_client, fake_redis, user.id)
+    await _auth_client(api_client, fake_redis, user.id)
 
-    response = await test_client.delete("/api/auth/profile")
+    response = await api_client.delete("/api/auth/profile")
 
     assert response.status_code == 409
     assert "Solo Band" in response.json()["detail"]
@@ -1411,9 +1326,8 @@ async def test_close_account_blocked_for_sole_board(
     assert refreshed.email is not None
 
 
-@pytest.mark.asyncio
 async def test_close_account_success(
-    test_client, async_session, fake_redis, storage_dir
+    api_client, async_session, fake_redis, storage_dir
 ):
     """Closing anonymizes the user, severs memberships, purges data and logs out."""
     user = UserFactory(
@@ -1463,10 +1377,10 @@ async def test_close_account_success(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
     # Give the user an avatar on disk so closure removes the file too.
-    up = await test_client.post(
+    up = await api_client.post(
         "/api/auth/profile/avatar",
         files={"file": ("avatar.jpg", BytesIO(files.JPEG), "image/jpeg")},
     )
@@ -1474,7 +1388,7 @@ async def test_close_account_success(
     avatar_name = up.json()["avatar"].replace("/uploads/", "")
     assert (storage_dir / avatar_name).exists()
 
-    response = await test_client.delete("/api/auth/profile")
+    response = await api_client.delete("/api/auth/profile")
 
     assert response.status_code == 204
     assert await get_session_user_id(fake_redis, session_id) is None
@@ -1541,7 +1455,6 @@ async def test_close_account_success(
     assert otps == []
 
 
-@pytest.mark.asyncio
 async def test_close_account_service_bare_user(async_session, fake_redis):
     """The service handles a user with no email, phone or avatar."""
     user = UserFactory(name="Bare", email=None, phone=None, avatar=None)
@@ -1555,10 +1468,9 @@ async def test_close_account_service_bare_user(async_session, fake_redis):
     assert user.phone is None
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("change", ["replace", "delete"])
 async def test_a_failed_commit_keeps_the_avatar(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     storage_dir,
@@ -1569,8 +1481,8 @@ async def test_a_failed_commit_keeps_the_avatar(
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
-    await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.post(
+    await _auth_client(api_client, fake_redis, user.id)
+    response = await api_client.post(
         "/api/auth/profile/avatar",
         files={"file": ("avatar.jpg", BytesIO(files.JPEG), "image/jpeg")},
     )
@@ -1579,11 +1491,11 @@ async def test_a_failed_commit_keeps_the_avatar(
 
     with pytest.raises(RuntimeError):
         if change == "replace":
-            await test_client.post(
+            await api_client.post(
                 "/api/auth/profile/avatar",
                 files={"file": ("other.jpg", BytesIO(files.JPEG), "image/jpeg")},
             )
         else:
-            await test_client.delete("/api/auth/profile/avatar")
+            await api_client.delete("/api/auth/profile/avatar")
 
     assert (storage_dir / avatar).exists()

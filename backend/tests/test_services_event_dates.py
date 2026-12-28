@@ -107,7 +107,6 @@ def test_is_upcoming_keeps_an_all_day_event_until_its_last_day():
     assert is_upcoming(_timed(DAY + timedelta(hours=20)), now)
 
 
-@pytest.mark.asyncio
 async def test_upcoming_clause_matches_is_upcoming(async_session: AsyncSession):
     """The query and the Python rule pick the same events."""
     fanfare = FanfareFactory()
@@ -163,7 +162,6 @@ def _events_ending_around_now() -> list[Event]:
     ]
 
 
-@pytest.mark.asyncio
 async def test_not_over_clause_matches_ends_at(async_session: AsyncSession):
     """The query and `Event.ends_at` agree on which events are over."""
     events = _events_ending_around_now()
@@ -175,7 +173,6 @@ async def test_not_over_clause_matches_ends_at(async_session: AsyncSession):
     assert len(expected) == 5
 
 
-@pytest.mark.asyncio
 async def test_ended_list_clause_keeps_the_events_over(async_session: AsyncSession):
     """The ended list holds every event over, and none going on."""
     events = _events_ending_around_now()
@@ -187,7 +184,6 @@ async def test_ended_list_clause_keeps_the_events_over(async_session: AsyncSessi
     assert len(expected) == 5
 
 
-@pytest.mark.asyncio
 async def test_imminent_clause_keeps_ongoing_and_next_two_days(
     async_session: AsyncSession,
 ):

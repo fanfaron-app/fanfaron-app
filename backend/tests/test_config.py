@@ -7,7 +7,6 @@ from pydantic import ValidationError
 from fanfaron.config import Settings, settings
 
 
-@pytest.mark.asyncio
 async def test_public_config_default(client: AsyncClient):
     """SMS login is advertised as enabled by default."""
     response = await client.get("/api/config")
@@ -22,7 +21,6 @@ async def test_public_config_default(client: AsyncClient):
     }
 
 
-@pytest.mark.asyncio
 async def test_public_config_billing_launched(client: AsyncClient, monkeypatch):
     """Once billing is launched, the board sees the subscription."""
     monkeypatch.setattr(settings, "billing_launch_date", date(2020, 1, 1))
@@ -30,7 +28,6 @@ async def test_public_config_billing_launched(client: AsyncClient, monkeypatch):
     assert response.json()["billing_launched"] is True
 
 
-@pytest.mark.asyncio
 async def test_public_config_sms_disabled(client: AsyncClient, monkeypatch):
     """The kill-switch is reflected in the public config the SPA reads."""
     monkeypatch.setattr(settings, "sms_enabled", False)
@@ -38,7 +35,6 @@ async def test_public_config_sms_disabled(client: AsyncClient, monkeypatch):
     assert response.json()["sms_enabled"] is False
 
 
-@pytest.mark.asyncio
 async def test_public_config_phone_country(client: AsyncClient, monkeypatch):
     """The SPA needs the region to read a number written without its prefix."""
     monkeypatch.setattr(settings, "default_phone_country", "BE")
@@ -46,7 +42,6 @@ async def test_public_config_phone_country(client: AsyncClient, monkeypatch):
     assert response.json()["default_phone_country"] == "BE"
 
 
-@pytest.mark.asyncio
 async def test_public_config_error_tracking(client: AsyncClient, monkeypatch):
     """The SPA reports its errors to the backend's project, under its
     environment."""

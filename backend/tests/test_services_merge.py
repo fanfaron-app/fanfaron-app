@@ -1,6 +1,5 @@
 from datetime import UTC, datetime, timedelta
 
-import fakeredis.aioredis
 import pytest
 from sqlmodel import select
 
@@ -55,13 +54,6 @@ from tests.factories import (
 )
 
 
-@pytest.fixture
-async def fake_redis():
-    """Fake Redis for session tests."""
-    return fakeredis.aioredis.FakeRedis()
-
-
-@pytest.mark.asyncio
 async def test_merge_basic_different_fanfares(async_session, fake_redis):
     """Musicians from different fanfares are reassigned to initiator."""
     initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
@@ -92,7 +84,6 @@ async def test_merge_basic_different_fanfares(async_session, fake_redis):
     assert fanfare_ids == {fanfare_a.id, fanfare_b.id}
 
 
-@pytest.mark.asyncio
 async def test_merge_name_initiator_priority(async_session, fake_redis):
     """Initiator's name is kept when both have one."""
     initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
@@ -107,7 +98,6 @@ async def test_merge_name_initiator_priority(async_session, fake_redis):
     assert initiator.name == "Alice"
 
 
-@pytest.mark.asyncio
 async def test_merge_name_from_absorbed(async_session, fake_redis):
     """Absorbed user's name is used when initiator has none."""
     initiator = UserFactory(name="", email="noname@example.com", phone=None)
@@ -122,7 +112,6 @@ async def test_merge_name_from_absorbed(async_session, fake_redis):
     assert initiator.name == "Bob"
 
 
-@pytest.mark.asyncio
 async def test_merge_avatar_initiator_priority(async_session, fake_redis):
     """Initiator's avatar is kept when both have one."""
     initiator = UserFactory(
@@ -141,7 +130,6 @@ async def test_merge_avatar_initiator_priority(async_session, fake_redis):
     assert initiator.avatar == "alice.jpg"
 
 
-@pytest.mark.asyncio
 async def test_merge_avatar_from_absorbed(async_session, fake_redis):
     """Absorbed user's avatar is used when initiator has none."""
     initiator = UserFactory(
@@ -160,7 +148,6 @@ async def test_merge_avatar_from_absorbed(async_session, fake_redis):
     assert initiator.avatar == "bob.jpg"
 
 
-@pytest.mark.asyncio
 async def test_merge_keeps_each_logistics_answer_that_exists(async_session, fake_redis):
     """One body, one diet and one language across both accounts: an answer given on either
     side survives the merge, and the initiator's own answer wins a tie."""
@@ -192,7 +179,6 @@ async def test_merge_keeps_each_logistics_answer_that_exists(async_session, fake
     assert initiator.locale == "en"
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("right", ["can_create_bands", "can_bulk_invite"])
 async def test_merge_keeps_operator_rights_from_either_account(
     async_session, fake_redis, right
@@ -212,7 +198,6 @@ async def test_merge_keeps_operator_rights_from_either_account(
     assert getattr(initiator, right) is True
 
 
-@pytest.mark.asyncio
 async def test_merge_same_fanfare_consolidation(async_session, fake_redis):
     """Same fanfare: musicians are consolidated with the best role."""
     initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
@@ -248,7 +233,6 @@ async def test_merge_same_fanfare_consolidation(async_session, fake_redis):
     assert m.is_board is True
 
 
-@pytest.mark.asyncio
 async def test_merge_hands_over_the_invitations(async_session, fake_redis):
     """The absorbed account's invitations follow the person. One waits per band,
     the kept account's; one into a band the person is in no longer applies."""
@@ -289,7 +273,6 @@ async def test_merge_hands_over_the_invitations(async_session, fake_redis):
     assert moved.invited_by_id == inviter.id
 
 
-@pytest.mark.asyncio
 async def test_merge_keeps_the_invitation_onto_the_board(async_session, fake_redis):
     """An invitation onto the board stays while the person is a plain member.
     It goes when they already sit on that board."""
@@ -333,7 +316,6 @@ async def test_merge_keeps_the_invitation_onto_the_board(async_session, fake_red
     assert moot.outcome == InvitationOutcome.WITHDRAWN
 
 
-@pytest.mark.asyncio
 async def test_merge_keeps_the_running_invitation_over_a_lapsed_one(
     async_session, fake_redis
 ):
@@ -362,7 +344,6 @@ async def test_merge_keeps_the_running_invitation_over_a_lapsed_one(
     assert running.user_id == initiator.id
 
 
-@pytest.mark.asyncio
 async def test_merge_hands_over_the_invitations_an_account_sent(
     async_session, fake_redis
 ):
@@ -386,7 +367,6 @@ async def test_merge_hands_over_the_invitations_an_account_sent(
     assert sent.invited_by_id == initiator.id
 
 
-@pytest.mark.asyncio
 async def test_merge_keeps_the_invitation_of_a_former_member(async_session, fake_redis):
     """The invitation points at the membership kept, not at the one merged away."""
     initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
@@ -414,7 +394,6 @@ async def test_merge_keeps_the_invitation_of_a_former_member(async_session, fake
     assert invitation.is_pending
 
 
-@pytest.mark.asyncio
 async def test_merge_same_fanfare_keeps_initiator_instrument(async_session, fake_redis):
     """Initiator's primary instrument is kept on consolidation."""
     initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
@@ -451,7 +430,6 @@ async def test_merge_same_fanfare_keeps_initiator_instrument(async_session, fake
     assert m.primary_instrument_id == trumpet.id
 
 
-@pytest.mark.asyncio
 async def test_merge_attendances_migration_and_dedup(async_session, fake_redis):
     """Attendances are migrated; duplicates on same event keep initiator's."""
     initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
@@ -491,7 +469,6 @@ async def test_merge_attendances_migration_and_dedup(async_session, fake_redis):
     assert shared_att.id == att_alice.id
 
 
-@pytest.mark.asyncio
 async def test_merge_announcements_migrated(async_session, fake_redis):
     """Announcements from absorbed musician are migrated to initiator's musician."""
     initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
@@ -529,7 +506,6 @@ async def test_merge_announcements_migrated(async_session, fake_redis):
     assert updated_ann.author_id == m_init.id
 
 
-@pytest.mark.asyncio
 async def test_merge_event_organizers_migration_and_dedup(async_session, fake_redis):
     """Event organizers are migrated; duplicates on same event are removed."""
     initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
@@ -569,7 +545,6 @@ async def test_merge_event_organizers_migration_and_dedup(async_session, fake_re
     assert event_ids == {event_shared.id, event_bob_only.id}
 
 
-@pytest.mark.asyncio
 async def test_merge_keeps_the_groups_the_absorbed_musician_organizes(
     async_session, fake_redis
 ):
@@ -611,7 +586,6 @@ async def test_merge_keeps_the_groups_the_absorbed_musician_organizes(
     assert sorted(row.group_id for row in rows) == sorted([shared.id, bob_only.id])
 
 
-@pytest.mark.asyncio
 async def test_merge_invalidates_absorbed_sessions(async_session, fake_redis):
     """Absorbed user's sessions are invalidated after merge."""
     initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
@@ -649,7 +623,6 @@ async def _same_band(async_session):
     return initiator, absorbed, fanfare, m_init, m_abs
 
 
-@pytest.mark.asyncio
 async def test_merge_keeps_the_claims(async_session, fake_redis):
     """The claims of the absorbed musician go to the one kept, settled or
     not: the band still owes them, or has paid them."""
@@ -678,7 +651,6 @@ async def test_merge_keeps_the_claims(async_session, fake_redis):
     assert len(claims) == 2
 
 
-@pytest.mark.asyncio
 async def test_merge_keeps_the_arranger_credits(async_session, fake_redis):
     """A credit moves to the musician kept, once per piece."""
     initiator, absorbed, fanfare, m_init, m_abs = await _same_band(async_session)
@@ -704,7 +676,6 @@ async def test_merge_keeps_the_arranger_credits(async_session, fake_redis):
     )
 
 
-@pytest.mark.asyncio
 async def test_merge_keeps_what_was_read(async_session, fake_redis):
     """An announcement read on either account stays read, once."""
     initiator, absorbed, fanfare, m_init, m_abs = await _same_band(async_session)
@@ -738,7 +709,6 @@ async def test_merge_keeps_what_was_read(async_session, fake_redis):
     )
 
 
-@pytest.mark.asyncio
 async def test_merge_keeps_the_activity_of_the_musician(async_session, fake_redis):
     """What the feed says of the absorbed musician is kept, of the one kept,
     once per kind: one person does not join a band twice."""
@@ -779,7 +749,6 @@ async def test_merge_keeps_the_activity_of_the_musician(async_session, fake_redi
     )
 
 
-@pytest.mark.asyncio
 async def test_merge_keeps_what_the_absorbed_user_did_and_was_shown(
     async_session, fake_redis
 ):
@@ -839,7 +808,6 @@ async def test_merge_keeps_what_the_absorbed_user_did_and_was_shown(
     assert kept_link.created_by == initiator_id
 
 
-@pytest.mark.asyncio
 async def test_merge_hands_over_what_the_absorbed_account_pays(
     async_session, fake_redis
 ):
@@ -912,7 +880,6 @@ async def test_merge_hands_over_the_exports_asked_for(async_session, fake_redis)
     assert export.requested_by_user_id == initiator.id
 
 
-@pytest.mark.asyncio
 async def test_the_absorbed_avatar_goes_after_the_commit(
     async_session, fake_redis, storage_dir
 ):

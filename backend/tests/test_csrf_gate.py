@@ -5,36 +5,22 @@ page on a sibling subdomain — and the media host serves files the public
 uploads. These cover the separation that does.
 """
 
-import fakeredis.aioredis
 import pytest
-from httpx2 import ASGITransport, AsyncClient
 
-from fanfaron.database import get_session
-from fanfaron.main import app
-from fanfaron.routers.dependencies import get_redis
 from fanfaron.services.session import SESSION_COOKIE
 
 
 @pytest.fixture
-async def bare_client(async_session):
+def bare_client(api_client):
     """A client that sends no fetch metadata of its own, unlike `client`.
 
     Every session it presents is unknown, so a request the gate lets through
     stops at 401 — which is how these tests tell "allowed" from "refused".
     """
-    redis = fakeredis.aioredis.FakeRedis()
-    app.dependency_overrides[get_session] = lambda: async_session
-    app.dependency_overrides[get_redis] = lambda: redis
-
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    del api_client.headers["Sec-Fetch-Site"]
+    return api_client
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("fetch_site", ["same-site", "cross-site"])
 async def test_a_cookie_write_from_another_origin_is_refused(bare_client, fetch_site):
     """`same-site` included, which is precisely the media-domain case."""
@@ -50,7 +36,6 @@ async def test_a_cookie_write_from_another_origin_is_refused(bare_client, fetch_
     assert response.json()["detail"] == "Cross-site request"
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("fetch_site", ["same-origin", "none"])
 async def test_the_app_and_a_typed_url_are_let_through(bare_client, fetch_site):
     """Let through by this gate, then refused by the session that isn't one."""
@@ -65,7 +50,6 @@ async def test_the_app_and_a_typed_url_are_let_through(bare_client, fetch_site):
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_a_read_is_never_refused(bare_client):
     """Forgery is about writing; a cross-site GET cannot be read back anyway."""
     bare_client.cookies.set(SESSION_COOKIE, "whatever")
@@ -77,7 +61,6 @@ async def test_a_read_is_never_refused(bare_client):
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_a_bearer_token_is_exempt(bare_client):
     """A token has to be put on the request on purpose, so it cannot be forged.
 
@@ -96,7 +79,6 @@ async def test_a_bearer_token_is_exempt(bare_client):
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_a_write_without_a_session_is_not_this_gate_s_business(bare_client):
     """Logging in is a POST from nowhere in particular, and carries no cookie."""
     response = await bare_client.post(
@@ -108,7 +90,6 @@ async def test_a_write_without_a_session_is_not_this_gate_s_business(bare_client
     assert response.status_code != 403
 
 
-@pytest.mark.asyncio
 async def test_a_client_sending_no_fetch_metadata_falls_back_to_the_origin(
     bare_client,
 ):
@@ -130,7 +111,6 @@ async def test_a_client_sending_no_fetch_metadata_falls_back_to_the_origin(
     assert accepted.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_a_cookie_write_with_no_provenance_at_all_is_refused(bare_client):
     """Neither header: nothing says a browser meant this, so it does not pass.
 
@@ -144,7 +124,6 @@ async def test_a_cookie_write_with_no_provenance_at_all_is_refused(bare_client):
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_the_native_app_origin_is_allowed_without_fetch_metadata(bare_client):
     """A configured origin passes the fallback, cookie or not."""
     bare_client.cookies.set(SESSION_COOKIE, "whatever")
@@ -158,7 +137,6 @@ async def test_the_native_app_origin_is_allowed_without_fetch_metadata(bare_clie
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("fetch_site", ["same-site", "cross-site"])
 async def test_a_backoffice_write_from_another_origin_is_refused(
     bare_client, fetch_site
@@ -178,7 +156,6 @@ async def test_a_backoffice_write_from_another_origin_is_refused(
     assert response.json()["detail"] == "Cross-site request"
 
 
-@pytest.mark.asyncio
 async def test_a_backoffice_write_from_the_backoffice_is_let_through(bare_client):
     """Negative control: the gate refuses the provenance, not the route.
 
@@ -197,7 +174,6 @@ async def test_a_backoffice_write_from_the_backoffice_is_let_through(bare_client
     assert response.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_the_backoffice_rule_stops_at_the_path_segment(bare_client):
     """`/administration` would belong to somebody else; a prefix test would take
     it, and the same slip in the other direction is what leaves a gap."""

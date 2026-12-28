@@ -34,7 +34,6 @@ def test_an_app_is_outdated_below_the_minimum(client, minimum, outdated):
     assert is_outdated(client, minimum) is outdated
 
 
-@pytest.mark.asyncio
 @pytest.mark.usefixtures("minimum")
 async def test_an_outdated_app_is_asked_to_update(client: AsyncClient):
     """An app older than the minimum gets 426 with a marker it can detect."""
@@ -47,7 +46,6 @@ async def test_an_outdated_app_is_asked_to_update(client: AsyncClient):
     assert response.headers["x-client-outdated"] == "1"
 
 
-@pytest.mark.asyncio
 @pytest.mark.usefixtures("minimum")
 async def test_a_recent_app_is_served(client: AsyncClient):
     """The first build that works with the API, and those after it, pass."""
@@ -56,7 +54,6 @@ async def test_a_recent_app_is_served(client: AsyncClient):
         assert response.status_code == 200
 
 
-@pytest.mark.asyncio
 @pytest.mark.usefixtures("minimum")
 async def test_a_caller_without_a_build_is_served(client: AsyncClient):
     """A client from before the headers, or any other caller, is never
@@ -65,14 +62,12 @@ async def test_a_caller_without_a_build_is_served(client: AsyncClient):
     assert response.status_code == 200
 
 
-@pytest.mark.asyncio
 async def test_every_build_is_served_without_a_minimum(client: AsyncClient):
     """No minimum, the default, serves even the oldest app."""
     response = await client.get("/api/config", headers=_app("1"))
     assert response.status_code == 200
 
 
-@pytest.mark.asyncio
 @pytest.mark.usefixtures("minimum")
 async def test_an_outdated_app_still_reaches_health_and_error_reports(
     client: AsyncClient,
@@ -85,7 +80,6 @@ async def test_an_outdated_app_still_reaches_health_and_error_reports(
     assert reported.status_code == 404
 
 
-@pytest.mark.asyncio
 @pytest.mark.usefixtures("minimum")
 async def test_the_mobile_app_can_read_the_marker(client: AsyncClient):
     """The packaged app calls the API from another origin: CORS must let it

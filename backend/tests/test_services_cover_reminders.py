@@ -172,7 +172,6 @@ def test_end_day_is_the_day_in_france():
     )
 
 
-@pytest.mark.asyncio
 async def test_month_reminder_mails_the_board_only(async_session, launched, senders):
     """A month ahead, the board gets an e-mail, and no notification yet."""
     email, sms, push = senders
@@ -194,7 +193,6 @@ async def test_month_reminder_mails_the_board_only(async_session, launched, send
     assert await _sent(async_session) == [ReminderKind.MONTH_LEFT]
 
 
-@pytest.mark.asyncio
 async def test_a_reminder_is_sent_once(async_session, launched, senders):
     """The next day's run sends nothing new."""
     email, _sms, _push = senders
@@ -207,7 +205,6 @@ async def test_a_reminder_is_sent_once(async_session, launched, senders):
     email.assert_awaited_once()
 
 
-@pytest.mark.asyncio
 async def test_week_reminder_also_notifies(async_session, launched, senders):
     """A week ahead, the board also gets a neutral notification."""
     _email, _sms, push = senders
@@ -225,7 +222,6 @@ async def test_week_reminder_also_notifies(async_session, launched, senders):
     assert push.await_args.kwargs == {"read_only": False}
 
 
-@pytest.mark.asyncio
 async def test_read_only_reminder(async_session, launched, senders):
     """On the day the band becomes read-only, the board is told so."""
     email, _sms, push = senders
@@ -239,7 +235,6 @@ async def test_read_only_reminder(async_session, launched, senders):
     assert push.await_args.kwargs == {"read_only": True}
 
 
-@pytest.mark.asyncio
 async def test_a_board_member_with_no_email_gets_an_sms(
     async_session, launched, senders
 ):
@@ -258,7 +253,6 @@ async def test_a_board_member_with_no_email_gets_an_sms(
     assert "/billing/manage/" in message
 
 
-@pytest.mark.asyncio
 async def test_a_covered_band_gets_nothing(async_session, launched, senders):
     """Cover with no end: no reminder."""
     email, _sms, _push = senders
@@ -275,7 +269,6 @@ async def test_a_covered_band_gets_nothing(async_session, launched, senders):
     email.assert_not_awaited()
 
 
-@pytest.mark.asyncio
 async def test_nothing_before_the_launch(async_session, senders):
     """No billing, no reminder."""
     email, _sms, _push = senders
@@ -288,7 +281,6 @@ async def test_nothing_before_the_launch(async_session, senders):
     email.assert_not_awaited()
 
 
-@pytest.mark.asyncio
 async def test_a_failed_reminder_is_logged_and_not_sent_again(
     async_session, launched, senders, caplog
 ):
@@ -307,7 +299,6 @@ async def test_a_failed_reminder_is_logged_and_not_sent_again(
     assert await _sent(async_session) == [ReminderKind.MONTH_LEFT]
 
 
-@pytest.mark.asyncio
 async def test_offered_time_starts_the_reminders_again(
     async_session, launched, senders
 ):
@@ -331,7 +322,6 @@ async def test_offered_time_starts_the_reminders_again(
     assert email.await_count == 2
 
 
-@pytest.mark.asyncio
 async def test_a_board_member_with_no_address_at_all_gets_nothing(
     async_session, launched, senders
 ):
@@ -357,7 +347,6 @@ def test_journal_row_label_is_its_kind_and_end():
     assert str(row) == "week_left 2027-07-01"
 
 
-@pytest.mark.asyncio
 async def test_the_week_reminder_gives_the_date(async_session, launched, senders):
     """Sent with fewer than 7 days left, it gives the day, not « in 7 days »."""
     email, _sms, _push = senders
@@ -372,7 +361,6 @@ async def test_the_week_reminder_gives_the_date(async_session, launched, senders
     )
 
 
-@pytest.mark.asyncio
 async def test_a_cover_taken_back_brings_the_read_only_reminder(
     async_session, launched, senders
 ):
@@ -396,7 +384,6 @@ async def test_a_cover_taken_back_brings_the_read_only_reminder(
     assert email.await_args.args[1] == "Brass Band est désormais en lecture seule"
 
 
-@pytest.mark.asyncio
 async def test_a_reminder_recorded_by_another_run_is_left_to_it(
     async_session, launched, senders, monkeypatch
 ):
@@ -436,7 +423,6 @@ async def test_a_reminder_recorded_by_another_run_is_left_to_it(
     assert await _sent(async_session) == [ReminderKind.MONTH_LEFT]
 
 
-@pytest.mark.asyncio
 async def test_the_reminder_gives_the_monthly_price_of_the_day(
     async_session, launched, senders
 ):

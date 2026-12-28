@@ -138,7 +138,6 @@ def test_cover_stops_at_a_gap(launched):
     )
 
 
-@pytest.mark.asyncio
 async def test_band_cover_before_launch_reads_nothing(async_session):
     """Before the launch every band is covered, without a query."""
     fanfare = FanfareFactory()
@@ -148,7 +147,6 @@ async def test_band_cover_before_launch_reads_nothing(async_session):
     assert cover == Cover(CoverState.COVERED, None)
 
 
-@pytest.mark.asyncio
 async def test_band_cover_ignores_revoked_cover(async_session, launched):
     """Cover the team took back no longer counts."""
     fanfare = FanfareFactory(created_at=_at(2027, 1, 1))
@@ -160,7 +158,6 @@ async def test_band_cover_ignores_revoked_cover(async_session, launched):
     assert await is_read_only(async_session, fanfare, _at(2027, 8, 1))
 
 
-@pytest.mark.asyncio
 async def test_offer_months_after_free_months(async_session, launched):
     """Offered months start where the free months end."""
     fanfare = FanfareFactory(created_at=_at(2027, 1, 1))
@@ -176,7 +173,6 @@ async def test_offer_months_after_free_months(async_session, launched):
     )
 
 
-@pytest.mark.asyncio
 async def test_offer_months_to_a_read_only_band_starts_now(async_session, launched):
     """A read-only band gets its months from now on."""
     fanfare = FanfareFactory(created_at=_at(2027, 1, 1))
@@ -190,21 +186,18 @@ async def test_offer_months_to_a_read_only_band_starts_now(async_session, launch
     assert not await is_read_only(async_session, fanfare, now)
 
 
-@pytest.mark.asyncio
 async def test_offer_months_refused_before_launch(async_session):
     """Nothing to offer while every band is covered."""
     with pytest.raises(CoverError, match="not launched"):
         await offer_months(async_session, FanfareFactory(), 3, None, _at(2027, 1, 1))
 
 
-@pytest.mark.asyncio
 async def test_offer_months_refuses_zero(async_session, launched):
     """At least one month."""
     with pytest.raises(CoverError, match="at least one"):
         await offer_months(async_session, FanfareFactory(), 0, None, _at(2027, 1, 1))
 
 
-@pytest.mark.asyncio
 async def test_offer_months_refused_on_cover_with_no_end(async_session, launched):
     """Months on top of cover with no end would mean nothing."""
     fanfare = FanfareFactory(created_at=_at(2027, 1, 1))
@@ -216,14 +209,12 @@ async def test_offer_months_refused_on_cover_with_no_end(async_session, launched
         await offer_months(async_session, fanfare, 3, None, _at(2027, 3, 1))
 
 
-@pytest.mark.asyncio
 async def test_offer_without_end_refused_before_launch(async_session):
     """Nothing to offer while every band is covered."""
     with pytest.raises(CoverError, match="not launched"):
         await offer_without_end(async_session, FanfareFactory(), None, _at(2027, 1, 1))
 
 
-@pytest.mark.asyncio
 async def test_revoke_makes_the_band_read_only_again(async_session, launched):
     """Taking cover back after the free months makes the band read-only."""
     fanfare = FanfareFactory(created_at=_at(2027, 1, 1))
@@ -253,7 +244,6 @@ async def _board_member(session, fanfare, role=MusicianRole.BOARD):
     return user
 
 
-@pytest.mark.asyncio
 async def test_blocking_band_in_free_months(async_session, launched):
     """A band in its free months keeps its board from founding another one."""
     fanfare = FanfareFactory(created_at=_at(2027, 1, 1))
@@ -265,7 +255,6 @@ async def test_blocking_band_in_free_months(async_session, launched):
     assert blocking.id == fanfare.id
 
 
-@pytest.mark.asyncio
 async def test_no_blocking_band_with_offered_time(async_session, launched):
     """Offered time, even to come, frees the board."""
     fanfare = FanfareFactory(created_at=_at(2027, 1, 1))
@@ -275,7 +264,6 @@ async def test_no_blocking_band_with_offered_time(async_session, launched):
     assert await band_blocking_creation(async_session, user, _at(2027, 2, 1)) is None
 
 
-@pytest.mark.asyncio
 async def test_no_blocking_band_for_an_allowed_account(async_session, launched):
     """An account the team allowed to found bands is never held back."""
     fanfare = FanfareFactory(created_at=_at(2027, 1, 1))
@@ -285,7 +273,6 @@ async def test_no_blocking_band_for_an_allowed_account(async_session, launched):
     assert await band_blocking_creation(async_session, user, _at(2027, 2, 1)) is None
 
 
-@pytest.mark.asyncio
 async def test_no_blocking_band_before_launch(async_session):
     """Nothing holds anybody back before the launch."""
     user = await _board_member(async_session, FanfareFactory())
@@ -293,7 +280,6 @@ async def test_no_blocking_band_before_launch(async_session):
     assert await band_blocking_creation(async_session, user, _at(2027, 2, 1)) is None
 
 
-@pytest.mark.asyncio
 async def test_no_blocking_band_for_a_plain_member(async_session, launched):
     """Only the board is held back."""
     fanfare = FanfareFactory(created_at=_at(2027, 1, 1))
@@ -302,7 +288,6 @@ async def test_no_blocking_band_for_a_plain_member(async_session, launched):
     assert await band_blocking_creation(async_session, user, _at(2027, 2, 1)) is None
 
 
-@pytest.mark.asyncio
 async def test_no_blocking_band_on_its_way_out(async_session, launched):
     """A band being deleted holds nobody back."""
     fanfare = FanfareFactory(
@@ -329,7 +314,6 @@ def test_launch_set_in_advance_waits_its_day(monkeypatch):
     assert cover_from(fanfare, [], _at(2027, 1, 1)).state == CoverState.FREE
 
 
-@pytest.mark.asyncio
 async def test_no_blocking_band_before_the_launch_day(async_session, monkeypatch):
     """Nobody is held back before the launch day, even with the date set."""
     monkeypatch.setattr("fanfaron.config.settings.billing_launch_date", LAUNCH)
@@ -338,7 +322,6 @@ async def test_no_blocking_band_before_the_launch_day(async_session, monkeypatch
     assert await band_blocking_creation(async_session, user, _at(2026, 12, 1)) is None
 
 
-@pytest.mark.asyncio
 async def test_offer_without_end_refused_twice(async_session, launched):
     """One cover with no end is enough."""
     fanfare = FanfareFactory(created_at=_at(2027, 1, 1))
@@ -350,7 +333,6 @@ async def test_offer_without_end_refused_twice(async_session, launched):
         await offer_without_end(async_session, fanfare, None, _at(2027, 3, 1))
 
 
-@pytest.mark.asyncio
 async def test_offer_months_comes_after_every_scheduled_cover(async_session, launched):
     """New months never overlap months already offered, even after a gap."""
     fanfare = FanfareFactory(created_at=_at(2027, 1, 1))

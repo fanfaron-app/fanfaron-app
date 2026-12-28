@@ -1,13 +1,9 @@
 from datetime import UTC, datetime, timedelta
 
-import fakeredis.aioredis
-import pytest
-from httpx2 import ASGITransport, AsyncClient
+from httpx2 import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from fanfaron.database import get_session
-from fanfaron.main import app
 from fanfaron.models import (
     InvitationKind,
     InvitationLink,
@@ -15,7 +11,6 @@ from fanfaron.models import (
     Musician,
     MusicianRole,
 )
-from fanfaron.routers.dependencies import get_redis
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests.factories import (
     FanfareFactory,
@@ -24,35 +19,6 @@ from tests.factories import (
     MusicianFactory,
     UserFactory,
 )
-
-
-@pytest.fixture
-async def fake_redis():
-    """An in-memory Redis for the test."""
-    return fakeredis.aioredis.FakeRedis()
-
-
-@pytest.fixture
-async def test_client(async_session: AsyncSession, fake_redis):
-    """A client of the app, on the test database and Redis."""
-
-    async def override_session():
-        yield async_session
-
-    async def override_redis():
-        return fake_redis
-
-    app.dependency_overrides[get_session] = override_session
-    app.dependency_overrides[get_redis] = override_redis
-
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test",
-        headers={"Sec-Fetch-Site": "same-origin"},
-    ) as client:
-        yield client
-
-    app.dependency_overrides.clear()
 
 
 async def _auth_client(client: AsyncClient, redis, user_id) -> None:
@@ -74,9 +40,8 @@ def _link(fanfare_id, created_by, token="tok-valid", days=1) -> InvitationLink:
 # --- Link info ---
 
 
-@pytest.mark.asyncio
 async def test_get_link_info_returns_band_and_instruments(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """The public link info exposes the band and its instruments in order."""
     user = UserFactory()
@@ -89,7 +54,7 @@ async def test_get_link_info_returns_band_and_instruments(
     async_session.add_all([trumpet, tuba, _link(fanfare.id, user.id)])
     await async_session.commit()
 
-    response = await test_client.get("/api/invitations/link/tok-valid")
+    response = await api_client.get("/api/invitations/link/tok-valid")
 
     assert response.status_code == 200
     data = response.json()
@@ -99,16 +64,14 @@ async def test_get_link_info_returns_band_and_instruments(
     assert datetime.fromisoformat(data["expires_at"]) > datetime.now(UTC)
 
 
-@pytest.mark.asyncio
-async def test_get_link_info_not_found(test_client: AsyncClient):
+async def test_get_link_info_not_found(api_client: AsyncClient):
     """An unknown token is a 404."""
-    response = await test_client.get("/api/invitations/link/nope")
+    response = await api_client.get("/api/invitations/link/nope")
     assert response.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_get_link_info_expired(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """An expired link is refused with 410."""
     user = UserFactory()
@@ -118,15 +81,14 @@ async def test_get_link_info_expired(
     async_session.add(_link(fanfare.id, user.id, token="tok-old", days=-1))
     await async_session.commit()
 
-    response = await test_client.get("/api/invitations/link/tok-old")
+    response = await api_client.get("/api/invitations/link/tok-old")
 
     assert response.status_code == 410
     assert "expired" in response.json()["detail"].lower()
 
 
-@pytest.mark.asyncio
 async def test_get_link_info_of_a_band_on_its_way_out(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """The preview turns a link down like redeeming it does, not after it."""
     user = UserFactory()
@@ -136,7 +98,7 @@ async def test_get_link_info_of_a_band_on_its_way_out(
     async_session.add(_link(fanfare.id, user.id, token="tok-doomed"))
     await async_session.commit()
 
-    response = await test_client.get("/api/invitations/link/tok-doomed")
+    response = await api_client.get("/api/invitations/link/tok-doomed")
 
     assert response.status_code == 410
     assert "no longer available" in response.json()["detail"].lower()
@@ -145,9 +107,8 @@ async def test_get_link_info_of_a_band_on_its_way_out(
 # --- Redeem ---
 
 
-@pytest.mark.asyncio
 async def test_redeem_link_creates_active_member(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Redeeming a valid link makes the caller an active, non-board member."""
     creator = UserFactory()
@@ -158,8 +119,8 @@ async def test_redeem_link_creates_active_member(
     async_session.add(_link(fanfare.id, creator.id))
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, joiner.id)
-    response = await test_client.post("/api/invitations/link/tok-valid/redeem")
+    await _auth_client(api_client, fake_redis, joiner.id)
+    response = await api_client.post("/api/invitations/link/tok-valid/redeem")
 
     assert response.status_code == 200
     assert response.json() == {"slug": fanfare.slug, "already_member": False}
@@ -176,9 +137,8 @@ async def test_redeem_link_creates_active_member(
     assert musician.role == MusicianRole.MEMBER
 
 
-@pytest.mark.asyncio
 async def test_redeem_link_refused_without_a_name(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Following a link is the second door into a band, and it checks the same
     thing as the other two."""
@@ -190,8 +150,8 @@ async def test_redeem_link_refused_without_a_name(
     async_session.add(_link(fanfare.id, creator.id))
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, joiner.id)
-    response = await test_client.post("/api/invitations/link/tok-valid/redeem")
+    await _auth_client(api_client, fake_redis, joiner.id)
+    response = await api_client.post("/api/invitations/link/tok-valid/redeem")
 
     assert response.status_code == 403
     assert (
@@ -201,9 +161,8 @@ async def test_redeem_link_refused_without_a_name(
     ).scalar_one_or_none() is None
 
 
-@pytest.mark.asyncio
 async def test_redeem_link_with_instrument(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A chosen instrument is recorded on the new membership."""
     creator = UserFactory()
@@ -215,8 +174,8 @@ async def test_redeem_link_with_instrument(
     async_session.add_all([trumpet, _link(fanfare.id, creator.id)])
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, joiner.id)
-    response = await test_client.post(
+    await _auth_client(api_client, fake_redis, joiner.id)
+    response = await api_client.post(
         "/api/invitations/link/tok-valid/redeem",
         json={"primary_instrument_id": str(trumpet.id)},
     )
@@ -230,9 +189,8 @@ async def test_redeem_link_with_instrument(
     assert musician.primary_instrument_id == trumpet.id
 
 
-@pytest.mark.asyncio
 async def test_redeem_link_invalid_instrument(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An instrument from another band is rejected."""
     creator = UserFactory()
@@ -245,8 +203,8 @@ async def test_redeem_link_invalid_instrument(
     async_session.add_all([foreign, _link(fanfare.id, creator.id)])
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, joiner.id)
-    response = await test_client.post(
+    await _auth_client(api_client, fake_redis, joiner.id)
+    response = await api_client.post(
         "/api/invitations/link/tok-valid/redeem",
         json={"primary_instrument_id": str(foreign.id)},
     )
@@ -254,9 +212,8 @@ async def test_redeem_link_invalid_instrument(
     assert response.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_redeem_link_already_member_is_idempotent(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Redeeming while already active is a no-op success."""
     creator = UserFactory()
@@ -268,16 +225,15 @@ async def test_redeem_link_already_member_is_idempotent(
     async_session.add_all([existing, _link(fanfare.id, creator.id)])
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, joiner.id)
-    response = await test_client.post("/api/invitations/link/tok-valid/redeem")
+    await _auth_client(api_client, fake_redis, joiner.id)
+    response = await api_client.post("/api/invitations/link/tok-valid/redeem")
 
     assert response.status_code == 200
     assert response.json() == {"slug": fanfare.slug, "already_member": True}
 
 
-@pytest.mark.asyncio
 async def test_redeem_link_accepts_the_personal_invitation(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Redeeming with a personal invitation waiting accepts it, with the role it
     offers. In a band with nobody on its board, that includes the seat: the
@@ -293,8 +249,8 @@ async def test_redeem_link_accepts_the_personal_invitation(
     async_session.add_all([pending, _link(fanfare.id, creator.id)])
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, joiner.id)
-    response = await test_client.post("/api/invitations/link/tok-valid/redeem")
+    await _auth_client(api_client, fake_redis, joiner.id)
+    response = await api_client.post("/api/invitations/link/tok-valid/redeem")
 
     assert response.status_code == 200
     await async_session.refresh(pending)
@@ -308,9 +264,8 @@ async def test_redeem_link_accepts_the_personal_invitation(
     assert musician.primary_instrument_id is None
 
 
-@pytest.mark.asyncio
 async def test_redeem_link_leaves_the_board_seat_to_answer(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The link asks nothing about the board: someone invited onto it joins as
     a member, and the invitation waits for their answer, with its date."""
@@ -332,8 +287,8 @@ async def test_redeem_link_leaves_the_board_seat_to_answer(
     async_session.add_all([pending, board, _link(fanfare.id, creator.id)])
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, joiner.id)
-    response = await test_client.post("/api/invitations/link/tok-valid/redeem")
+    await _auth_client(api_client, fake_redis, joiner.id)
+    response = await api_client.post("/api/invitations/link/tok-valid/redeem")
 
     assert response.status_code == 200
     musician = (
@@ -349,16 +304,15 @@ async def test_redeem_link_leaves_the_board_seat_to_answer(
     assert pending.expires_at == expires_at
 
     # Leaving withdraws it, and the address it was sent to goes.
-    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/leave")
+    response = await api_client.post(f"/api/fanfare/{fanfare.slug}/leave")
     assert response.status_code == 200
     await async_session.refresh(pending)
     assert pending.outcome == InvitationOutcome.WITHDRAWN
     assert pending.identifier is None
 
 
-@pytest.mark.asyncio
 async def test_redeem_link_does_not_revive_a_member_who_left(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A link brings new people in; it does not undo a departure.
 
@@ -380,8 +334,8 @@ async def test_redeem_link_does_not_revive_a_member_who_left(
     async_session.add_all([trumpet, left, _link(fanfare.id, creator.id)])
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, joiner.id)
-    response = await test_client.post(
+    await _auth_client(api_client, fake_redis, joiner.id)
+    response = await api_client.post(
         "/api/invitations/link/tok-valid/redeem",
         json={"primary_instrument_id": str(trumpet.id)},
     )
@@ -392,9 +346,8 @@ async def test_redeem_link_does_not_revive_a_member_who_left(
     assert left.primary_instrument_id is None
 
 
-@pytest.mark.asyncio
 async def test_redeem_link_still_accepts_a_pending_invitee(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Somebody invited by name may join through the link instead of the button,
     a former member included: the band asked them back."""
@@ -418,8 +371,8 @@ async def test_redeem_link_still_accepts_a_pending_invitee(
     async_session.add(pending)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, joiner.id)
-    response = await test_client.post(
+    await _auth_client(api_client, fake_redis, joiner.id)
+    response = await api_client.post(
         "/api/invitations/link/tok-valid/redeem",
         json={"primary_instrument_id": str(trumpet.id)},
     )
@@ -432,9 +385,8 @@ async def test_redeem_link_still_accepts_a_pending_invitee(
     assert former.primary_instrument_id == trumpet.id
 
 
-@pytest.mark.asyncio
 async def test_redeem_link_expired(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An expired link cannot be redeemed."""
     user = UserFactory()
@@ -444,15 +396,14 @@ async def test_redeem_link_expired(
     async_session.add(_link(fanfare.id, user.id, token="tok-old", days=-1))
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.post("/api/invitations/link/tok-old/redeem")
+    await _auth_client(api_client, fake_redis, user.id)
+    response = await api_client.post("/api/invitations/link/tok-old/redeem")
 
     assert response.status_code == 410
 
 
-@pytest.mark.asyncio
 async def test_redeem_link_deletion_requested(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A band scheduled for deletion cannot be joined."""
     creator = UserFactory()
@@ -463,15 +414,14 @@ async def test_redeem_link_deletion_requested(
     async_session.add(_link(fanfare.id, creator.id))
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, joiner.id)
-    response = await test_client.post("/api/invitations/link/tok-valid/redeem")
+    await _auth_client(api_client, fake_redis, joiner.id)
+    response = await api_client.post("/api/invitations/link/tok-valid/redeem")
 
     assert response.status_code == 410
 
 
-@pytest.mark.asyncio
 async def test_redeem_link_unauthenticated(
-    test_client: AsyncClient, async_session: AsyncSession
+    api_client: AsyncClient, async_session: AsyncSession
 ):
     """Redeeming requires authentication."""
     user = UserFactory()
@@ -481,21 +431,20 @@ async def test_redeem_link_unauthenticated(
     async_session.add(_link(fanfare.id, user.id))
     await async_session.commit()
 
-    response = await test_client.post("/api/invitations/link/tok-valid/redeem")
+    response = await api_client.post("/api/invitations/link/tok-valid/redeem")
 
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_redeem_link_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Redeeming an unknown token is a 404."""
     user = UserFactory()
     async_session.add(user)
     await async_session.commit()
 
-    await _auth_client(test_client, fake_redis, user.id)
-    response = await test_client.post("/api/invitations/link/nope/redeem")
+    await _auth_client(api_client, fake_redis, user.id)
+    response = await api_client.post("/api/invitations/link/nope/redeem")
 
     assert response.status_code == 404

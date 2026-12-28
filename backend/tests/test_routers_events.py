@@ -3,15 +3,12 @@ from io import BytesIO
 from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
-import fakeredis.aioredis
 import pytest
-from httpx2 import ASGITransport, AsyncClient
+from httpx2 import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from fanfaron.config import settings
-from fanfaron.database import get_session
-from fanfaron.main import app
 from fanfaron.models import (
     Attendance,
     AttendanceNotice,
@@ -30,7 +27,6 @@ from fanfaron.models import (
     Subscription,
     SubscriptionStatus,
 )
-from fanfaron.routers.dependencies import get_redis
 from fanfaron.services import filetype
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests import files
@@ -47,77 +43,24 @@ from tests.factories import (
     PupitreFactory,
     UserFactory,
 )
-
-
-@pytest.fixture
-async def fake_redis():
-    """An in-memory Redis for the test."""
-    return fakeredis.aioredis.FakeRedis()
-
-
-@pytest.fixture
-async def test_client(async_session: AsyncSession, fake_redis):
-    """Yield an HTTP client that uses the test session and the fake Redis."""
-
-    async def override_session():
-        yield async_session
-
-    async def override_redis():
-        return fake_redis
-
-    app.dependency_overrides[get_session] = override_session
-    app.dependency_overrides[get_redis] = override_redis
-
-    async with AsyncClient(
-        transport=ASGITransport(app=app),
-        base_url="http://test",
-        headers={"Sec-Fetch-Site": "same-origin"},
-    ) as client:
-        yield client
-
-    app.dependency_overrides.clear()
-
-
-async def _setup_member(
-    session: AsyncSession, fake_redis, client: AsyncClient, *, is_board=False
-):
-    """Create a fanfare with an active non-pending musician and authenticate."""
-    fanfare = FanfareFactory()
-    user = UserFactory()
-    session.add_all([fanfare, user])
-    await session.commit()
-
-    musician = MusicianFactory(
-        user_id=user.id,
-        fanfare_id=fanfare.id,
-        role=MusicianRole.BOARD if is_board else MusicianRole.MEMBER,
-    )
-    session.add(musician)
-    await session.commit()
-
-    session_id = await create_session(fake_redis, user.id)
-    client.cookies.set(SESSION_COOKIE, session_id)
-
-    return fanfare, user, musician
-
+from tests.helpers import setup_member
 
 # --- Fanfare info ---
 
 
-@pytest.mark.asyncio
 async def test_get_fanfare_info(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member gets the band, their board role and the band's instruments."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
     async_session.add(instrument)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}")
 
     assert response.status_code == 200
     data = response.json()
@@ -127,35 +70,32 @@ async def test_get_fanfare_info(
     assert data["instruments"][0]["kind"] == "TRUMPET"
 
 
-@pytest.mark.asyncio
-async def test_get_fanfare_info_not_authenticated(test_client: AsyncClient):
+async def test_get_fanfare_info_not_authenticated(api_client: AsyncClient):
     """Band info without a session returns 401."""
-    response = await test_client.get("/api/fanfare/nonexistent")
+    response = await api_client.get("/api/fanfare/nonexistent")
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_get_fanfare_info_refused_without_a_name(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Everything a band shows of somebody is read off their profile, so an
     account with no name has nothing to be shown as. The web client already
     sends it to /welcome; the API refuses on its own."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     user.name = ""
     async_session.add(user)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}")
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_get_fanfare_info_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Band info for an unknown band returns 404."""
     user = UserFactory()
@@ -163,15 +103,14 @@ async def test_get_fanfare_info_not_found(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/fanfare/nonexistent")
+    response = await api_client.get("/api/fanfare/nonexistent")
     assert response.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_get_fanfare_info_pending_member(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A user with only a pending invitation cannot read the band info."""
     fanfare = FanfareFactory()
@@ -184,29 +123,28 @@ async def test_get_fanfare_info_pending_member(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}")
     assert response.status_code == 403
 
 
 # --- Fanfare info: tagline and logo ---
 
 
-@pytest.mark.asyncio
 async def test_get_fanfare_info_includes_tagline_and_logo(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Band info includes the tagline and the logo URL."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     fanfare.tagline = "Best band ever"
     fanfare.logo = "logo-test.png"
     async_session.add(fanfare)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}")
 
     assert response.status_code == 200
     data = response.json()
@@ -214,16 +152,15 @@ async def test_get_fanfare_info_includes_tagline_and_logo(
     assert data["fanfare"]["logo"] == "/uploads/logo-test.png"
 
 
-@pytest.mark.asyncio
 async def test_get_fanfare_info_null_tagline_and_logo(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A band with no tagline and no logo returns null for both."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}")
 
     assert response.status_code == 200
     data = response.json()
@@ -234,16 +171,15 @@ async def test_get_fanfare_info_null_tagline_and_logo(
 # --- Fanfare settings ---
 
 
-@pytest.mark.asyncio
 async def test_update_settings(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The board can change the band's name and tagline, and the slug stays the same."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/settings",
         json={"name": "New Name", "tagline": "Cool tagline"},
     )
@@ -255,16 +191,15 @@ async def test_update_settings(
     assert data["slug"] == fanfare.slug  # slug unchanged
 
 
-@pytest.mark.asyncio
 async def test_update_settings_partial(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A settings update changes only the fields it sends."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/settings",
         json={"tagline": "Just a tagline"},
     )
@@ -275,19 +210,18 @@ async def test_update_settings_partial(
     assert data["name"] == fanfare.name  # unchanged
 
 
-@pytest.mark.asyncio
 async def test_update_settings_clear_tagline(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Sending a null tagline clears it."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     fanfare.tagline = "Old tagline"
     async_session.add(fanfare)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/settings",
         json={"tagline": None},
     )
@@ -296,16 +230,15 @@ async def test_update_settings_clear_tagline(
     assert response.json()["tagline"] is None
 
 
-@pytest.mark.asyncio
 async def test_update_settings_not_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member outside the board cannot change the band settings."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/settings",
         json={"name": "Nope"},
     )
@@ -316,16 +249,15 @@ async def test_update_settings_not_board(
 # --- Feature toggles ---
 
 
-@pytest.mark.asyncio
 async def test_fanfare_info_includes_feature_flags(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Band info lists the band's sections, all turned on by default."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}")
 
     assert response.status_code == 200
     info = response.json()["fanfare"]
@@ -339,16 +271,15 @@ async def test_fanfare_info_includes_feature_flags(
         assert info[key] is True
 
 
-@pytest.mark.asyncio
 async def test_update_settings_toggles_features(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The board can turn sections off, and the others stay on."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/settings",
         json={"events_enabled": False, "expenses_enabled": False},
     )
@@ -360,64 +291,61 @@ async def test_update_settings_toggles_features(
     assert data["announcements_enabled"] is True
 
 
-@pytest.mark.asyncio
 async def test_disabled_section_returns_403(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A turned-off section returns 403, but band info and settings stay reachable."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     fanfare.events_enabled = False
     async_session.add(fanfare)
     await async_session.commit()
 
     # The gated events section rejects requests...
-    blocked = await test_client.get(f"/api/fanfare/{fanfare.slug}/events")
+    blocked = await api_client.get(f"/api/fanfare/{fanfare.slug}/events")
     assert blocked.status_code == 403
 
     # ...but band-level endpoints stay reachable so the board can re-enable it.
-    info = await test_client.get(f"/api/fanfare/{fanfare.slug}")
+    info = await api_client.get(f"/api/fanfare/{fanfare.slug}")
     assert info.status_code == 200
     assert info.json()["fanfare"]["events_enabled"] is False
 
-    reenable = await test_client.patch(
+    reenable = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/settings",
         json={"events_enabled": True},
     )
     assert reenable.status_code == 200
 
 
-@pytest.mark.asyncio
 async def test_disabled_pure_router_section_returns_403(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Turned-off announcements return 403."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     fanfare.announcements_enabled = False
     async_session.add(fanfare)
     await async_session.commit()
 
-    blocked = await test_client.get(f"/api/fanfare/{fanfare.slug}/announcements")
+    blocked = await api_client.get(f"/api/fanfare/{fanfare.slug}/announcements")
     assert blocked.status_code == 403
 
 
 # --- Logo upload/delete ---
 
 
-@pytest.mark.asyncio
 async def test_upload_logo(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     storage_dir,
     monkeypatch,
 ):
     """The board can upload a logo, and its file is saved to storage."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     # 1x1 red PNG
@@ -428,7 +356,7 @@ async def test_upload_logo(
         b"\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/logo",
         files={"file": ("logo.png", png_bytes, "image/png")},
     )
@@ -443,17 +371,16 @@ async def test_upload_logo(
     assert (storage_dir / filename).exists()
 
 
-@pytest.mark.asyncio
 async def test_upload_logo_replaces_old(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     storage_dir,
     monkeypatch,
 ):
     """A new logo deletes the old one and its link card pictures."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     # Set old logo
@@ -475,7 +402,7 @@ async def test_upload_logo_replaces_old(
         b"\x05\x18\xd8N\x00\x00\x00\x00IEND\xaeB`\x82"
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/logo",
         files={"file": ("new.png", png_bytes, "image/png")},
     )
@@ -485,16 +412,15 @@ async def test_upload_logo_replaces_old(
     assert not any(card.exists() for card in old_cards)  # and its link card pictures
 
 
-@pytest.mark.asyncio
 async def test_upload_logo_invalid_type(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A logo that is not JPEG, PNG or WebP is refused."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/logo",
         files={"file": ("doc.pdf", b"not an image", "application/pdf")},
     )
@@ -503,17 +429,16 @@ async def test_upload_logo_invalid_type(
     assert "JPEG, PNG, or WebP" in response.json()["detail"]
 
 
-@pytest.mark.asyncio
 async def test_upload_logo_too_large(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A logo larger than 2 MB is refused."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     big_content = b"x" * (2 * 1024 * 1024 + 1)
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/logo",
         files={"file": ("big.png", big_content, "image/png")},
     )
@@ -522,16 +447,15 @@ async def test_upload_logo_too_large(
     assert "2 MB" in response.json()["detail"]
 
 
-@pytest.mark.asyncio
 async def test_upload_logo_not_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member outside the board cannot upload a logo."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/logo",
         files={"file": ("logo.png", b"img", "image/png")},
     )
@@ -539,17 +463,16 @@ async def test_upload_logo_not_board(
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_delete_logo(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     storage_dir,
     monkeypatch,
 ):
     """Deleting the logo clears it and deletes its file and link card pictures."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     logo_file = storage_dir / "logo.png"
@@ -562,7 +485,7 @@ async def test_delete_logo(
     async_session.add(fanfare)
     await async_session.commit()
 
-    response = await test_client.delete(f"/api/fanfare/{fanfare.slug}/logo")
+    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/logo")
 
     assert response.status_code == 204
     assert not logo_file.exists()
@@ -572,30 +495,28 @@ async def test_delete_logo(
     assert fanfare.logo is None
 
 
-@pytest.mark.asyncio
 async def test_delete_logo_when_none(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Deleting the logo of a band that has none still succeeds."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.delete(f"/api/fanfare/{fanfare.slug}/logo")
+    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/logo")
 
     assert response.status_code == 204
 
 
-@pytest.mark.asyncio
 async def test_delete_logo_not_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member outside the board cannot delete the logo."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.delete(f"/api/fanfare/{fanfare.slug}/logo")
+    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/logo")
 
     assert response.status_code == 403
 
@@ -603,16 +524,15 @@ async def test_delete_logo_not_board(
 # --- Events CRUD ---
 
 
-@pytest.mark.asyncio
 async def test_create_event(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The board can create an event."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={
             "name": "Summer Concert",
@@ -626,16 +546,15 @@ async def test_create_event(
     assert data["id"] is not None
 
 
-@pytest.mark.asyncio
 async def test_create_event_with_event_type(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An event can be created with a type."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={
             "name": "Typed Event",
@@ -648,16 +567,15 @@ async def test_create_event_with_event_type(
     assert response.json()["event_type"] == "FESTIVAL"
 
 
-@pytest.mark.asyncio
 async def test_create_event_with_private_notes(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An event can be created with private notes, and they are saved."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={
             "name": "Private Event",
@@ -675,16 +593,15 @@ async def test_create_event_with_private_notes(
     assert event.private_notes == "Venue contact: 06 12 34 56 78"
 
 
-@pytest.mark.asyncio
 async def test_create_event_invalid_event_type(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An unknown event type is refused."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={
             "name": "Bad Event",
@@ -696,16 +613,15 @@ async def test_create_event_invalid_event_type(
     assert response.status_code == 422
 
 
-@pytest.mark.asyncio
 async def test_create_event_non_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member outside the board cannot create an event."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={
             "name": "Unauthorized",
@@ -717,13 +633,12 @@ async def test_create_event_non_board(
     assert response.json()["detail"] == "Board members only"
 
 
-@pytest.mark.asyncio
 async def test_list_events_upcoming(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The upcoming filter returns only future events."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     future = EventFactory(
@@ -739,7 +654,7 @@ async def test_list_events_upcoming(
     async_session.add_all([future, past])
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming"
     )
 
@@ -749,13 +664,12 @@ async def test_list_events_upcoming(
     assert data[0]["name"] == "Future Event"
 
 
-@pytest.mark.asyncio
 async def test_list_events_past(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The past filter returns only past events."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     future = EventFactory(
@@ -771,7 +685,7 @@ async def test_list_events_past(
     async_session.add_all([future, past])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events?filter=past")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events?filter=past")
 
     assert response.status_code == 200
     data = response.json()["items"]
@@ -779,13 +693,12 @@ async def test_list_events_past(
     assert data[0]["name"] == "Past Event"
 
 
-@pytest.mark.asyncio
 async def test_list_events_imminent(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Imminent: the events going on and the ones starting within two days."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     now = datetime.now(UTC)
     async_session.add_all(
@@ -810,7 +723,7 @@ async def test_list_events_imminent(
     )
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=imminent"
     )
 
@@ -823,13 +736,12 @@ async def test_list_events_imminent(
     ) == timedelta(days=1)
 
 
-@pytest.mark.asyncio
 async def test_list_events_all(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The all filter returns both past and future events."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     future = EventFactory(
@@ -845,20 +757,19 @@ async def test_list_events_all(
     async_session.add_all([future, past])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events?filter=all")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events?filter=all")
 
     assert response.status_code == 200
     data = response.json()["items"]
     assert len(data) == 2
 
 
-@pytest.mark.asyncio
 async def test_list_events_with_my_status(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The list shows my answer to each event, with no other instrument by default."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -877,7 +788,7 @@ async def test_list_events_with_my_status(
     async_session.add(attendance)
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming"
     )
 
@@ -887,14 +798,13 @@ async def test_list_events_with_my_status(
     assert data[0]["my_alternate_instrument_kind"] is None
 
 
-@pytest.mark.asyncio
 async def test_list_events_shows_the_instrument_of_my_answer_when_not_my_main_one(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A row names the instrument I answered with, unless it is my main one.
     It does so even when I do not come: the client decides what to show."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
     drum = InstrumentFactory(fanfare_id=fanfare.id, kind="BASS_DRUM")
@@ -933,7 +843,7 @@ async def test_list_events_shows_the_instrument_of_my_answer_when_not_my_main_on
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events")
 
     assert response.status_code == 200
     kinds = {
@@ -942,13 +852,12 @@ async def test_list_events_shows_the_instrument_of_my_answer_when_not_my_main_on
     assert kinds == {"On drum": "BASS_DRUM", "On trumpet": None, "Absent": "BASS_DRUM"}
 
 
-@pytest.mark.asyncio
 async def test_list_events_without_status(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An event I have not answered shows no answer in the list."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -959,7 +868,7 @@ async def test_list_events_without_status(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming"
     )
 
@@ -968,13 +877,12 @@ async def test_list_events_without_status(
     assert data[0]["my_status"] is None
 
 
-@pytest.mark.asyncio
 async def test_list_events_pagination(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Pagination returns pages with next_cursor."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     events = [
@@ -989,7 +897,7 @@ async def test_list_events_pagination(
     await async_session.commit()
 
     # First page
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming&limit=20"
     )
     assert response.status_code == 200
@@ -998,7 +906,7 @@ async def test_list_events_pagination(
     assert body["next_cursor"] is not None
 
     # Second page
-    response2 = await test_client.get(
+    response2 = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming&limit=20&cursor={body['next_cursor']}"
     )
     assert response2.status_code == 200
@@ -1012,13 +920,12 @@ async def test_list_events_pagination(
     assert page1_ids.isdisjoint(page2_ids)
 
 
-@pytest.mark.asyncio
 async def test_list_events_pagination_custom_limit(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Custom limit works."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     events = [
@@ -1032,7 +939,7 @@ async def test_list_events_pagination_custom_limit(
     async_session.add_all(events)
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming&limit=5"
     )
     assert response.status_code == 200
@@ -1041,28 +948,26 @@ async def test_list_events_pagination_custom_limit(
     assert body["next_cursor"] is not None
 
 
-@pytest.mark.asyncio
 async def test_list_events_invalid_cursor(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Invalid cursor returns 400."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?cursor=invalid"
     )
     assert response.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_list_events_pagination_past(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Pagination works for past events (descending order)."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     events = [
@@ -1077,7 +982,7 @@ async def test_list_events_pagination_past(
     await async_session.commit()
 
     # First page
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=past&limit=3"
     )
     assert response.status_code == 200
@@ -1086,7 +991,7 @@ async def test_list_events_pagination_past(
     assert body["next_cursor"] is not None
 
     # Second page
-    response2 = await test_client.get(
+    response2 = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=past&limit=3&cursor={body['next_cursor']}"
     )
     assert response2.status_code == 200
@@ -1095,13 +1000,12 @@ async def test_list_events_pagination_past(
     assert body2["next_cursor"] is None
 
 
-@pytest.mark.asyncio
 async def test_get_event_detail(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event details include the event fields and each answer with its musician."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -1122,7 +1026,7 @@ async def test_get_event_detail(
     async_session.add(attendance)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     assert response.status_code == 200
     data = response.json()
@@ -1134,13 +1038,12 @@ async def test_get_event_detail(
     assert data["attendances"][0]["musician_name"] == user.name
 
 
-@pytest.mark.asyncio
 async def test_get_event_private_notes_hidden_from_member(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member outside the board sees no private notes and cannot edit the event."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -1151,7 +1054,7 @@ async def test_get_event_private_notes_hidden_from_member(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     assert response.status_code == 200
     data = response.json()
@@ -1159,13 +1062,12 @@ async def test_get_event_private_notes_hidden_from_member(
     assert data["can_edit"] is False
 
 
-@pytest.mark.asyncio
 async def test_get_event_private_notes_visible_to_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The board sees the private notes and can edit the event."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     event = EventFactory(
@@ -1176,7 +1078,7 @@ async def test_get_event_private_notes_visible_to_board(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     assert response.status_code == 200
     data = response.json()
@@ -1184,13 +1086,12 @@ async def test_get_event_private_notes_visible_to_board(
     assert data["can_edit"] is True
 
 
-@pytest.mark.asyncio
 async def test_get_event_private_notes_visible_to_organizer(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Organizing an event grants the note even off the board."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -1204,7 +1105,7 @@ async def test_get_event_private_notes_visible_to_organizer(
     async_session.add(EventOrganizerFactory(event_id=event.id, musician_id=musician.id))
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     assert response.status_code == 200
     data = response.json()
@@ -1225,19 +1126,18 @@ async def _event_with_a_vegan_bandmate(session, fanfare):
     return event
 
 
-@pytest.mark.asyncio
 async def test_event_diets_are_read_by_an_organizer_off_the_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The organizer is the one who calls the caterer, board seat or not."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     event = await _event_with_a_vegan_bandmate(async_session, fanfare)
     async_session.add(EventOrganizerFactory(event_id=event.id, musician_id=musician.id))
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     assert response.status_code == 200
     row = next(
@@ -1248,17 +1148,16 @@ async def test_event_diets_are_read_by_an_organizer_off_the_board(
     assert row["diet"] == "VEGAN"
 
 
-@pytest.mark.asyncio
 async def test_event_diets_are_read_by_the_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The board runs every event of its band, so it reads every meal."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event = await _event_with_a_vegan_bandmate(async_session, fanfare)
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     assert response.status_code == 200
     row = next(
@@ -1269,17 +1168,16 @@ async def test_event_diets_are_read_by_the_board(
     assert row["diet"] == "VEGAN"
 
 
-@pytest.mark.asyncio
 async def test_event_diets_are_hidden_from_a_plain_member(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Everybody reads this page. What the others eat is not part of it."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     event = await _event_with_a_vegan_bandmate(async_session, fanfare)
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     assert response.status_code == 200
     data = response.json()
@@ -1287,13 +1185,12 @@ async def test_event_diets_are_hidden_from_a_plain_member(
     assert all(a["diet"] is None for a in data["attendances"])
 
 
-@pytest.mark.asyncio
 async def test_organizer_of_another_event_sees_nothing(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An organizer's reach stops at the events they organize."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     mine = EventFactory(
@@ -1310,12 +1207,12 @@ async def test_organizer_of_another_event_sees_nothing(
     async_session.add(EventOrganizerFactory(event_id=mine.id, musician_id=musician.id))
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{other.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{other.id}")
 
     assert response.status_code == 200
     assert response.json()["event"]["private_notes"] is None
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{other.id}",
         json={"name": "Nope"},
     )
@@ -1323,29 +1220,27 @@ async def test_organizer_of_another_event_sees_nothing(
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_get_event_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An unknown event returns 404."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     from uuid import uuid4
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{uuid4()}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{uuid4()}")
 
     assert response.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_update_event(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The board can change an event's name and location."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     event = EventFactory(
@@ -1356,7 +1251,7 @@ async def test_update_event(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"name": "Updated Name", "location": "New Place"},
     )
@@ -1367,13 +1262,12 @@ async def test_update_event(
     assert data["location"] == "New Place"
 
 
-@pytest.mark.asyncio
 async def test_update_event_non_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member outside the board cannot edit an event."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -1384,7 +1278,7 @@ async def test_update_event_non_board(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"name": "Nope"},
     )
@@ -1392,13 +1286,12 @@ async def test_update_event_non_board(
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_update_event_by_organizer(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An organizer outside the board can edit the event, private notes included."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -1412,7 +1305,7 @@ async def test_update_event_by_organizer(
     async_session.add(EventOrganizerFactory(event_id=event.id, musician_id=musician.id))
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"name": "Updated Name", "private_notes": "Load in at 18:00"},
     )
@@ -1424,16 +1317,15 @@ async def test_update_event_by_organizer(
     assert event.private_notes == "Load in at 18:00"
 
 
-@pytest.mark.asyncio
 async def test_update_event_by_an_organizer_set_aside_as_a_guest(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Demoting somebody to guest is the only way this app has of setting them
     aside, and the EventOrganizer row outlives the membership. Being on the
     line-up is therefore checked when the permission is read, not trusted from
     the row."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -1450,7 +1342,7 @@ async def test_update_event_by_an_organizer_set_aside_as_a_guest(
     async_session.add(musician)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"name": "Updated Name"},
     )
@@ -1460,14 +1352,13 @@ async def test_update_event_by_an_organizer_set_aside_as_a_guest(
     assert event.name != "Updated Name"
 
 
-@pytest.mark.asyncio
 async def test_update_event_organizer_cannot_change_organizers(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Naming organizers stays with the board: otherwise the permission would
     spread on its own."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -1480,7 +1371,7 @@ async def test_update_event_organizer_cannot_change_organizers(
     async_session.add(EventOrganizerFactory(event_id=event.id, musician_id=musician.id))
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"organizer_ids": []},
     )
@@ -1488,13 +1379,12 @@ async def test_update_event_organizer_cannot_change_organizers(
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_update_event_private_notes(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Sending null private notes clears them."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     event = EventFactory(
@@ -1505,7 +1395,7 @@ async def test_update_event_private_notes(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"private_notes": None},
     )
@@ -1515,18 +1405,17 @@ async def test_update_event_private_notes(
     assert event.private_notes is None
 
 
-@pytest.mark.asyncio
 async def test_update_event_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Editing an unknown event returns 404."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     from uuid import uuid4
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{uuid4()}",
         json={"name": "Nope"},
     )
@@ -1534,13 +1423,12 @@ async def test_update_event_not_found(
     assert response.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_event(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The board can delete an event."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     event = EventFactory(
@@ -1551,9 +1439,7 @@ async def test_delete_event(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.delete(
-        f"/api/fanfare/{fanfare.slug}/events/{event.id}"
-    )
+    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     assert response.status_code == 204
 
@@ -1561,9 +1447,8 @@ async def test_delete_event(
     assert result.scalar_one_or_none() is None
 
 
-@pytest.mark.asyncio
 async def test_delete_event_keeps_its_expenses(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     private_storage_dir,
@@ -1571,8 +1456,8 @@ async def test_delete_event_keeps_its_expenses(
     """The claims of a deleted event stay, with their receipts, so the money
     paid back stays in the accounts. They lose the event and keep its day, in
     the default time zone: 22:30 UTC is already the next day in Paris."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(
         fanfare_id=fanfare.id, start_date=datetime(2099, 6, 1, 22, 30, tzinfo=UTC)
@@ -1589,9 +1474,7 @@ async def test_delete_event_keeps_its_expenses(
     await async_session.commit()
     (private_storage_dir / "receipt.pdf").write_bytes(b"%PDF-1.4")
 
-    response = await test_client.delete(
-        f"/api/fanfare/{fanfare.slug}/events/{event.id}"
-    )
+    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     assert response.status_code == 204
     await async_session.refresh(expense)
@@ -1600,13 +1483,12 @@ async def test_delete_event_keeps_its_expenses(
     assert (private_storage_dir / "receipt.pdf").exists()
 
 
-@pytest.mark.asyncio
 async def test_delete_event_cascades_attendances(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Deleting an event also deletes its answers."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     event = EventFactory(
@@ -1625,9 +1507,7 @@ async def test_delete_event_cascades_attendances(
     async_session.add(attendance)
     await async_session.commit()
 
-    response = await test_client.delete(
-        f"/api/fanfare/{fanfare.slug}/events/{event.id}"
-    )
+    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 204
 
     result = await async_session.execute(
@@ -1636,13 +1516,12 @@ async def test_delete_event_cascades_attendances(
     assert result.scalar_one_or_none() is None
 
 
-@pytest.mark.asyncio
 async def test_delete_event_non_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member outside the board cannot delete an event."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -1653,25 +1532,22 @@ async def test_delete_event_non_board(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.delete(
-        f"/api/fanfare/{fanfare.slug}/events/{event.id}"
-    )
+    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_delete_event_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Deleting an unknown event returns 404."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     from uuid import uuid4
 
-    response = await test_client.delete(f"/api/fanfare/{fanfare.slug}/events/{uuid4()}")
+    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{uuid4()}")
 
     assert response.status_code == 404
 
@@ -1679,13 +1555,12 @@ async def test_delete_event_not_found(
 # --- ICS Export ---
 
 
-@pytest.mark.asyncio
 async def test_export_event_ics(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An event exports as an inline iCalendar file with its name and location."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -1698,7 +1573,7 @@ async def test_export_event_ics(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/export.ics"
     )
 
@@ -1711,14 +1586,13 @@ async def test_export_event_ics(
     assert "City Hall" in body
 
 
-@pytest.mark.asyncio
 async def test_export_event_ics_speaks_the_reader_language(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An exported event with no name is called by its type, in the reader's
     language."""
-    fanfare, user, _musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, _musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     user.locale = "fr"
     event = EventFactory(
@@ -1730,25 +1604,24 @@ async def test_export_event_ics_speaks_the_reader_language(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/export.ics"
     )
 
     assert "SUMMARY:Répétition" in response.text
 
 
-@pytest.mark.asyncio
 async def test_export_event_ics_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Exporting an unknown event returns 404."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     from uuid import uuid4
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events/{uuid4()}/export.ics"
     )
 
@@ -1758,13 +1631,12 @@ async def test_export_event_ics_not_found(
 # --- Attendance ---
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_create(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member can answer an event."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -1775,7 +1647,7 @@ async def test_set_attendance_create(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "PRESENT"},
     )
@@ -1786,14 +1658,13 @@ async def test_set_attendance_create(
     assert data["musician_id"] == str(musician.id)
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_not_answered_deletes(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member who takes back their answer has no answer left, as when the
     board clears it: the event counts as unanswered again."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     event = EventFactory(
         fanfare_id=fanfare.id,
@@ -1808,7 +1679,7 @@ async def test_set_attendance_not_answered_deletes(
     async_session.add(attendance)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "NOT_ANSWERED"},
     )
@@ -1824,17 +1695,16 @@ async def test_set_attendance_not_answered_deletes(
         )
     )
     assert result.scalar_one_or_none() is None
-    badges = await test_client.get("/api/auth/badge-counts")
+    badges = await api_client.get("/api/auth/badge-counts")
     assert badges.json()[fanfare.slug]["unanswered_events"] == 1
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_not_answered_without_answer(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Taking back an answer never given stores nothing."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     event = EventFactory(
         fanfare_id=fanfare.id,
@@ -1844,7 +1714,7 @@ async def test_set_attendance_not_answered_without_answer(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "NOT_ANSWERED"},
     )
@@ -1856,13 +1726,12 @@ async def test_set_attendance_not_answered_without_answer(
     assert result.scalar_one_or_none() is None
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_update(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member can change their answer, and the same record is updated."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -1881,7 +1750,7 @@ async def test_set_attendance_update(
     async_session.add(attendance)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "ABSENT"},
     )
@@ -1892,13 +1761,12 @@ async def test_set_attendance_update(
     assert data["id"] == str(attendance.id)
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_with_alternate_instrument(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member can answer with another instrument than their main one."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA")
@@ -1913,7 +1781,7 @@ async def test_set_attendance_with_alternate_instrument(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "PRESENT", "alternate_instrument_id": str(instrument.id)},
     )
@@ -1922,13 +1790,12 @@ async def test_set_attendance_with_alternate_instrument(
     assert response.json()["alternate_instrument_id"] == str(instrument.id)
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_invalid_instrument(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Answering with an instrument the band does not have is refused."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -1941,7 +1808,7 @@ async def test_set_attendance_invalid_instrument(
 
     from uuid import uuid4
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "PRESENT", "alternate_instrument_id": str(uuid4())},
     )
@@ -1950,18 +1817,17 @@ async def test_set_attendance_invalid_instrument(
     assert response.json()["detail"] == "Invalid instrument"
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_event_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Answering an unknown event returns 404."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     from uuid import uuid4
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{uuid4()}/attendance",
         json={"status": "PRESENT"},
     )
@@ -1972,13 +1838,12 @@ async def test_set_attendance_event_not_found(
 # --- Board Attendance ---
 
 
-@pytest.mark.asyncio
 async def test_board_set_attendance_create(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board member can create attendance for another musician."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     target_user = UserFactory()
@@ -2000,7 +1865,7 @@ async def test_board_set_attendance_create(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target_musician.id}",
         json={"status": "PRESENT"},
     )
@@ -2011,15 +1876,14 @@ async def test_board_set_attendance_create(
     assert data["musician_id"] == str(target_musician.id)
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(("days", "expected"), [(7, 404), (-7, 200)])
 async def test_board_answers_for_a_member_who_left_only_in_the_past(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, days, expected
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, days, expected
 ):
     """Leaving takes a member's answers to the events to come, and the board
     cannot put one back; the past, which says who was there, stays open."""
-    fanfare, _user, _board = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _user, _board = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     target_user = UserFactory()
     async_session.add(target_user)
@@ -2035,7 +1899,7 @@ async def test_board_answers_for_a_member_who_left_only_in_the_past(
     async_session.add_all([gone, event])
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{gone.id}",
         json={"status": "PRESENT"},
     )
@@ -2043,13 +1907,12 @@ async def test_board_answers_for_a_member_who_left_only_in_the_past(
     assert response.status_code == expected
 
 
-@pytest.mark.asyncio
 async def test_board_set_attendance_update(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board member can update existing attendance for another musician."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     target_user = UserFactory()
@@ -2079,7 +1942,7 @@ async def test_board_set_attendance_update(
     async_session.add(attendance)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target_musician.id}",
         json={"status": "ABSENT"},
     )
@@ -2090,13 +1953,12 @@ async def test_board_set_attendance_update(
     assert data["id"] == str(attendance.id)
 
 
-@pytest.mark.asyncio
 async def test_board_set_attendance_with_alternate_instrument(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board member can set alternate instrument for another musician."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA")
@@ -2122,7 +1984,7 @@ async def test_board_set_attendance_with_alternate_instrument(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target_musician.id}",
         json={"status": "PRESENT", "alternate_instrument_id": str(instrument.id)},
     )
@@ -2131,13 +1993,12 @@ async def test_board_set_attendance_with_alternate_instrument(
     assert response.json()["alternate_instrument_id"] == str(instrument.id)
 
 
-@pytest.mark.asyncio
 async def test_board_set_attendance_invalid_instrument(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Invalid alternate instrument returns 400."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     target_user = UserFactory()
@@ -2161,7 +2022,7 @@ async def test_board_set_attendance_invalid_instrument(
 
     from uuid import uuid4
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target_musician.id}",
         json={"status": "PRESENT", "alternate_instrument_id": str(uuid4())},
     )
@@ -2170,13 +2031,12 @@ async def test_board_set_attendance_invalid_instrument(
     assert response.json()["detail"] == "Invalid instrument"
 
 
-@pytest.mark.asyncio
 async def test_board_set_attendance_not_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Non-board member cannot set attendance for another musician."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     target_user = UserFactory()
@@ -2198,7 +2058,7 @@ async def test_board_set_attendance_not_board(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target_musician.id}",
         json={"status": "PRESENT"},
     )
@@ -2206,13 +2066,12 @@ async def test_board_set_attendance_not_board(
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_board_set_attendance_event_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board member gets 404 for non-existent event."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     target_user = UserFactory()
@@ -2228,7 +2087,7 @@ async def test_board_set_attendance_event_not_found(
 
     from uuid import uuid4
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{uuid4()}/attendance/{target_musician.id}",
         json={"status": "PRESENT"},
     )
@@ -2237,13 +2096,12 @@ async def test_board_set_attendance_event_not_found(
     assert response.json()["detail"] == "Event not found"
 
 
-@pytest.mark.asyncio
 async def test_board_set_attendance_musician_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board member gets 404 for non-existent musician."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     event = EventFactory(
@@ -2256,7 +2114,7 @@ async def test_board_set_attendance_musician_not_found(
 
     from uuid import uuid4
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{uuid4()}",
         json={"status": "PRESENT"},
     )
@@ -2265,13 +2123,12 @@ async def test_board_set_attendance_musician_not_found(
     assert response.json()["detail"] == "Musician not found"
 
 
-@pytest.mark.asyncio
 async def test_board_set_attendance_musician_other_fanfare(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board member gets 404 for musician from another fanfare."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     other_fanfare = FanfareFactory()
@@ -2294,7 +2151,7 @@ async def test_board_set_attendance_musician_other_fanfare(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{other_musician.id}",
         json={"status": "PRESENT"},
     )
@@ -2303,13 +2160,12 @@ async def test_board_set_attendance_musician_other_fanfare(
     assert response.json()["detail"] == "Musician not found"
 
 
-@pytest.mark.asyncio
 async def test_board_set_attendance_not_answered_deletes(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Setting NOT_ANSWERED deletes the existing attendance record."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     target_user = UserFactory()
@@ -2339,7 +2195,7 @@ async def test_board_set_attendance_not_answered_deletes(
     async_session.add(attendance)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target_musician.id}",
         json={"status": "NOT_ANSWERED"},
     )
@@ -2354,13 +2210,12 @@ async def test_board_set_attendance_not_answered_deletes(
     assert result.scalar_one_or_none() is None
 
 
-@pytest.mark.asyncio
 async def test_board_set_attendance_not_answered_no_record(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Setting NOT_ANSWERED when no record exists is a no-op."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     target_user = UserFactory()
@@ -2382,7 +2237,7 @@ async def test_board_set_attendance_not_answered_no_record(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target_musician.id}",
         json={"status": "NOT_ANSWERED"},
     )
@@ -2394,13 +2249,12 @@ async def test_board_set_attendance_not_answered_no_record(
 # --- Event detail includes non-respondents ---
 
 
-@pytest.mark.asyncio
 async def test_event_detail_includes_non_respondents(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event detail includes all active musicians, even those who haven't responded."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     other_user = UserFactory(name="Other Person")
@@ -2432,7 +2286,7 @@ async def test_event_detail_includes_non_respondents(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
 
@@ -2442,13 +2296,12 @@ async def test_event_detail_includes_non_respondents(
     assert statuses[str(other_musician.id)] == "NOT_ANSWERED"
 
 
-@pytest.mark.asyncio
 async def test_event_detail_excludes_pending_musicians(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event detail excludes pending musicians from attendances list."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     pending_user = UserFactory()
@@ -2470,7 +2323,7 @@ async def test_event_detail_excludes_pending_musicians(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
 
@@ -2482,9 +2335,8 @@ async def test_event_detail_excludes_pending_musicians(
 # --- Avatar in event detail ---
 
 
-@pytest.mark.asyncio
 async def test_event_detail_includes_avatar(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event detail attendances include avatar URL."""
     user = UserFactory(avatar="avatar-user1.png")
@@ -2501,7 +2353,7 @@ async def test_event_detail_includes_avatar(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
     event = EventFactory(
         fanfare_id=fanfare.id,
@@ -2511,7 +2363,7 @@ async def test_event_detail_includes_avatar(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
 
@@ -2519,13 +2371,12 @@ async def test_event_detail_includes_avatar(
     assert data["attendances"][0]["avatar"] == "/uploads/avatar-user1.png"
 
 
-@pytest.mark.asyncio
 async def test_event_detail_avatar_null_when_missing(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event detail attendances have null avatar when user has no avatar."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -2536,7 +2387,7 @@ async def test_event_detail_avatar_null_when_missing(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
 
@@ -2547,9 +2398,8 @@ async def test_event_detail_avatar_null_when_missing(
 # --- Auth edge cases ---
 
 
-@pytest.mark.asyncio
 async def test_not_a_member(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Authenticated user who is not a member of the fanfare gets 403."""
     fanfare = FanfareFactory()
@@ -2558,9 +2408,9 @@ async def test_not_a_member(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events")
     assert response.status_code == 403
 
 
@@ -2586,13 +2436,12 @@ async def _add_musician_with_instrument(
     return musician
 
 
-@pytest.mark.asyncio
 async def test_playability_playable(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """All pupitres meet minimum_required → playable."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -2639,7 +2488,7 @@ async def test_playability_playable(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
     assert data["playability"]["status"] == "playable"
@@ -2648,13 +2497,12 @@ async def test_playability_playable(
         assert p["status"] == "playable"
 
 
-@pytest.mark.asyncio
 async def test_playability_uncertain(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Present < minimum but present + maybe >= minimum → uncertain."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     tuba = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA")
@@ -2690,7 +2538,7 @@ async def test_playability_uncertain(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
     assert data["playability"]["status"] == "uncertain"
@@ -2700,13 +2548,12 @@ async def test_playability_uncertain(
     assert p["status"] == "uncertain"
 
 
-@pytest.mark.asyncio
 async def test_playability_not_playable(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Present + maybe < minimum → not_playable."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -2736,20 +2583,19 @@ async def test_playability_not_playable(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
     assert data["playability"]["status"] == "not_playable"
     assert data["playability"]["pupitres"][0]["status"] == "not_playable"
 
 
-@pytest.mark.asyncio
 async def test_playability_no_pupitres(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """No pupitres configured → playability is null."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -2760,52 +2606,49 @@ async def test_playability_no_pupitres(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
     assert data["playability"] is None
 
 
-@pytest.mark.asyncio
 async def test_invalid_session(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Cookie with session_id not in Redis returns 401 Invalid session."""
-    test_client.cookies.set(SESSION_COOKIE, "nonexistent-session-id")
+    api_client.cookies.set(SESSION_COOKIE, "nonexistent-session-id")
 
-    response = await test_client.get("/api/fanfare/anything/events")
+    response = await api_client.get("/api/fanfare/anything/events")
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Invalid session"
 
 
-@pytest.mark.asyncio
 async def test_user_not_found_in_db(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Session points to a user_id that no longer exists in DB."""
     from uuid import uuid4
 
     ghost_user_id = uuid4()
     session_id = await create_session(fake_redis, ghost_user_id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get("/api/fanfare/anything/events")
+    response = await api_client.get("/api/fanfare/anything/events")
 
     assert response.status_code == 401
     assert response.json()["detail"] == "User not found"
 
 
-@pytest.mark.asyncio
 async def test_list_events_empty(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Listing events on a fanfare with no events returns an empty list."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming"
     )
 
@@ -2813,13 +2656,12 @@ async def test_list_events_empty(
     assert response.json()["items"] == []
 
 
-@pytest.mark.asyncio
 async def test_playability_musician_without_instrument(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Musician with no primary_instrument and no alternate is ignored in playability."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -2862,19 +2704,18 @@ async def test_playability_musician_without_instrument(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
     assert data["playability"]["pupitres"][0]["present_count"] == 0
 
 
-@pytest.mark.asyncio
 async def test_playability_absent_not_counted(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """ABSENT attendance for a matching instrument is not counted."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -2906,7 +2747,7 @@ async def test_playability_absent_not_counted(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
     p = data["playability"]["pupitres"][0]
@@ -2915,13 +2756,12 @@ async def test_playability_absent_not_counted(
     assert p["status"] == "not_playable"
 
 
-@pytest.mark.asyncio
 async def test_playability_alternate_instrument(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Alternate instrument overrides primary for playability calculation."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -2956,7 +2796,7 @@ async def test_playability_alternate_instrument(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
     assert data["playability"]["status"] == "playable"
@@ -2968,16 +2808,15 @@ async def test_playability_alternate_instrument(
 # --- Fanfare deletion ---
 
 
-@pytest.mark.asyncio
 async def test_request_deletion(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board member can request fanfare deletion."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/request-deletion")
+    response = await api_client.post(f"/api/fanfare/{fanfare.slug}/request-deletion")
 
     assert response.status_code == 200
     data = response.json()
@@ -2991,14 +2830,13 @@ async def test_request_deletion(
     assert datetime.fromisoformat(data["deletion_scheduled_for"]) == due
 
 
-@pytest.mark.asyncio
 async def test_request_deletion_cancels_the_subscription(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A band on its way out pays no more. Nothing was paid yet, so the
     subscription ends now."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     subscription = Subscription(
         fanfare_id=fanfare.id,
@@ -3011,74 +2849,70 @@ async def test_request_deletion_cancels_the_subscription(
     async_session.add(subscription)
     await async_session.commit()
 
-    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/request-deletion")
+    response = await api_client.post(f"/api/fanfare/{fanfare.slug}/request-deletion")
 
     assert response.status_code == 200
     await async_session.refresh(subscription)
     assert subscription.status is SubscriptionStatus.ENDED
 
 
-@pytest.mark.asyncio
 async def test_request_deletion_non_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Non-board member cannot request deletion."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/request-deletion")
+    response = await api_client.post(f"/api/fanfare/{fanfare.slug}/request-deletion")
 
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_request_deletion_already_requested(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Cannot request deletion twice."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     fanfare.deletion_requested_at = datetime.now(UTC)
     async_session.add(fanfare)
     await async_session.commit()
 
-    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/request-deletion")
+    response = await api_client.post(f"/api/fanfare/{fanfare.slug}/request-deletion")
 
     assert response.status_code == 409
 
 
-@pytest.mark.asyncio
 async def test_cancel_deletion(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board member can cancel a pending deletion."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     fanfare.deletion_requested_at = datetime.now(UTC)
     async_session.add(fanfare)
     await async_session.commit()
 
-    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/cancel-deletion")
+    response = await api_client.post(f"/api/fanfare/{fanfare.slug}/cancel-deletion")
 
     assert response.status_code == 200
     await async_session.refresh(fanfare)
     assert fanfare.deletion_requested_at is None
 
 
-@pytest.mark.asyncio
 async def test_cancel_deletion_resumes_the_subscription(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     monkeypatch: pytest.MonkeyPatch,
 ):
     """The payments the deletion request stopped go on again."""
     monkeypatch.setattr(settings, "billing_launch_date", date(2020, 1, 1))
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     now = datetime.now(UTC)
     fanfare.created_at = now - timedelta(days=365)
@@ -3106,7 +2940,7 @@ async def test_cancel_deletion_resumes_the_subscription(
     async_session.add(cover)
     await async_session.commit()
 
-    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/cancel-deletion")
+    response = await api_client.post(f"/api/fanfare/{fanfare.slug}/cancel-deletion")
 
     assert response.status_code == 200
     await async_session.refresh(subscription)
@@ -3115,99 +2949,93 @@ async def test_cancel_deletion_resumes_the_subscription(
     assert cover.ends_at is None
 
 
-@pytest.mark.asyncio
 async def test_cancel_deletion_non_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Non-board member cannot cancel deletion."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     fanfare.deletion_requested_at = datetime.now(UTC)
     async_session.add(fanfare)
     await async_session.commit()
 
-    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/cancel-deletion")
+    response = await api_client.post(f"/api/fanfare/{fanfare.slug}/cancel-deletion")
 
     # Non-board is blocked by the dependency (fanfare scheduled for deletion)
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_cancel_deletion_none_pending(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Cannot cancel deletion when none is pending."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/cancel-deletion")
+    response = await api_client.post(f"/api/fanfare/{fanfare.slug}/cancel-deletion")
 
     assert response.status_code == 409
 
 
-@pytest.mark.asyncio
 async def test_cancel_deletion_non_board_no_deletion(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Non-board member gets 403 even when no deletion is pending."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.post(f"/api/fanfare/{fanfare.slug}/cancel-deletion")
+    response = await api_client.post(f"/api/fanfare/{fanfare.slug}/cancel-deletion")
 
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_deleted_fanfare_blocks_non_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Non-board members cannot access a fanfare scheduled for deletion."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     fanfare.deletion_requested_at = datetime.now(UTC)
     async_session.add(fanfare)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}")
 
     assert response.status_code == 403
     assert "scheduled for deletion" in response.json()["detail"]
 
 
-@pytest.mark.asyncio
 async def test_deleted_fanfare_allows_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board members can still access a fanfare scheduled for deletion."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     fanfare.deletion_requested_at = datetime.now(UTC)
     async_session.add(fanfare)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}")
 
     assert response.status_code == 200
     data = response.json()
     assert data["fanfare"]["deletion_scheduled_for"] is not None
 
 
-@pytest.mark.asyncio
 async def test_fanfare_info_deletion_scheduled_for_is_null_by_default(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A band nobody is deleting has no date to show."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}")
 
     assert response.status_code == 200
     assert response.json()["fanfare"]["deletion_scheduled_for"] is None
@@ -3216,13 +3044,12 @@ async def test_fanfare_info_deletion_scheduled_for_is_null_by_default(
 # --- Left musician in event detail ---
 
 
-@pytest.mark.asyncio
 async def test_event_detail_left_musician_with_attendance(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Left musician with attendance record appears with has_left=True, avatar=None."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     left_user = UserFactory(name="Left Person", avatar="left-avatar.png")
@@ -3254,7 +3081,7 @@ async def test_event_detail_left_musician_with_attendance(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
 
@@ -3265,14 +3092,13 @@ async def test_event_detail_left_musician_with_attendance(
     assert left_att[0]["status"] == "PRESENT"
 
 
-@pytest.mark.asyncio
 async def test_event_detail_hides_the_contact_of_a_departed_attendee(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Sharing was consent to being reachable while in the band. The board is
     the viewer that bypasses the sharing flags, so it is the one to check."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     left_user = UserFactory(
@@ -3307,7 +3133,7 @@ async def test_event_detail_hides_the_contact_of_a_departed_attendee(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
 
     left_att = [a for a in response.json()["attendances"] if a["has_left"]]
@@ -3318,14 +3144,13 @@ async def test_event_detail_hides_the_contact_of_a_departed_attendee(
     assert left_att[0]["phone"] is None
 
 
-@pytest.mark.asyncio
 async def test_event_detail_hides_the_contact_of_a_departed_organizer(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Naming an organizer requires an active membership, but the row survives
     the departure — the organizer list used to hand out their details forever."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     left_user = UserFactory(
@@ -3357,7 +3182,7 @@ async def test_event_detail_hides_the_contact_of_a_departed_organizer(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
 
     organizer = response.json()["organizers"][0]
@@ -3368,13 +3193,12 @@ async def test_event_detail_hides_the_contact_of_a_departed_organizer(
     assert organizer["avatar"] is None
 
 
-@pytest.mark.asyncio
 async def test_event_detail_left_musician_without_attendance(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Left musician without attendance record does NOT appear."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     left_user = UserFactory(name="Left No Attendance")
@@ -3397,7 +3221,7 @@ async def test_event_detail_left_musician_without_attendance(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
 
@@ -3408,16 +3232,15 @@ async def test_event_detail_left_musician_without_attendance(
 # --- Confirmation status ---
 
 
-@pytest.mark.asyncio
 async def test_create_event_default_confirmation_status(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Created events default to PENDING confirmation status."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={"name": "New Event", "start_date": "2025-07-15T20:00:00"},
     )
@@ -3426,13 +3249,12 @@ async def test_create_event_default_confirmation_status(
     assert response.json()["confirmation_status"] == "PENDING"
 
 
-@pytest.mark.asyncio
 async def test_update_event_confirmation_status(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board can update confirmation status via PATCH."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     event = EventFactory(
@@ -3443,7 +3265,7 @@ async def test_update_event_confirmation_status(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"confirmation_status": "CONFIRMED"},
     )
@@ -3452,7 +3274,7 @@ async def test_update_event_confirmation_status(
     assert response.json()["confirmation_status"] == "CONFIRMED"
 
     # Transition to CANCELLED
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"confirmation_status": "CANCELLED"},
     )
@@ -3461,7 +3283,7 @@ async def test_update_event_confirmation_status(
     assert response.json()["confirmation_status"] == "CANCELLED"
 
     # Back to PENDING
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"confirmation_status": "PENDING"},
     )
@@ -3470,13 +3292,12 @@ async def test_update_event_confirmation_status(
     assert response.json()["confirmation_status"] == "PENDING"
 
 
-@pytest.mark.asyncio
 async def test_update_confirmation_status_non_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Non-board members cannot update confirmation status."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -3487,7 +3308,7 @@ async def test_update_confirmation_status_non_board(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"confirmation_status": "CONFIRMED"},
     )
@@ -3495,13 +3316,12 @@ async def test_update_confirmation_status_non_board(
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_list_events_status_filter_default_excludes_cancelled(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Default status filter returns PENDING and CONFIRMED, excludes CANCELLED."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     pending = EventFactory(
@@ -3525,7 +3345,7 @@ async def test_list_events_status_filter_default_excludes_cancelled(
     async_session.add_all([pending, confirmed, cancelled])
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming"
     )
 
@@ -3536,13 +3356,12 @@ async def test_list_events_status_filter_default_excludes_cancelled(
     assert "Cancelled Event" not in names
 
 
-@pytest.mark.asyncio
 async def test_list_events_status_filter_pending_only(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Status filter can select only PENDING events."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     pending = EventFactory(
@@ -3560,7 +3379,7 @@ async def test_list_events_status_filter_pending_only(
     async_session.add_all([pending, confirmed])
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming&status=PENDING"
     )
 
@@ -3569,13 +3388,12 @@ async def test_list_events_status_filter_pending_only(
     assert names == {"Pending"}
 
 
-@pytest.mark.asyncio
 async def test_list_events_status_filter_confirmed_only(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Status filter can select only CONFIRMED events."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     pending = EventFactory(
@@ -3593,7 +3411,7 @@ async def test_list_events_status_filter_confirmed_only(
     async_session.add_all([pending, confirmed])
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming&status=CONFIRMED"
     )
 
@@ -3602,13 +3420,12 @@ async def test_list_events_status_filter_confirmed_only(
     assert names == {"Confirmed"}
 
 
-@pytest.mark.asyncio
 async def test_list_events_status_filter_all_statuses(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Status filter with all three values returns everything."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     pending = EventFactory(
@@ -3632,7 +3449,7 @@ async def test_list_events_status_filter_all_statuses(
     async_session.add_all([pending, confirmed, cancelled])
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming&status=PENDING,CONFIRMED,CANCELLED"
     )
 
@@ -3641,13 +3458,12 @@ async def test_list_events_status_filter_all_statuses(
     assert names == {"Pending", "Confirmed", "Cancelled"}
 
 
-@pytest.mark.asyncio
 async def test_list_events_event_type_filter_single(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event type filter returns only events of that type."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     festival = EventFactory(
@@ -3665,7 +3481,7 @@ async def test_list_events_event_type_filter_single(
     async_session.add_all([festival, rehearsal])
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming&event_type=FESTIVAL"
     )
 
@@ -3674,13 +3490,12 @@ async def test_list_events_event_type_filter_single(
     assert names == {"Festival Event"}
 
 
-@pytest.mark.asyncio
 async def test_list_events_event_type_filter_multiple(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event type filter with multiple values returns events of all those types."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     festival = EventFactory(
@@ -3704,7 +3519,7 @@ async def test_list_events_event_type_filter_multiple(
     async_session.add_all([festival, rehearsal, volunteer])
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming&event_type=FESTIVAL,REHEARSAL"
     )
 
@@ -3713,13 +3528,12 @@ async def test_list_events_event_type_filter_multiple(
     assert names == {"Festival Event", "Rehearsal Event"}
 
 
-@pytest.mark.asyncio
 async def test_list_events_event_type_filter_excludes_untyped(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """When event_type is set, events without a type are excluded."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     typed = EventFactory(
@@ -3736,7 +3550,7 @@ async def test_list_events_event_type_filter_excludes_untyped(
     async_session.add_all([typed, untyped])
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming&event_type=FESTIVAL"
     )
 
@@ -3745,13 +3559,12 @@ async def test_list_events_event_type_filter_excludes_untyped(
     assert names == {"Typed Event"}
 
 
-@pytest.mark.asyncio
 async def test_list_events_no_event_type_filter_shows_all(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Without event_type filter, all events are returned including untyped."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     typed = EventFactory(
@@ -3768,7 +3581,7 @@ async def test_list_events_no_event_type_filter_shows_all(
     async_session.add_all([typed, untyped])
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming"
     )
 
@@ -3778,13 +3591,12 @@ async def test_list_events_no_event_type_filter_shows_all(
     assert "Untyped Event" in names
 
 
-@pytest.mark.asyncio
 async def test_list_events_event_type_filter_ignores_invalid_values(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Invalid values in event_type are silently ignored."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -3796,7 +3608,7 @@ async def test_list_events_event_type_filter_ignores_invalid_values(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events?filter=upcoming&event_type=FESTIVAL,not-a-type,"
     )
 
@@ -3805,13 +3617,12 @@ async def test_list_events_event_type_filter_ignores_invalid_values(
     assert names == {"Festival Event"}
 
 
-@pytest.mark.asyncio
 async def test_event_detail_includes_confirmation_status(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event detail response includes confirmation_status."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -3823,7 +3634,7 @@ async def test_event_detail_includes_confirmation_status(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     assert response.status_code == 200
     assert response.json()["event"]["confirmation_status"] == "CONFIRMED"
@@ -3832,13 +3643,12 @@ async def test_event_detail_includes_confirmation_status(
 # --- Attendance comment ---
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_with_comment(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Musician can set attendance with a comment."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -3849,7 +3659,7 @@ async def test_set_attendance_with_comment(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "PRESENT", "comment": "I'll bring the bass drum"},
     )
@@ -3860,13 +3670,12 @@ async def test_set_attendance_with_comment(
     assert data["comment"] == "I'll bring the bass drum"
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_comment_persists_on_status_change(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Comment persists when status changes and comment is re-sent."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -3878,13 +3687,13 @@ async def test_set_attendance_comment_persists_on_status_change(
     await async_session.commit()
 
     # Set PRESENT with comment
-    await test_client.put(
+    await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "PRESENT", "comment": "Bringing my tuba"},
     )
 
     # Change to MAYBE, re-send same comment
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "MAYBE", "comment": "Bringing my tuba"},
     )
@@ -3894,13 +3703,12 @@ async def test_set_attendance_comment_persists_on_status_change(
     assert response.json()["comment"] == "Bringing my tuba"
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_clear_comment(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Sending null comment clears it."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -3912,13 +3720,13 @@ async def test_set_attendance_clear_comment(
     await async_session.commit()
 
     # Set with comment
-    await test_client.put(
+    await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "PRESENT", "comment": "Some note"},
     )
 
     # Clear comment
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "PRESENT", "comment": None},
     )
@@ -3927,13 +3735,12 @@ async def test_set_attendance_clear_comment(
     assert response.json()["comment"] is None
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_without_comment(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Comment defaults to null when not provided."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -3944,7 +3751,7 @@ async def test_set_attendance_without_comment(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "PRESENT"},
     )
@@ -3953,13 +3760,12 @@ async def test_set_attendance_without_comment(
     assert response.json()["comment"] is None
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_preserves_fields_when_only_status_sent(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Sending only status preserves existing comment and alternate_instrument_id."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA")
@@ -3975,7 +3781,7 @@ async def test_set_attendance_preserves_fields_when_only_status_sent(
     await async_session.commit()
 
     # Set attendance with comment and alternate instrument
-    await test_client.put(
+    await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={
             "status": "PRESENT",
@@ -3985,7 +3791,7 @@ async def test_set_attendance_preserves_fields_when_only_status_sent(
     )
 
     # Update only status — comment and instrument should be preserved
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "MAYBE"},
     )
@@ -3997,13 +3803,12 @@ async def test_set_attendance_preserves_fields_when_only_status_sent(
     assert data["alternate_instrument_id"] == str(instrument.id)
 
 
-@pytest.mark.asyncio
 async def test_board_set_attendance_preserves_fields_when_only_status_sent(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board: sending only status preserves existing comment and alternate_instrument_id."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA")
@@ -4030,7 +3835,7 @@ async def test_board_set_attendance_preserves_fields_when_only_status_sent(
     await async_session.commit()
 
     # Set attendance with comment and alternate instrument
-    await test_client.put(
+    await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target_musician.id}",
         json={
             "status": "PRESENT",
@@ -4040,7 +3845,7 @@ async def test_board_set_attendance_preserves_fields_when_only_status_sent(
     )
 
     # Update only status — comment and instrument should be preserved
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target_musician.id}",
         json={"status": "MAYBE"},
     )
@@ -4052,13 +3857,12 @@ async def test_board_set_attendance_preserves_fields_when_only_status_sent(
     assert data["alternate_instrument_id"] == str(instrument.id)
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_update_with_explicit_fields(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Explicitly sending alternate_instrument_id and comment on update overwrites them."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA")
@@ -4075,7 +3879,7 @@ async def test_set_attendance_update_with_explicit_fields(
     await async_session.commit()
 
     # Create attendance with instrument and comment
-    await test_client.put(
+    await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={
             "status": "PRESENT",
@@ -4085,7 +3889,7 @@ async def test_set_attendance_update_with_explicit_fields(
     )
 
     # Update with different instrument and comment
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={
             "status": "MAYBE",
@@ -4101,13 +3905,12 @@ async def test_set_attendance_update_with_explicit_fields(
     assert data["alternate_instrument_id"] == str(instrument2.id)
 
 
-@pytest.mark.asyncio
 async def test_board_set_attendance_update_with_explicit_fields(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board: explicitly sending fields on update overwrites them."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TUBA")
@@ -4135,7 +3938,7 @@ async def test_board_set_attendance_update_with_explicit_fields(
     await async_session.commit()
 
     # Create attendance with instrument and comment
-    await test_client.put(
+    await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target_musician.id}",
         json={
             "status": "PRESENT",
@@ -4145,7 +3948,7 @@ async def test_board_set_attendance_update_with_explicit_fields(
     )
 
     # Update with different values
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target_musician.id}",
         json={
             "status": "MAYBE",
@@ -4161,13 +3964,12 @@ async def test_board_set_attendance_update_with_explicit_fields(
     assert data["alternate_instrument_id"] == str(instrument2.id)
 
 
-@pytest.mark.asyncio
 async def test_board_set_own_attendance_skips_notification(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board member setting their own attendance does not trigger notification."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     event = EventFactory(
@@ -4178,7 +3980,7 @@ async def test_board_set_own_attendance_skips_notification(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{board_musician.id}",
         json={"status": "PRESENT"},
     )
@@ -4187,13 +3989,12 @@ async def test_board_set_own_attendance_skips_notification(
     assert response.json()["status"] == "PRESENT"
 
 
-@pytest.mark.asyncio
 async def test_event_detail_includes_comment(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event detail attendances include comments."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -4213,7 +4014,7 @@ async def test_event_detail_includes_comment(
     async_session.add(attendance)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
 
@@ -4221,13 +4022,12 @@ async def test_event_detail_includes_comment(
     assert att["comment"] == "Arriving late"
 
 
-@pytest.mark.asyncio
 async def test_event_detail_comment_null_when_not_set(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Non-respondent musicians have null comment in event detail."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -4238,20 +4038,19 @@ async def test_event_detail_comment_null_when_not_set(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
 
     assert data["attendances"][0]["comment"] is None
 
 
-@pytest.mark.asyncio
 async def test_board_set_attendance_with_comment(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Board member can set attendance with comment for another musician."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     target_user = UserFactory()
@@ -4273,7 +4072,7 @@ async def test_board_set_attendance_with_comment(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target_musician.id}",
         json={"status": "PRESENT", "comment": "Board note"},
     )
@@ -4282,13 +4081,12 @@ async def test_board_set_attendance_with_comment(
     assert response.json()["comment"] == "Board note"
 
 
-@pytest.mark.asyncio
 async def test_event_detail_navigation_ids(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event detail includes previous and next event IDs."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event1 = EventFactory(
@@ -4309,7 +4107,7 @@ async def test_event_detail_navigation_ids(
     async_session.add_all([event1, event2, event3])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event2.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event2.id}")
     assert response.status_code == 200
     data = response.json()
 
@@ -4317,13 +4115,12 @@ async def test_event_detail_navigation_ids(
     assert data["next_event_id"] == str(event3.id)
 
 
-@pytest.mark.asyncio
 async def test_event_detail_navigation_first_event(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """First event has no previous_event_id."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event1 = EventFactory(
@@ -4339,20 +4136,19 @@ async def test_event_detail_navigation_first_event(
     async_session.add_all([event1, event2])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event1.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event1.id}")
     data = response.json()
 
     assert data["previous_event_id"] is None
     assert data["next_event_id"] == str(event2.id)
 
 
-@pytest.mark.asyncio
 async def test_event_detail_navigation_last_event(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Last event has no next_event_id."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event1 = EventFactory(
@@ -4368,20 +4164,19 @@ async def test_event_detail_navigation_last_event(
     async_session.add_all([event1, event2])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event2.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event2.id}")
     data = response.json()
 
     assert data["previous_event_id"] == str(event1.id)
     assert data["next_event_id"] is None
 
 
-@pytest.mark.asyncio
 async def test_event_detail_navigation_skips_cancelled(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Navigation IDs skip cancelled events."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event1 = EventFactory(
@@ -4403,19 +4198,18 @@ async def test_event_detail_navigation_skips_cancelled(
     async_session.add_all([event1, cancelled, event3])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event1.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event1.id}")
     data = response.json()
 
     assert data["next_event_id"] == str(event3.id)
 
 
-@pytest.mark.asyncio
 async def test_event_detail_navigation_single_event(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Single event has no navigation IDs."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -4426,7 +4220,7 @@ async def test_event_detail_navigation_single_event(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     data = response.json()
 
     assert data["previous_event_id"] is None
@@ -4436,16 +4230,15 @@ async def test_event_detail_navigation_single_event(
 # --- Event organizers ---
 
 
-@pytest.mark.asyncio
 async def test_create_event_default_organizer(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Creating an event without organizer_ids defaults to the creator."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={"name": "Default Organizer", "start_date": "2025-07-15T20:00:00"},
     )
@@ -4460,13 +4253,12 @@ async def test_create_event_default_organizer(
     assert organizers[0].musician_id == musician.id
 
 
-@pytest.mark.asyncio
 async def test_create_event_with_organizer_ids(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Creating an event with explicit organizer_ids sets those organizers."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     user2 = UserFactory()
@@ -4481,7 +4273,7 @@ async def test_create_event_with_organizer_ids(
     async_session.add(musician2)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={
             "name": "Two Organizers",
@@ -4501,18 +4293,17 @@ async def test_create_event_with_organizer_ids(
     assert organizer_musician_ids == {musician.id, musician2.id}
 
 
-@pytest.mark.asyncio
 async def test_create_event_invalid_organizer_id(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Creating an event with a nonexistent organizer_id returns 400."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     from uuid import uuid4
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={
             "name": "Bad Organizer",
@@ -4524,13 +4315,12 @@ async def test_create_event_invalid_organizer_id(
     assert "Invalid organizer IDs" in response.json()["detail"]
 
 
-@pytest.mark.asyncio
 async def test_create_event_non_board_organizer(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Creating an event with a non-board musician as organizer succeeds."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     user2 = UserFactory()
@@ -4541,7 +4331,7 @@ async def test_create_event_non_board_organizer(
     async_session.add(non_board)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={
             "name": "Non Board Organizer",
@@ -4551,7 +4341,7 @@ async def test_create_event_non_board_organizer(
     )
     assert response.status_code == 201
     event_id = response.json()["id"]
-    detail = await test_client.get(
+    detail = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events/{event_id}",
     )
     organizers = detail.json()["organizers"]
@@ -4559,13 +4349,12 @@ async def test_create_event_non_board_organizer(
     assert organizers[0]["musician_id"] == str(non_board.id)
 
 
-@pytest.mark.asyncio
 async def test_get_event_includes_organizers(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event detail includes organizers with name and avatar."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     event = EventFactory(
@@ -4580,7 +4369,7 @@ async def test_get_event_includes_organizers(
     async_session.add(organizer)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     data = response.json()
 
@@ -4591,13 +4380,12 @@ async def test_get_event_includes_organizers(
     assert data["organizers"][0]["avatar"] is None
 
 
-@pytest.mark.asyncio
 async def test_get_event_organizers_with_avatar(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event organizers include avatar URL when set."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     user.avatar = "avatar-test.jpg"
     async_session.add(user)
@@ -4615,18 +4403,17 @@ async def test_get_event_organizers_with_avatar(
     async_session.add(organizer)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     data = response.json()
     assert data["organizers"][0]["avatar"] == "/uploads/avatar-test.jpg"
 
 
-@pytest.mark.asyncio
 async def test_update_event_replace_organizers(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """PATCH with organizer_ids replaces existing organizers."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     user2 = UserFactory()
@@ -4653,7 +4440,7 @@ async def test_update_event_replace_organizers(
     async_session.add(organizer)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"organizer_ids": [str(musician2.id)]},
     )
@@ -4667,13 +4454,12 @@ async def test_update_event_replace_organizers(
     assert organizers[0].musician_id == musician2.id
 
 
-@pytest.mark.asyncio
 async def test_update_event_without_organizer_ids_keeps_existing(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """PATCH without organizer_ids field keeps existing organizers."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     event = EventFactory(
@@ -4688,7 +4474,7 @@ async def test_update_event_without_organizer_ids_keeps_existing(
     async_session.add(organizer)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"name": "Renamed Event"},
     )
@@ -4702,13 +4488,12 @@ async def test_update_event_without_organizer_ids_keeps_existing(
     assert organizers[0].musician_id == musician.id
 
 
-@pytest.mark.asyncio
 async def test_update_event_empty_organizer_ids(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """PATCH with organizer_ids=[] clears all organizers."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     event = EventFactory(
@@ -4723,7 +4508,7 @@ async def test_update_event_empty_organizer_ids(
     async_session.add(organizer)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"organizer_ids": []},
     )
@@ -4735,13 +4520,12 @@ async def test_update_event_empty_organizer_ids(
     assert result.scalars().all() == []
 
 
-@pytest.mark.asyncio
 async def test_delete_event_cascades_organizers(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Deleting an event cascades to organizers."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     event = EventFactory(
@@ -4756,9 +4540,7 @@ async def test_delete_event_cascades_organizers(
     async_session.add(organizer)
     await async_session.commit()
 
-    response = await test_client.delete(
-        f"/api/fanfare/{fanfare.slug}/events/{event.id}"
-    )
+    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 204
 
     result = await async_session.execute(
@@ -4767,16 +4549,15 @@ async def test_delete_event_cascades_organizers(
     assert result.scalar_one_or_none() is None
 
 
-@pytest.mark.asyncio
 async def test_create_event_empty_organizer_ids(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Creating an event with organizer_ids=[] creates no organizers."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={
             "name": "No Organizers",
@@ -4822,12 +4603,11 @@ async def _setup_two_fanfares(session, fake_redis, client, *, is_board=False):
     return fanfare1, fanfare2, user, musician1, musician2
 
 
-@pytest.mark.asyncio
 async def test_list_events_conflicts_overlap(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Overlapping events in different fanfares produce overlap conflict."""
-    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, test_client)
+    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, api_client)
 
     base = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
     ev1 = EventFactory(
@@ -4847,7 +4627,7 @@ async def test_list_events_conflicts_overlap(
     async_session.add_all([ev1, ev2])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
+    response = await api_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
     assert response.status_code == 200
     data = response.json()["items"]
     assert len(data) == 1
@@ -4862,12 +4642,11 @@ async def test_list_events_conflicts_overlap(
     assert conflicts[0]["confirmation_status"] == "CONFIRMED"
 
 
-@pytest.mark.asyncio
 async def test_a_conflict_with_no_name_is_sent_with_its_type(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The client names the other event from its type, in its own language."""
-    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, test_client)
+    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, api_client)
     base = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
     async_session.add_all(
         [
@@ -4882,18 +4661,17 @@ async def test_a_conflict_with_no_name_is_sent_with_its_type(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
+    response = await api_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
 
     conflict = response.json()["items"][0]["conflicts"][0]
     assert (conflict["event_name"], conflict["event_type"]) == (None, "REHEARSAL")
 
 
-@pytest.mark.asyncio
 async def test_the_ended_list_shows_no_clash(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An event over clashes with nothing any more, as in every band's list."""
-    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, test_client)
+    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, api_client)
     base = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
     async_session.add_all(
         [
@@ -4904,19 +4682,18 @@ async def test_the_ended_list_shows_no_clash(
     await async_session.commit()
     url = f"/api/fanfare/{f1.slug}/events"
 
-    every = (await test_client.get(f"{url}?filter=all")).json()["items"]
-    ended = (await test_client.get(f"{url}?filter=ended")).json()["items"]
+    every = (await api_client.get(f"{url}?filter=all")).json()["items"]
+    ended = (await api_client.get(f"{url}?filter=ended")).json()["items"]
 
     assert len(every[0]["conflicts"]) == 1
     assert ended[0]["conflicts"] == []
 
 
-@pytest.mark.asyncio
 async def test_list_events_conflicts_same_day(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Same-day events without overlap produce same_day conflict."""
-    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, test_client)
+    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, api_client)
 
     base = datetime(2025, 6, 15, 8, 0, tzinfo=UTC)
     ev1 = EventFactory(
@@ -4936,19 +4713,18 @@ async def test_list_events_conflicts_same_day(
     async_session.add_all([ev1, ev2])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
+    response = await api_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
     data = response.json()["items"]
     conflicts = data[0]["conflicts"]
     assert len(conflicts) == 1
     assert conflicts[0]["type"] == "same_day"
 
 
-@pytest.mark.asyncio
 async def test_list_events_no_conflicts(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Events on different days produce no conflicts."""
-    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, test_client)
+    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, api_client)
 
     base = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
     ev1 = EventFactory(
@@ -4968,17 +4744,16 @@ async def test_list_events_no_conflicts(
     async_session.add_all([ev1, ev2])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
+    response = await api_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
     data = response.json()["items"]
     assert data[0]["conflicts"] == []
 
 
-@pytest.mark.asyncio
 async def test_list_events_conflicts_exclude_cancelled(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Cancelled events in other fanfares don't produce conflicts."""
-    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, test_client)
+    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, api_client)
 
     base = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
     ev1 = EventFactory(
@@ -4998,17 +4773,16 @@ async def test_list_events_conflicts_exclude_cancelled(
     async_session.add_all([ev1, ev2])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
+    response = await api_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
     data = response.json()["items"]
     assert data[0]["conflicts"] == []
 
 
-@pytest.mark.asyncio
 async def test_list_events_conflicts_no_end_date(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event without end_date on same day produces same_day, not overlap."""
-    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, test_client)
+    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, api_client)
 
     base = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
     ev1 = EventFactory(
@@ -5028,19 +4802,18 @@ async def test_list_events_conflicts_no_end_date(
     async_session.add_all([ev1, ev2])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
+    response = await api_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
     data = response.json()["items"]
     conflicts = data[0]["conflicts"]
     assert len(conflicts) == 1
     assert conflicts[0]["type"] == "same_day"
 
 
-@pytest.mark.asyncio
 async def test_list_events_conflicts_only_other_fanfares(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Events in the same fanfare never produce conflicts."""
-    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, test_client)
+    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, api_client)
 
     base = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
     ev1 = EventFactory(
@@ -5060,15 +4833,14 @@ async def test_list_events_conflicts_only_other_fanfares(
     async_session.add_all([ev1, ev2])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
+    response = await api_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
     data = response.json()["items"]
     for event_data in data:
         assert event_data["conflicts"] == []
 
 
-@pytest.mark.asyncio
 async def test_list_events_conflicts_exclude_inactive(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Pending or left musicians don't trigger conflicts."""
     fanfare1 = FanfareFactory()
@@ -5090,7 +4862,7 @@ async def test_list_events_conflicts_exclude_inactive(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
     base = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
     ev1 = EventFactory(
@@ -5110,17 +4882,16 @@ async def test_list_events_conflicts_exclude_inactive(
     async_session.add_all([ev1, ev2])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare1.slug}/events?filter=all")
+    response = await api_client.get(f"/api/fanfare/{fanfare1.slug}/events?filter=all")
     data = response.json()["items"]
     assert data[0]["conflicts"] == []
 
 
-@pytest.mark.asyncio
 async def test_get_event_with_conflicts(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event detail endpoint returns conflicts with full info."""
-    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, test_client)
+    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, api_client)
 
     base = datetime(2025, 6, 15, 10, 0, tzinfo=UTC)
     ev1 = EventFactory(
@@ -5140,7 +4911,7 @@ async def test_get_event_with_conflicts(
     async_session.add_all([ev1, ev2])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{f1.slug}/events/{ev1.id}")
+    response = await api_client.get(f"/api/fanfare/{f1.slug}/events/{ev1.id}")
     assert response.status_code == 200
     data = response.json()
     conflicts = data["event"]["conflicts"]
@@ -5159,13 +4930,12 @@ async def test_get_event_with_conflicts(
 # --- Instrument ID in attendance items ---
 
 
-@pytest.mark.asyncio
 async def test_get_fanfare_info_includes_primary_instrument_id(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """get_fanfare_info returns primary_instrument_id in musician dict."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -5176,34 +4946,32 @@ async def test_get_fanfare_info_includes_primary_instrument_id(
     async_session.add(musician)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}")
     assert response.status_code == 200
     data = response.json()
     assert data["musician"]["primary_instrument_id"] == str(instrument.id)
 
 
-@pytest.mark.asyncio
 async def test_get_fanfare_info_primary_instrument_id_null(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """primary_instrument_id is null when musician has no instrument."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}")
     assert response.status_code == 200
     data = response.json()
     assert data["musician"]["primary_instrument_id"] is None
 
 
-@pytest.mark.asyncio
 async def test_get_event_attendance_instrument_id_primary(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """instrument_id is the primary when no alternate is set."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -5229,20 +4997,19 @@ async def test_get_event_attendance_instrument_id_primary(
     async_session.add(attendance)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     att = response.json()["attendances"][0]
     assert att["instrument_id"] == str(instrument.id)
     assert att["instrument_kind"] == "TRUMPET"
 
 
-@pytest.mark.asyncio
 async def test_get_event_attendance_instrument_id_alternate(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """instrument_id is the alternate when it is set."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     trumpet = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
@@ -5270,20 +5037,19 @@ async def test_get_event_attendance_instrument_id_alternate(
     async_session.add(attendance)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     att = response.json()["attendances"][0]
     assert att["instrument_id"] == str(trombone.id)
     assert att["instrument_kind"] == "TROMBONE"
 
 
-@pytest.mark.asyncio
 async def test_get_event_attendance_instrument_id_none(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """instrument_id is null when musician has no instrument."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -5293,7 +5059,7 @@ async def test_get_event_attendance_instrument_id_none(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 200
     att = response.json()["attendances"][0]
     assert att["instrument_id"] is None
@@ -5303,13 +5069,12 @@ async def test_get_event_attendance_instrument_id_none(
 # --- Attendance Matrix ---
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_basic(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Response has the expected shape."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(
         fanfare_id=fanfare.id,
@@ -5318,7 +5083,7 @@ async def test_attendance_matrix_basic(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     assert response.status_code == 200
     data = response.json()
     assert "current_musician_id" in data
@@ -5335,13 +5100,12 @@ async def test_attendance_matrix_basic(
     assert len(data["musicians"]) == 1
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_only_upcoming(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Past events are excluded."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     past_event = EventFactory(
         fanfare_id=fanfare.id,
@@ -5354,7 +5118,7 @@ async def test_attendance_matrix_only_upcoming(
     async_session.add_all([past_event, future_event])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     assert response.status_code == 200
     data = response.json()
     event_ids = [e["id"] for e in data["events"]]
@@ -5362,13 +5126,12 @@ async def test_attendance_matrix_only_upcoming(
     assert str(past_event.id) not in event_ids
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_filter_past(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Past events appear when filter=past."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     past_event = EventFactory(
         fanfare_id=fanfare.id,
@@ -5381,7 +5144,7 @@ async def test_attendance_matrix_filter_past(
     async_session.add_all([past_event, future_event])
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/attendance-matrix?filter=past"
     )
     assert response.status_code == 200
@@ -5391,13 +5154,12 @@ async def test_attendance_matrix_filter_past(
     assert str(future_event.id) not in event_ids
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_filter_upcoming_default(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Default filter is upcoming — only future events returned."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     past_event = EventFactory(
         fanfare_id=fanfare.id,
@@ -5410,7 +5172,7 @@ async def test_attendance_matrix_filter_upcoming_default(
     async_session.add_all([past_event, future_event])
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/attendance-matrix?filter=upcoming"
     )
     assert response.status_code == 200
@@ -5420,13 +5182,12 @@ async def test_attendance_matrix_filter_upcoming_default(
     assert str(past_event.id) not in event_ids
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_filter_all(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """filter=all returns both past and future events."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     past_event = EventFactory(
         fanfare_id=fanfare.id,
@@ -5439,7 +5200,7 @@ async def test_attendance_matrix_filter_all(
     async_session.add_all([past_event, future_event])
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/attendance-matrix?filter=all"
     )
     assert response.status_code == 200
@@ -5449,13 +5210,12 @@ async def test_attendance_matrix_filter_all(
     assert str(future_event.id) in event_ids
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_status_filter(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Status filter on matrix: default excludes CANCELLED, explicit includes it."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     cancelled = EventFactory(
         fanfare_id=fanfare.id,
@@ -5471,14 +5231,14 @@ async def test_attendance_matrix_status_filter(
     await async_session.commit()
 
     # Default: excludes cancelled
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     data = response.json()
     event_ids = [e["id"] for e in data["events"]]
     assert str(cancelled.id) not in event_ids
     assert str(pending.id) in event_ids
 
     # Explicit: all statuses
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/attendance-matrix?status=PENDING,CONFIRMED,CANCELLED"
     )
     data = response.json()
@@ -5487,7 +5247,7 @@ async def test_attendance_matrix_status_filter(
     assert str(pending.id) in event_ids
 
     # Only cancelled
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/attendance-matrix?status=CANCELLED"
     )
     data = response.json()
@@ -5496,13 +5256,12 @@ async def test_attendance_matrix_status_filter(
     assert str(pending.id) not in event_ids
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_event_type_filter(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Event type filter on matrix returns only events of that type."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     typed = EventFactory(
@@ -5520,12 +5279,12 @@ async def test_attendance_matrix_event_type_filter(
     await async_session.commit()
 
     # Without filter: both
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     data = response.json()
     assert len(data["events"]) == 2
 
     # With filter: only typed
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/attendance-matrix?event_type=FESTIVAL"
     )
     data = response.json()
@@ -5533,13 +5292,12 @@ async def test_attendance_matrix_event_type_filter(
     assert data["events"][0]["name"] == "Concert"
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_only_active_musicians(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Left, pending, and inactive musicians are excluded."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     event = EventFactory(
         fanfare_id=fanfare.id,
@@ -5569,7 +5327,7 @@ async def test_attendance_matrix_only_active_musicians(
     async_session.add_all([left_musician, pending_musician, guest_musician])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     data = response.json()
     musician_ids = [m["id"] for m in data["musicians"]]
     assert str(musician.id) in musician_ids
@@ -5578,13 +5336,12 @@ async def test_attendance_matrix_only_active_musicians(
     assert str(guest_musician.id) not in musician_ids
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_musicians_ordered_by_instrument(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Musicians are grouped by instrument position, then sorted by name."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     user.name = "Zara"
     async_session.add(user)
@@ -5624,7 +5381,7 @@ async def test_attendance_matrix_musicians_ordered_by_instrument(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     data = response.json()
     names = [m["name"] for m in data["musicians"]]
     # Trumpet (position 0) first, then Trombone (position 1)
@@ -5635,13 +5392,12 @@ async def test_attendance_matrix_musicians_ordered_by_instrument(
     assert instrument_kinds.count("TRUMPET") == 1
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_sparse_attendances(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Attendances dict uses event_id:musician_id keys, only for existing records."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     event = EventFactory(
         fanfare_id=fanfare.id,
@@ -5656,7 +5412,7 @@ async def test_attendance_matrix_sparse_attendances(
     async_session.add(att)
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     data = response.json()
     key = f"{event.id}:{musician.id}"
     assert key in data["attendances"]
@@ -5664,16 +5420,14 @@ async def test_attendance_matrix_sparse_attendances(
     assert len(data["attendances"]) == 1
 
 
-@pytest.mark.asyncio
-async def test_attendance_matrix_not_authenticated(test_client: AsyncClient):
+async def test_attendance_matrix_not_authenticated(api_client: AsyncClient):
     """Unauthenticated request returns 401."""
-    response = await test_client.get("/api/fanfare/some-slug/attendance-matrix")
+    response = await api_client.get("/api/fanfare/some-slug/attendance-matrix")
     assert response.status_code == 401
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_not_a_member(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Non-member returns 403."""
     fanfare = FanfareFactory()
@@ -5682,35 +5436,33 @@ async def test_attendance_matrix_not_a_member(
     await async_session.commit()
 
     session_id = await create_session(fake_redis, user.id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
+    api_client.cookies.set(SESSION_COOKIE, session_id)
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_empty(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """No upcoming events returns empty lists."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     assert response.status_code == 200
     data = response.json()
     assert data["events"] == []
     assert data["attendances"] == {}
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_events_ordered_by_date(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Events are ordered chronologically (earliest first)."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     later = EventFactory(
         fanfare_id=fanfare.id,
@@ -5725,23 +5477,22 @@ async def test_attendance_matrix_events_ordered_by_date(
     async_session.add_all([later, sooner])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     data = response.json()
     assert data["events"][0]["name"] == "Sooner"
     assert data["events"][1]["name"] == "Later"
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_current_musician_id_and_is_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """current_musician_id and is_board reflect the requesting user."""
     # Board member
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     data = response.json()
     assert data["current_musician_id"] == str(musician.id)
     assert data["is_board"] is True
@@ -5758,9 +5509,9 @@ async def test_attendance_matrix_current_musician_id_and_is_board(
     await async_session.commit()
 
     other_session_id = await create_session(fake_redis, other_user.id)
-    test_client.cookies.set(SESSION_COOKIE, other_session_id)
+    api_client.cookies.set(SESSION_COOKIE, other_session_id)
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     data = response.json()
     assert data["current_musician_id"] == str(other_musician.id)
     assert data["is_board"] is False
@@ -5771,7 +5522,7 @@ async def test_attendance_matrix_current_musician_id_and_is_board(
 
 async def _board_and_event(session, fake_redis, client):
     """Create a board member and a committed event of their fanfare."""
-    fanfare, _user, _musician = await _setup_member(
+    fanfare, _user, _musician = await setup_member(
         session, fake_redis, client, is_board=True
     )
     event = EventFactory(fanfare_id=fanfare.id)
@@ -5780,18 +5531,17 @@ async def _board_and_event(session, fake_redis, client):
     return fanfare, event
 
 
-@pytest.mark.asyncio
 async def test_add_event_attachments(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     private_storage_dir,
     monkeypatch,
 ):
     """The board can attach files to an event, which lists them in upload order."""
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[
             ("files", ("poster.png", BytesIO(files.PNG), "image/png")),
@@ -5804,22 +5554,21 @@ async def test_add_event_attachments(
     assert [a["original_name"] for a in attachments] == ["poster.png", "contract.pdf"]
     assert len(list(private_storage_dir.iterdir())) == 2
 
-    detail = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    detail = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     names = [a["original_name"] for a in detail.json()["attachments"]]
     assert names == ["poster.png", "contract.pdf"]
 
 
-@pytest.mark.asyncio
 async def test_add_event_attachments_record_their_size(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     private_storage_dir,
 ):
     """Each stored file keeps its size, which the band's quota counts."""
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[("files", ("contract.pdf", BytesIO(files.PDF), "application/pdf"))],
     )
@@ -5829,9 +5578,8 @@ async def test_add_event_attachments_record_their_size(
     assert stored.size == len(files.PDF)
 
 
-@pytest.mark.asyncio
 async def test_add_event_attachments_past_the_storage_quota(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     private_storage_dir,
@@ -5840,9 +5588,9 @@ async def test_add_event_attachments_past_the_storage_quota(
     """A file that would take the band past its quota is refused, and nothing
     is stored."""
     monkeypatch.setattr(settings, "band_storage_quota", len(files.PDF) - 1)
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[("files", ("contract.pdf", BytesIO(files.PDF), "application/pdf"))],
     )
@@ -5852,9 +5600,8 @@ async def test_add_event_attachments_past_the_storage_quota(
     assert not list(private_storage_dir.iterdir())
 
 
-@pytest.mark.asyncio
 async def test_add_event_attachments_clean_the_uploader_s_name(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     private_storage_dir,
@@ -5865,9 +5612,9 @@ async def test_add_event_attachments_clean_the_uploader_s_name(
     the direction override that made `gnp.exe` render as `.exe` is gone, and a
     4 kB name — accepted until now, ten per request — is cut to size.
     """
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[
             ("files", ("photo\u202egnp.exe", BytesIO(files.PNG), "image/png")),
@@ -5881,10 +5628,9 @@ async def test_add_event_attachments_clean_the_uploader_s_name(
     assert len(names[1]) == filetype.MAX_ORIGINAL_NAME
 
 
-@pytest.mark.asyncio
 @pytest.mark.filterwarnings("ignore::PIL.Image.DecompressionBombWarning")
 async def test_add_event_attachments_writes_nothing_when_one_file_is_refused(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     private_storage_dir,
@@ -5897,9 +5643,9 @@ async def test_add_event_attachments_writes_nothing_when_one_file_is_refused(
     it is what closes that; the write still happens before the commit, which is
     the same rule `delete_event` follows from the other side.
     """
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[
             ("files", ("first.png", BytesIO(files.PNG), "image/png")),
@@ -5912,16 +5658,15 @@ async def test_add_event_attachments_writes_nothing_when_one_file_is_refused(
     assert not list(private_storage_dir.iterdir())
 
 
-@pytest.mark.asyncio
 async def test_add_event_attachments_not_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member outside the board cannot attach files to an event."""
-    fanfare, _user, _musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, _user, _musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{uuid4()}/attachments",
         files=[("files", ("poster.png", BytesIO(files.PNG), "image/png"))],
     )
@@ -5929,16 +5674,15 @@ async def test_add_event_attachments_not_board(
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_add_event_attachments_by_organizer(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     storage_dir,
 ):
     """Preparing an event is what organizing means: attachments come with it."""
-    fanfare, _user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, _user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
     event = EventFactory(
@@ -5950,7 +5694,7 @@ async def test_add_event_attachments_by_organizer(
     async_session.add(EventOrganizerFactory(event_id=event.id, musician_id=musician.id))
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[("files", ("poster.png", BytesIO(files.PNG), "image/png"))],
     )
@@ -5958,16 +5702,15 @@ async def test_add_event_attachments_by_organizer(
     assert response.status_code == 201
 
 
-@pytest.mark.asyncio
 async def test_add_event_attachments_event_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Attaching files to an unknown event returns 404."""
-    fanfare, _user, _musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _user, _musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{uuid4()}/attachments",
         files=[("files", ("poster.png", BytesIO(files.PNG), "image/png"))],
     )
@@ -5975,18 +5718,17 @@ async def test_add_event_attachments_event_not_found(
     assert response.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_add_event_attachments_invalid_type(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     storage_dir,
     monkeypatch,
 ):
     """An executable file attached to an event is refused."""
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[("files", ("virus.exe", BytesIO(b"bad"), "application/x-executable"))],
     )
@@ -5994,9 +5736,8 @@ async def test_add_event_attachments_invalid_type(
     assert response.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_add_event_attachments_believes_the_bytes(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
 ):
@@ -6005,9 +5746,9 @@ async def test_add_event_attachments_believes_the_bytes(
     Attachments here go to the public media host, which shares the app's site,
     so a document among them would run beside the session cookie.
     """
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[("files", ("poster.png", BytesIO(files.HTML), "image/png"))],
     )
@@ -6015,10 +5756,9 @@ async def test_add_event_attachments_believes_the_bytes(
     assert response.status_code == 400
 
 
-@pytest.mark.asyncio
 @pytest.mark.filterwarnings("ignore::PIL.Image.DecompressionBombWarning")
 async def test_add_event_attachments_refuses_a_gif_bomb(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     private_storage_dir,
@@ -6028,9 +5768,9 @@ async def test_add_event_attachments_refuses_a_gif_bomb(
     The unit tests cover the cap itself; what this adds is that the refusal
     reaches the client and that nothing was written on the way.
     """
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[
             (
@@ -6045,9 +5785,8 @@ async def test_add_event_attachments_refuses_a_gif_bomb(
     assert not list(private_storage_dir.iterdir())
 
 
-@pytest.mark.asyncio
 async def test_add_event_attachments_too_large(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     storage_dir,
@@ -6055,9 +5794,9 @@ async def test_add_event_attachments_too_large(
 ):
     """An event attachment larger than the size limit is refused."""
     monkeypatch.setattr(settings, "max_attachment_size", 100)
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[("files", ("big.png", BytesIO(b"\x00" * 200), "image/png"))],
     )
@@ -6065,21 +5804,20 @@ async def test_add_event_attachments_too_large(
     assert response.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_add_event_attachments_too_many(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     storage_dir,
     monkeypatch,
 ):
     """Attaching more than ten files to an event is refused."""
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
     files = [
         ("files", (f"file{i}.png", BytesIO(b"\x00"), "image/png")) for i in range(11)
     ]
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=files,
     )
@@ -6087,18 +5825,17 @@ async def test_add_event_attachments_too_many(
     assert response.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_reorder_event_attachments(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     storage_dir,
     monkeypatch,
 ):
     """The board can reorder an event's attachments."""
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    add = await test_client.post(
+    add = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[
             ("files", ("a.png", BytesIO(files.PNG), "image/png")),
@@ -6107,27 +5844,26 @@ async def test_reorder_event_attachments(
     )
     ids = [a["id"] for a in add.json()["attachments"]]
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         json={"attachment_ids": [ids[1], ids[0]]},
     )
     assert response.status_code == 204
 
-    detail = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    detail = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     names = [a["original_name"] for a in detail.json()["attachments"]]
     assert names == ["b.pdf", "a.png"]
 
 
-@pytest.mark.asyncio
 async def test_reorder_event_attachments_not_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member outside the board cannot reorder an event's attachments."""
-    fanfare, _user, _musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, _user, _musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{uuid4()}/attachments",
         json={"attachment_ids": []},
     )
@@ -6135,16 +5871,15 @@ async def test_reorder_event_attachments_not_board(
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_reorder_event_attachments_event_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Reordering the attachments of an unknown event returns 404."""
-    fanfare, _user, _musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _user, _musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{uuid4()}/attachments",
         json={"attachment_ids": []},
     )
@@ -6152,23 +5887,22 @@ async def test_reorder_event_attachments_event_not_found(
     assert response.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_reorder_event_attachments_mismatch(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     storage_dir,
     monkeypatch,
 ):
     """A new order that does not match the event's attachments is refused."""
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    await test_client.post(
+    await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[("files", ("a.png", BytesIO(files.PNG), "image/png"))],
     )
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         json={"attachment_ids": [str(uuid4())]},
     )
@@ -6176,25 +5910,24 @@ async def test_reorder_event_attachments_mismatch(
     assert response.status_code == 400
 
 
-@pytest.mark.asyncio
 async def test_delete_event_attachment(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     private_storage_dir,
     monkeypatch,
 ):
     """Deleting an event attachment removes its record and its file."""
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    add = await test_client.post(
+    add = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[("files", ("a.png", BytesIO(files.PNG), "image/png"))],
     )
     attachment_id = add.json()["attachments"][0]["id"]
     assert len(list(private_storage_dir.iterdir())) == 1
 
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments/{attachment_id}"
     )
     assert response.status_code == 204
@@ -6206,56 +5939,51 @@ async def test_delete_event_attachment(
     assert remaining.scalars().all() == []
 
 
-@pytest.mark.asyncio
 async def test_delete_event_attachment_not_board(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A member outside the board cannot delete an event attachment."""
-    fanfare, _user, _musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=False
+    fanfare, _user, _musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/events/{uuid4()}/attachments/{uuid4()}"
     )
 
     assert response.status_code == 403
 
 
-@pytest.mark.asyncio
 async def test_delete_event_attachment_not_found(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Deleting an unknown event attachment returns 404."""
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    response = await test_client.delete(
+    response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments/{uuid4()}"
     )
 
     assert response.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_delete_event_removes_attachment_files(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     private_storage_dir,
     monkeypatch,
 ):
     """Deleting an event also deletes its attachment files."""
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
 
-    await test_client.post(
+    await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[("files", ("a.png", BytesIO(files.PNG), "image/png"))],
     )
     assert len(list(private_storage_dir.iterdir())) == 1
 
-    response = await test_client.delete(
-        f"/api/fanfare/{fanfare.slug}/events/{event.id}"
-    )
+    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     assert response.status_code == 204
     assert len(list(private_storage_dir.iterdir())) == 0
 
@@ -6285,13 +6013,12 @@ def captured_schedules(monkeypatch):
     return calls
 
 
-@pytest.mark.asyncio
 async def test_set_attendance_schedules_playability_check(
-    test_client, async_session, fake_redis, captured_schedules
+    api_client, async_session, fake_redis, captured_schedules
 ):
     """A member's answer queues a delayed playability check for the event."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     event = EventFactory(
         fanfare_id=fanfare.id, start_date=datetime.now(UTC) + timedelta(days=7)
@@ -6299,7 +6026,7 @@ async def test_set_attendance_schedules_playability_check(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "PRESENT"},
     )
@@ -6313,13 +6040,12 @@ async def test_set_attendance_schedules_playability_check(
     ]
 
 
-@pytest.mark.asyncio
 async def test_set_board_attendance_schedules_playability_check(
-    test_client, async_session, fake_redis, captured_schedules
+    api_client, async_session, fake_redis, captured_schedules
 ):
     """An answer set by the board queues a playability check for the event."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(
         fanfare_id=fanfare.id, start_date=datetime.now(UTC) + timedelta(days=7)
@@ -6327,7 +6053,7 @@ async def test_set_board_attendance_schedules_playability_check(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{musician.id}",
         json={"status": "PRESENT"},
     )
@@ -6336,13 +6062,12 @@ async def test_set_board_attendance_schedules_playability_check(
     assert (str(event.id),) in [c["args"] for c in captured_schedules]
 
 
-@pytest.mark.asyncio
 async def test_set_board_attendance_removal_schedules_playability_check(
-    test_client, async_session, fake_redis, captured_schedules
+    api_client, async_session, fake_redis, captured_schedules
 ):
     """Clearing an answer from the board also queues a playability check."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(
         fanfare_id=fanfare.id, start_date=datetime.now(UTC) + timedelta(days=7)
@@ -6355,7 +6080,7 @@ async def test_set_board_attendance_removal_schedules_playability_check(
     async_session.add(attendance)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{musician.id}",
         json={"status": "NOT_ANSWERED"},
     )
@@ -6364,9 +6089,8 @@ async def test_set_board_attendance_removal_schedules_playability_check(
     assert (str(event.id),) in [c["args"] for c in captured_schedules]
 
 
-@pytest.mark.asyncio
 async def test_schedule_swallows_broker_error(
-    test_client, async_session, fake_redis, monkeypatch
+    api_client, async_session, fake_redis, monkeypatch
 ):
     """An answer is saved even when the playability check cannot be queued."""
 
@@ -6376,8 +6100,8 @@ async def test_schedule_swallows_broker_error(
     monkeypatch.setattr(
         "fanfaron.routers.events.evaluate_event_notification.send_with_options", boom
     )
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
     event = EventFactory(
         fanfare_id=fanfare.id, start_date=datetime.now(UTC) + timedelta(days=7)
@@ -6385,7 +6109,7 @@ async def test_schedule_swallows_broker_error(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "PRESENT"},
     )
@@ -6394,13 +6118,12 @@ async def test_schedule_swallows_broker_error(
     assert response.status_code == 200
 
 
-@pytest.mark.asyncio
 async def test_create_event_seeds_notified_complete(
-    test_client, async_session, fake_redis
+    api_client, async_session, fake_redis
 ):
     """An event created with an unfilled desk starts incomplete."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     instrument = InstrumentFactory(fanfare_id=fanfare.id, kind="TRUMPET")
     async_session.add(instrument)
@@ -6411,7 +6134,7 @@ async def test_create_event_seeds_notified_complete(
     async_session.add(pupitre)
     await async_session.commit()
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={"name": "Gig", "start_date": "2027-07-15T20:00:00"},
     )
@@ -6424,16 +6147,15 @@ async def test_create_event_seeds_notified_complete(
     assert created.notified_complete is False
 
 
-@pytest.mark.asyncio
 async def test_create_event_without_pupitres_is_complete(
-    test_client, async_session, fake_redis
+    api_client, async_session, fake_redis
 ):
     """An event of a band without required desks starts complete."""
-    fanfare, user, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={"name": "Gig", "start_date": "2027-07-15T20:00:00"},
     )
@@ -6464,29 +6186,27 @@ async def _fanfare_with_guest(session, fake_redis, client):
     return fanfare, event, guest
 
 
-@pytest.mark.asyncio
 async def test_event_detail_omits_guest_without_answer(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A guest who has not answered stays out of the event's roster."""
     fanfare, event, guest = await _fanfare_with_guest(
-        async_session, fake_redis, test_client
+        async_session, fake_redis, api_client
     )
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     assert response.status_code == 200
     ids = [a["musician_id"] for a in response.json()["attendances"]]
     assert str(guest.id) not in ids
 
 
-@pytest.mark.asyncio
 async def test_event_detail_lists_guest_who_answered(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Answering puts a guest on the roster, flagged as off the line-up."""
     fanfare, event, guest = await _fanfare_with_guest(
-        async_session, fake_redis, test_client
+        async_session, fake_redis, api_client
     )
     async_session.add(
         AttendanceFactory(
@@ -6497,7 +6217,7 @@ async def test_event_detail_lists_guest_who_answered(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     entry = next(
         a for a in response.json()["attendances"] if a["musician_id"] == str(guest.id)
@@ -6507,14 +6227,13 @@ async def test_event_detail_lists_guest_who_answered(
     assert entry["has_left"] is False
 
 
-@pytest.mark.asyncio
 async def test_event_detail_lists_a_guest_who_declined(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Any answer puts a guest on the roster, not just the ones coming: it is
     the silence that keeps them off it."""
     fanfare, event, guest = await _fanfare_with_guest(
-        async_session, fake_redis, test_client
+        async_session, fake_redis, api_client
     )
     async_session.add(
         AttendanceFactory(
@@ -6525,7 +6244,7 @@ async def test_event_detail_lists_a_guest_who_declined(
     )
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     entry = next(
         a for a in response.json()["attendances"] if a["musician_id"] == str(guest.id)
@@ -6534,41 +6253,39 @@ async def test_event_detail_lists_a_guest_who_declined(
     assert entry["off_roster"] is True
 
 
-@pytest.mark.asyncio
 async def test_board_sets_attendance_for_a_guest(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The board brings a guest in by answering on their behalf."""
     fanfare, event, guest = await _fanfare_with_guest(
-        async_session, fake_redis, test_client
+        async_session, fake_redis, api_client
     )
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{guest.id}",
         json={"status": "PRESENT"},
     )
 
     assert response.status_code == 200
-    detail = await test_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+    detail = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     entry = next(
         a for a in detail.json()["attendances"] if a["musician_id"] == str(guest.id)
     )
     assert entry["status"] == "PRESENT"
 
 
-@pytest.mark.asyncio
 async def test_attendance_matrix_shows_guests_only_once_they_answer(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The matrix applies the event detail's rule to its rows."""
     fanfare, event, guest = await _fanfare_with_guest(
-        async_session, fake_redis, test_client
+        async_session, fake_redis, api_client
     )
     event.start_date = datetime.now(UTC) + timedelta(days=7)
     async_session.add(event)
     await async_session.commit()
 
-    before = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    before = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     assert str(guest.id) not in [m["id"] for m in before.json()["musicians"]]
 
     async_session.add(
@@ -6580,20 +6297,19 @@ async def test_attendance_matrix_shows_guests_only_once_they_answer(
     )
     await async_session.commit()
 
-    after = await test_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
+    after = await api_client.get(f"/api/fanfare/{fanfare.slug}/attendance-matrix")
     assert str(guest.id) in [m["id"] for m in after.json()["musicians"]]
 
 
-@pytest.mark.asyncio
 async def test_guest_cannot_be_named_event_organizer(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Organizing is a standing duty, so guests are not eligible."""
     fanfare, event, guest = await _fanfare_with_guest(
-        async_session, fake_redis, test_client
+        async_session, fake_redis, api_client
     )
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"organizer_ids": [str(guest.id)]},
     )
@@ -6606,7 +6322,7 @@ async def test_guest_cannot_be_named_event_organizer(
 
 async def _band_with_unmet_pupitre(session, fake_redis, client):
     """A board member, one pupitre nobody can fill, and playability turned off."""
-    fanfare, user, musician = await _setup_member(
+    fanfare, user, musician = await setup_member(
         session, fake_redis, client, is_board=True
     )
     fanfare.playability_enabled = False
@@ -6622,19 +6338,18 @@ async def _band_with_unmet_pupitre(session, fake_redis, client):
     return fanfare, musician
 
 
-@pytest.mark.asyncio
 async def test_event_detail_omits_playability_when_disabled(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The stored pupitres are ignored rather than merely hidden by the client."""
-    fanfare, _ = await _band_with_unmet_pupitre(async_session, fake_redis, test_client)
+    fanfare, _ = await _band_with_unmet_pupitre(async_session, fake_redis, api_client)
     event = EventFactory(
         fanfare_id=fanfare.id, start_date=datetime.now(UTC) + timedelta(days=7)
     )
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
     )
 
@@ -6642,14 +6357,13 @@ async def test_event_detail_omits_playability_when_disabled(
     assert response.json()["playability"] is None
 
 
-@pytest.mark.asyncio
 async def test_create_event_skips_playability_seed_when_disabled(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An event created while playability is off keeps the default state."""
-    fanfare, _ = await _band_with_unmet_pupitre(async_session, fake_redis, test_client)
+    fanfare, _ = await _band_with_unmet_pupitre(async_session, fake_redis, api_client)
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={
             "name": "Rehearsal",
@@ -6663,19 +6377,18 @@ async def test_create_event_skips_playability_seed_when_disabled(
     assert event.notified_complete is True
 
 
-@pytest.mark.asyncio
 async def test_attendance_schedules_no_check_when_playability_disabled(
-    test_client, async_session, fake_redis, captured_schedules
+    api_client, async_session, fake_redis, captured_schedules
 ):
     """No worker wakes up 30 seconds later for a band that turned playability off."""
-    fanfare, _ = await _band_with_unmet_pupitre(async_session, fake_redis, test_client)
+    fanfare, _ = await _band_with_unmet_pupitre(async_session, fake_redis, api_client)
     event = EventFactory(
         fanfare_id=fanfare.id, start_date=datetime.now(UTC) + timedelta(days=7)
     )
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "PRESENT"},
     )
@@ -6684,12 +6397,11 @@ async def test_attendance_schedules_no_check_when_playability_disabled(
     assert captured_schedules == []
 
 
-@pytest.mark.asyncio
 async def test_reenabling_playability_resyncs_baselines(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Switching it back on re-reads the current state, so no phantom flip follows."""
-    fanfare, _ = await _band_with_unmet_pupitre(async_session, fake_redis, test_client)
+    fanfare, _ = await _band_with_unmet_pupitre(async_session, fake_redis, api_client)
     upcoming = EventFactory(
         fanfare_id=fanfare.id, start_date=datetime.now(UTC) + timedelta(days=7)
     )
@@ -6699,7 +6411,7 @@ async def test_reenabling_playability_resyncs_baselines(
     async_session.add_all([upcoming, past])
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/settings",
         json={"playability_enabled": True},
     )
@@ -6712,15 +6424,14 @@ async def test_reenabling_playability_resyncs_baselines(
     assert past.notified_complete is True
 
 
-@pytest.mark.asyncio
 async def test_an_invited_account_is_never_named_on_an_attendance_list(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Somebody who never accepted cannot be marked: an invitation is no line
     of the band. Reading back their answer would name the account behind the
     invited address."""
-    fanfare, user, board_musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, user, board_musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     invitee = UserFactory(name="Camille Dupont", email="camille@example.com")
@@ -6743,7 +6454,7 @@ async def test_an_invited_account_is_never_named_on_an_attendance_list(
     await async_session.commit()
 
     # Marking them is refused outright.
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{pending.id}",
         json={"status": "PRESENT"},
     )
@@ -6752,22 +6463,28 @@ async def test_an_invited_account_is_never_named_on_an_attendance_list(
 
 # --- No notification for an event that is over ---
 
-NOW = datetime.now(UTC)
-UPCOMING = {"start_date": NOW + timedelta(days=7)}
-OVER = {"start_date": NOW - timedelta(days=7)}
+# Dates from now. `_from_now` turns them into dates when the test runs, not
+# when the module is loaded.
+UPCOMING = {"start_date": timedelta(days=7)}
+OVER = {"start_date": -timedelta(days=7)}
 # Started yesterday, ends tomorrow: still going on, so not over.
-ONGOING = {"start_date": NOW - timedelta(days=1), "end_date": NOW + timedelta(days=1)}
+ONGOING = {"start_date": -timedelta(days=1), "end_date": timedelta(days=1)}
 # Started an hour ago with no end: taken to last a day, so still on.
-STARTED = {"start_date": NOW - timedelta(hours=1)}
+STARTED = {"start_date": -timedelta(hours=1)}
 
 
-@pytest.mark.asyncio
+def _from_now(offsets: dict[str, timedelta]) -> dict[str, datetime]:
+    """The dates at these offsets from now."""
+    now = datetime.now(UTC)
+    return {name: now + offset for name, offset in offsets.items()}
+
+
 @pytest.mark.parametrize(
     ("dates", "notified"),
     [(UPCOMING, True), (ONGOING, True), (STARTED, True), (OVER, False)],
 )
 async def test_create_event_notifies_only_until_it_is_over(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     held_at_once,
@@ -6775,24 +6492,26 @@ async def test_create_event_notifies_only_until_it_is_over(
     notified,
 ):
     """Creating an event that is already over sends no push."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     with patch(
         "fanfaron.services.held_notifications.notify_event_created",
         new_callable=AsyncMock,
     ) as notify:
-        response = await test_client.post(
+        response = await api_client.post(
             f"/api/fanfare/{fanfare.slug}/events",
-            json={"name": "Gig", **{k: v.isoformat() for k, v in dates.items()}},
+            json={
+                "name": "Gig",
+                **{k: v.isoformat() for k, v in _from_now(dates).items()},
+            },
         )
 
     assert response.status_code == 201
     assert notify.called is notified
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("dates", "status", "target", "notified"),
     [
@@ -6804,7 +6523,7 @@ async def test_create_event_notifies_only_until_it_is_over(
     ],
 )
 async def test_status_change_notifies_only_until_the_event_is_over(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     debounced,
@@ -6814,17 +6533,17 @@ async def test_status_change_notifies_only_until_the_event_is_over(
     notified,
 ):
     """Confirming or cancelling an event that is over sends no push."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
-    event = EventFactory(fanfare_id=fanfare.id, name="Gig", **dates)
+    event = EventFactory(fanfare_id=fanfare.id, name="Gig", **_from_now(dates))
     async_session.add(event)
     await async_session.commit()
 
     with patch(
         f"fanfaron.services.held_notifications.{target}", new_callable=AsyncMock
     ) as notify:
-        response = await test_client.patch(
+        response = await api_client.patch(
             f"/api/fanfare/{fanfare.slug}/events/{event.id}",
             json={"confirmation_status": status},
         )
@@ -6834,12 +6553,11 @@ async def test_status_change_notifies_only_until_the_event_is_over(
     assert notify.called is notified
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("dates", "notified"), [(UPCOMING, True), (STARTED, True), (OVER, False)]
 )
 async def test_board_answer_notifies_only_until_the_event_is_over(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     debounced,
@@ -6847,14 +6565,14 @@ async def test_board_answer_notifies_only_until_the_event_is_over(
     notified,
 ):
     """An answer the board gives for someone on an event that is over sends no push."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     target_user = UserFactory()
     async_session.add(target_user)
     await async_session.commit()
     target = MusicianFactory(user_id=target_user.id, fanfare_id=fanfare.id)
-    event = EventFactory(fanfare_id=fanfare.id, name="Gig", **dates)
+    event = EventFactory(fanfare_id=fanfare.id, name="Gig", **_from_now(dates))
     async_session.add_all([target, event])
     await async_session.commit()
 
@@ -6862,7 +6580,7 @@ async def test_board_answer_notifies_only_until_the_event_is_over(
         "fanfaron.services.event_notifications.notify_board_attendance_set",
         new_callable=AsyncMock,
     ) as notify:
-        response = await test_client.put(
+        response = await api_client.put(
             f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target.id}",
             json={"status": "PRESENT"},
         )
@@ -6872,16 +6590,15 @@ async def test_board_answer_notifies_only_until_the_event_is_over(
     assert notify.called is notified
 
 
-@pytest.mark.asyncio
 async def test_a_status_put_right_at_once_reaches_nobody(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
 ):
     """Cancelling by mistake and restoring before the edits settle sends nothing."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(
-        fanfare_id=fanfare.id, confirmation_status="CONFIRMED", **UPCOMING
+        fanfare_id=fanfare.id, confirmation_status="CONFIRMED", **_from_now(UPCOMING)
     )
     async_session.add(event)
     await async_session.commit()
@@ -6897,7 +6614,7 @@ async def test_a_status_put_right_at_once_reaches_nobody(
         ) as confirmed,
     ):
         for status in ("CANCELLED", "CONFIRMED"):
-            response = await test_client.patch(
+            response = await api_client.patch(
                 f"/api/fanfare/{fanfare.slug}/events/{event.id}",
                 json={"confirmation_status": status},
             )
@@ -6911,16 +6628,15 @@ async def test_a_status_put_right_at_once_reaches_nobody(
     assert held == []
 
 
-@pytest.mark.asyncio
 async def test_a_status_set_back_to_pending_sends_nothing(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
 ):
     """Going back to "to confirm" is a real change, but nobody is told of it."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(
-        fanfare_id=fanfare.id, confirmation_status="CONFIRMED", **UPCOMING
+        fanfare_id=fanfare.id, confirmation_status="CONFIRMED", **_from_now(UPCOMING)
     )
     async_session.add(event)
     await async_session.commit()
@@ -6935,7 +6651,7 @@ async def test_a_status_set_back_to_pending_sends_nothing(
             new_callable=AsyncMock,
         ) as confirmed,
     ):
-        await test_client.patch(
+        await api_client.patch(
             f"/api/fanfare/{fanfare.slug}/events/{event.id}",
             json={"confirmation_status": "PENDING"},
         )
@@ -6947,24 +6663,23 @@ async def test_a_status_set_back_to_pending_sends_nothing(
 
 async def _board_and_target(session, fake_redis, client):
     """A board caller, a member of the same band, and an upcoming event."""
-    fanfare, _, _ = await _setup_member(session, fake_redis, client, is_board=True)
+    fanfare, _, _ = await setup_member(session, fake_redis, client, is_board=True)
     target_user = UserFactory()
     session.add(target_user)
     await session.commit()
     target = MusicianFactory(user_id=target_user.id, fanfare_id=fanfare.id)
-    event = EventFactory(fanfare_id=fanfare.id, name="Gig", **UPCOMING)
+    event = EventFactory(fanfare_id=fanfare.id, name="Gig", **_from_now(UPCOMING))
     session.add_all([target, event])
     await session.commit()
     return fanfare, target, event
 
 
-@pytest.mark.asyncio
 async def test_a_board_answer_put_right_at_once_reaches_nobody(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
 ):
     """An answer set by mistake and cleared before the edits settle sends nothing."""
     fanfare, target, event = await _board_and_target(
-        async_session, fake_redis, test_client
+        async_session, fake_redis, api_client
     )
     url = f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target.id}"
 
@@ -6973,7 +6688,7 @@ async def test_a_board_answer_put_right_at_once_reaches_nobody(
         new_callable=AsyncMock,
     ) as notify:
         for status in ("PRESENT", "NOT_ANSWERED"):
-            response = await test_client.put(url, json={"status": status})
+            response = await api_client.put(url, json={"status": status})
             assert response.status_code == 200
 
         await debounced.settle(async_session)
@@ -6983,13 +6698,12 @@ async def test_a_board_answer_put_right_at_once_reaches_nobody(
     assert notices == []
 
 
-@pytest.mark.asyncio
 async def test_a_board_clearing_an_answer_alone_sends_nothing(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
 ):
     """Clearing someone's answer is not announced on its own, as before."""
     fanfare, target, event = await _board_and_target(
-        async_session, fake_redis, test_client
+        async_session, fake_redis, api_client
     )
     async_session.add(
         Attendance(
@@ -6998,7 +6712,7 @@ async def test_a_board_clearing_an_answer_alone_sends_nothing(
     )
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target.id}",
         json={"status": "NOT_ANSWERED"},
     )
@@ -7007,19 +6721,18 @@ async def test_a_board_clearing_an_answer_alone_sends_nothing(
     assert [name for name, _ in debounced.queued if "attendance" in name] == []
 
 
-@pytest.mark.asyncio
 async def test_a_board_answer_tells_the_musician(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
 ):
     """Once the edits settle, the musician hears the board changed their answer."""
     fanfare, target, event = await _board_and_target(
-        async_session, fake_redis, test_client
+        async_session, fake_redis, api_client
     )
 
     with patch(
         "fanfaron.services.notifications.notify_musicians", new_callable=AsyncMock
     ) as push:
-        await test_client.put(
+        await api_client.put(
             f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target.id}",
             json={"status": "ABSENT"},
         )
@@ -7030,13 +6743,12 @@ async def test_a_board_answer_tells_the_musician(
     assert push.await_args.args[1] == [target.id]
 
 
-@pytest.mark.asyncio
 async def test_a_board_change_of_instrument_alone_tells_the_musician(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
 ):
     """Staying present but on another desk is news to the musician too."""
     fanfare, target, event = await _board_and_target(
-        async_session, fake_redis, test_client
+        async_session, fake_redis, api_client
     )
     trombone = InstrumentFactory(fanfare_id=fanfare.id, kind="TROMBONE")
     async_session.add(trombone)
@@ -7051,7 +6763,7 @@ async def test_a_board_change_of_instrument_alone_tells_the_musician(
         "fanfaron.services.event_notifications.notify_board_attendance_set",
         new_callable=AsyncMock,
     ) as notify:
-        await test_client.put(
+        await api_client.put(
             f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target.id}",
             json={"status": "PRESENT", "alternate_instrument_id": str(trombone.id)},
         )
@@ -7060,20 +6772,19 @@ async def test_a_board_change_of_instrument_alone_tells_the_musician(
     notify.assert_awaited_once()
 
 
-@pytest.mark.asyncio
 async def test_the_musician_answering_closes_the_board_notice(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
 ):
     """A musician who answers after the board knows their answer: nothing is sent."""
     fanfare, target, event = await _board_and_target(
-        async_session, fake_redis, test_client
+        async_session, fake_redis, api_client
     )
     url = f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{target.id}"
-    await test_client.put(url, json={"status": "PRESENT"})
+    await api_client.put(url, json={"status": "PRESENT"})
 
     session_id = await create_session(fake_redis, target.user_id)
-    test_client.cookies.set(SESSION_COOKIE, session_id)
-    response = await test_client.put(
+    api_client.cookies.set(SESSION_COOKIE, session_id)
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance",
         json={"status": "ABSENT"},
     )
@@ -7090,15 +6801,14 @@ async def test_the_musician_answering_closes_the_board_notice(
     notify.assert_not_awaited()
 
 
-@pytest.mark.asyncio
 async def test_a_board_member_answering_for_themselves_closes_their_notice(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
 ):
     """Through the board's route too, one's own answer is news to nobody."""
-    fanfare, _, board = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, board = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
-    event = EventFactory(fanfare_id=fanfare.id, name="Gig", **UPCOMING)
+    event = EventFactory(fanfare_id=fanfare.id, name="Gig", **_from_now(UPCOMING))
     async_session.add(event)
     await async_session.commit()
     async_session.add(
@@ -7111,7 +6821,7 @@ async def test_a_board_member_answering_for_themselves_closes_their_notice(
     )
     await async_session.commit()
 
-    response = await test_client.put(
+    response = await api_client.put(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attendance/{board.id}",
         json={"status": "PRESENT"},
     )
@@ -7122,25 +6832,24 @@ async def test_a_board_member_answering_for_themselves_closes_their_notice(
     assert notices == []
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("dates", "notified"), [(UPCOMING, True), (STARTED, True), (OVER, False)]
 )
 async def test_delete_event_notifies_only_until_it_is_over(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, dates, notified
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, dates, notified
 ):
     """Deleting an event that is over sends no push."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
-    event = EventFactory(fanfare_id=fanfare.id, name="Gig", **dates)
+    event = EventFactory(fanfare_id=fanfare.id, name="Gig", **_from_now(dates))
     async_session.add(event)
     await async_session.commit()
 
     with patch(
         "fanfaron.routers.events.send_event_deleted", new_callable=AsyncMock
     ) as notify:
-        response = await test_client.delete(
+        response = await api_client.delete(
             f"/api/fanfare/{fanfare.slug}/events/{event.id}"
         )
 
@@ -7152,17 +6861,16 @@ async def test_delete_event_notifies_only_until_it_is_over(
         assert notify.await_args.kwargs == {"board": True}
 
 
-@pytest.mark.asyncio
 async def test_an_event_deleted_while_its_creation_waits_reaches_only_who_answered(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An event deleted before the band heard of it is news only to the
     musicians who answered present: the board and the others hear nothing."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
-    start = (UPCOMING["start_date"]).isoformat()
-    created = await test_client.post(
+    start = _from_now(UPCOMING)["start_date"].isoformat()
+    created = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events", json={"name": "Gig", "start_date": start}
     )
     present_user = UserFactory()
@@ -7179,7 +6887,7 @@ async def test_an_event_deleted_while_its_creation_waits_reaches_only_who_answer
     with patch(
         "fanfaron.routers.events.send_event_deleted", new_callable=AsyncMock
     ) as notify:
-        response = await test_client.delete(
+        response = await api_client.delete(
             f"/api/fanfare/{fanfare.slug}/events/{created.json()['id']}"
         )
 
@@ -7191,17 +6899,16 @@ async def test_an_event_deleted_while_its_creation_waits_reaches_only_who_answer
     assert held == []
 
 
-@pytest.mark.asyncio
 async def test_an_event_cancelled_while_its_creation_waits_is_told_once(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
 ):
     """A cancellation made while the creation waits joins it. Once it stands,
     only who answered present hears of it, once."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
-    start = (UPCOMING["start_date"]).isoformat()
-    created = await test_client.post(
+    start = _from_now(UPCOMING)["start_date"].isoformat()
+    created = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events", json={"name": "Gig", "start_date": start}
     )
     event_id = created.json()["id"]
@@ -7216,7 +6923,7 @@ async def test_an_event_cancelled_while_its_creation_waits_is_told_once(
             new_callable=AsyncMock,
         ) as told_cancelled,
     ):
-        await test_client.patch(
+        await api_client.patch(
             f"/api/fanfare/{fanfare.slug}/events/{event_id}",
             json={"confirmation_status": "CANCELLED"},
         )
@@ -7235,16 +6942,15 @@ def _today() -> datetime:
     return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-@pytest.mark.asyncio
 async def test_create_all_day_event(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An all-day event is created with its first and last days."""
-    fanfare, *_ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={
             "name": "Residency",
@@ -7258,16 +6964,15 @@ async def test_create_all_day_event(
     assert response.json()["all_day"] is True
 
 
-@pytest.mark.asyncio
 async def test_create_all_day_event_refuses_a_time(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An all-day date with a time is refused, not cut to its day."""
-    fanfare, *_ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={
             "name": "Market",
@@ -7280,13 +6985,12 @@ async def test_create_all_day_event_refuses_a_time(
     assert response.json()["code"] == "invalid_all_day_dates"
 
 
-@pytest.mark.asyncio
 async def test_update_event_to_all_day_and_back(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The switch is sent with the dates, and an empty switch changes nothing."""
-    fanfare, _, musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(
         fanfare_id=fanfare.id,
@@ -7297,7 +7001,7 @@ async def test_update_event_to_all_day_and_back(
     await async_session.commit()
     url = f"/api/fanfare/{fanfare.slug}/events/{event.id}"
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         url,
         json={
             "all_day": True,
@@ -7309,25 +7013,24 @@ async def test_update_event_to_all_day_and_back(
     assert response.json()["all_day"] is True
     assert response.json()["end_date"] is None
 
-    response = await test_client.patch(url, json={"all_day": None, "name": "Gig"})
+    response = await api_client.patch(url, json={"all_day": None, "name": "Gig"})
     assert response.json()["all_day"] is True
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         url, json={"all_day": False, "start_date": "2026-12-05T20:00:00Z"}
     )
     assert response.json()["all_day"] is False
 
 
-@pytest.mark.asyncio
 async def test_create_event_refuses_an_end_before_the_start(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A timed event cannot end before it starts."""
-    fanfare, *_ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    response = await test_client.post(
+    response = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events",
         json={
             "name": "Gig",
@@ -7340,14 +7043,13 @@ async def test_create_event_refuses_an_end_before_the_start(
     assert response.json()["code"] == "end_before_start"
 
 
-@pytest.mark.asyncio
 async def test_update_event_refuses_a_start_moved_past_the_end(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Moving the start alone past the end is refused: the dates are checked as
     the edit leaves the event."""
-    fanfare, *_ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(
         fanfare_id=fanfare.id,
@@ -7357,7 +7059,7 @@ async def test_update_event_refuses_a_start_moved_past_the_end(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"start_date": "2027-02-06T13:30:00Z"},
     )
@@ -7366,14 +7068,13 @@ async def test_update_event_refuses_a_start_moved_past_the_end(
     assert response.json()["code"] == "end_before_start"
 
 
-@pytest.mark.asyncio
 async def test_update_event_keeps_taking_edits_with_dates_saved_before_the_rule(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An event that ends before it starts, saved before the rule, still takes
     an edit that leaves its dates alone."""
-    fanfare, *_ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(
         fanfare_id=fanfare.id,
@@ -7383,7 +7084,7 @@ async def test_update_event_keeps_taking_edits_with_dates_saved_before_the_rule(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}", json={"name": "Gig"}
     )
 
@@ -7391,32 +7092,30 @@ async def test_update_event_keeps_taking_edits_with_dates_saved_before_the_rule(
     assert response.json()["name"] == "Gig"
 
 
-@pytest.mark.asyncio
 async def test_update_event_refuses_to_take_the_start_away(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A null start is refused, not stored."""
-    fanfare, *_ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(fanfare_id=fanfare.id)
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}", json={"start_date": None}
     )
 
     assert response.status_code == 422
 
 
-@pytest.mark.asyncio
 async def test_update_all_day_event_refuses_a_last_day_before_the_first(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The dates are checked as the edit leaves the event."""
-    fanfare, *_ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(
         fanfare_id=fanfare.id,
@@ -7426,7 +7125,7 @@ async def test_update_all_day_event_refuses_a_last_day_before_the_first(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"end_date": "2026-12-04T00:00:00Z"},
     )
@@ -7435,13 +7134,14 @@ async def test_update_all_day_event_refuses_a_last_day_before_the_first(
     assert response.json()["code"] == "invalid_all_day_dates"
 
 
-@pytest.mark.asyncio
 async def test_all_day_event_is_upcoming_until_its_last_day(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An all-day event stays upcoming until its last day is over, and is past
     from its first day: going on, it is in both lists, and the matrix's."""
-    fanfare, *_ = await _setup_member(async_session, fake_redis, test_client)
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
+    )
     today = EventFactory(
         fanfare_id=fanfare.id, name="Today", start_date=_today(), all_day=True
     )
@@ -7462,10 +7162,10 @@ async def test_all_day_event_is_upcoming_until_its_last_day(
     await async_session.commit()
     base = f"/api/fanfare/{fanfare.slug}"
 
-    upcoming = await test_client.get(f"{base}/events?filter=upcoming")
-    past = await test_client.get(f"{base}/events?filter=past")
-    matrix = await test_client.get(f"{base}/attendance-matrix?filter=upcoming")
-    matrix_past = await test_client.get(f"{base}/attendance-matrix?filter=past")
+    upcoming = await api_client.get(f"{base}/events?filter=upcoming")
+    past = await api_client.get(f"{base}/events?filter=past")
+    matrix = await api_client.get(f"{base}/attendance-matrix?filter=upcoming")
+    matrix_past = await api_client.get(f"{base}/attendance-matrix?filter=past")
 
     assert [e["name"] for e in upcoming.json()["items"]] == ["Running", "Today"]
     assert upcoming.json()["items"][0]["all_day"] is True
@@ -7483,13 +7183,14 @@ async def test_all_day_event_is_upcoming_until_its_last_day(
     ]
 
 
-@pytest.mark.asyncio
 async def test_a_timed_event_going_on_is_in_both_lists(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A timed event is past once it starts and upcoming until it ends: going
     on, it is in both lists. One over is past only."""
-    fanfare, *_ = await _setup_member(async_session, fake_redis, test_client)
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
+    )
     now = datetime.now(UTC)
     async_session.add_all(
         [
@@ -7510,8 +7211,8 @@ async def test_a_timed_event_going_on_is_in_both_lists(
     await async_session.commit()
     base = f"/api/fanfare/{fanfare.slug}"
 
-    upcoming = await test_client.get(f"{base}/events?filter=upcoming")
-    past = await test_client.get(f"{base}/events?filter=past")
+    upcoming = await api_client.get(f"{base}/events?filter=upcoming")
+    past = await api_client.get(f"{base}/events?filter=past")
 
     assert [e["name"] for e in upcoming.json()["items"]] == ["Ongoing"]
     assert [e["name"] for e in past.json()["items"]] == ["Ongoing", "Over"]
@@ -7544,34 +7245,36 @@ async def _ongoing_and_over(session: AsyncSession, fanfare_id) -> None:
     await session.commit()
 
 
-@pytest.mark.asyncio
 async def test_the_ended_list_leaves_out_an_event_going_on(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The agenda shows an event going on once, with the upcoming ones. Above
     today come only the events over, the latest first."""
-    fanfare, *_ = await _setup_member(async_session, fake_redis, test_client)
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
+    )
     await _ongoing_and_over(async_session, fanfare.id)
     base = f"/api/fanfare/{fanfare.slug}"
 
-    ended = await test_client.get(f"{base}/events?filter=ended")
-    matrix = await test_client.get(f"{base}/attendance-matrix?filter=ended")
+    ended = await api_client.get(f"{base}/events?filter=ended")
+    matrix = await api_client.get(f"{base}/attendance-matrix?filter=ended")
 
     assert [e["name"] for e in ended.json()["items"]] == ["Over", "Last week"]
     assert [e["name"] for e in matrix.json()["events"]] == ["Over", "Last week"]
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("filter_", "days"),
     [("ended", [-1, -2, -3]), ("upcoming", [1, 2, 3])],
 )
 async def test_the_matrix_comes_in_pages_on_demand(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis, filter_, days
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, filter_, days
 ):
     """With a limit, the table comes a page at a time, in the direction of its
     period."""
-    fanfare, *_ = await _setup_member(async_session, fake_redis, test_client)
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
+    )
     now = datetime.now(UTC)
     async_session.add_all(
         [
@@ -7586,8 +7289,8 @@ async def test_the_matrix_comes_in_pages_on_demand(
     await async_session.commit()
     url = f"/api/fanfare/{fanfare.slug}/attendance-matrix?filter={filter_}&limit=2"
 
-    first = (await test_client.get(url)).json()
-    rest = (await test_client.get(f"{url}&cursor={first['next_cursor']}")).json()
+    first = (await api_client.get(url)).json()
+    rest = (await api_client.get(f"{url}&cursor={first['next_cursor']}")).json()
 
     names = [f"Day {day}" for day in days]
     assert [e["name"] for e in first["events"]] == names[:2]
@@ -7595,15 +7298,16 @@ async def test_the_matrix_comes_in_pages_on_demand(
     assert rest["next_cursor"] is None
 
 
-@pytest.mark.asyncio
 async def test_the_matrix_without_a_limit_comes_in_one_page(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Installed clients ask for every event at once, and get them."""
-    fanfare, *_ = await _setup_member(async_session, fake_redis, test_client)
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
+    )
     await _ongoing_and_over(async_session, fanfare.id)
 
-    response = await test_client.get(
+    response = await api_client.get(
         f"/api/fanfare/{fanfare.slug}/attendance-matrix?filter=past"
     )
 
@@ -7611,12 +7315,11 @@ async def test_the_matrix_without_a_limit_comes_in_one_page(
     assert response.json()["next_cursor"] is None
 
 
-@pytest.mark.asyncio
 async def test_list_events_conflicts_all_day_overlap(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A gig on a middle day of another band's residency overlaps it."""
-    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, test_client)
+    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, api_client)
     first_day = datetime(2026, 12, 11, tzinfo=UTC)
     gig = EventFactory(
         fanfare_id=f1.id,
@@ -7635,7 +7338,7 @@ async def test_list_events_conflicts_all_day_overlap(
     async_session.add_all([gig, residency])
     await async_session.commit()
 
-    response = await test_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
+    response = await api_client.get(f"/api/fanfare/{f1.slug}/events?filter=all")
 
     conflicts = response.json()["items"][0]["conflicts"]
     assert [(c["type"], c["event_name"], c["all_day"]) for c in conflicts] == [
@@ -7643,13 +7346,12 @@ async def test_list_events_conflicts_all_day_overlap(
     ]
 
 
-@pytest.mark.asyncio
 async def test_update_all_day_event_takes_a_last_day_without_a_time_zone(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A day sent without a time zone is a UTC day, compared with the stored one."""
-    fanfare, *_ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(
         fanfare_id=fanfare.id,
@@ -7659,7 +7361,7 @@ async def test_update_all_day_event_takes_a_last_day_without_a_time_zone(
     async_session.add(event)
     await async_session.commit()
 
-    response = await test_client.patch(
+    response = await api_client.patch(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}",
         json={"end_date": "2026-12-07T00:00:00"},
     )
@@ -7684,7 +7386,6 @@ async def _gigs(session, fanfare_id, days):
     return {e.name: e.id for e in events}
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("filter_", "days", "through", "names"),
     [
@@ -7698,7 +7399,7 @@ async def _gigs(session, fanfare_id, days):
     ],
 )
 async def test_list_events_first_page_reaches_an_event(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     filter_,
@@ -7708,18 +7409,17 @@ async def test_list_events_first_page_reaches_an_event(
 ):
     """A first page reaches the event asked for, and the next page goes on
     after it."""
-    f1, *_ = await _setup_two_fanfares(async_session, fake_redis, test_client)
+    f1, *_ = await _setup_two_fanfares(async_session, fake_redis, api_client)
     ids = await _gigs(async_session, f1.id, days)
     url = f"/api/fanfare/{f1.slug}/events?filter={filter_}&limit=2"
 
-    first = (await test_client.get(f"{url}&through={ids[through]}")).json()
-    rest = (await test_client.get(f"{url}&cursor={first['next_cursor']}")).json()
+    first = (await api_client.get(f"{url}&through={ids[through]}")).json()
+    rest = (await api_client.get(f"{url}&cursor={first['next_cursor']}")).json()
 
     assert [e["name"] for e in first["items"]] == names
     assert [e["name"] for e in rest["items"]] == [f"Day {days[-1]}"]
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "through",
     [
@@ -7733,7 +7433,7 @@ async def test_list_events_first_page_reaches_an_event(
     ],
 )
 async def test_list_events_through_is_ignored(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     monkeypatch,
@@ -7742,7 +7442,7 @@ async def test_list_events_through_is_ignored(
     """An event the list does not hold, or too far, leaves the page as it
     was. So does a next page."""
     monkeypatch.setattr("fanfaron.services.event_listing.THROUGH_MAX", 3)
-    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, test_client)
+    f1, f2, *_ = await _setup_two_fanfares(async_session, fake_redis, api_client)
     ids = await _gigs(async_session, f1.id, [-2, -3, -4, -5, -6, 2])
     other = await _gigs(async_session, f2.id, [-7])
     rehearsal = EventFactory(
@@ -7763,10 +7463,10 @@ async def test_list_events_through_is_ignored(
     }[through]
     url = f"/api/fanfare/{f1.slug}/events?filter=ended&limit=2&event_type=BUSKING"
     if through == "next page":
-        first = (await test_client.get(url)).json()
+        first = (await api_client.get(url)).json()
         url += f"&cursor={first['next_cursor']}"
 
-    response = await test_client.get(f"{url}&through={target}")
+    response = await api_client.get(f"{url}&through={target}")
 
     assert response.status_code == 200
     assert len(response.json()["items"]) == 2
@@ -7788,122 +7488,115 @@ async def _created_event(client: AsyncClient, slug: str, **fields) -> dict:
     return detail.json()["event"]
 
 
-@pytest.mark.asyncio
 async def test_an_event_from_an_app_without_the_box_stays_private(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """An installed app that predates the flag never publishes: left out, it is
     private, whatever the type."""
-    fanfare, _user, _musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _user, _musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    event = await _created_event(test_client, fanfare.slug, event_type="BUSKING")
+    event = await _created_event(api_client, fanfare.slug, event_type="BUSKING")
 
     assert event["is_public"] is False
 
 
-@pytest.mark.asyncio
 async def test_a_new_event_takes_the_public_flag_it_is_given(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The flag sent wins over the type: a private party, a public rehearsal."""
-    fanfare, _user, _musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _user, _musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
     party = await _created_event(
-        test_client, fanfare.slug, event_type="CONTRACT", is_public=False
+        api_client, fanfare.slug, event_type="CONTRACT", is_public=False
     )
     rehearsal = await _created_event(
-        test_client, fanfare.slug, event_type="REHEARSAL", is_public=True
+        api_client, fanfare.slug, event_type="REHEARSAL", is_public=True
     )
 
     assert party["is_public"] is False
     assert rehearsal["is_public"] is True
 
 
-@pytest.mark.asyncio
 async def test_a_new_event_has_no_meal_unless_it_says_so(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Left out, as from an app that predates the flag, an event has no meal."""
-    fanfare, _user, _musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _user, _musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
 
-    plain = await _created_event(test_client, fanfare.slug, event_type="CONTRACT")
+    plain = await _created_event(api_client, fanfare.slug, event_type="CONTRACT")
     fed = await _created_event(
-        test_client, fanfare.slug, event_type="CONTRACT", meal_provided=True
+        api_client, fanfare.slug, event_type="CONTRACT", meal_provided=True
     )
 
     assert plain["meal_provided"] is False
     assert fed["meal_provided"] is True
 
 
-@pytest.mark.asyncio
 async def test_an_edit_sets_the_meal_and_a_null_leaves_it(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """The board turns the meal on; a null sent by an older app changes nothing."""
-    fanfare, _user, _musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _user, _musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
-    event = await _created_event(test_client, fanfare.slug, event_type="CONTRACT")
+    event = await _created_event(api_client, fanfare.slug, event_type="CONTRACT")
     url = f"/api/fanfare/{fanfare.slug}/events/{event['id']}"
 
-    await test_client.patch(url, json={"meal_provided": True})
-    await test_client.patch(url, json={"meal_provided": None})
+    await api_client.patch(url, json={"meal_provided": True})
+    await api_client.patch(url, json={"meal_provided": None})
 
-    detail = await test_client.get(url)
+    detail = await api_client.get(url)
     assert detail.json()["event"]["meal_provided"] is True
 
 
-@pytest.mark.asyncio
 async def test_an_edit_sets_the_public_flag_and_a_new_type_keeps_it(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """Only the flag itself changes it: neither a new type nor a null does."""
-    fanfare, _user, _musician = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _user, _musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
-    event = await _created_event(test_client, fanfare.slug, event_type="CONTRACT")
+    event = await _created_event(api_client, fanfare.slug, event_type="CONTRACT")
     url = f"/api/fanfare/{fanfare.slug}/events/{event['id']}"
 
-    await test_client.patch(url, json={"is_public": False})
-    await test_client.patch(url, json={"event_type": "BUSKING"})
-    await test_client.patch(url, json={"is_public": None})
+    await api_client.patch(url, json={"is_public": False})
+    await api_client.patch(url, json={"event_type": "BUSKING"})
+    await api_client.patch(url, json={"is_public": None})
 
-    detail = await test_client.get(url)
+    detail = await api_client.get(url)
     assert detail.json()["event"]["is_public"] is False
 
 
-@pytest.mark.asyncio
 async def test_the_band_gives_every_member_its_public_calendar(
-    test_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
     """A plain member reads the band's public address, the same for all."""
-    fanfare, _user, _musician = await _setup_member(
-        async_session, fake_redis, test_client
+    fanfare, _user, _musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
     )
 
-    response = await test_client.get(f"/api/fanfare/{fanfare.slug}")
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}")
 
     url = response.json()["fanfare"]["public_calendar_url"]
     assert url.endswith(f"/api/calendar/public/{fanfare.public_calendar_token}.ics")
 
 
-@pytest.mark.asyncio
 async def test_a_failed_commit_keeps_the_logo(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     storage_dir,
     failing_commit,
 ):
     """The logo stays when its deletion is not saved."""
-    fanfare, _, _ = await _setup_member(
-        async_session, fake_redis, test_client, is_board=True
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
     )
     (storage_dir / "logo.png").write_bytes(b"img")
     fanfare.logo = "logo.png"
@@ -7911,26 +7604,25 @@ async def test_a_failed_commit_keeps_the_logo(
     await async_session.commit()
     # Records the version of the app now, so that the commit that fails is the
     # route's own.
-    await test_client.get("/api/auth/me")
+    await api_client.get("/api/auth/me")
     failing_commit()
 
     with pytest.raises(RuntimeError):
-        await test_client.delete(f"/api/fanfare/{fanfare.slug}/logo")
+        await api_client.delete(f"/api/fanfare/{fanfare.slug}/logo")
 
     assert files.stored(storage_dir) == ["logo.png"]
 
 
-@pytest.mark.asyncio
 async def test_a_failed_commit_keeps_the_event_attachment(
-    test_client: AsyncClient,
+    api_client: AsyncClient,
     async_session: AsyncSession,
     fake_redis,
     private_storage_dir,
     failing_commit,
 ):
     """An attachment's file stays when its deletion is not saved."""
-    fanfare, event = await _board_and_event(async_session, fake_redis, test_client)
-    add = await test_client.post(
+    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
+    add = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
         files=[("files", ("a.png", BytesIO(files.PNG), "image/png"))],
     )
@@ -7939,7 +7631,7 @@ async def test_a_failed_commit_keeps_the_event_attachment(
     failing_commit()
 
     with pytest.raises(RuntimeError):
-        await test_client.delete(
+        await api_client.delete(
             f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments/{attachment_id}"
         )
 

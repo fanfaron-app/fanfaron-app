@@ -44,7 +44,6 @@ def tracker(monkeypatch):
     return SimpleNamespace(received=received, answer=answer)
 
 
-@pytest.mark.asyncio
 async def test_forwards_a_report_to_the_project(client: AsyncClient, tracker):
     """A report for our project reaches the tracker unchanged."""
     response = await client.post("/api/client-errors", content=_report())
@@ -56,7 +55,6 @@ async def test_forwards_a_report_to_the_project(client: AsyncClient, tracker):
     assert sent.content == _report()
 
 
-@pytest.mark.asyncio
 async def test_keeps_the_path_of_a_tracker_under_a_prefix(
     client: AsyncClient, tracker, monkeypatch
 ):
@@ -72,7 +70,6 @@ async def test_keeps_the_path_of_a_tracker_under_a_prefix(
     )
 
 
-@pytest.mark.asyncio
 async def test_passes_on_the_tracker_rate_limits(client: AsyncClient, tracker):
     """The SDK learns that it has to wait, as it would from the tracker."""
     tracker.answer["status"] = 429
@@ -85,7 +82,6 @@ async def test_passes_on_the_tracker_rate_limits(client: AsyncClient, tracker):
     assert "x-other" not in response.headers
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "body",
     [
@@ -110,7 +106,6 @@ async def test_refuses_a_report_for_another_project(client: AsyncClient, tracker
     assert tracker.received == []
 
 
-@pytest.mark.asyncio
 async def test_forwards_a_report_signed_with_an_older_key(client: AsyncClient, tracker):
     """A browser keeps the key it started with, even after a rotation."""
     response = await client.post(
@@ -121,7 +116,6 @@ async def test_forwards_a_report_signed_with_an_older_key(client: AsyncClient, t
     assert len(tracker.received) == 1
 
 
-@pytest.mark.asyncio
 async def test_refuses_a_report_too_large(client: AsyncClient, tracker):
     """A report has a size limit."""
     body = _report() + b"x" * client_errors.MAX_REPORT_BYTES
@@ -132,7 +126,6 @@ async def test_refuses_a_report_too_large(client: AsyncClient, tracker):
     assert tracker.received == []
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("dsn", ["", "not a dsn", "https://abc123@bugs.example.org"])
 async def test_answers_404_when_error_tracking_is_off(
     client: AsyncClient, tracker, monkeypatch, dsn
@@ -145,7 +138,6 @@ async def test_answers_404_when_error_tracking_is_off(
     assert response.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_answers_502_when_the_tracker_is_down(client: AsyncClient, tracker):
     """A tracker that does not answer gives a gateway error."""
     tracker.answer["status"] = None

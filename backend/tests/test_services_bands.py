@@ -58,7 +58,6 @@ def test_parse_board_contacts_needs_one_contact():
         parse_board_contacts(" \n")
 
 
-@pytest.mark.asyncio
 async def test_found_band_for_board_leaves_the_operator_out(async_session):
     """The band holds only its invited board, pending until they accept, with
     the time each was invited. It starts with the default instruments."""
@@ -106,7 +105,6 @@ async def test_found_band_for_board_leaves_the_operator_out(async_session):
     assert instruments.scalars().all() == [k.value for k in DEFAULT_INSTRUMENT_KINDS]
 
 
-@pytest.mark.asyncio
 async def test_invite_board_carries_on_past_a_failure(async_session):
     """One contact that cannot be invited does not stop the others."""
     fanfare = FanfareFactory()
@@ -133,7 +131,6 @@ async def test_invite_board_carries_on_past_a_failure(async_session):
     assert result.failed == {"member@example.com": "Already a musician of this fanfare"}
 
 
-@pytest.mark.asyncio
 async def test_found_band_for_board_takes_back_a_band_nobody_joins(async_session):
     """With every invitation refused, no band is left without a board."""
     redis = fakeredis.aioredis.FakeRedis()

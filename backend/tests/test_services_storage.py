@@ -38,7 +38,6 @@ def test_local_roundtrip(tmp_path):
     assert not (tmp_path / "note-1.txt").exists()
 
 
-@pytest.mark.asyncio
 async def test_async_roundtrip(tmp_path):
     """The async access stores, reads, measures and deletes like the blocking
     one."""

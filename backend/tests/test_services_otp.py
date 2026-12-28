@@ -35,7 +35,6 @@ def test_generate_otp_code_unique():
     assert len(set(codes)) > 90  # Allow some collisions but most should be unique
 
 
-@pytest.mark.asyncio
 async def test_create_otp(async_session: AsyncSession):
     """A new login code is stored for the identifier, with an expiry."""
     otp = await create_otp(
@@ -51,7 +50,6 @@ async def test_create_otp(async_session: AsyncSession):
     assert otp.purpose == OTPPurpose.LOGIN
 
 
-@pytest.mark.asyncio
 async def test_create_otp_invalidates_previous(async_session: AsyncSession):
     """A new code for the same identifier and purpose replaces the previous one."""
     first = await create_otp(
@@ -74,7 +72,6 @@ async def test_create_otp_invalidates_previous(async_session: AsyncSession):
     assert first.id != second.id
 
 
-@pytest.mark.asyncio
 async def test_create_otp_spares_the_other_purpose(async_session: AsyncSession):
     """Asking for one code never kills the one being typed for the other flow."""
     login = await create_otp(
@@ -94,7 +91,6 @@ async def test_create_otp_spares_the_other_purpose(async_session: AsyncSession):
     assert {code.id for code in result.scalars().all()} == {login.id, identity.id}
 
 
-@pytest.mark.asyncio
 async def test_verify_otp_refuses_another_purpose(async_session: AsyncSession):
     """A code stands for what it was minted for, and for nothing else."""
     otp = OTPCodeFactory(
@@ -116,7 +112,6 @@ async def test_verify_otp_refuses_another_purpose(async_session: AsyncSession):
     assert result is None
 
 
-@pytest.mark.asyncio
 async def test_send_otp_email(redis):
     """A code for an e-mail address goes out by e-mail, in English by default."""
     otp = OTPCodeFactory(identifier="test@example.com", code="123456")
@@ -132,7 +127,6 @@ async def test_send_otp_email(redis):
     mock_email.assert_called_once_with("test@example.com", "123456", "Fanfaron", "en")
 
 
-@pytest.mark.asyncio
 async def test_send_otp_sms(redis):
     """A code for a phone number goes out by SMS, in English by default."""
     otp = OTPCodeFactory(identifier="+33612345678", code="654321")
@@ -148,7 +142,6 @@ async def test_send_otp_sms(redis):
     mock_sms.assert_called_once_with("+33612345678", "654321", redis, "en")
 
 
-@pytest.mark.asyncio
 async def test_send_otp_forwards_locale(redis):
     """The code is sent in the language asked for."""
     otp = OTPCodeFactory(identifier="test@example.com", code="123456")
@@ -162,7 +155,6 @@ async def test_send_otp_forwards_locale(redis):
     mock_email.assert_called_once_with("test@example.com", "123456", "Fanfaron", "fr")
 
 
-@pytest.mark.asyncio
 async def test_verify_otp_valid(async_session: AsyncSession):
     """A correct code that has not expired is accepted."""
     otp = OTPCodeFactory(
@@ -184,7 +176,6 @@ async def test_verify_otp_valid(async_session: AsyncSession):
     assert result.identifier == "test@example.com"
 
 
-@pytest.mark.asyncio
 async def test_verify_otp_expired(async_session: AsyncSession):
     """An expired code is refused."""
     otp = OTPCodeFactory(
@@ -205,7 +196,6 @@ async def test_verify_otp_expired(async_session: AsyncSession):
     assert result is None
 
 
-@pytest.mark.asyncio
 async def test_verify_otp_wrong_code(async_session: AsyncSession):
     """A wrong code is refused."""
     otp = OTPCodeFactory(
@@ -226,7 +216,6 @@ async def test_verify_otp_wrong_code(async_session: AsyncSession):
     assert result is None
 
 
-@pytest.mark.asyncio
 async def test_verify_otp_deletes_after_use(async_session: AsyncSession):
     """A code is deleted once it has been used."""
     otp = OTPCodeFactory(
@@ -252,7 +241,6 @@ async def test_verify_otp_deletes_after_use(async_session: AsyncSession):
     assert result.scalar_one_or_none() is None
 
 
-@pytest.mark.asyncio
 async def test_verify_otp_debug_bypass(async_session: AsyncSession):
     """In debug mode, 000000 is always a valid code."""
     with patch("fanfaron.services.otp.settings", debug=True):
@@ -267,7 +255,6 @@ async def test_verify_otp_debug_bypass(async_session: AsyncSession):
     assert result.identifier == "test@example.com"
 
 
-@pytest.mark.asyncio
 async def test_verify_otp_debug_bypass_not_in_production(async_session: AsyncSession):
     """In production mode, 000000 is not a valid bypass."""
     with patch("fanfaron.services.otp.settings", debug=False):

@@ -71,7 +71,6 @@ async def _post(client, band, token: str, **form) -> str:
     return response.text
 
 
-@pytest.mark.asyncio
 async def test_page_lists_the_bands(client, band):
     """Without a band chosen, the page offers the picker only."""
     response = await client.get(URL)
@@ -81,7 +80,6 @@ async def test_page_lists_the_bands(client, band):
     assert "History" not in response.text
 
 
-@pytest.mark.asyncio
 async def test_page_ignores_an_unknown_band(client, band):
     """A band id that names nothing shows the picker only."""
     response = await client.get(URL, params={"fanfare_id": "nope"})
@@ -90,7 +88,6 @@ async def test_page_ignores_an_unknown_band(client, band):
     assert "History" not in response.text
 
 
-@pytest.mark.asyncio
 async def test_page_says_billing_is_not_launched(client, band):
     """Before the launch every band is covered and the forms are disabled."""
     response = await client.get(URL, params={"fanfare_id": str(band.id)})
@@ -99,7 +96,6 @@ async def test_page_says_billing_is_not_launched(client, band):
     assert "Covered" in response.text
 
 
-@pytest.mark.asyncio
 async def test_page_shows_a_read_only_band(client, band, launched):
     """An old band without cover shows as read-only."""
     response = await client.get(URL, params={"fanfare_id": str(band.id)})
@@ -108,7 +104,6 @@ async def test_page_shows_a_read_only_band(client, band, launched):
     assert "Jul 1, 2020" in response.text
 
 
-@pytest.mark.asyncio
 async def test_offer_months(client, session_maker, band, launched):
     """Offered months cover a read-only band from now on."""
     page = await _post(client, band, "t1", action="offer", months="3", note="School")
@@ -119,7 +114,6 @@ async def test_offer_months(client, session_maker, band, launched):
     assert "Covered" in page
 
 
-@pytest.mark.asyncio
 async def test_offer_months_in_free_months(client, session_maker, launched):
     """A band in its free months shows them, and the offer comes after."""
     fanfare = FanfareFactory(name="Young Band")
@@ -133,7 +127,6 @@ async def test_offer_months_in_free_months(client, session_maker, launched):
     assert "Offered 2 months" in page
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("months", ["0", "37", "many"])
 async def test_offer_refuses_a_bad_number_of_months(client, band, launched, months):
     """Between 1 and 36 months."""
@@ -142,7 +135,6 @@ async def test_offer_refuses_a_bad_number_of_months(client, band, launched, mont
     assert "Offer between 1 and 36 months." in page
 
 
-@pytest.mark.asyncio
 async def test_offer_before_launch_says_why(client, session_maker, band):
     """Nothing is offered before the launch, and the page says why."""
     page = await _post(client, band, "t1", action="offer", months="3")
@@ -151,7 +143,6 @@ async def test_offer_before_launch_says_why(client, session_maker, band):
     assert await _covers(session_maker) == []
 
 
-@pytest.mark.asyncio
 async def test_offer_without_end_then_take_it_back(
     client, session_maker, band, launched
 ):
@@ -169,7 +160,6 @@ async def test_offer_without_end_then_take_it_back(
     assert "taken back" in page
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize("cover_id", ["nope", "019a0000-0000-7000-8000-000000000000"])
 async def test_take_back_refuses_an_unknown_cover(client, band, launched, cover_id):
     """Only a running cover of this band can be taken back."""
@@ -178,7 +168,6 @@ async def test_take_back_refuses_an_unknown_cover(client, band, launched, cover_
     assert "This cover is not there to take back." in page
 
 
-@pytest.mark.asyncio
 async def test_take_back_refuses_a_subscription(client, session_maker, band, launched):
     """A subscription keeps the band open: the team cannot take it back."""
     cover = BandCover(
@@ -198,7 +187,6 @@ async def test_take_back_refuses_a_subscription(client, session_maker, band, lau
     assert "Subscription" in page
 
 
-@pytest.mark.asyncio
 async def test_unknown_action(client, band, launched):
     """A form with no known action changes nothing."""
     page = await _post(client, band, "t1", action="other")
@@ -206,7 +194,6 @@ async def test_unknown_action(client, band, launched):
     assert "Unknown action." in page
 
 
-@pytest.mark.asyncio
 async def test_a_form_is_sent_once(client, session_maker, band, launched):
     """Reloading the result page does not offer the months twice."""
     await _post(client, band, "t1", action="offer", months="3")
