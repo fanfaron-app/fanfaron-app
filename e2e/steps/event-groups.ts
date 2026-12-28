@@ -19,6 +19,7 @@ import {
     storedDate,
 } from '../helpers/db';
 import { BY_EXTENSION } from '../helpers/files';
+import { onScreen } from '../helpers/locate';
 import { openSheet, pickerField } from '../helpers/picker';
 
 const { Given, When, Then } = createBdd(test);
@@ -224,9 +225,15 @@ Then(
     },
 );
 
+// The status row sits beside the group's row: once it shows, the event has
+// loaded, and a missing group is missing and not late.
 Then('the event is part of no group', async ({ page }) => {
-    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
-    await expect(page.locator('[data-event-group]')).toHaveCount(0);
+    await expect(
+        page.locator('[data-event-status]').filter({ visible: true }),
+    ).toBeVisible();
+    await expect(
+        onScreen(page, page.locator('[data-event-group]')),
+    ).toHaveCount(0);
 });
 
 When('I open the group {string}', async ({ page }, name: string) => {

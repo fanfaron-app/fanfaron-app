@@ -165,13 +165,30 @@ When('I cancel the pending invitation', async ({ page }) => {
     await page.getByRole('button', { name: 'Cancel invitation' }).click();
 });
 
+/** The accounts of the musicians the role scenarios speak of. */
+const EMAIL_BY_NAME: Record<string, string> = {
+    'Existing User': 'existing@example.com',
+    'Regular Member': 'member@example.com',
+};
+
+// The radio shows the new role at once, before the server has it, so the
+// server must say the same: a refusal would undo the radio after the check.
 Then(
     'the {string} role is {string}',
-    async ({ page }, _musician: string, role: string) => {
+    async ({ page, workerServers }, musician: string, role: string) => {
         // The detail is already open from the preceding step.
         await expect(
             page.getByRole('radio', { name: ROLE_LABELS[role], exact: true }),
         ).toHaveAttribute('aria-checked', 'true');
+        await expect
+            .poll(() =>
+                roleOf(
+                    workerServers.dbPath,
+                    EMAIL_BY_NAME[musician],
+                    fanfareSlug,
+                ),
+            )
+            .toBe(role);
     },
 );
 

@@ -17,6 +17,7 @@ import {
     storedDate,
 } from '../helpers/db';
 import { BY_EXTENSION } from '../helpers/files';
+import { openFromList } from '../helpers/locate';
 import { swipeAcross } from '../helpers/swipe';
 
 const { Given, When, Then } = createBdd(test);
@@ -296,12 +297,7 @@ Given(
  * Client-side navigation (not goto) so it also works offline, once the route
  * chunk and the event's data have been cached from a prior online visit. */
 When('I open the event {string}', async ({ page }, name: string) => {
-    await page
-        .locator('li[id^="event-list-"] a')
-        .filter({ hasText: name })
-        .first()
-        .click();
-    await expect(page).toHaveURL(/\/events\/[0-9a-f-]+/);
+    await openFromList(page, page.locator('li[id^="event-list-"] a'), name);
 });
 
 /** The status row at the top of the event shown. Visible only: the swipe
@@ -330,18 +326,12 @@ Then('the event status cannot be changed', async ({ page }) => {
     await expect(statusRow(page)).not.toHaveRole('button');
 });
 
+// The status row of the event, not the tag of its row in the list, which
+// says "To confirm" too.
 Then(
     'the event status badge shows {string}',
     async ({ page }, text: string) => {
-        // The event confirmation status shows as an icon + label line on the detail.
-        const all = page.getByText(text, { exact: true });
-        await expect(async () => {
-            const count = await all.count();
-            for (let i = 0; i < count; i++) {
-                if (await all.nth(i).isVisible()) return;
-            }
-            throw new Error(`No visible status label "${text}"`);
-        }).toPass({ timeout: 5000 });
+        await expect(statusRow(page)).toContainText(text);
     },
 );
 
@@ -755,9 +745,19 @@ Then(
     },
 );
 
+// The button shows the new answer at once, before the server has it: wait
+// for the server, or a refusal would undo it after the check.
 When('I cycle my attendance on {string}', async ({ page }, name: string) => {
     const row = page.locator('li').filter({ hasText: name });
+    const saved = page.waitForResponse(
+        (response) =>
+            response.request().method() === 'PUT' &&
+            /\/events\/[^/]+\/attendance(\/[^/]+)?$/.test(
+                new URL(response.url()).pathname,
+            ),
+    );
     await row.getByRole('button', { name: /my attendance/i }).click();
+    expect((await saved).ok()).toBe(true);
 });
 
 Then(

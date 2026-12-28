@@ -1,6 +1,6 @@
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
-import { latestOtpCode } from '../helpers/db';
+import { sentCode } from '../helpers/signup';
 
 const { Given, When, Then } = createBdd(test);
 
@@ -23,11 +23,11 @@ Given('I am on the login page', async ({ page, workerServers }) => {
 When(
     'I enter the OTP code for {string}',
     async ({ page, workerServers }, email: string) => {
-        await page.waitForTimeout(1000);
-        const code = latestOtpCode(workerServers.dbPath, email);
-        await page
-            .getByRole('textbox', { name: /verification code/i })
-            .fill(code);
+        // The field shows once the server has answered the request for a
+        // code: an older code of the same address cannot be read instead.
+        const field = page.getByRole('textbox', { name: /verification code/i });
+        await expect(field).toBeVisible();
+        await field.fill(await sentCode(workerServers.dbPath, email));
     },
 );
 

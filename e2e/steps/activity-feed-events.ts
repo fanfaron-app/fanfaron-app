@@ -15,7 +15,9 @@ import {
     setBoard,
     setFeature,
     storedDate,
+    timeOrderedHexId,
 } from '../helpers/db';
+import { feedLoaded } from '../helpers/locate';
 
 const { Given, When, Then } = createBdd(test);
 
@@ -112,9 +114,11 @@ const expenseButton = (page: Page) =>
         ),
     });
 
-/** Let the feed and the band finish loading, so that a missing row is missing
- *  and not just late. */
+/** Wait for the feed to load, so that a missing row is missing and not just
+ *  late. The events at the top come from a query of their own: wait for the
+ *  page's requests to settle too. */
 async function settle(page: Page): Promise<void> {
+    await expect(feedLoaded(page)).toBeVisible();
     await page.waitForLoadState('networkidle');
 }
 
@@ -285,6 +289,31 @@ When(
                 stdio: ['ignore', 'ignore', 'inherit'],
             },
         );
+    },
+);
+
+// The row the task above writes, written straight away: these scenarios are
+// about what the feed shows, and the task itself has its own scenarios.
+Given(
+    'the feed has recorded that the event took place',
+    async ({ workerServers }) => {
+        const db = new Database(workerServers.dbPath);
+        try {
+            const { fanfare_id: fanfareId } = db
+                .prepare('SELECT fanfare_id FROM event WHERE id = ?')
+                .get(current.id) as { fanfare_id: string };
+            db.prepare(
+                `INSERT INTO activity (id, fanfare_id, type, event_id, payload, visibility, created_at)
+                 VALUES (?, ?, 'EVENT_HELD', ?, '{}', 'ALL', ?)`,
+            ).run(
+                timeOrderedHexId(testNowMs()),
+                fanfareId,
+                current.id,
+                testNow().toISOString(),
+            );
+        } finally {
+            db.close();
+        }
     },
 );
 

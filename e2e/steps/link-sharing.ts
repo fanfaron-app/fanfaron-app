@@ -217,8 +217,9 @@ When('I tap share', async ({ page }) => {
 
 When('I tap share again after closing the sheet', async ({ page }) => {
     // Someone closes the sheet, then taps again: well over the second within
-    // which a second tap counts as a double tap.
-    await page.waitForTimeout(1100);
+    // which a second tap counts as a double tap. The page's clock is the
+    // test's: move it on rather than wait.
+    await page.clock.runFor(1_100);
     await shareButton(page).click();
 });
 
@@ -240,7 +241,17 @@ Then(
     },
 );
 
+// The last tap's answer is still on its way when the sheet count holds: let it
+// settle for two frames, or a message it raises would come after the check.
 Then('no message about the link shows', async ({ page }) => {
+    await page.evaluate(
+        () =>
+            new Promise<void>((resolve) =>
+                requestAnimationFrame(() =>
+                    requestAnimationFrame(() => resolve()),
+                ),
+            ),
+    );
     await expect(
         page.getByText(/^(Link copied!|Could not share the link\.)$/),
     ).toHaveCount(0);

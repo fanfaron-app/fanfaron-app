@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
@@ -6,6 +7,7 @@ import {
     createEvent,
     findEventId,
     getBandSlugs,
+    getFanfareName,
     getMusicianId,
     setAttendanceDirectly,
     setEventStatus,
@@ -297,12 +299,24 @@ Given(
 
 // --- When steps ---
 
+/** The rows of the event list. The conflicts come in the same answer. */
+function eventRows(page: Page) {
+    return page.locator('li[id^="event-list-"]');
+}
+
+/** The event list once loaded: its rows, or the words for no event. */
+function listLoaded(page: Page) {
+    return eventRows(page)
+        .or(page.getByText(/^No (upcoming )?events/))
+        .first();
+}
+
 When(
     "the musician views band A's event list",
     async ({ page, workerServers }) => {
         const slug = bandSlug('A', workerServers.dbPath);
         await page.goto(`/fanfare/${slug}/events`);
-        await page.waitForLoadState('networkidle');
+        await expect(listLoaded(page)).toBeVisible();
     },
 );
 
@@ -311,9 +325,10 @@ When(
     async ({ page, workerServers }) => {
         const slug = bandSlug('A', workerServers.dbPath);
         await page.goto(`/fanfare/${slug}/events`);
-        await page.waitForLoadState('networkidle');
         await page.locator('a').filter({ hasText: 'Event A' }).click();
-        await page.waitForLoadState('networkidle');
+        await expect(
+            page.getByRole('heading', { level: 1, name: 'Event A' }),
+        ).toBeVisible();
     },
 );
 
@@ -344,19 +359,19 @@ When(
     async ({ page, workerServers }, band: string) => {
         const slug = bandSlug(band, workerServers.dbPath);
         await page.goto(`/fanfare/${slug}/events`);
-        await page.waitForLoadState('networkidle');
+        await expect(listLoaded(page)).toBeVisible();
     },
 );
 
 When('the musician views the event list', async ({ page, workerServers }) => {
     const slug = bandSlug('A', workerServers.dbPath);
     await page.goto(`/fanfare/${slug}/events`);
-    await page.waitForLoadState('networkidle');
+    await expect(listLoaded(page)).toBeVisible();
 });
 
 When('the musician views the list of all their bands', async ({ page }) => {
     await page.goto('/fanfare/all/events');
-    await page.waitForLoadState('networkidle');
+    await expect(listLoaded(page)).toBeVisible();
 });
 
 // --- Then steps ---
@@ -373,11 +388,17 @@ Then(
 
 Then(
     'the conflict mentions {string} from band B',
-    async ({ page }, otherEvent: string) => {
+    async ({ page, workerServers }, otherEvent: string) => {
         const clash = page
             .locator('[data-conflict="overlap"]')
             .filter({ hasText: otherEvent });
         await expect(clash).toContainText('At the same time');
+        await expect(clash).toContainText(
+            getFanfareName(
+                workerServers.dbPath,
+                bandSlug('B', workerServers.dbPath),
+            ),
+        );
     },
 );
 
@@ -413,17 +434,27 @@ Then(
 
 Then(
     'the warning mentions {string} from band B',
-    async ({ page }, otherEvent: string) => {
+    async ({ page, workerServers }, otherEvent: string) => {
         const clash = page
             .locator('[data-conflict="same_day"]')
             .filter({ hasText: otherEvent });
         await expect(clash).toContainText('Same day');
+        await expect(clash).toContainText(
+            getFanfareName(
+                workerServers.dbPath,
+                bandSlug('B', workerServers.dbPath),
+            ),
+        );
     },
 );
 
+// The boxes come with the rows: once the row shows, a missing box is
+// missing and not late.
 Then('no conflict indicator is shown', async ({ page }) => {
-    await expect(page.locator('[data-conflict="overlap"]')).not.toBeVisible();
-    await expect(page.locator('[data-conflict="same_day"]')).not.toBeVisible();
+    await expect(eventRows(page).filter({ hasText: 'Event A' })).toBeVisible();
+    await expect(
+        page.locator('[data-conflict]').filter({ visible: true }),
+    ).toHaveCount(0);
 });
 
 Then(

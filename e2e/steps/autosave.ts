@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Response } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
 
@@ -7,13 +7,33 @@ const { Given, When, Then } = createBdd(test);
 /** The event the edit page saves to, without its sub-resources. */
 const EVENT_URL = /\/api\/fanfare\/[^/]+\/events\/[^/?]+$/;
 
+/** The answer to the last save each page sent, or null if none came. */
+const lastSave = new WeakMap<Page, Promise<Response | null>>();
+
+/** Start waiting for the answer to the save the next act sends. A field
+ *  the form refuses sends none: nothing waits on it then. */
+function expectSave(page: Page): void {
+    lastSave.set(
+        page,
+        page
+            .waitForResponse(
+                (response) => response.request().method() === 'PATCH',
+            )
+            .catch(() => null),
+    );
+}
+
 When('I leave the field', async ({ page }) => {
+    expectSave(page);
     await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
 });
 
-// A save that goes through shows nothing: it is over once the form is no
-// longer busy and no field says it is not saved.
+// A save that goes through shows nothing. Wait for the server's answer, not
+// for a busy form: the form is not busy yet before the save starts, and a
+// reload then would cancel it.
 Then('the edit is saved', async ({ page }) => {
+    const response = await lastSave.get(page);
+    expect(response?.ok()).toBe(true);
     await expect(page.locator('form[aria-busy="true"]')).toHaveCount(0);
     await expect(page.getByText(/^Not saved/)).toHaveCount(0);
 });
@@ -23,6 +43,7 @@ Then('I am told the edit is not saved', async ({ page }) => {
 });
 
 When('I retry the save', async ({ page }) => {
+    expectSave(page);
     await page.getByRole('button', { name: 'Retry', exact: true }).click();
 });
 

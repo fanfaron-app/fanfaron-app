@@ -89,8 +89,8 @@ Feature: Events in the activity feed
     Scenario: A past event shows my attendance
       Given a confirmed event of my band ended an hour ago
       And I answered that I was present
-      When the feed records the events that are over
-      And I navigate to the activity page
+      And the feed has recorded that the event took place
+      When I navigate to the activity page
       Then the past event shows that I was present
 
   Rule: A past event offers its expenses to those who were there
@@ -105,8 +105,8 @@ Feature: Events in the activity feed
       Given my band uses expenses
       And a confirmed event of my band ended an hour ago
       And I answered that I was present
-      When the feed records the events that are over
-      And I navigate to the activity page
+      And the feed has recorded that the event took place
+      When I navigate to the activity page
       Then the past event has an expense button
       When I tap the expense button
       Then I am on the new expense page, with the event already picked
@@ -115,8 +115,8 @@ Feature: Events in the activity feed
       Given my band uses expenses
       And a confirmed event of my band ended an hour ago
       And I answered that I was absent
-      When the feed records the events that are over
-      And I navigate to the activity page
+      And the feed has recorded that the event took place
+      When I navigate to the activity page
       Then the past event has no expense button
 
     Scenario: The board who was absent gets no shortcut either
@@ -124,8 +124,8 @@ Feature: Events in the activity feed
       And my band uses expenses
       And a confirmed event of my band ended an hour ago
       And I answered that I was absent
-      When the feed records the events that are over
-      And I navigate to the activity page
+      And the feed has recorded that the event took place
+      When I navigate to the activity page
       Then the past event has no expense button
 
     Scenario: Once I filed a claim, the button says how many and opens them
@@ -133,8 +133,8 @@ Feature: Events in the activity feed
       And a confirmed event of my band ended an hour ago
       And I answered that I was present
       And I filed a claim "Train ticket" on it
-      When the feed records the events that are over
-      And I navigate to the activity page
+      And the feed has recorded that the event took place
+      When I navigate to the activity page
       Then the expense button reads "1"
       When I tap the expense button
       Then I see my claim "Train ticket" among the event's claims
@@ -143,6 +143,6 @@ Feature: Events in the activity feed
       Given my band does not use expenses
       And a confirmed event of my band ended an hour ago
       And I answered that I was present
-      When the feed records the events that are over
-      And I navigate to the activity page
+      And the feed has recorded that the event took place
+      When I navigate to the activity page
       Then the past event has no expense button

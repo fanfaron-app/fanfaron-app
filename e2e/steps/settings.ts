@@ -104,6 +104,8 @@ Then('I see the fanfare logo', async ({ page }) => {
 });
 
 Then('I do not see the fanfare logo', async ({ page }) => {
+    // The form comes with the band, and so does its logo.
+    await expect(page.getByLabel('Name', { exact: true })).toBeVisible();
     await expect(page.getByAltText(/ logo$/i)).toHaveCount(0);
 });
 

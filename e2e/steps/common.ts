@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
 import { getFanfareSlug } from '../helpers/db';
+import { onScreen } from '../helpers/locate';
 import { pickerField, pickInField } from '../helpers/picker';
 import { PAGE_ROUTE_REMAP } from '../helpers/routes';
 import { afterSave } from '../helpers/saving';
@@ -18,6 +19,9 @@ Given('I am logged in as a board member', async () => {
 });
 
 Given('I am logged in as a member', async ({ page, workerServers }) => {
+    // A scenario without the @member tag gets here with the board's session:
+    // the member's may have been ended by an earlier scenario on this worker.
+    await workerServers.ensureSession('member');
     const state = JSON.parse(
         readFileSync(workerServers.memberStatePath, 'utf-8'),
     );
@@ -272,44 +276,30 @@ Then('I see the heading {string}', async ({ page }, text: string) => {
     ).toBeVisible();
 });
 
-// A heading that comes from a request shows late: wait for the page to settle
-// before saying it is not there.
+// A heading that comes from a request shows late: the scenario checks
+// something the same page loads before this.
 Then('I do not see the heading {string}', async ({ page }, text: string) => {
-    await page.waitForLoadState('networkidle');
     await expect(page.getByRole('heading', { name: text })).toHaveCount(0);
 });
 
+// Text usually matches more than one node: a list row, a heading and the
+// detail pane all carry it, and hidden popover content may come first. So
+// look at the matches on screen, the swipe previews left out.
 Then('I see the text {string}', async ({ page }, text: string) => {
-    // Find the first visible element matching the text (hidden popover content may precede visible elements in DOM)
-    const all = page.getByText(text);
-    await expect(async () => {
-        const count = await all.count();
-        for (let i = 0; i < count; i++) {
-            if (await all.nth(i).isVisible()) return;
-        }
-        throw new Error(`No visible element with text "${text}"`);
-    }).toPass({ timeout: 5000 });
+    await expect(onScreen(page, page.getByText(text)).first()).toBeVisible();
 });
 
-// `.first()`, because a bare locator matching several elements raises a strict
-// mode error *immediately* instead of retrying — so a check that should have
-// waited for a deletion to reach the DOM failed on its first evaluation. Text
-// usually matches more than one node anyway: a list row, a heading and the
-// detail pane all carry it. With no match at all, `first()` is simply not
-// visible, which is exactly what this step asserts.
+// Every match, not the first: a hidden first match would hide a shown one.
+// A missing element passes at once, so a scenario checks something the page
+// shows before this.
 Then('I do not see the text {string}', async ({ page }, text: string) => {
-    await expect(page.getByText(text).first()).not.toBeVisible();
+    await expect(onScreen(page, page.getByText(text))).toHaveCount(0);
 });
 
 Then('I see text matching {string}', async ({ page }, pattern: string) => {
-    const all = page.getByText(new RegExp(pattern));
-    await expect(async () => {
-        const count = await all.count();
-        for (let i = 0; i < count; i++) {
-            if (await all.nth(i).isVisible()) return;
-        }
-        throw new Error(`No visible element matching "${pattern}"`);
-    }).toPass({ timeout: 5000 });
+    await expect(
+        onScreen(page, page.getByText(new RegExp(pattern))).first(),
+    ).toBeVisible();
 });
 
 Then('I see the {string} dialog', async ({ page }, name: string) => {
@@ -321,7 +311,9 @@ Then('I see the {string} button', async ({ page }, name: string) => {
 });
 
 Then('I do not see the {string} button', async ({ page }, name: string) => {
-    await expect(page.getByRole('button', { name })).not.toBeVisible();
+    await expect(
+        page.getByRole('button', { name }).filter({ visible: true }),
+    ).toHaveCount(0);
 });
 
 Then('I see the {string} option', async ({ page }, name: string) => {
@@ -331,18 +323,15 @@ Then('I see the {string} option', async ({ page }, name: string) => {
 Then('I see the {string} link', async ({ page }, name: string) => {
     // A named action can appear more than once (e.g. a header action plus an
     // empty-state CTA), so assert that at least one such link is visible.
-    const links = page.getByRole('link', { name });
-    await expect(async () => {
-        const count = await links.count();
-        for (let i = 0; i < count; i++) {
-            if (await links.nth(i).isVisible()) return;
-        }
-        throw new Error(`No visible link named "${name}"`);
-    }).toPass({ timeout: 5000 });
+    await expect(
+        page.getByRole('link', { name }).filter({ visible: true }).first(),
+    ).toBeVisible();
 });
 
 Then('I do not see the {string} link', async ({ page }, name: string) => {
-    await expect(page.getByRole('link', { name })).not.toBeVisible();
+    await expect(
+        page.getByRole('link', { name }).filter({ visible: true }),
+    ).toHaveCount(0);
 });
 
 /** Where each named page lives.

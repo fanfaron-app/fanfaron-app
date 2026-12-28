@@ -108,6 +108,23 @@ Then('I see the organizer {string}', async ({ page }, name: string) => {
     await expect(organizers.getByText(name, { exact: true })).toBeVisible();
 });
 
+// The organizers come with the event: once its name shows, a missing one is
+// missing and not late.
+Then(
+    'the event {string} is not organized by {string}',
+    async ({ page }, event: string, name: string) => {
+        await expect(
+            page.getByRole('heading', { level: 1, name: event }),
+        ).toBeVisible();
+        const organizers = page
+            .locator('[data-organizers]')
+            .filter({ visible: true });
+        await expect(organizers.getByText(name, { exact: true })).toHaveCount(
+            0,
+        );
+    },
+);
+
 Then(
     'the organizers are labelled {string}',
     async ({ page }, label: string) => {

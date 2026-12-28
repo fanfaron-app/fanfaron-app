@@ -225,18 +225,16 @@ Then('I have no demo band', async ({ page }) => {
     await expect(page).not.toHaveURL(new RegExp(openedSlug));
 });
 
-/** Check that no band of the menu is marked as a demo. */
+/** Check that no band of the menu is marked as a demo. The board account
+ *  keeps its two real bands, so the menu is there. */
 async function noDemoInBandMenu(page: Page) {
-    await expect(page.getByRole('region', { name: 'Demo band' })).toHaveCount(
-        0,
-    );
-    const menu = page.getByRole('button', { name: 'Switch band' });
-    // A single band left: no menu at all.
-    if ((await menu.count()) === 0) return;
     await openBandMenu(page);
     await expect(
         page.getByRole('menuitem').filter({ hasText: 'Demo' }),
     ).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Demo band' })).toHaveCount(
+        0,
+    );
 }
 
 Then('the demo band is not in the band menu', async ({ page }) => {

@@ -173,7 +173,7 @@ Feature: Band cover and read-only bands
       Given my profile has only a phone number
       And I am logged in as a board member
       When I navigate to the events page
-      Then I do not see the text "Add an email address"
+      Then the band does not ask for an email address
 
     @board
     Scenario: The request cannot be put off while the band is read-only

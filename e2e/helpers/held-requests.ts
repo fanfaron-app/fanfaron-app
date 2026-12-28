@@ -34,6 +34,11 @@ export async function holdRequests(
     });
 }
 
+/** How many requests the page holds back right now. */
+export function heldCount(page: Page): number {
+    return held.get(page)?.length ?? 0;
+}
+
 /** Let the held requests go, and every later one at once. */
 export function releaseRequests(page: Page): void {
     released.add(page);

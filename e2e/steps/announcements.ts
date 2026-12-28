@@ -3,6 +3,7 @@ import { expect, test } from '../fixtures';
 import { AS_THE_APP } from '../helpers/api';
 import { getFanfareSlug } from '../helpers/db';
 import { BY_EXTENSION } from '../helpers/files';
+import { onScreen } from '../helpers/locate';
 
 const { Given, When, Then } = createBdd(test);
 
@@ -76,7 +77,6 @@ Then('the announcements navigation badge shows a count', async ({ page }) => {
     // so the [slug] layout remounts and calls badges.refresh().
     await page.goto('/settings');
     await page.goto(`/fanfare/${fanfareSlug}/events`);
-    await page.waitForLoadState('networkidle');
     // Target the visible desktop rail nav (aria-label="Navigation")
     const desktopNav = page.locator('nav[aria-label="Navigation"]');
     const badge = desktopNav
@@ -141,5 +141,19 @@ When(
     'I update the announcement content with {string}',
     async ({ page }, content: string) => {
         await page.getByLabel('Content').fill(content);
+    },
+);
+
+// The form drops the file at once: look at the saved announcement instead.
+// Saving goes back to it, and a reload shows what the server kept.
+Then(
+    'the announcement {string} has no file {string}',
+    async ({ page }, text: string, name: string) => {
+        await page.waitForURL(/\/announcements\/[0-9a-f-]+$/);
+        await page.reload();
+        await expect(
+            onScreen(page, page.getByText(text)).first(),
+        ).toBeVisible();
+        await expect(page.getByRole('button', { name })).toHaveCount(0);
     },
 );

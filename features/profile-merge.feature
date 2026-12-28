@@ -26,7 +26,8 @@ Feature: Profile identity management
       Given my profile has only an email
       And I navigate to the sign-in settings
       When I open the email line
-      Then I do not see the "Remove email" button
+      Then I see the text "You can change it using the form below"
+      And I do not see the "Remove email" button
 
   Rule: Users can add and change identities via OTP verification
 

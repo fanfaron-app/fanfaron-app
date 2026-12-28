@@ -11,6 +11,7 @@ import {
     seedSheetMusic,
     setPieceActive,
 } from '../helpers/db';
+import { openFromList } from '../helpers/locate';
 import { openSheet, pickerField } from '../helpers/picker';
 import { doubleTap, swipeAcross } from '../helpers/swipe';
 
@@ -101,12 +102,7 @@ Given('I navigate to the new piece page', async ({ page }) => {
 });
 
 When('I open the piece {string}', async ({ page }, title: string) => {
-    await page
-        .locator('li[id^="piece-list-"] a')
-        .filter({ hasText: title })
-        .first()
-        .click();
-    await expect(page).toHaveURL(/\/partitions\/[0-9a-f-]+/);
+    await openFromList(page, page.locator('li[id^="piece-list-"] a'), title);
 });
 
 /** A part's tile on the piece page, named after the desk it is written for.
@@ -336,12 +332,20 @@ Then('the piece shows the day it was added', async ({ page }) => {
     await expect(headerSubtitle(page, /^Added on /)).toBeVisible();
 });
 
+/** A named action on screen: a link to a form, or a button that opens one. */
+function action(page: Page, name: string): Locator {
+    return page
+        .getByRole('link', { name, exact: true })
+        .or(page.getByRole('button', { name, exact: true }))
+        .filter({ visible: true });
+}
+
 Then('I see the {string} action', async ({ page }, name: string) => {
-    await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+    await expect(action(page, name).first()).toBeVisible();
 });
 
 Then('I do not see the {string} action', async ({ page }, name: string) => {
-    await expect(page.getByRole('link', { name, exact: true })).toHaveCount(0);
+    await expect(action(page, name)).toHaveCount(0);
 });
 
 Given(

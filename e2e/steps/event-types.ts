@@ -1,5 +1,6 @@
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
+import { onScreen } from '../helpers/locate';
 import { openSheet, pickerField, pickInField } from '../helpers/picker';
 
 const { Then, When } = createBdd(test);
@@ -60,3 +61,13 @@ When(
         await pickInField(page, 'Event type', '— None —');
     },
 );
+
+// The type shows under the event's name. The list beside it shows the type
+// too, so look in the detail pane only.
+Then('the event {string} has no type', async ({ page }, name: string) => {
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    const pane = page.locator('[data-detail-pane]');
+    await expect(
+        onScreen(page, pane.getByText('Rehearsal', { exact: true })),
+    ).toHaveCount(0);
+});

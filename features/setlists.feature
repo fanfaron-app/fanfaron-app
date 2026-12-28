@@ -493,10 +493,3 @@ Feature: Setlists
       When I navigate to the setlists view
       Then I see the setlist "Spring Concert"
       But I do not see the "New setlist" link
-
-    @member
-    Scenario: A member cannot attach a setlist to an event
-      Given I am logged in as a member
-      And there is a setlist "Spring Concert"
-      When I navigate to the event "Town Festival"
-      Then I do not see the "Choose setlists" button

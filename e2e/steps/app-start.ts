@@ -68,6 +68,9 @@ Then(
     'the app asked for the session and its settings once each',
     async ({ page }) => {
         // The requests the app sends itself take the answers asked for early.
+        // The subject is the requests themselves: wait until none is left,
+        // so that a second one sent a moment later is counted.
+        await page.waitForLoadState('networkidle');
         const counts = sent.get(page);
         expect(counts?.get('/api/auth/me')).toBe(1);
         expect(counts?.get('/api/config')).toBe(1);

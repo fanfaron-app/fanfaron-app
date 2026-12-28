@@ -28,16 +28,19 @@ Feature: Getting started
     Scenario: A member does not see the card
       Given I am logged in as a member of a new band
       When I open the activity page of my new band
-      Then I do not see the heading "Get started"
+      Then I see the activity feed
+      And I do not see the heading "Get started"
 
     Scenario: A band created before the card does not show it
       Given I am logged in as a board member
       When I navigate to the activity page
-      Then I do not see the heading "Get started"
+      Then I see the activity feed
+      And I do not see the heading "Get started"
 
     Scenario: The demo band does not show the card
       Given I opened a demo band
-      Then I do not see the heading "Get started"
+      Then I see the activity feed
+      And I do not see the heading "Get started"
 
   Rule: The steps follow the band's features
 
@@ -94,8 +97,8 @@ Feature: Getting started
     Scenario: The feed of all bands has no card, but the navigation leads to it
       Given I am logged in as the board member of a new band
       When I navigate to the all-bands activity page
-      Then I do not see the heading "Get started"
-      And the navigation leads to the getting started page of my new band
+      Then the navigation leads to the getting started page of my new band
+      And I do not see the heading "Get started"
 
   Rule: The card goes away once every step is done, or when closed
 
@@ -115,15 +118,17 @@ Feature: Getting started
       Given I am logged in as the board member of a new band
       And every getting started step is done in my new band
       When I open the activity page of my new band
-      Then I do not see the heading "Get started"
+      Then I see the activity feed
+      And I do not see the heading "Get started"
 
     Scenario: A board member closes the card
       Given I am logged in as the board member of a new band
       When I open the activity page of my new band
       And I close the getting started card
       And I reload the page
-      Then I do not see the heading "Get started"
-      And the navigation leads to the getting started page of my new band
+      Then the navigation leads to the getting started page of my new band
+      And I see the activity feed
+      And I do not see the heading "Get started"
 
     Scenario: The card goes before the server has heard
       Given I am logged in as the board member of a new band

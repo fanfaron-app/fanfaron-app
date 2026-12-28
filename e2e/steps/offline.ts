@@ -2,6 +2,11 @@ import type { Locator, Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
 import { createEvent, getFanfareSlug } from '../helpers/db';
+import {
+    heldCount,
+    holdRequests,
+    releaseRequests,
+} from '../helpers/held-requests';
 
 const { Given, When, Then } = createBdd(test);
 
@@ -203,10 +208,23 @@ Then('the app is running', async ({ page }) => {
     ).toBeVisible();
 });
 
+/** The API requests each page sent into a stalled network. */
+const stalled = new WeakMap<Page, string[]>();
+
 When('the network stalls', async ({ page }) => {
     // The requests leave and nothing comes back, with no error: what a phone
     // does on its way out of coverage. They hang until the page closes.
-    await page.route('**/api/**', () => {});
+    const hung: string[] = [];
+    stalled.set(page, hung);
+    await page.route('**/api/**', (route) => {
+        hung.push(route.request().url());
+    });
+});
+
+// The proof that the stall took effect: without it, a server that answers
+// would show the list too.
+Then('the app is still waiting for the server', async ({ page }) => {
+    expect(stalled.get(page)?.length ?? 0).toBeGreaterThan(0);
 });
 
 Then('I see the text {string} at once', async ({ page }, text: string) => {
@@ -342,12 +360,10 @@ function instrumentBox(page: Page, instrument: string): Locator {
 
 Given('parts download slowly', async ({ page }) => {
     // The seeded library holds a single piece, so a sync is over long before a
-    // second instrument can be ticked. Stretch each part download to open a window
-    // wide enough to click in.
-    await page.route(/\/uploads\/piece-.*\.pdf/, async (route) => {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        await route.continue();
-    });
+    // second instrument can be ticked. Hold the part downloads back: the sync
+    // runs until they are let go, once the next instrument is ticked.
+    // Sheet music is private: served under /private-uploads/.
+    await holdRequests(page, /\/private-uploads\/piece-[^/]*\.pdf/, 'GET');
 });
 
 Given('the library cannot sync again', async ({ page }) => {
@@ -377,10 +393,12 @@ When(
 Then(
     'the {string} parts can be picked right away',
     async ({ page }, instrument: string) => {
-        // Read once, with no retrying: the claim is that the box is live *now*,
-        // while the sync runs. An auto-waiting assertion would sit there until
-        // the sync ended and pass whether or not the boxes were frozen.
-        expect(await instrumentBox(page, instrument).isEnabled()).toBe(true);
+        // The downloads are held, so the sync is still running: the box is
+        // live while it runs, not once it is over.
+        await expect.poll(() => heldCount(page)).toBeGreaterThan(0);
+        await expect(page.getByText(/Downloading/)).toBeVisible();
+        await expect(instrumentBox(page, instrument)).toBeEnabled();
+        await expect(page.getByText(/Downloading/)).toBeVisible();
     },
 );
 
@@ -390,11 +408,13 @@ When(
         const box = instrumentBox(page, instrument);
         await box.click();
         await expect(box).toBeChecked();
+        // Downloads held back by "parts download slowly" go now: the box is
+        // ticked while the earlier sync still runs.
+        releaseRequests(page);
         // Ticked boxes stay disabled for the whole sync (download + metadata warming) and
         // come back enabled once it settles — which is what the steps that follow
-        // depend on. Given a generous window rather than the default: one
-        // scenario stretches every part download to 1.5s on purpose, which alone
-        // eats most of it, and four workers sharing the machine ate the rest.
+        // depend on. Given a generous window rather than the default: four
+        // workers share the machine.
         await expect(box).toBeEnabled({ timeout: 20000 });
     },
 );
@@ -411,9 +431,41 @@ When('I also keep archived pieces offline', async ({ page }) => {
     await expect(input).toBeEnabled({ timeout: 20000 });
 });
 
+/** How many parts the device holds: the PDFs in the app's offline store. */
+function keptParts(page: Page): Promise<number> {
+    return page.evaluate(
+        () =>
+            new Promise<number>((resolve, reject) => {
+                const open = indexedDB.open('fanfaron-offline');
+                open.onerror = () => reject(open.error);
+                open.onsuccess = () => {
+                    const db = open.result;
+                    const request = db
+                        .transaction('blobs')
+                        .objectStore('blobs')
+                        .getAll();
+                    request.onerror = () => {
+                        db.close();
+                        reject(request.error);
+                    };
+                    request.onsuccess = () => {
+                        db.close();
+                        resolve(
+                            (request.result as Blob[]).filter(
+                                (blob) => blob.type === 'application/pdf',
+                            ).length,
+                        );
+                    };
+                };
+            }),
+    );
+}
+
 When(
     'I stop keeping the {string} parts offline',
     async ({ page }, instrument: string) => {
+        // The device holds the parts first, or clearing it proves nothing.
+        await expect.poll(() => keptParts(page)).toBeGreaterThan(0);
         const box = instrumentBox(page, instrument);
         await box.click();
         await expect(box).not.toBeChecked();
@@ -428,9 +480,12 @@ Then(
     },
 );
 
+// The boxes say what the reader asked for; the store says what the device
+// holds. Unticking them all clears it.
 Then('nothing is kept offline', async ({ page }) => {
     await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(0);
     await expect(page.getByText('Saved on this device')).toHaveCount(0);
+    await expect.poll(() => keptParts(page)).toBe(0);
 });
 
 // Read inside the reader, the only place that tells a part on the device from

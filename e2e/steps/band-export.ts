@@ -42,10 +42,13 @@ Then('the export of the band is being prepared', async () => {
 });
 
 When('the export is ready', async ({ page }) => {
-    // The page asks again every 5 seconds while the archive is prepared.
-    await expect(
-        page.getByRole('link', { name: 'Download the archive' }),
-    ).toBeVisible({ timeout: 30_000 });
+    // The page asks again every 5 seconds while the archive is prepared. Its
+    // clock is the test's: move it on rather than wait for it.
+    const link = page.getByRole('link', { name: 'Download the archive' });
+    await expect(async () => {
+        await page.clock.fastForward(5_000);
+        await expect(link).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
 });
 
 Then('the exports page offers to download it', async ({ page }) => {

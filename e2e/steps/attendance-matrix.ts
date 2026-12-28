@@ -103,21 +103,34 @@ Then(
     },
 );
 
+/** The member's own name, as the cells of their column start. */
+const MEMBER_NAME = 'Regular Member';
+
 Then('I can edit cells in my own column', async ({ page }) => {
     const grid = page.getByRole('grid');
-    const editableCells = grid.locator('[role="gridcell"][tabindex="0"]');
-    await expect(editableCells.first()).toBeVisible({ timeout: 10_000 });
-    const count = await editableCells.count();
-    expect(count).toBeGreaterThan(0);
+    const own = grid.locator(
+        `[role="gridcell"][aria-label^="${MEMBER_NAME},"]`,
+    );
+    await expect(own.first()).toBeVisible({ timeout: 10_000 });
+    await expect(own.and(grid.locator('[aria-readonly="true"]'))).toHaveCount(
+        0,
+    );
+    await expect(own.and(grid.locator('[tabindex="0"]'))).toHaveCount(
+        await own.count(),
+    );
 });
 
+// The other columns are there, and none of their cells takes a tap.
 Then("I cannot edit cells in other musicians' columns", async ({ page }) => {
     const grid = page.getByRole('grid');
-    const readonlyCells = grid.locator(
-        '[role="gridcell"][aria-readonly="true"]',
+    const others = grid.locator(
+        `[role="gridcell"]:not([aria-label^="${MEMBER_NAME},"])`,
     );
-    const count = await readonlyCells.count();
-    expect(count).toBeGreaterThan(0);
+    await expect(others.first()).toBeVisible();
+    await expect(others.and(grid.locator('[tabindex="0"]'))).toHaveCount(0);
+    await expect(
+        others.and(grid.locator(':not([aria-readonly="true"])')),
+    ).toHaveCount(0);
 });
 
 Then('I see the events list', async ({ page }) => {

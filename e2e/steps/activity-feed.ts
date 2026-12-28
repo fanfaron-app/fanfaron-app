@@ -3,6 +3,7 @@ import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
 import { testNow } from '../helpers/clock';
 import { hexId, insertBand, invitationExpiry } from '../helpers/db';
+import { feedLoaded } from '../helpers/locate';
 
 const { Given, When, Then } = createBdd(test);
 
@@ -47,12 +48,7 @@ Then(
             name: `${name} invites you`,
         });
         await expect(invitation).toBeVisible();
-        // The feed's list is the one that sets its role: Safari drops the
-        // list role of a list without bullets. An empty feed says so instead.
-        const firstRow = page
-            .locator('ul[role="list"] > li')
-            .or(page.getByText('Nothing has happened yet.'))
-            .first();
+        const firstRow = feedLoaded(page);
         await expect(firstRow).toBeVisible();
         const pinned = await invitation.boundingBox();
         const row = await firstRow.boundingBox();
@@ -69,4 +65,11 @@ Then('the feed shows no invitation', async ({ page }) => {
     await expect(page.getByRole('link', { name: /invites you$/ })).toHaveCount(
         0,
     );
+});
+
+// The feed has drawn, and the page's other queries have answered: the
+// getting started card comes from one of its own, after the feed or before.
+Then('I see the activity feed', async ({ page }) => {
+    await expect(feedLoaded(page)).toBeVisible();
+    await page.waitForLoadState('networkidle');
 });

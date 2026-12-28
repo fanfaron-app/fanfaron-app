@@ -120,6 +120,8 @@ Feature: Settings
       Then I see the fanfare logo
       When I click the "Remove logo" button
       Then I do not see the fanfare logo
+      When I reload the page
+      Then I do not see the fanfare logo
 
     @board
     Scenario: A wide logo is kept whole

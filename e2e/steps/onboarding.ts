@@ -10,12 +10,11 @@ import {
     hexId,
     insertBand,
     invitationExpiry,
-    latestOtpCode,
 } from '../helpers/db';
 import { PNG } from '../helpers/files';
 import { pickInField } from '../helpers/picker';
 import { PAGE_ROUTE_REMAP } from '../helpers/routes';
-import { signUp } from '../helpers/signup';
+import { sentCode, signUp } from '../helpers/signup';
 
 const { Given, When, Then } = createBdd(test);
 
@@ -229,10 +228,9 @@ Given('I am logged in as the invited user', async ({ page, workerServers }) => {
         .getByRole('textbox', { name: 'Email address', exact: true })
         .fill(invitedEmail);
     await page.getByRole('button', { name: 'Get code', exact: true }).click();
-    await page.waitForTimeout(1000);
-    await page
-        .getByRole('textbox', { name: /verification code/i })
-        .fill(latestOtpCode(workerServers.dbPath, invitedEmail));
+    const field = page.getByRole('textbox', { name: /verification code/i });
+    await expect(field).toBeVisible();
+    await field.fill(await sentCode(workerServers.dbPath, invitedEmail));
     await page.getByRole('button', { name: 'Verify', exact: true }).click();
     await expect(page).not.toHaveURL(/\/verify/);
 });

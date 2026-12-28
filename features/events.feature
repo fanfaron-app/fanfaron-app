@@ -96,6 +96,9 @@ Feature: Events
       And I click the "Edit" link
       And I click the "Confirmed" button
       Then the "Confirmed" button is pressed
+      When I leave the editor
+      And I reload the page
+      Then the event status badge shows "Confirmed"
 
     @board
     Scenario: Board confirms an event from its page
@@ -444,6 +447,8 @@ Feature: Events
       And the event "Street Parade" shows once
       When I cycle my attendance on "Street Parade"
       Then my attendance on "Street Parade" is "PRESENT"
+      When I reload the page
+      Then my attendance on "Street Parade" is "PRESENT"
 
     @board
     Scenario: An all-day event going on shows below the Today mark
@@ -663,6 +668,9 @@ Feature: Events
       And I click the "Edit" link
       And I click the "To confirm" button
       Then the "To confirm" button is pressed
+      When I leave the editor
+      And I reload the page
+      Then the event status badge shows "To confirm"
 
     @board
     Scenario: Delete an event
@@ -714,7 +722,7 @@ Feature: Events
       And I toggle the "Rehearsal" checkbox
       Then the list shows "Street Busking" and not "Lone Rehearsal" while the server has not answered
       When the server answers
-      Then I see the text "Street Busking"
+      Then the list shows "Street Busking" and not "Lone Rehearsal"
 
   Rule: Each band keeps its event filters on the device
 
@@ -873,6 +881,8 @@ Feature: Events
       When I cycle my attendance on "E2E List Cycle Event"
       Then my attendance on "E2E List Cycle Event" is "ABSENT"
       When I cycle my attendance on "E2E List Cycle Event"
+      Then my attendance on "E2E List Cycle Event" is "PRESENT"
+      When I reload the page
       Then my attendance on "E2E List Cycle Event" is "PRESENT"
 
   Rule: The arrows and the swipe follow the list shown

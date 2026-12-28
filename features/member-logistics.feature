@@ -152,3 +152,6 @@ Feature: Garment sizes and diets
       And I click the "Edit" link
       And I switch on "Meal provided"
       Then the "Meal provided" switch is on
+      When I leave the editor
+      And I reload the page
+      Then the attendance summary counts 0 meal

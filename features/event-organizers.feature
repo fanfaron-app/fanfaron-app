@@ -85,4 +85,6 @@ Feature: Event organizers
     And I click the "Edit" link
     And I remove my name from the organizers list
     And I leave the editor
-    Then I see the heading "Organizer Test Event"
+    Then the event "Organizer Test Event" is not organized by "Existing User"
+    When I reload the page
+    Then the event "Organizer Test Event" is not organized by "Existing User"

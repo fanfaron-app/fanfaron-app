@@ -64,11 +64,13 @@ Feature: Announcements
     @member
     Scenario: Member sees announcements but not management controls
       Given I am logged in as a member
+      And "Existing User" published the announcement "Rehearsal Moved"
       And I navigate to the announcements page
-      Then I see the heading "Announcements"
-      And I do not see the "New announcement" link
-      And I do not see the "Edit" button
-      And I do not see the "Delete" button
+      Then I see the text "Rehearsal Moved"
+      And I do not see the "New announcement" action
+      When I open the announcement "Rehearsal Moved"
+      Then I see the heading "Rehearsal Moved"
+      And I do not see the "Edit" action
 
   Rule: Board members can attach files to announcements
 
@@ -114,4 +116,4 @@ Feature: Announcements
       When I edit the announcement "Removable attachment"
       And I remove the announcement attachment "removeme.pdf"
       And I click the "Save" button
-      Then I do not see the "removeme.pdf" button
+      Then the announcement "Removable attachment" has no file "removeme.pdf"

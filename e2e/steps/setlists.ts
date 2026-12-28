@@ -535,11 +535,25 @@ When(
     },
 );
 
+/** Wait for the server to take a setlist off the event. The card goes at
+ *  once, before the server has heard. */
+function detached(page: Page) {
+    return page.waitForResponse(
+        (response) =>
+            response.request().method() === 'DELETE' &&
+            /\/events\/[^/]+\/setlists\/[^/]+$/.test(
+                new URL(response.url()).pathname,
+            ),
+    );
+}
+
 When(
     'I untick the setlist {string} for the event',
     async ({ page }, name: string) => {
+        const saved = detached(page);
         await toggleSetlists(page, [name], false);
         await expect(setlistCards(page, name)).toHaveCount(0);
+        expect((await saved).ok()).toBe(true);
     },
 );
 
@@ -549,12 +563,14 @@ When(
         const eventId = ensureEvent(workerServers.dbPath, eventName);
         await page.goto(`/fanfare/${fanfareSlug}/events/${eventId}/edit`);
         // No confirmation: detaching deletes nothing.
+        const saved = detached(page);
         await page
             .locator('li')
             .filter({ hasText: name })
             .getByRole('button', { name: 'Remove' })
             .click();
         await expect(setlistCards(page, name)).toHaveCount(0);
+        expect((await saved).ok()).toBe(true);
     },
 );
 
@@ -659,6 +675,9 @@ When(
             .filter({ visible: true })
             .first()
             .click();
+        // The copy opens on its own edit page: wait for its address, not the
+        // original's, which matches before the copy exists.
+        await expect(page).not.toHaveURL(new RegExp(setlistId));
         await expect(page).toHaveURL(/\/edit/);
     },
 );
@@ -840,6 +859,11 @@ Then(
     async ({ page, workerServers }, eventName: string, name: string) => {
         const eventId = ensureEvent(workerServers.dbPath, eventName);
         await page.goto(`/fanfare/${fanfareSlug}/events/${eventId}`);
+        // The setlists come with the event: once its title shows, a missing
+        // setlist is missing and not late.
+        await expect(
+            page.getByRole('heading', { level: 1, name: eventName }),
+        ).toBeVisible();
         await expect(page.getByRole('link', { name })).toHaveCount(0);
     },
 );
@@ -1057,9 +1081,11 @@ When('I leave the mouse still over the sheet', async ({ page }) => {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 });
 
+// Shown first, so that the check cannot pass before the mouse has moved. The
+// page runs on the test's clock: move it past the 2 s rather than wait.
 Then('the arrows beside the sheet fade out', async ({ page }) => {
-    await expect(edgeArrow(page, 'previous')).not.toHaveClass(
-        /reader-edge-arrow-shown/,
-        { timeout: 5000 },
-    );
+    const arrow = edgeArrow(page, 'previous');
+    await expect(arrow).toHaveClass(/reader-edge-arrow-shown/);
+    await page.clock.runFor(2_500);
+    await expect(arrow).not.toHaveClass(/reader-edge-arrow-shown/);
 });

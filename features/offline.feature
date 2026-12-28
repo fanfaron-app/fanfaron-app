@@ -49,6 +49,7 @@ Feature: Offline access
       When the network stalls
       And I launch the app again
       Then I see the text "Summer Gig" at once
+      And the app is still waiting for the server
 
     @member
     Scenario: Read a cached piece offline

@@ -55,6 +55,14 @@ Then('the band does not say it is read-only', async ({ page }) => {
     );
 });
 
+Then('the band does not ask for an email address', async ({ page }) => {
+    // The request comes with the band, and the page with it.
+    await expect(page.locator('[data-page-content]')).toBeVisible();
+    await expect(
+        page.getByRole('region', { name: 'Add an email address' }),
+    ).toHaveCount(0);
+});
+
 // --- Pricing ---
 
 Then(
@@ -160,12 +168,21 @@ When('I fill in the invoice address', async ({ page }) => {
     await fillAddress(page);
 });
 
+// The browser stops the form at the box it requires and focuses it. The
+// page is already on the form, so its address proves nothing.
 Then('I cannot go on before I accept the sales terms', async ({ page }) => {
+    const writes: string[] = [];
+    page.on('request', (request) => {
+        if (request.method() !== 'GET' && request.url().includes('/api/'))
+            writes.push(`${request.method()} ${request.url()}`);
+    });
+    const terms = page.getByRole('checkbox', {
+        name: 'I accept the sales terms.',
+    });
     await page.getByRole('button', { name: 'Enter the card' }).click();
-    await expect(page).toHaveURL(/\/subscription\/card/);
-    await expect(
-        page.getByRole('checkbox', { name: 'I accept the sales terms.' }),
-    ).not.toBeChecked();
+    await expect(terms).toBeFocused();
+    await expect(terms).not.toBeChecked();
+    expect(writes).toEqual([]);
 });
 
 Then(

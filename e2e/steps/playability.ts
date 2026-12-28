@@ -209,7 +209,14 @@ Given('an event with a red instrument section', async ({ workerServers }) => {
         tomorrow.toISOString(),
     );
 
-    // Trumpet section: min=2, 0 present → red
+    // Trumpet section: min=2, 1 present → red. The board user's own answer
+    // makes it 2 out of 2.
+    setAttendance(
+        workerServers.dbPath,
+        'trumpet2@test.com',
+        playabilityEventId,
+        'PRESENT',
+    );
     // Set some other sections to present so we can isolate the red one
     setAttendance(
         workerServers.dbPath,
@@ -445,50 +452,73 @@ Then('that instrument section shows a red indicator', async ({ page }) => {
     await expect(indicators(page, 'not_playable').first()).toBeVisible();
 });
 
+/** A section of the musician list's sections view, by its instrument. The
+ *  swipe previews hold the neighbouring events' lists: visible ones only. */
+function listSection(page: Page, instrument: string) {
+    return page
+        .locator('section[data-section]')
+        .filter({ visible: true })
+        .filter({ hasText: instrument });
+}
+
+// The counts of "musicians have responded": the trumpet has one present and
+// one maybe for a minimum of two, the trombone two of two.
 Then(
     'each instrument section shows {string} counts',
     async ({ page }, _format: string) => {
-        // Look for count text like "1/2" or "2/2", on the live list: the
-        // swipe previews hold the neighbouring events' lists.
-        const countTexts = page
-            .locator('section[data-section] [data-section-count]')
-            .filter({ visible: true });
-        await expect(countTexts.first()).toBeVisible();
-        const text = await countTexts.first().textContent();
-        expect(text).toMatch(/\d+\/\d+/);
+        await expect(
+            listSection(page, 'Trumpet').locator('[data-section-count]'),
+        ).toHaveText('1+1/2');
+        await expect(
+            listSection(page, 'Trombone').locator('[data-section-count]'),
+        ).toHaveText('2/2');
     },
 );
 
 Then('sections with maybe responses show the maybe count', async ({ page }) => {
-    // The maybe count shows as "+N" within the section count.
-    const maybeCount = page
-        .locator('[data-maybe-count]')
-        .filter({ hasText: /\+\d/ });
-    await expect(maybeCount.first()).toBeVisible();
+    await expect(
+        listSection(page, 'Trumpet').locator('[data-maybe-count]'),
+    ).toHaveText('+1');
+    await expect(
+        listSection(page, 'Trombone').locator('[data-maybe-count]'),
+    ).toHaveCount(0);
 });
 
 // --- Scenario: Playability updates when a musician responds ---
 
+/** The Trumpet chip of the section summary on the event shown. */
+function trumpetChip(page: Page) {
+    return page
+        .locator('[data-section-chip]')
+        .filter({ visible: true })
+        .filter({ hasText: 'Trumpet' });
+}
+
 When('a musician from that section responds "Present"', async ({ page }) => {
     if (!playabilityEventId) throw new Error('No playability event created');
-    // Navigate to the event and respond as the board user (Trumpet section)
+    // The board user plays the trumpet, and answers on the event.
     await page.goto(`/fanfare/${fanfareSlug}/events/${playabilityEventId}`);
-    // Click the "Present" button for own attendance
-    const presentButton = page
-        .locator('button', { hasText: /Present/i })
-        .first();
-    await presentButton.click();
-    await page.waitForTimeout(1000);
+    await expect(
+        trumpetChip(page).locator('[data-section-status]'),
+    ).toHaveAttribute('data-section-status', 'not_playable');
+    const saved = page.waitForResponse(
+        (response) =>
+            response.request().method() === 'PUT' &&
+            /\/attendance$/.test(new URL(response.url()).pathname),
+    );
+    await page.getByRole('radio', { name: 'Present', exact: true }).click();
+    expect((await saved).ok()).toBe(true);
 });
 
 Then(
     'the instrument section indicator updates accordingly',
     async ({ page }) => {
-        // After responding, the page should reflect updated playability
-        // The Trumpet section should no longer be all red (at least one present now)
-        await expect(
-            page.locator('[data-attendance-summary]').filter({ visible: true }),
-        ).toBeVisible();
+        const chip = trumpetChip(page);
+        await expect(chip.locator('[data-section-status]')).toHaveAttribute(
+            'data-section-status',
+            'playable',
+        );
+        await expect(chip).toContainText('2');
     },
 );
 

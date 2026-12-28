@@ -94,5 +94,6 @@ Feature: Playability
       And playability is disabled for my band
       And I am logged in as a board member
       When I navigate to the instruments page
-      Then I do not see the text "min. 2"
+      Then I see the text "Trumpet"
+      And I do not see the text "min. 2"
       And I do not see the "Edit" link

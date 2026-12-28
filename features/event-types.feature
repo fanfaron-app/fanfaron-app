@@ -63,4 +63,6 @@ Feature: Event types
       And I click the "Edit" link
       And I select the empty option in the event type dropdown
       And I leave the editor
-      Then I see the heading "Typed Event"
+      Then the event "Typed Event" has no type
+      When I reload the page
+      Then the event "Typed Event" has no type

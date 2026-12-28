@@ -25,7 +25,8 @@ Feature: Optional band features
     Scenario: A regular member has no section settings
       Given I am logged in as a member
       And I navigate to the settings page
-      Then I do not see the "Features" link
+      Then I see the "Notifications" entry in the "You in this band" section
+      And I do not see the "Features" link
 
     @board
     Scenario: Disabling a section removes it from the navigation

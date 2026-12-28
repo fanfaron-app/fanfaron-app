@@ -15,7 +15,7 @@ Feature: Musicians
     Scenario: Navigate to members page
       Given I am logged in as a board member
       And I navigate to the musicians page
-      Then I am on the "members" page
+      Then I see the text "Regular Member"
 
     @board
     Scenario: See member list with instruments
@@ -228,10 +228,12 @@ Feature: Musicians
     @board @guest
     Scenario: Events from a band I only guest for stay out of All my bands
       Given band "B" has an event "Band B Gig"
+      And there is an event "Bastille Day" in band A
       And "Existing User" is a guest of band "B"
       And I am logged in as a board member
       And I navigate to the all-bands events page
-      Then I do not see the text "Band B Gig"
+      Then I see the text "Bastille Day"
+      And I do not see the text "Band B Gig"
 
     @board @guest
     Scenario: All my bands disappears when I play in a single band

@@ -121,7 +121,8 @@ Feature: Onboarding
       And I click the "Create band" button
       Then I am on the "member invitation" page
       When I open the activity page for the current band
-      Then I do not see the "Expenses" link
+      Then I see the "Events" link
+      And I do not see the "Expenses" link
 
   Rule: When creating a band, the founder can adjust its instruments
 
@@ -142,7 +143,8 @@ Feature: Onboarding
       And I click the "Create band" button
       Then I am on the "member invitation" page
       When I open the instruments page for the current band
-      Then I do not see the text "Sousaphone"
+      Then I see the text "Trumpet"
+      And I do not see the text "Sousaphone"
 
     Scenario: Creating a band waits for the founder's instrument
       The founder plays one of the instruments checked. Unchecking it asks

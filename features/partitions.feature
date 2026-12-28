@@ -196,7 +196,7 @@ Feature: Sheet music
       When I fill in "Title" with "Sir Duke"
       And I attach the part file "Sir Duke - Trumpet.pdf"
       And I click the "Create piece" button
-      Then I see the text "Sir Duke"
+      Then I see the heading "Sir Duke"
 
     @member
     Scenario: The instrument is guessed from the file name
@@ -276,7 +276,8 @@ Feature: Sheet music
       Given I am logged in as a board member
       And the piece "Caravan" has a part for "Conductor"
       When I navigate to the instruments page
-      Then I do not see the text "Conductor"
+      Then I see the text "Trumpet"
+      And I do not see the text "Conductor"
 
     @member
     Scenario: An instrument off the line-up is not offered as my instrument

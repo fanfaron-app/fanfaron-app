@@ -1,4 +1,4 @@
-import type { Page, Response } from '@playwright/test';
+import type { Page, Request, Response } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
 import {
@@ -338,13 +338,48 @@ When('I scroll the list down to its end', async ({ page }) => {
     await scrollToEnd(page, 'end');
 });
 
+/** The requests for past events each page has not had an answer to. */
+const pastInFlight = new WeakMap<Page, Set<Request>>();
+
+/** Start counting the page's requests for past events still on their way. */
+function trackPastEvents(page: Page): Set<Request> {
+    let pending = pastInFlight.get(page);
+    if (pending) return pending;
+    const inFlight = new Set<Request>();
+    pending = inFlight;
+    pastInFlight.set(page, inFlight);
+    const done = (request: Request) => inFlight.delete(request);
+    page.on('request', (request) => {
+        if (/filter=ended/.test(request.url())) inFlight.add(request);
+    });
+    page.on('requestfinished', done);
+    page.on('requestfailed', done);
+    return inFlight;
+}
+
+/** Wait until the past events the list asked for have come. The list sees
+ *  the scroll and asks for the next page within a couple of frames. */
+async function pastEventsSettled(page: Page): Promise<void> {
+    const inFlight = trackPastEvents(page);
+    await page.evaluate(
+        () =>
+            new Promise<void>((resolve) =>
+                requestAnimationFrame(() =>
+                    requestAnimationFrame(() => resolve()),
+                ),
+            ),
+    );
+    await expect.poll(() => inFlight.size).toBe(0);
+}
+
 When('I scroll the list up by two screens', async ({ page }) => {
     // Half a screen at a time: the older events load on the way, and the
     // rows on screen stay where they are while they do.
     const height = page.viewportSize()?.height ?? 800;
+    trackPastEvents(page);
     for (let i = 0; i < 4; i++) {
         await scrollAgenda(page, -height / 2);
-        await page.waitForTimeout(300);
+        await pastEventsSettled(page);
         // At the top of the rows loaded, wait for the older events. On a
         // slow server they come late, and the list is too short to leave
         // today off screen.
@@ -359,15 +394,19 @@ When('I scroll the list up by two screens', async ({ page }) => {
 });
 
 /** The pages of older events held back in a test, until they are let go. */
-const heldOlder = new WeakMap<Page, { asked: boolean; letGo: () => void }>();
+const heldOlder = new WeakMap<
+    Page,
+    { asked: boolean; letGo: () => void; requests: Request[] }
+>();
 
 Given('older events are slow to come', async ({ page }) => {
     const { promise: goes, resolve: letGo } = Promise.withResolvers<void>();
-    const held = { asked: false, letGo };
+    const held = { asked: false, letGo, requests: [] as Request[] };
     heldOlder.set(page, held);
     // The first page of past events comes at once. Only the next ones wait.
     await page.route(/filter=ended.*cursor=/, async (route) => {
         held.asked = true;
+        held.requests.push(route.request());
         await goes;
         await route.continue();
     });
@@ -387,11 +426,17 @@ When(
 );
 
 When('the older events on their way arrive', async ({ page }) => {
-    heldOlder.get(page)?.letGo();
-    // When the app dropped them, nothing comes to wait for. This gives the
-    // ones it did not drop the time to show. It is longer than the 1.5 s of
-    // the way back to today, when the app may ask for them again.
-    await page.waitForTimeout(2500);
+    const held = heldOlder.get(page);
+    trackPastEvents(page);
+    held?.letGo();
+    // Each comes back, or fails if the app dropped it.
+    await Promise.all(
+        held?.requests.map((request) => request.response()) ?? [],
+    );
+    // The way back to today lasts 1.5 s, and the app may ask for them again
+    // at its end: run the page's clock past it, then let what it asked come.
+    await page.clock.runFor(1_600);
+    await pastEventsSettled(page);
 });
 
 Then(
@@ -514,9 +559,19 @@ Then('more past events show', async ({ page }) => {
 /** The event first on screen, as noted in a scenario. */
 let noted = '';
 
+// Twice the same, so that a page of older events arriving cannot move the
+// rows after the note.
 When('I note the first event on screen', async ({ page }) => {
-    noted = firstOnScreen(await agendaShot(page))?.name ?? '';
-    expect(noted).not.toBe('');
+    let previous = '';
+    await expect
+        .poll(async () => {
+            const name = firstOnScreen(await agendaShot(page))?.name ?? '';
+            const stable = name !== '' && name === previous;
+            previous = name;
+            return stable;
+        })
+        .toBe(true);
+    noted = previous;
 });
 
 Then('the event I noted lights up', async ({ page }) => {

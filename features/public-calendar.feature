@@ -59,14 +59,18 @@ Feature: Public calendar of a band
       And the feed holds "Place du Marché"
 
     Scenario: A private event is not in the feed
-      Given there is a confirmed private event "Saturday Rehearsal"
+      Given there is a confirmed public event "Street Parade" at "Place du Marché"
+      And there is a confirmed private event "Saturday Rehearsal"
       When I open the public feed of the band
-      Then the feed does not hold "Saturday Rehearsal"
+      Then the feed holds "Street Parade"
+      And the feed does not hold "Saturday Rehearsal"
 
     Scenario: An event still to confirm is not in the feed
-      Given there is a public event "Maybe Parade" still to confirm
+      Given there is a confirmed public event "Street Parade" at "Place du Marché"
+      And there is a public event "Maybe Parade" still to confirm
       When I open the public feed of the band
-      Then the feed does not hold "Maybe Parade"
+      Then the feed holds "Street Parade"
+      And the feed does not hold "Maybe Parade"
 
     Scenario: The description and the notes stay out of the feed
       Given there is a confirmed public event "Street Parade" described as "Meet at 2:15 pm, call 06 39 98 12 34"
