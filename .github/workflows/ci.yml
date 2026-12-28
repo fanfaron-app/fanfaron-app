@@ -107,10 +107,13 @@ jobs:
       # a breaking change stays red until it is accepted in
       # oasdiff-accepted.txt, instead of passing on the next push. The API
       # says which commit it runs.
+      # Fails when production cannot be reached: an empty version would skip
+      # the comparison and let a breaking change through.
       - name: Find the version in production
         id: prod
         run: |
-          version=$(curl -fsS --max-time 20 https://fanfaron.app/api/health | jq -r '.version // empty')
+          set -o pipefail
+          version=$(curl -fsS --max-time 20 --retry 3 --retry-all-errors https://fanfaron.app/api/health | jq -r '.version // empty')
           echo "sha=$version" >> "$GITHUB_OUTPUT"
       - name: Get the API description in production
         id: base
