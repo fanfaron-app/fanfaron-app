@@ -16,10 +16,15 @@ _BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 # that stores or serves a file through the wrong facade puts it in the wrong
 # directory, where a test can see it. With a single directory that mistake is
 # invisible locally and shows up only once deployed.
-UPLOADS_DIR = _BACKEND_DIR / "uploads"
-PRIVATE_UPLOADS_DIR = _BACKEND_DIR / "private-uploads"
-UPLOADS_DIR.mkdir(exist_ok=True)
-PRIVATE_UPLOADS_DIR.mkdir(exist_ok=True)
+#
+# The e2e workers each point them at a folder of their own, so their files stay
+# out of the dev server's folders and go away with the run.
+UPLOADS_DIR = Path(os.environ.get("UPLOADS_DIR", _BACKEND_DIR / "uploads"))
+PRIVATE_UPLOADS_DIR = Path(
+    os.environ.get("PRIVATE_UPLOADS_DIR", _BACKEND_DIR / "private-uploads")
+)
+UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+PRIVATE_UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 class Settings(BaseSettings):

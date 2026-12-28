@@ -6,6 +6,7 @@ import {
     readdirSync,
     readFileSync,
     readlinkSync,
+    rmSync,
     statSync,
     unlinkSync,
 } from 'node:fs';
@@ -13,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AUTH_DIR } from './helpers/auth-states';
 import { FAKETIME_SH } from './helpers/clock';
-import { ensureNonBoardUser } from './helpers/db';
+import { E2E_UPLOADS_ROOT, ensureNonBoardUser } from './helpers/db';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_DIR = path.resolve(__dirname, '..');
@@ -59,8 +60,10 @@ function freeStaleServerPorts(): void {
     }
 }
 
-/** Remove worker DB copies and auth files left over from a previous interrupted run. */
+/** Remove worker DB copies, uploads and auth files left over from a previous
+ *  interrupted run. */
 function cleanStaleWorkerFiles(): void {
+    rmSync(E2E_UPLOADS_ROOT, { recursive: true, force: true });
     const backendDir = path.resolve(__dirname, '../backend');
     for (const file of readdirSync(backendDir)) {
         if (/^fanfaron_e2e_w\d+\.db/.test(file)) {

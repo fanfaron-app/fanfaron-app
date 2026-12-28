@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
@@ -9,14 +10,28 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH =
     process.env.E2E_DB_PATH ||
     path.resolve(__dirname, '../../backend/fanfaron_e2e.db');
-// Sheet music and its attachments live in the private store: they are served
-// with a signature in production, and a signature is only checked by the bucket
-// that is not public. The public one keeps avatars and logos, which nothing
-// here writes.
-const PRIVATE_UPLOADS_DIR = path.resolve(
-    __dirname,
-    '../../backend/private-uploads',
-);
+/** Where the workers keep their uploads, apart from the dev server's. Emptied
+ *  when a run starts. */
+export const E2E_UPLOADS_ROOT = path.join(tmpdir(), 'fanfaron-e2e-uploads');
+
+/** The upload folders of the worker whose database is at `dbPath`.
+ *
+ * Sheet music and its attachments live in the private store: they are served
+ * with a signature in production, and a signature is only checked by the
+ * bucket that is not public. The public one keeps avatars and logos. */
+export function workerUploadDirs(dbPath: string): {
+    public: string;
+    private: string;
+} {
+    const worker = /_w(\d+)\.db$/.exec(dbPath)?.[1];
+    if (worker === undefined)
+        throw new Error(`Not the database of a worker: ${dbPath}`);
+    const root = path.join(E2E_UPLOADS_ROOT, `w${worker}`);
+    return {
+        public: path.join(root, 'uploads'),
+        private: path.join(root, 'private-uploads'),
+    };
+}
 
 // Minimal PDF so the sheet-music viewer has a real file to fetch.
 const MINIMAL_PDF = Buffer.from(
@@ -44,6 +59,17 @@ export function storedDate(date: Date): string {
 /** A random id, written the way the database stores them. */
 export function generateHexId(): string {
     return crypto.randomUUID().replace(/-/g, '');
+}
+
+/** A UUIDv7 without dashes, for the time `ms`, as the app writes activity
+ *  ids. The feed is sorted by id, so a random id would put the row anywhere.
+ *  Per RFC 9562 §5.7: 48 bits of time, the version, then random bits. */
+export function timeOrderedHexId(ms: number): string {
+    const random = crypto.randomUUID().replace(/-/g, '');
+    const variant = ((Number.parseInt(random[16], 16) & 0x3) | 0x8).toString(
+        16,
+    );
+    return `${ms.toString(16).padStart(12, '0')}7${random.slice(13, 16)}${variant}${random.slice(17)}`;
 }
 
 /** Mint a calendar feed token for a row inserted in raw SQL.
@@ -876,7 +902,10 @@ function insertPiece(
         const label = LABEL_BY_KIND[kind] ?? kind;
         const partId = generateHexId();
         const filename = `piece-${pieceId}-${kind.toLowerCase()}.pdf`;
-        writeFileSync(path.join(PRIVATE_UPLOADS_DIR, filename), MINIMAL_PDF);
+        writeFileSync(
+            path.join(workerUploadDirs(db.name).private, filename),
+            MINIMAL_PDF,
+        );
         db.prepare(
             'INSERT INTO part (id, piece_id, filename, original_name, content_type, size, label, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         ).run(
@@ -898,7 +927,7 @@ function insertPiece(
     const attachmentId = generateHexId();
     const attachmentFilename = `piece-${pieceId}-att-conductor.mscz`;
     writeFileSync(
-        path.join(PRIVATE_UPLOADS_DIR, attachmentFilename),
+        path.join(workerUploadDirs(db.name).private, attachmentFilename),
         Buffer.from(`MSCZ ${title}`),
     );
     db.prepare(
@@ -981,7 +1010,10 @@ export function seedPartFor(
         const now = testNow().toISOString();
         const partId = generateHexId();
         const filename = `piece-${piece.id}-${kind.toLowerCase()}.pdf`;
-        writeFileSync(path.join(PRIVATE_UPLOADS_DIR, filename), MINIMAL_PDF);
+        writeFileSync(
+            path.join(workerUploadDirs(dbPath).private, filename),
+            MINIMAL_PDF,
+        );
         db.prepare(
             'INSERT INTO part (id, piece_id, filename, original_name, content_type, size, label, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         ).run(
@@ -1367,7 +1399,7 @@ export function seedClosedAccountActivity(
         `INSERT INTO activity (id, fanfare_id, actor_id, type, payload, visibility, created_at)
 		 VALUES (?, ?, ?, 'ANNOUNCEMENT_PUBLISHED', ?, 'ALL', ?)`,
     ).run(
-        generateHexId(),
+        timeOrderedHexId(Date.parse(now)),
         fanfare.id,
         userId,
         JSON.stringify({

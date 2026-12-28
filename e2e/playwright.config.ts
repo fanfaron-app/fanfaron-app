@@ -57,6 +57,10 @@ export default defineConfig({
     reporter: isCI ? [['list'], ['github']] : 'list',
     use: {
         trace: 'on-first-retry',
+        // The users' time zone, on every machine: without it the browser takes
+        // the host's, Paris on a laptop and UTC in the CI container, and a
+        // display bug of the day boundary or of a clock change passes in CI.
+        timezoneId: 'Europe/Paris',
         // The app skips view transitions under reduced motion; disabling them in
         // tests removes navigation animation jank that made header actions
         // (Edit/Delete) intermittently "not stable" under parallel load.

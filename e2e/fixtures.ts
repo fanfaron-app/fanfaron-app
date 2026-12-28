@@ -13,7 +13,8 @@ import type { Request } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { test as base } from 'playwright-bdd';
 import { FAKETIME_SH, serverClock, testNowMs } from './helpers/clock';
-import { latestOtpCode } from './helpers/db';
+import { latestOtpCode, workerUploadDirs } from './helpers/db';
+import { forgetRateLimits } from './helpers/redis';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -243,8 +244,7 @@ async function authenticateViaApi(
         );
     }
 
-    await new Promise((r) => setTimeout(r, 100));
-
+    // The server writes the code before it answers.
     const code = latestOtpCode(dbPath, email);
 
     const res = await fetch(
@@ -327,7 +327,7 @@ type ServerInfo = {
     memberStatePath: string;
     dbPath: string;
     ensureSession: (role: Role) => Promise<void>;
-    beginTest: () => void;
+    beginTest: () => Promise<void>;
 };
 
 type WorkerFixtures = {
@@ -363,6 +363,13 @@ const workerTest = base.extend<object, WorkerFixtures>({
                 `fake-mollie_e2e_w${idx}.json`,
             );
             rmSync(mollieStore, { force: true });
+            // Uploads of its own too, emptied now and removed at the end: the
+            // files are part of what each run starts without.
+            const uploads = workerUploadDirs(dbCopy);
+            const uploadsRoot = path.dirname(uploads.public);
+            rmSync(uploadsRoot, { recursive: true, force: true });
+            mkdirSync(uploads.public, { recursive: true });
+            mkdirSync(uploads.private, { recursive: true });
             // Every worker clones the same template DB, so user ids and emails are
             // identical across workers. Sharing one Redis would make their sessions
             // and OTP rate-limit buckets collide — that surfaced as "Login failed:
@@ -424,6 +431,8 @@ const workerTest = base.extend<object, WorkerFixtures>({
                 // the demo band as the same seeded accounts: the daily
                 // cap would refuse them after five.
                 DEMO_BUILDS_MAX_PER_DAY: '1000',
+                UPLOADS_DIR: uploads.public,
+                PRIVATE_UPLOADS_DIR: uploads.private,
             };
             let workerProc: ChildProcess | undefined;
             const backendProc: ChildProcess = spawn(
@@ -584,12 +593,16 @@ const workerTest = base.extend<object, WorkerFixtures>({
                     boardStatePath,
                     memberStatePath,
                     dbPath: dbCopy,
-                    // Every scenario starts from the seed. With fullyParallel,
-                    // the scenarios of one file run on any worker and in any
+                    // Every scenario starts from the seed, with the whole
+                    // allowance of the rate limits. With fullyParallel, the
+                    // scenarios of one file run on any worker and in any
                     // order, and a retry always gets a fresh worker. So a
                     // scenario that reads what another one left behind passes
-                    // or fails by luck. The restore takes about a millisecond.
-                    beginTest: () => restoreSnapshot(dbCopy, seed),
+                    // or fails by luck. Both take a few milliseconds.
+                    beginTest: async () => {
+                        restoreSnapshot(dbCopy, seed);
+                        await forgetRateLimits(redisPort);
+                    },
                     ensureSession: (role) =>
                         role === 'board'
                             ? ensureLiveSession(
@@ -620,6 +633,7 @@ const workerTest = base.extend<object, WorkerFixtures>({
                 try {
                     unlinkSync(dbCopy);
                 } catch {}
+                rmSync(uploadsRoot, { recursive: true, force: true });
             }
         },
         // A worker fixture inherits the test timeout (30s) by default — exactly
@@ -695,7 +709,7 @@ const workerTest = base.extend<object, WorkerFixtures>({
  *  signed in as a plain member instead. */
 export const test = workerTest.extend({
     storageState: async ({ workerServers, $tags }, use) => {
-        workerServers.beginTest();
+        await workerServers.beginTest();
         if ($tags.includes('@member')) {
             await workerServers.ensureSession('member');
             await use(workerServers.memberStatePath);
