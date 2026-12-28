@@ -73,8 +73,9 @@ Feature: Sharing links
       Given there is a piece "Night Train"
       And I am logged in as a board member
       And I navigate to the sheet music page
-      When I open the piece "Night Train"
-      And I go offline
+      And I open the piece "Night Train"
+      And I can read the piece's parts
+      When I go offline
       And I share it
       Then the shared link is a short link to the piece
 
