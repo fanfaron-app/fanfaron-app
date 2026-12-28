@@ -36,6 +36,20 @@ let readGate: Promise<void> | undefined;
 /** Whether a read of a saved query is waiting at the gate. */
 let readWaiting = false;
 
+/** Holds the deletions of saved queries while set. */
+let deleteGate: Promise<void> | undefined;
+
+/** Holds the opening of the database while set. */
+let dbGate: Promise<void> | undefined;
+/** Whether an opening of the database is waiting at the gate. */
+let dbWaiting = false;
+
+/** Delete a saved query, once the gate opens. */
+async function deleteSaved(key: string): Promise<void> {
+    await deleteGate;
+    saved.delete(key);
+}
+
 /** Read a saved query, once the gate opens. */
 async function readSaved(key: string): Promise<PersistedQuery | undefined> {
     if (readGate) {
@@ -75,9 +89,7 @@ const stores = {
                     0,
                 ),
         }),
-        delete: async (key: string) => {
-            saved.delete(key);
-        },
+        delete: deleteSaved,
         get: readSaved,
         put: async (value: PersistedQuery, key: string) => {
             saved.set(key, value);
@@ -97,9 +109,7 @@ const db = {
     put: async (_store: string, value: PersistedQuery, key: string) => {
         saved.set(key, value);
     },
-    delete: async (_store: string, key: string) => {
-        saved.delete(key);
-    },
+    delete: async (_store: string, key: string) => deleteSaved(key),
     transaction: () => ({
         objectStore: (name: keyof typeof stores) => stores[name],
         store: stores.queries,
@@ -108,7 +118,13 @@ const db = {
 };
 vi.mock('./db', async (importOriginal) => ({
     ...(await importOriginal<typeof import('./db')>()),
-    getDb: async () => db,
+    getDb: async () => {
+        if (dbGate) {
+            dbWaiting = true;
+            await dbGate;
+        }
+        return db;
+    },
 }));
 
 /** What a save waits for before it knows its user, as the session check. */
@@ -195,6 +211,14 @@ beforeEach(async () => {
     saved.clear();
     sets = [];
     keptBands.clear();
+    // Open, even when a test that closed one failed before opening it.
+    readGate = undefined;
+    readWaiting = false;
+    deleteGate = undefined;
+    dbGate = undefined;
+    dbWaiting = false;
+    checked = Promise.resolve();
+    keepChecked = Promise.resolve();
     // Also forgets the number of queries after the last trim.
     await trimQueries();
     setCacheIdentity('ann');
@@ -445,6 +469,61 @@ it('drops the mark of a restored copy with its query', async () => {
     expect(restoredFromDevice(hashKey(['events']))).toBe(false);
 });
 
+/** Save every page of a list kept offline, as an earlier session would
+ *  have. */
+function saveKept(queryKey: unknown[]) {
+    save(queryKey, allPages);
+    const stored = saved.get(storeKey('ann', queryKey));
+    if (stored) {
+        saved.set(storeKey('ann', queryKey), {
+            ...stored,
+            kept: true,
+        } as PersistedQuery);
+    }
+}
+
+it.for([
+    ['hasPersisted', (key: unknown[]) => hasPersisted(hashKey(key))],
+    [
+        'persistedHashes',
+        async (key: unknown[]) => (await persistedHashes()).has(hashKey(key)),
+    ],
+    ['hasKeptList', (key: unknown[]) => hasKeptList(key)],
+] as const)('%s waits for a forget in progress', async ([, holds]) => {
+    // Else a write that forgot the copy would find it again.
+    const queryKey = ['pieces', 'drums', '', 'active'];
+    saveKept(queryKey);
+    expect(await holds(queryKey)).toBe(true);
+    let open: () => void = () => {};
+    deleteGate = new Promise((resolve) => (open = resolve));
+    const forgotten = forgetPersisted(hashKey(queryKey));
+    const held = holds(queryKey);
+    await settle();
+    open();
+    await forgotten;
+    expect(await held).toBe(false);
+});
+
+it.for([
+    ['another user signs in', ['bob']],
+    ['the same user signs out and in again', [null, 'ann']],
+] as const)(
+    'never writes a save for a user gone when %s',
+    async ([, users]) => {
+        // The cache was wiped at the sign-out: the copy must not come back.
+        const queryKey = ['pieces', 'drums', '', 'active'];
+        let open: () => void = () => {};
+        dbGate = new Promise((resolve) => (open = resolve));
+        const written = saveList(queryKey, allPages, persistMark());
+        await vi.waitFor(() => expect(dbWaiting).toBe(true));
+        for (const user of users) setCacheIdentity(user);
+        dbGate = undefined;
+        open();
+        expect(await written).toBe(false);
+        expect(saved.has(storeKey('ann', queryKey))).toBe(false);
+    },
+);
+
 it('never writes back a copy forgotten while it was being saved', async () => {
     const queryClient = client();
     await queryClient.query({
@@ -686,5 +765,4 @@ it('waits for more saves before trimming again over kept queries', async () => {
     saveEvents(1, TRIM_STEP - 1);
     await trimQueries();
     expect(read).toHaveBeenCalledOnce();
-    read.mockRestore();
 });

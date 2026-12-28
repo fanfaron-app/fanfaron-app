@@ -27,7 +27,6 @@ vi.stubGlobal('fetch', fetchMock);
 beforeEach(() => {
     stores.clear();
     failWrites = false;
-    fetchMock.mockReset();
 });
 
 const SIGNED = (name: string, signature: string) =>

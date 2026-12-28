@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { appLinkPath, setupAppLinks } from '#lib/capacitor-app-links.ts';
 import { goto } from '$app/navigation';
 
@@ -47,10 +47,6 @@ describe('appLinkPath', () => {
 });
 
 describe('setupAppLinks', () => {
-    beforeEach(() => {
-        vi.mocked(goto).mockClear();
-    });
-
     it('opens the links to the site that Android hands over', async () => {
         await setupAppLinks();
 

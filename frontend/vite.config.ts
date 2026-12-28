@@ -268,6 +268,11 @@ function sourceMapUpload(): PluginOption {
     });
 }
 
+// The tests run in Paris, whatever the zone of the machine. Set here, before
+// Vitest starts its workers, the zone holds in every pool: forks inherit it,
+// and threads share the zone of the process.
+if (process.env.VITEST) process.env.TZ = 'Europe/Paris';
+
 export default defineConfig(({ mode }) => ({
     define: {
         __APP_VERSION__: JSON.stringify(pkg.version),
@@ -471,5 +476,14 @@ export default defineConfig(({ mode }) => ({
     },
     test: {
         include: ['src/**/*.{test,spec}.{js,ts}'],
+        // One process per test file: a test that moves to another time zone
+        // with `vi.stubEnv('TZ', …)` changes the zone of its process only.
+        // Worker threads share one zone, so the stub does nothing there.
+        pool: 'forks',
+        // Each test starts with its mocks back to their own implementation,
+        // queued answers dropped and spies removed: a test that fails half
+        // way leaves nothing to the next one.
+        mockReset: true,
+        restoreMocks: true,
     },
 }));

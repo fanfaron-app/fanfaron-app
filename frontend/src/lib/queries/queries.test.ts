@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '#lib/api.ts';
 import { ALL_SCOPE } from '#lib/nav.ts';
 import { qk } from '#lib/query.ts';
@@ -22,10 +22,6 @@ async function fetchedPath(options: { queryFn?: unknown }): Promise<string> {
     await (options.queryFn as () => Promise<unknown>)();
     return vi.mocked(apiFetch).mock.lastCall?.[0] as string;
 }
-
-beforeEach(() => {
-    vi.mocked(apiFetch).mockReset();
-});
 
 describe('query options', () => {
     it('ask the lapsed invitations apart from the roster', async () => {

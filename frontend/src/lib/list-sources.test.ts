@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '#lib/api.ts';
 import { EVENT_TYPES } from '#lib/eventTypes.ts';
 import {
@@ -34,11 +34,6 @@ function requested(): string {
     return vi.mocked(apiFetch).mock.calls[0][0] as string;
 }
 
-beforeEach(() => {
-    vi.mocked(apiFetch).mockReset();
-    vi.mocked(savedPage).mockReset();
-});
-
 describe('announcementListSource', () => {
     it('reads the aggregated list as a single page', async () => {
         vi.mocked(apiFetch).mockResolvedValueOnce(
@@ -66,12 +61,13 @@ describe('announcementListSource', () => {
         vi.mocked(apiFetch).mockResolvedValue(
             new Response('', { status: 500 }),
         );
+        // An ApiError, so retryQuery never asks again after a refusal.
         await expect(
             announcementListSource('all').queryFn(null),
-        ).rejects.toThrow();
+        ).rejects.toEqual(new ApiError(500));
         await expect(
             announcementListSource('brass').queryFn(null),
-        ).rejects.toThrow();
+        ).rejects.toEqual(new ApiError(500));
     });
 });
 
@@ -172,7 +168,7 @@ describe('eventListSource', () => {
             );
             await expect(
                 eventListSource('brass', reaching).queryFn(null),
-            ).rejects.toThrow();
+            ).rejects.toEqual(new ApiError(500));
             expect(apiFetch).toHaveBeenCalledTimes(1);
         });
     });

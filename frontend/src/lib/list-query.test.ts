@@ -13,7 +13,6 @@ type Page = { items: number[] };
 
 afterEach(() => {
     onlineManager.setOnline(true);
-    vi.mocked(saveList).mockClear();
 });
 
 /** Rows kept for the same list only, with the odd numbers left out. */

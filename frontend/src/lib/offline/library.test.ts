@@ -103,10 +103,9 @@ describe('warmQuery', () => {
         });
         expect(queryClient.getQueryData(queryKey)).toEqual({ title: 'New' });
         expect(save).toHaveBeenCalledWith(queryKey, queryClient);
-        save.mockRestore();
     });
 
-    it('saves nothing when the server cannot be reached', async () => {
+    it('saves nothing when the read fails', async () => {
         const queryKey = qk.piece('brass', 'warm-2');
         const save = vi.spyOn(persister, 'persistQueryByKey');
         await expect(
@@ -116,8 +115,7 @@ describe('warmQuery', () => {
                     throw new ApiError(404);
                 },
             }),
-        ).rejects.toThrow();
+        ).rejects.toEqual(new ApiError(404));
         expect(save).not.toHaveBeenCalled();
-        save.mockRestore();
     });
 });

@@ -468,7 +468,9 @@ describe('followStart', () => {
     });
 
     it('keeps the clock time across a change of summer time', () => {
-        // Paris goes to summer time on 2027-03-28: the event still ends at 18:00.
+        // Paris goes to summer time on 2027-03-28: the event still ends at
+        // 18:00. New York changes on 2027-03-14, outside these dates.
+        vi.stubEnv('TZ', 'Europe/Paris');
         expect(
             followStart(
                 '2027-03-26T18:00',

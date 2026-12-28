@@ -1,5 +1,5 @@
 import { MutationObserver } from '@tanstack/svelte-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '#lib/api.ts';
 import { WriteError } from '#lib/errors.ts';
 import {
@@ -53,10 +53,6 @@ function sent() {
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
     };
 }
-
-beforeEach(() => {
-    vi.mocked(apiFetch).mockReset();
-});
 
 describe('writeJson', () => {
     it('sends the body as JSON and returns the answer', async () => {

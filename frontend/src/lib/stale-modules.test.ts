@@ -92,13 +92,10 @@ beforeEach(() => {
     vi.stubGlobal('sessionStorage', memoryStorage());
     vi.stubGlobal('fetch', fetchMock);
     serve();
-    captureMessage.mockClear();
-    reload.mockClear();
 });
 
 afterEach(() => {
     vi.unstubAllGlobals();
-    fetchMock.mockReset();
 });
 
 /** Start a repair and wait until it has reloaded the page. */

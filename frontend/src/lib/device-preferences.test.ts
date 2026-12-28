@@ -22,7 +22,6 @@ let stored: Map<string, string>;
 
 beforeEach(() => {
     native.on = false;
-    vi.clearAllMocks();
     stored = new Map();
     const storage = {
         getItem: (key: string) => stored.get(key) ?? null,

@@ -16,7 +16,6 @@ const invited = [{ slug: 'brass', is_pending: false, board_invitation: {} }];
 describe('the invitation of the feed', () => {
     beforeEach(() => {
         bands.set([]);
-        vi.mocked(auth.check).mockReset();
     });
 
     it('opens at once from the bands the app holds', async () => {

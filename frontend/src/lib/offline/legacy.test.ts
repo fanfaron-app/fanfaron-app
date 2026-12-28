@@ -26,7 +26,6 @@ vi.stubGlobal('IDBKeyRange', {
 beforeEach(() => {
     stored.clear();
     hasStore = true;
-    remove.mockClear();
     setCacheIdentity('ann');
 });
 

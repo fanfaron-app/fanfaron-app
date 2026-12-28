@@ -3,13 +3,23 @@ import {
     hashKey,
     MutationObserver,
     notifyManager,
+    onlineManager,
     QueryObserver,
     skipToken,
 } from '@tanstack/svelte-query';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+    afterAll,
+    afterEach,
+    beforeAll,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+} from 'vitest';
 import { apiFetch } from '#lib/api.ts';
 import { forgetPersisted, restoredFromDevice } from '#lib/offline/persister.ts';
-import { setReachable } from '#lib/stores/network.ts';
+import { setConnected, setReachable } from '#lib/stores/network.ts';
 import {
     ApiError,
     apiQuery,
@@ -41,6 +51,28 @@ vi.mock('#lib/offline/persister.ts', async (importOriginal) => ({
     forgetPersisted: vi.fn(async () => {}),
     restoredFromDevice: vi.fn(() => false),
 }));
+
+// The tests share the app's client, as the module under test does: each one
+// starts from an empty cache, with no request left in flight.
+afterEach(async () => {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    legacyServed.clear();
+});
+
+/** Run `start` under fake timers, so the retry delays take no real time. */
+async function withoutDelays<T>(start: () => Promise<T>): Promise<T> {
+    vi.useFakeTimers();
+    try {
+        const result = start();
+        // Marked as handled: the caller reads the rejection after the timers.
+        result.catch(() => {});
+        await vi.runAllTimersAsync();
+        return await result;
+    } finally {
+        vi.useRealTimers();
+    }
+}
 
 describe('retryQuery', () => {
     it('never retries what the server has already settled', () => {
@@ -192,9 +224,10 @@ describe('fetchDetail offline', () => {
         queryClient.setQueryData(key, { amount: 54 }, { updatedAt: 0 });
         vi.mocked(apiFetch).mockImplementation(async () => lost());
         expect(
-            await fetchDetail(key, '/api/fanfare/brass/expenses/off-1'),
+            await withoutDelays(() =>
+                fetchDetail(key, '/api/fanfare/brass/expenses/off-1'),
+            ),
         ).toEqual({ amount: 54 });
-        vi.mocked(apiFetch).mockReset();
     });
 
     it('never hands over a copy restored from the device', async () => {
@@ -203,10 +236,63 @@ describe('fetchDetail offline', () => {
         vi.mocked(apiFetch).mockImplementation(async () => lost());
         vi.mocked(restoredFromDevice).mockReturnValue(true);
         await expect(
-            fetchDetail(key, '/api/fanfare/brass/expenses/off-2'),
+            withoutDelays(() =>
+                fetchDetail(key, '/api/fanfare/brass/expenses/off-2'),
+            ),
         ).rejects.toBeInstanceOf(TypeError);
-        vi.mocked(restoredFromDevice).mockReturnValue(false);
-        vi.mocked(apiFetch).mockReset();
+    });
+});
+
+describe('reads with no network', () => {
+    // As the app mounts it: TanStack follows the network only while the
+    // client listens to it.
+    beforeEach(() => queryClient.mount());
+    afterEach(() => queryClient.unmount());
+
+    it('run until their attempts run out, rather than pause', async () => {
+        // A paused read never settles: the screen would spin for good.
+        const queryFn = vi.fn(async (): Promise<string> => {
+            throw new TypeError('Failed to fetch');
+        });
+        setConnected(false);
+        vi.useFakeTimers();
+        try {
+            const read = queryClient.query({
+                queryKey: qk.fanfare('offline-read'),
+                queryFn,
+            });
+            read.catch(() => {});
+            await vi.runAllTimersAsync();
+            expect(queryFn).toHaveBeenCalledTimes(3);
+            await expect(read).rejects.toBeInstanceOf(TypeError);
+        } finally {
+            vi.useRealTimers();
+            setConnected(true);
+        }
+    });
+
+    it('tell the writes the network is gone, so they wait for it', () => {
+        setConnected(false);
+        try {
+            expect(onlineManager.isOnline()).toBe(false);
+        } finally {
+            setConnected(true);
+        }
+        expect(onlineManager.isOnline()).toBe(true);
+    });
+});
+
+describe('fetchDetail and a refusal', () => {
+    it('fails rather than hand over the copy in memory', async () => {
+        // The item was deleted: its old copy must not show.
+        const key = qk.expense('brass', 'gone');
+        queryClient.setQueryData(key, { amount: 54 }, { updatedAt: 0 });
+        vi.mocked(apiFetch).mockResolvedValueOnce(
+            new Response(null, { status: 404 }),
+        );
+        await expect(
+            fetchDetail(key, '/api/fanfare/brass/expenses/gone'),
+        ).rejects.toEqual(new ApiError(404));
     });
 });
 
@@ -221,7 +307,6 @@ describe('fetchDetail and a copy kept by an older version', () => {
         await expect(fetchDetail(key, path)).rejects.toBeInstanceOf(
             DeviceCopyError,
         );
-        legacyServed.clear();
     });
 });
 
@@ -289,14 +374,12 @@ describe('serverData', () => {
         expect(serverData(idle, key)).toBeUndefined();
         expect(serverData(refreshing, key)).toBeUndefined();
         expect(restoredFromDevice).toHaveBeenCalledWith(hashKey(key));
-        vi.mocked(restoredFromDevice).mockReturnValue(false);
     });
 
     it('never hands over the copy, even once the refresh failed', () => {
         vi.mocked(restoredFromDevice).mockReturnValue(true);
         const failed = { data: ['tuba'], isFetching: false, isError: true };
         expect(serverData(failed, key)).toBeUndefined();
-        vi.mocked(restoredFromDevice).mockReturnValue(false);
     });
 });
 
@@ -311,7 +394,6 @@ describe('serverDataFailed', () => {
     it('says so when the only data is a copy restored from the device', () => {
         vi.mocked(restoredFromDevice).mockReturnValue(true);
         expect(serverDataFailed({ ...failed, data: ['tuba'] }, key)).toBe(true);
-        vi.mocked(restoredFromDevice).mockReturnValue(false);
     });
 
     it('not while the request is retried', () => {
@@ -332,7 +414,6 @@ describe('startDetail', () => {
     const path = '/api/fanfare/brass/events/e2';
 
     it('starts loading an uncached detail without waiting for it', async () => {
-        queryClient.removeQueries({ queryKey: key });
         let answer: (response: Response) => void = () => {};
         vi.mocked(apiFetch).mockReturnValueOnce(
             new Promise((resolve) => {
@@ -355,7 +436,6 @@ describe('startDetail', () => {
         startDetail(key, path);
         expect(apiFetch).toHaveBeenLastCalledWith(path);
         expect(queryClient.getQueryData(key)).toEqual({ name: 'Old' });
-        await queryClient.cancelQueries({ queryKey: key });
     });
 
     it('drops a copy a write invalidated', async () => {
@@ -367,7 +447,6 @@ describe('startDetail', () => {
         expect(queryClient.getQueryData(key)).toBeUndefined();
         // Nor the copy on the device, which predates the write too.
         expect(forgetPersisted).toHaveBeenCalledWith(hashKey(key));
-        await queryClient.cancelQueries({ queryKey: key });
     });
 
     it('keeps a copy a write invalidated while offline', async () => {
@@ -378,7 +457,6 @@ describe('startDetail', () => {
             queryKey: key,
             refetchType: 'none',
         });
-        vi.mocked(forgetPersisted).mockClear();
         vi.mocked(apiFetch).mockReturnValueOnce(new Promise(() => {}));
         setReachable(false);
         try {
@@ -389,13 +467,11 @@ describe('startDetail', () => {
             expect(forgetPersisted).not.toHaveBeenCalled();
         } finally {
             setReachable(true);
-            await queryClient.cancelQueries({ queryKey: key });
         }
     });
 
     it('does not refresh a copy that is still fresh', () => {
         queryClient.setQueryData(key, { name: 'Recent' });
-        vi.mocked(apiFetch).mockClear();
         startDetail(key, path);
         expect(apiFetch).not.toHaveBeenCalled();
     });
@@ -415,7 +491,6 @@ describe('startDetail', () => {
         startDetail(key, path);
         expect(queryClient.getQueryData(key)).toEqual({ name: 'Shown' });
         unsubscribe();
-        await queryClient.cancelQueries({ queryKey: key });
     });
 
     it('drops a copy a layout only reads', async () => {
@@ -432,7 +507,6 @@ describe('startDetail', () => {
         startDetail(key, path);
         expect(queryClient.getQueryData(key)).toBeUndefined();
         unsubscribe();
-        await queryClient.cancelQueries({ queryKey: key });
     });
 
     it('lets a swipe preview show a cached copy at once', async () => {
@@ -442,12 +516,10 @@ describe('startDetail', () => {
         vi.mocked(apiFetch).mockReturnValueOnce(new Promise(() => {}));
         expect(await loadDetail(key, path)).toBe(true);
         expect(apiFetch).toHaveBeenLastCalledWith(path);
-        await queryClient.cancelQueries({ queryKey: key });
     });
 
     it('waits for the detail when asked, with no copy', async () => {
         // Going back: the scroll position needs the page, not a skeleton.
-        queryClient.removeQueries({ queryKey: key });
         vi.mocked(apiFetch).mockResolvedValueOnce(
             new Response(JSON.stringify({ name: 'Back' })),
         );
@@ -456,7 +528,6 @@ describe('startDetail', () => {
     });
 
     it('tells a swipe preview whether the detail loads', async () => {
-        queryClient.removeQueries({ queryKey: key });
         vi.mocked(apiFetch).mockResolvedValueOnce(
             new Response(null, { status: 404 }),
         );
@@ -468,7 +539,6 @@ describe('startDetail', () => {
     });
 
     it('leaves a failure to the page', async () => {
-        queryClient.removeQueries({ queryKey: key });
         vi.mocked(apiFetch).mockResolvedValueOnce(
             new Response(null, { status: 404 }),
         );
@@ -566,8 +636,6 @@ describe('fetchServerFirst', () => {
         expect(queryClient.getQueryData(queryKey)).toEqual({ path: '/new' });
         expect(retrieve).not.toHaveBeenCalled();
         expect(save).toHaveBeenCalledWith(queryKey, queryClient);
-        retrieve.mockRestore();
-        save.mockRestore();
     });
 
     it('leaves the options of the query as they were', async () => {
@@ -614,7 +682,6 @@ describe('fetchServerFirst', () => {
         expect(retrieve).toHaveBeenCalledWith(
             hashKey(qk.shareLink('e', 'first-4')),
         );
-        retrieve.mockRestore();
     });
 
     it('fails when the server cannot be reached and nothing is saved', async () => {
@@ -630,7 +697,6 @@ describe('fetchServerFirst', () => {
                 },
             }),
         ).rejects.toBeInstanceOf(TypeError);
-        retrieve.mockRestore();
     });
 
     it('never reads a copy when the server refuses', async () => {
@@ -647,6 +713,5 @@ describe('fetchServerFirst', () => {
             }),
         ).rejects.toBeInstanceOf(ApiError);
         expect(retrieve).not.toHaveBeenCalled();
-        retrieve.mockRestore();
     });
 });

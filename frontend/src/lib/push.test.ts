@@ -56,17 +56,11 @@ function bodiesSent(method: string): unknown[] {
 
 beforeEach(() => {
     plugin.listeners.clear();
-    plugin.addListener.mockReset();
     plugin.addListener.mockImplementation(async (name, listener) => {
         plugin.listeners.set(name, listener);
     });
-    plugin.register.mockClear();
-    plugin.unregister.mockClear();
-    plugin.checkPermissions.mockReset();
     plugin.checkPermissions.mockResolvedValue({ receive: 'granted' });
-    plugin.requestPermissions.mockReset();
     plugin.requestPermissions.mockResolvedValue({ receive: 'granted' });
-    apiFetch.mockClear();
 });
 
 describe('registerPush', () => {

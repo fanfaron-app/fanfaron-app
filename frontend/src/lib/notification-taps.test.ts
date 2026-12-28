@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { NOTIFICATION_TAP, notificationLink } from '#lib/notification-link.ts';
 import { setupNotificationTaps } from '#lib/notification-taps.ts';
 import { goto } from '$app/navigation';
@@ -45,10 +45,6 @@ describe('setupNotificationTaps', () => {
     beforeAll(async () => {
         vi.stubGlobal('navigator', { serviceWorker: worker });
         await setupNotificationTaps();
-    });
-
-    beforeEach(() => {
-        vi.mocked(goto).mockClear();
     });
 
     it('opens the page the service worker sends to an open window', () => {

@@ -29,7 +29,6 @@ const DSN = 'https://key@bugs.example.org/14';
 
 beforeEach(() => {
     vi.stubGlobal('localStorage', memoryStorage());
-    init.mockClear();
 });
 
 afterEach(() => {

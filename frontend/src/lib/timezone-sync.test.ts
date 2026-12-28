@@ -23,7 +23,6 @@ function sent(): string[] {
 
 beforeEach(() => {
     resetTimeZoneSync();
-    vi.mocked(apiFetch).mockClear();
 });
 
 afterEach(() => {

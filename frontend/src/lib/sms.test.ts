@@ -11,7 +11,6 @@ describe('startSmsOtpListener in a browser', () => {
 
     afterEach(() => {
         vi.unstubAllGlobals();
-        get.mockReset();
     });
 
     it('fills in the code the browser read from the SMS', async () => {

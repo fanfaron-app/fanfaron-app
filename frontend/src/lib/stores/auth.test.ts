@@ -1,9 +1,15 @@
 import { get } from 'svelte/store';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '#lib/api.ts';
 import { resetLocaleSync, syncLocale } from '#lib/locale-sync.ts';
 import { clearCache } from '#lib/offline/cache.ts';
-import { loadProfile, saveProfile } from '#lib/offline/profile.ts';
+import { blockedOffline } from '#lib/offline/guard.ts';
+import { sessionCheckEnded } from '#lib/offline/identity.ts';
+import {
+    clearProfile,
+    loadProfile,
+    saveProfile,
+} from '#lib/offline/profile.ts';
 import { queryClient } from '#lib/query.ts';
 import type { Fanfare, User } from '#lib/stores/auth.ts';
 import { goto } from '$app/navigation';
@@ -86,7 +92,6 @@ function settle(): Promise<void> {
 }
 
 beforeEach(() => {
-    vi.clearAllMocks();
     vi.mocked(loadProfile).mockResolvedValue(null);
 });
 
@@ -237,6 +242,91 @@ describe('auth.check', () => {
         expect(resetLocaleSync).toHaveBeenCalledBefore(vi.mocked(syncLocale));
     });
 
+    it('keeps the profile when the server fails', async () => {
+        // A server error is not a sign-out: the offline promise holds.
+        vi.mocked(loadProfile).mockResolvedValue({
+            user: user('a'),
+            fanfares: [],
+        });
+        vi.mocked(apiFetch).mockResolvedValue(
+            new Response(null, { status: 503 }),
+        );
+        const auth = await freshAuth();
+
+        await auth.check();
+        await settle();
+
+        expect(get(auth).user?.id).toBe('a');
+    });
+
+    it('ends the session check when nobody is known and the server is out of reach', async () => {
+        // The answers waiting for the check are dropped, not kept for later.
+        vi.mocked(apiFetch).mockRejectedValue(new TypeError('offline'));
+        const auth = await freshAuth();
+
+        expect(await auth.check()).toBe(false);
+
+        expect(sessionCheckEnded).toHaveBeenCalledOnce();
+        expect(get(auth).user).toBeNull();
+    });
+
+    it('keeps a forced check that answered while the profile was read', async () => {
+        const profile = deferred<Awaited<ReturnType<typeof loadProfile>>>();
+        vi.mocked(loadProfile).mockReturnValueOnce(profile.promise);
+        vi.mocked(apiFetch).mockResolvedValue(me('b'));
+        const auth = await freshAuth();
+
+        const start = auth.check();
+        await auth.check(true);
+        profile.resolve({ user: user('a'), fanfares: [] });
+        await start;
+        await settle();
+
+        expect(get(auth).user?.id).toBe('b');
+        expect(apiFetch).toHaveBeenCalledOnce();
+    });
+
+    it('asks the server again after a day', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.mocked(apiFetch).mockImplementation(async () => me('a'));
+            const auth = await freshAuth();
+            await auth.check();
+
+            vi.setSystemTime(Date.now() + 23 * 3_600_000);
+            await auth.check();
+            expect(apiFetch).toHaveBeenCalledOnce();
+
+            vi.setSystemTime(Date.now() + 2 * 3_600_000);
+            await auth.check();
+            expect(apiFetch).toHaveBeenCalledTimes(2);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('leaves the bands still pending out of the home of another user', async () => {
+        vi.mocked(loadProfile).mockResolvedValue({
+            user: user('a'),
+            fanfares: [],
+        });
+        vi.mocked(apiFetch).mockResolvedValue(
+            Response.json({
+                user: user('b'),
+                fanfares: [
+                    { ...band('invited'), is_pending: true },
+                    band('joined'),
+                ],
+            }),
+        );
+        const auth = await freshAuth();
+
+        await auth.check();
+        await settle();
+
+        expect(goto).toHaveBeenCalledWith('/fanfare/joined/activity');
+    });
+
     it('keeps the data when the same user is confirmed', async () => {
         vi.mocked(loadProfile).mockResolvedValue({
             user: user('a'),
@@ -303,5 +393,59 @@ describe('auth.confirmed', () => {
         await auth.confirmed();
 
         expect(apiFetch).toHaveBeenCalledOnce();
+    });
+});
+
+describe('auth.logout', () => {
+    it('tells the server, then wipes the device and goes to sign in', async () => {
+        vi.mocked(apiFetch).mockResolvedValue(new Response(null));
+        const auth = await freshAuth();
+
+        await auth.logout();
+
+        expect(apiFetch).toHaveBeenCalledWith('/api/auth/logout', {
+            method: 'POST',
+        });
+        expect(clearProfile).toHaveBeenCalledOnce();
+        expect(clearCache).toHaveBeenCalledOnce();
+        expect(goto).toHaveBeenCalledWith('/');
+    });
+
+    it('wipes nothing when the server is out of reach', async () => {
+        // The server alone can drop the session cookie: a local wipe would
+        // sign the musician back in on the next check.
+        vi.mocked(apiFetch).mockRejectedValue(new TypeError('offline'));
+        const auth = await freshAuth();
+
+        await auth.logout();
+
+        expect(blockedOffline).toHaveBeenCalledTimes(2);
+        expect(clearProfile).not.toHaveBeenCalled();
+        expect(clearCache).not.toHaveBeenCalled();
+        expect(goto).not.toHaveBeenCalled();
+    });
+});
+
+describe('auth.handleUnauthorized', () => {
+    beforeEach(() => {
+        vi.stubGlobal('window', {
+            location: { href: 'https://fanfaron.test/fanfare/brass' },
+        });
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('ends the session once for the 401s that follow it', async () => {
+        // Each query still on screen gets a 401 of its own once the cache is
+        // cleared: handled again, they would override the sign-in page.
+        const auth = await freshAuth();
+
+        auth.handleUnauthorized();
+        auth.handleUnauthorized();
+
+        expect(clearCache).toHaveBeenCalledOnce();
+        expect(goto).toHaveBeenCalledOnce();
     });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { apiFetch } from '#lib/api.ts';
 import { qk, queryClient } from '#lib/query.ts';
 import { setReachable } from '#lib/stores/network.ts';
@@ -16,14 +16,32 @@ vi.mock('#lib/offline/persister.ts', async (importOriginal) => ({
 const params = { slug: 'brass', eventId: 'e1' };
 const key = qk.event('brass', 'e1');
 
+// Each test starts from an empty cache, with no request left in flight.
+afterEach(async () => {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+});
+
+/** Run `start` under fake timers, so the retry delays take no real time. */
+async function withoutDelays<T>(start: () => Promise<T>): Promise<T> {
+    vi.useFakeTimers();
+    try {
+        const result = start();
+        // Marked as handled: the caller reads the rejection after the timers.
+        result.catch(() => {});
+        await vi.runAllTimersAsync();
+        return await result;
+    } finally {
+        vi.useRealTimers();
+    }
+}
+
 describe('the musicians of an event', () => {
     it('opens at once from the copy of the event page', async () => {
         queryClient.setQueryData(key, { event: { name: 'Parade' } });
-        vi.mocked(apiFetch).mockClear();
         const data = await load({ params });
         expect(data.detail).toEqual({ event: { name: 'Parade' } });
         expect(apiFetch).not.toHaveBeenCalled();
-        queryClient.removeQueries({ queryKey: key });
     });
 
     it('waits for the server once a write invalidated the copy', async () => {
@@ -37,7 +55,6 @@ describe('the musicians of an event', () => {
         );
         const data = await load({ params });
         expect(data.detail).toEqual({ event: { name: 'After' } });
-        queryClient.removeQueries({ queryKey: key });
     });
 
     it('shows a copy a write invalidated while offline', async () => {
@@ -53,7 +70,6 @@ describe('the musicians of an event', () => {
             expect(data.detail).toEqual({ event: { name: 'Before' } });
         } finally {
             setReachable(true);
-            queryClient.removeQueries({ queryKey: key });
         }
     });
 
@@ -66,9 +82,11 @@ describe('the musicians of an event', () => {
             refetchType: 'none',
         });
         vi.mocked(apiFetch).mockRejectedValue(new TypeError('Failed to fetch'));
-        await expect(load({ params })).rejects.toMatchObject({ status: 503 });
-        vi.mocked(apiFetch).mockReset();
-        queryClient.removeQueries({ queryKey: key });
+        await expect(
+            withoutDelays(() => load({ params })),
+        ).rejects.toMatchObject({
+            status: 503,
+        });
     });
 
     it('goes back to the events when the server refuses', async () => {
@@ -79,13 +97,14 @@ describe('the musicians of an event', () => {
             status: 302,
             location: '/fanfare/brass/events',
         });
-        queryClient.removeQueries({ queryKey: key });
     });
 
     it('reports the network when the server cannot be reached', async () => {
         vi.mocked(apiFetch).mockRejectedValue(new TypeError('Failed to fetch'));
-        await expect(load({ params })).rejects.toMatchObject({ status: 503 });
-        vi.mocked(apiFetch).mockReset();
-        queryClient.removeQueries({ queryKey: key });
+        await expect(
+            withoutDelays(() => load({ params })),
+        ).rejects.toMatchObject({
+            status: 503,
+        });
     });
 });

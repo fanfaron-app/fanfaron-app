@@ -8,7 +8,7 @@ import {
 } from './eventTypes';
 import { baseLocale, overwriteGetLocale } from './paraglide/runtime.js';
 
-// Noon UTC, so the day is the same in every time zone the tests run in, and
+// Noon UTC, the same day in Paris, where the tests run (vite.config.ts), and
 // far enough ahead that its year always shows.
 const START = '2099-03-10T12:00:00+00:00';
 

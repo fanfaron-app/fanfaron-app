@@ -7,7 +7,6 @@ const getInfo = vi.hoisted(() => vi.fn(async () => ({ build: '29875540' })));
 vi.mock('@capacitor/app', () => ({ App: { getInfo } }));
 
 afterEach(() => {
-    vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
 

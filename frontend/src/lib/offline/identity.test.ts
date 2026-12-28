@@ -116,3 +116,54 @@ describe('requestOwner', () => {
         expect(identity.getCacheIdentity()).toBe('anon');
     });
 });
+
+describe('cacheIdentityKnown', () => {
+    /** The profile saved on the device holds this user, read when `read`
+     *  resolves. */
+    async function savedProfile(id: string, read?: Promise<void>) {
+        const { loadProfile } = await import('./profile');
+        vi.mocked(loadProfile).mockImplementation(async () => {
+            await read;
+            return { user: { id }, fanfares: [] } as never;
+        });
+        return loadProfile;
+    }
+
+    it('takes the user of the saved profile before it answers', async () => {
+        await savedProfile('ann');
+        const identity = await load();
+        await identity.cacheIdentityKnown();
+        expect(identity.getCacheIdentity()).toBe('ann');
+    });
+
+    it('reads the saved profile once for reads made at the same time', async () => {
+        const loadProfile = await savedProfile('ann');
+        const identity = await load();
+        await Promise.all([
+            identity.cacheIdentityKnown(),
+            identity.cacheIdentityKnown(),
+        ]);
+        await identity.cacheIdentityKnown();
+        expect(loadProfile).toHaveBeenCalledOnce();
+    });
+
+    it('reads no profile once the user is known', async () => {
+        const loadProfile = await savedProfile('ann');
+        const identity = await load();
+        identity.setCacheIdentity('bob');
+        await identity.cacheIdentityKnown();
+        expect(loadProfile).not.toHaveBeenCalled();
+    });
+
+    it('keeps the user given while the profile was read', async () => {
+        // The server's answer wins over the last user remembered.
+        let open: () => void = () => {};
+        await savedProfile('ann', new Promise((resolve) => (open = resolve)));
+        const identity = await load();
+        const known = identity.cacheIdentityKnown();
+        identity.setCacheIdentity('bob');
+        open();
+        await known;
+        expect(identity.getCacheIdentity()).toBe('bob');
+    });
+});

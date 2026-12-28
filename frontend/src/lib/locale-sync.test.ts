@@ -40,10 +40,7 @@ beforeEach(() => {
         setItem: (key: string, value: string) => session.set(key, value),
         removeItem: (key: string) => session.delete(key),
     });
-    vi.mocked(apiFetch).mockClear();
     vi.mocked(blockedOffline).mockReturnValue(false);
-    vi.mocked(toaster.error).mockClear();
-    reload.mockClear();
     vi.stubGlobal('location', { reload });
 });
 

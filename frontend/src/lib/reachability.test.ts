@@ -47,8 +47,6 @@ beforeEach(() => {
     vi.stubGlobal('document', { visibilityState: 'visible' });
     // The longest delay each time, so the test knows when the probe fires.
     vi.spyOn(Math, 'random').mockReturnValue(1);
-    fetchMock.mockReset();
-    onRecovery.mockReset();
     resumeHandlers.clear();
     setConnected(false);
     setConnected(true);
@@ -59,7 +57,6 @@ afterEach(() => {
     stop();
     vi.useRealTimers();
     vi.unstubAllGlobals();
-    vi.restoreAllMocks();
 });
 
 describe('probeCeiling', () => {
@@ -267,7 +264,9 @@ describe('onRecovery', () => {
 
         fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
         setReachable(false);
-        await vi.advanceTimersByTimeAsync(RECOVERY_COOLDOWN_MS - 4_000);
+        // Past the end of the cooldown, when the deferred recovery fires.
+        await vi.advanceTimersByTimeAsync(RECOVERY_COOLDOWN_MS);
+        expect(get(offline)).toBe(true);
         expect(onRecovery).toHaveBeenCalledTimes(1);
     });
 

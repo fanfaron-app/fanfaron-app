@@ -82,8 +82,6 @@ async function visit(name: string): Promise<void> {
 
 beforeEach(() => {
     queryClient.clear();
-    vi.mocked(apiFetch).mockReset();
-    vi.mocked(invalidate).mockClear();
 });
 
 afterEach(async () => {

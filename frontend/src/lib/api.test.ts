@@ -1,10 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiFetch, isGatewayFailure, ServerDownError } from '#lib/api.ts';
-import { readLegacyResponse } from '#lib/offline/legacy.ts';
+import {
+    apiFetch,
+    handleResponseSignals,
+    isGatewayFailure,
+    ServerDownError,
+    setBandReadOnlyHandler,
+    setUnauthorizedHandler,
+    withDeadline,
+} from '#lib/api.ts';
+import { answeredByServer, readLegacyResponse } from '#lib/offline/legacy.ts';
 import {
     confirmConnected,
     reportAnswered,
     setClientOutdated,
+    setMaintenance,
     setReachable,
 } from '#lib/stores/network.ts';
 
@@ -24,9 +33,6 @@ vi.mock('#lib/stores/network.ts', () => ({
 }));
 
 describe('apiFetch with no network', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
     afterEach(() => {
         vi.unstubAllGlobals();
     });
@@ -86,9 +92,6 @@ describe('isGatewayFailure', () => {
 });
 
 describe('apiFetch with a server down behind a proxy', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
     afterEach(() => {
         vi.unstubAllGlobals();
     });
@@ -100,6 +103,16 @@ describe('apiFetch with a server down behind a proxy', () => {
         expect(confirmConnected).toHaveBeenCalledWith(0);
         expect(setReachable).toHaveBeenCalledWith(false);
         expect(reportAnswered).not.toHaveBeenCalled();
+    });
+
+    it('drops the error page instead of reading it', async () => {
+        // The body would hold the connection open until it is read.
+        const response = badGateway();
+        const cancel = vi.spyOn(response.body as ReadableStream, 'cancel');
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
+
+        await expect(apiFetch('/api/events')).rejects.toThrow(ServerDownError);
+        expect(cancel).toHaveBeenCalledOnce();
     });
 
     it('fails a write like a lost network', async () => {
@@ -140,9 +153,6 @@ describe('apiFetch with a server down behind a proxy', () => {
 });
 
 describe('apiFetch for a version the API no longer serves', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
     afterEach(() => {
         vi.unstubAllGlobals();
     });
@@ -175,8 +185,9 @@ describe('apiFetch for a version the API no longer serves', () => {
 describe('apiFetch for a request static/boot.js preloaded', () => {
     const ORIGIN = 'https://fanfaron.test';
 
-    /** A page whose head preloads these addresses. */
+    /** A page whose head preloads these addresses, just started. */
     function page(...preloaded: string[]) {
+        vi.spyOn(performance, 'now').mockReturnValue(0);
         vi.stubGlobal('location', { origin: ORIGIN });
         vi.stubGlobal('document', {
             baseURI: `${ORIGIN}/`,
@@ -197,7 +208,6 @@ describe('apiFetch for a request static/boot.js preloaded', () => {
 
     afterEach(() => {
         vi.unstubAllGlobals();
-        vi.restoreAllMocks();
     });
 
     it('sends the first request bare, so that every browser hands over the preload', async () => {
@@ -237,6 +247,116 @@ describe('apiFetch for a request static/boot.js preloaded', () => {
         await apiFetch('/api/auth/me', { method: 'DELETE' });
 
         expect(sent(fetch)[0].mode).toBeUndefined();
+    });
+});
+
+describe('apiFetch answered by the server', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    it('tells the legacy library that the server answered', async () => {
+        // Else a read of a library an older version kept would keep failing
+        // as a copy kept on the device.
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => Response.json({})),
+        );
+
+        await apiFetch('/api/fanfare/brass/pieces/p1');
+
+        expect(answeredByServer).toHaveBeenCalledWith(
+            '/api/fanfare/brass/pieces/p1',
+        );
+    });
+
+    it.for([
+        ['/api/fanfare/brass/events', 15_000],
+        ['/api/fanfare/brass/pieces/manifest', 60_000],
+        ['/api/fanfare/brass/pieces/manifest?since=1', 60_000],
+    ] as const)('gives up on %s after %i ms', async ([path, deadline]) => {
+        vi.useFakeTimers();
+        const signals: AbortSignal[] = [];
+        vi.stubGlobal(
+            'fetch',
+            vi.fn((_url: string, init: RequestInit) => {
+                signals.push(init.signal as AbortSignal);
+                return new Promise<Response>(() => {});
+            }),
+        );
+
+        void apiFetch(path);
+        await vi.advanceTimersByTimeAsync(deadline - 1);
+        expect(signals).toHaveLength(1);
+        expect(signals[0].aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(signals[0].aborted).toBe(true);
+    });
+});
+
+describe('withDeadline', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('aborts after the time given, as a timeout', () => {
+        vi.useFakeTimers();
+        const signal = withDeadline(1_000);
+        vi.advanceTimersByTime(999);
+        expect(signal.aborted).toBe(false);
+        vi.advanceTimersByTime(1);
+        expect(signal.aborted).toBe(true);
+        expect(signal.reason).toMatchObject({ name: 'TimeoutError' });
+    });
+
+    it('aborts at once for a caller that already gave up', () => {
+        const signal = withDeadline(1_000, AbortSignal.abort('left the page'));
+        expect(signal.aborted).toBe(true);
+        expect(signal.reason).toBe('left the page');
+    });
+
+    it('aborts when the caller gives up later', () => {
+        const caller = new AbortController();
+        const signal = withDeadline(1_000, caller.signal);
+        caller.abort('left the page');
+        expect(signal.reason).toBe('left the page');
+    });
+});
+
+describe('handleResponseSignals', () => {
+    const onUnauthorized = vi.fn();
+    const onBandReadOnly = vi.fn();
+
+    beforeEach(() => {
+        setUnauthorizedHandler(onUnauthorized);
+        setBandReadOnlyHandler(onBandReadOnly);
+    });
+
+    it('signs out on a 401 and goes to sign in', () => {
+        handleResponseSignals(401, new Headers(), 0);
+        expect(onUnauthorized).toHaveBeenCalledWith(true);
+    });
+
+    it('signs out on a 401 but stays on the page when asked', () => {
+        handleResponseSignals(401, new Headers(), 0, {
+            stayOnUnauthorized: true,
+        });
+        expect(onUnauthorized).toHaveBeenCalledWith(false);
+    });
+
+    it('shows the maintenance screen on a 503 with the marker only', () => {
+        handleResponseSignals(503, new Headers(), 0);
+        expect(setMaintenance).not.toHaveBeenCalled();
+        handleResponseSignals(503, new Headers({ 'X-Maintenance': '1' }), 0);
+        expect(setMaintenance).toHaveBeenCalledWith(true);
+    });
+
+    it('reloads the bands on a 403 from a read-only band only', () => {
+        handleResponseSignals(403, new Headers(), 0);
+        expect(onBandReadOnly).not.toHaveBeenCalled();
+        handleResponseSignals(403, new Headers({ 'X-Band-Read-Only': '1' }), 0);
+        expect(onBandReadOnly).toHaveBeenCalledOnce();
     });
 });
 
