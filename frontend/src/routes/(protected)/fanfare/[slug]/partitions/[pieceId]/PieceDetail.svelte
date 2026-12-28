@@ -13,6 +13,7 @@ import {
     X,
 } from '@lucide/svelte';
 import { createQuery, noop, type QueryKey } from '@tanstack/svelte-query';
+import { onMount } from 'svelte';
 import { MediaQuery } from 'svelte/reactivity';
 import { dragToScroll } from '#lib/actions/dragToScroll.ts';
 import { quickReturn } from '#lib/actions/quickReturn.ts';
@@ -872,7 +873,7 @@ async function onViewerClosed() {
 
 // A play button opens a tune to be read: its link carries ?read=1, and arriving
 // on such a URL opens the reader. A setlist's own rows open the piece instead.
-afterNavigate(() => {
+function followReadParam() {
     if (preview) return;
     const reading = page.url.searchParams.has(READ_PARAM);
     // Back went past the reader's entry.
@@ -883,7 +884,12 @@ afterNavigate(() => {
     // header action that offers full screen.
     if (availableInstruments.length === 0) return;
     showViewer();
-});
+}
+
+afterNavigate(followReadParam);
+// This page mounts once the piece has loaded, which can be after the
+// navigation ended: afterNavigate then never runs for it.
+onMount(followReadParam);
 
 /** Change piece in the reader. */
 async function viewerNavigate(href: string | null) {
