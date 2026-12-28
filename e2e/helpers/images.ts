@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** A PNG of one opaque colour, drawn by the browser at the size asked for. */
 export async function opaquePng(
@@ -31,9 +31,21 @@ export async function imageFacts(
     image: Locator,
     points: [number, number][] = [],
 ): Promise<{ width: number; height: number; alpha: number[] }> {
-    const src = await image.evaluate(
-        (img: HTMLImageElement) => img.currentSrc || img.src,
-    );
+    // A stored image gets its src only once the app has the file. Until then
+    // the image shows with no src, and fetching an empty src returns the
+    // app's page instead of the image.
+    let src = '';
+    await expect
+        .poll(
+            async () => {
+                src = await image.evaluate((img: HTMLImageElement) =>
+                    img.complete && img.naturalWidth > 0 ? img.currentSrc : '',
+                );
+                return src;
+            },
+            { message: 'The image has loaded' },
+        )
+        .not.toBe('');
     const bytes = src.startsWith('blob:')
         ? null
         : (await (await image.page().request.get(src)).body()).toString(
