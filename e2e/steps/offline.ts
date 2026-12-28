@@ -82,6 +82,16 @@ Given('the announcements list cannot reach the server', async ({ page }) => {
     // Aborted, which a fetch reports the way a lost link does — the one case
     // where naming the network is right.
     await page.route(/\/announcements\?/, (route) => route.abort());
+    // The reachability probe asks /api/config whether the server answers.
+    // If it finds the server, the screen stops blaming the network. The app
+    // reads its settings there once, at startup: that request goes through.
+    // Every later one is the probe, and it fails.
+    let started = false;
+    await page.route(/\/api\/config$/, (route) => {
+        if (started) return route.abort();
+        started = true;
+        return route.continue();
+    });
 });
 
 Then('the failure does not blame the network', async ({ page }) => {
