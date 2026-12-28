@@ -225,6 +225,12 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
+    # The suite is the longest job: three shards run it in parallel. Each shard
+    # pays about 2 min of setup, so a fourth one would save little.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     # Keep this tag in step with e2e/package.json's @playwright/test: the image
     # ships the browsers, and Playwright refuses to drive a build it did not
     # pin.
@@ -293,9 +299,11 @@ jobs:
       # The same two gates the frontend job has, on the e2e workspace. Ahead of
       # the seed and the build so a type error fails before either runs.
       - name: Biome
+        if: matrix.shard == 1
         run: pnpm lint
         working-directory: e2e
       - name: Typecheck
+        if: matrix.shard == 1
         run: pnpm check
         working-directory: e2e
 
@@ -334,17 +342,18 @@ jobs:
         working-directory: backend
         run: TZ=UTC DATABASE_URL=sqlite+aiosqlite:///fanfaron_e2e.db uv run ../e2e/faketime.sh '@2027-03-01 09:00:00' python scripts/seed_e2e.py
       - name: e2e (Playwright BDD)
-        run: pnpm test
+        run: pnpm test --shard="${SHARD}/3"
         working-directory: e2e
         env:
           E2E_SKIP_BUILD: ${{ steps.spa.outputs.cache-hit == 'true' && '1' || '' }}
+          SHARD: ${{ matrix.shard }}
       # A retried test leaves a trace, even when the retry passes. So the flaky
       # tests of a green run can be read too, with `pnpm exec playwright
       # show-trace`.
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-traces
+          name: e2e-traces-${{ matrix.shard }}
           path: e2e/test-results
           if-no-files-found: ignore
           retention-days: 7
