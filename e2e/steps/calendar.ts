@@ -18,15 +18,14 @@ const fanfareSlug = getFanfareSlug();
 let lastFetchBody: string | null = null;
 
 /** The address of the chosen feed, as the calendar apps get it. The page
- *  shows no address: it picks the feed, then links to the apps with it. */
+ *  shows no address: it picks the feed, then links to the apps with it.
+ *  Both pages always offer two feeds. */
 async function feedAddress(page: Page, label: string): Promise<URL> {
-    // A single feed comes without a choice.
     const choice = page.getByRole('radio', { name: label, exact: true });
-    if ((await choice.count()) > 0) {
-        await choice.click();
-        // The link follows the choice on the next render, not on the click.
-        await expect(choice).toHaveAttribute('aria-checked', 'true');
-    }
+    // The click waits for the page: the step before may still be navigating.
+    await choice.click();
+    // The link follows the choice on the next render, not on the click.
+    await expect(choice).toHaveAttribute('aria-checked', 'true');
     const href = await page
         .getByRole('navigation', { name: 'Subscribe' })
         .getByRole('link', { name: /^Open in my calendar/ })
