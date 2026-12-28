@@ -21,13 +21,6 @@ Feature: Expense reimbursement
   Rule: A musician manages their own claims
 
     @member
-    Scenario: A member sees their expenses page
-      Given I am logged in as a member
-      And I navigate to the expenses page
-      Then I see the heading "Expenses"
-      And I see the "New expense" link
-
-    @member
     Scenario: Submit an expense claim
       Given I am logged in as a member
       And I navigate to the new expense page
@@ -109,10 +102,14 @@ Feature: Expense reimbursement
       And I click the "Edit" link
       And I pay the claim back to "Regular Member"
       And I click the "Save" button
-      Then the URL matches "/expenses/[0-9a-f-]{36}$"
+      Then I am on the "expense claim" page
       When I navigate to the expenses page
       And I open the musician "Regular Member"
       Then I see the text "Gas"
+      When I navigate to the expenses page
+      And I open the musician "Existing User"
+      Then I see the text "Toll"
+      And I do not see the text "Gas"
 
     @board
     Scenario: Settle a claim for nothing, with a note to the musician
@@ -124,14 +121,6 @@ Feature: Expense reimbursement
       Then the claim "Toll" reads "Out of policy"
 
   Rule: The board browses claims by musician
-
-    @board
-    Scenario: Open a musician to see their claims
-      Given I am logged in as a board member
-      And I navigate to the expenses page
-      When I open the first musician
-      Then I see the text "Gas"
-      And I see the text "Toll"
 
     @board
     Scenario: What the board set is kept when the network comes back
@@ -157,14 +146,6 @@ Feature: Expense reimbursement
       And I see the text "Toll"
 
     @board
-    Scenario: An event with no claims offers to file one
-      Given there is an event "Quiet Gig"
-      And I am logged in as a board member
-      When I open the claims of the event "Quiet Gig"
-      Then I see the text "No expenses for this event."
-      And the empty page offers a claim for this event
-
-    @board
     Scenario: An event says how far along its claims are
       Given an event has half its claims decided
       And I am logged in as a board member
@@ -186,12 +167,6 @@ Feature: Expense reimbursement
       And I navigate to the expenses page
       Then I see the text "Quit Owedmember"
       And I see the text "Left"
-
-    @board
-    Scenario: What is owed to a departed member stays reachable
-      Given a member left the band still owed a claim
-      And I am logged in as a board member
-      And I navigate to the expenses page
       When I open the musician "Quit Owedmember"
       Then I see the text "Van rental"
 
@@ -210,7 +185,7 @@ Feature: Expense reimbursement
     band. Such a claim carries the day of the purchase instead of an event's. The
     by-event directory gathers these claims under one "No event" row. Deleting an
     event keeps its claims: they stay in the history and the report as claims with
-    no event, dated on the event's day.
+    no event, dated on the event's day (test_routers_events).
 
     @member
     Scenario: Submit a claim with no event
@@ -232,13 +207,3 @@ Feature: Expense reimbursement
       When I switch to the "By event" view
       And I open the "No event" row
       Then I see the text "Subscription"
-
-    @board
-    Scenario: Deleting an event keeps its claims
-      Given a past event "Old Gig" with a reimbursed claim "Fuel"
-      And I am logged in as a board member
-      When I delete the event "Old Gig"
-      And I navigate to the expenses page
-      And I switch to the "By event" view
-      And I open the "No event" row
-      Then I see the text "Fuel"

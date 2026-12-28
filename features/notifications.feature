@@ -44,17 +44,17 @@ Feature: Push notifications
   Changes that cannot be undone are sent at once: an expense claim reimbursed,
   a musician who leaves or is removed, an event deleted after the band heard of
   it. Whatever the timing, the author never waits for the notifications to go
-  out: the app answers first and sends them after. If the app cannot hold a
-  notification back, it sends it at once instead of dropping it.
+  out. A notification that cannot wait is sent at once rather than lost. The
+  timing is covered by the backend tests (test_services_held_notifications,
+  test_services_event_notifications).
 
   # Later, perhaps: wait a few minutes and send one notification for changes
   # made in a row, such as twenty pieces added one after the other.
 
   A notification about an event names it with its day in full, in the reader's
-  language and time zone: "Concert on Saturday, November 22". The app reports
-  the time zone it is read in, as it does the language. An all-day event keeps
-  its date wherever it is read. The content of notifications is covered by the
-  backend tests.
+  language and time zone: "Concert on Saturday, November 22". An all-day
+  event keeps its date wherever it is read. The content of notifications is
+  covered by the backend tests (test_services_notifications).
 
   Tapping a notification opens the page it is about:
   - an event created, cancelled or confirmed, or an answer changed by the
@@ -69,31 +69,20 @@ Feature: Push notifications
   Any other notification opens the app. When the app is already open, it goes
   to the page without reloading. When the thing is gone, the app shows its
   list instead: the events, the announcements, the pieces. Tapping a
-  notification cannot be driven in a browser test: the service worker and the
-  app code have their own tests.
+  notification is covered by the unit tests (notification-taps.test.ts,
+  push.test.ts).
 
   Background:
     Given I am logged in as a board member
 
+  # One category stands for all: the backend tests cover each of them
+  # (test_routers_notifications, test_services_notifications).
   Scenario: Muting event notifications is remembered
     Given I open the notifications settings page
     When I toggle the "Events" notification
     And I reload the page
     Then the "Events" notification is off
 
-  Scenario: Muting expense notifications is remembered
-    Given I open the notifications settings page
-    When I toggle the "Expenses" notification
-    And I reload the page
-    Then the "Expenses" notification is off
-
-  Scenario: Muting piece notifications is remembered
-    Given I open the notifications settings page
-    When I toggle the "Pieces" notification
-    And I reload the page
-    Then the "Pieces" notification is off
-
   Scenario: The notification settings have their own entry
     When I open the band settings
     Then I see the "Notifications" entry in the "You in this band" section
-

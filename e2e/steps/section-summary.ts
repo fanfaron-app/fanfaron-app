@@ -122,9 +122,6 @@ Then('that section is marked as short in the summary', async ({ page }) => {
 
 const BANJO_EMAIL = 'banjo@test.com';
 
-/** What the scenario added, so the cleanup removes that and nothing else. */
-const banjo = { instrumentId: '', userId: '' };
-
 Given(
     'the band has a banjo player with no minimum to meet',
     async ({ workerServers }) => {
@@ -134,12 +131,10 @@ Given(
             .get(fanfareSlug) as { id: string };
         const now = testNow().toISOString();
         const instrumentId = generateHexId();
-        banjo.instrumentId = instrumentId;
         db.prepare(
             'INSERT INTO instrument (id, fanfare_id, kind, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
         ).run(instrumentId, fanfare.id, 'BANJO', 99, now, now);
         const userId = generateHexId();
-        banjo.userId = userId;
         db.prepare(
             'INSERT INTO user (id, name, email, calendar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
         ).run(

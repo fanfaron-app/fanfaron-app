@@ -1,11 +1,12 @@
 import type { Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, stored, test } from '../fixtures';
 import {
     addSetlistTune,
     attachSetlist,
     createEvent,
     createSetlist,
+    findEventId,
     getFanfareSlug,
     getSetlistId,
     seedMemberPiece,
@@ -14,29 +15,28 @@ import {
     setSetlistActive,
 } from '../helpers/db';
 
-const { Given, When, Then, Before } = createBdd(test);
+const { Given, When, Then } = createBdd(test);
 
 const fanfareSlug = getFanfareSlug();
 
-// Per-scenario context (reset in Before): the setlist under test and the events
-// created so far, so later steps reuse the same rows.
-let currentSetlistId = '';
-let currentEventId = '';
-const eventIds = new Map<string, string>();
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The setlist under test. */
+        setlistId?: string;
+        /** The event under test. */
+        setlistEventId?: string;
+    }
+}
 
-// The ids point into the database, which is back to the seed for each scenario.
-Before(() => {
-    currentSetlistId = '';
-    currentEventId = '';
-    eventIds.clear();
-});
+const SETLIST = 'a setlist …';
+const EVENT = 'I edit the event …';
 
+/** The event of that name, made on first use so later steps reuse it. */
 function ensureEvent(dbPath: string, name: string): string {
-    const existing = eventIds.get(name);
-    if (existing) return existing;
-    const id = createEvent(dbPath, fanfareSlug, name, '2027-09-01T20:00:00Z');
-    eventIds.set(name, id);
-    return id;
+    return (
+        findEventId(dbPath, fanfareSlug, name) ??
+        createEvent(dbPath, fanfareSlug, name, '2027-09-01T20:00:00Z')
+    );
 }
 
 function parseTitles(tunes: string): string[] {
@@ -85,18 +85,17 @@ async function editTuneTitles(page: Page): Promise<string[]> {
 
 // --- Setup (Given): direct DB inserts ---
 
-Given('I have a setlist {string}', async ({ workerServers }, name: string) => {
-    currentSetlistId = createSetlist(workerServers.dbPath, fanfareSlug, name);
-});
+Given(
+    'I have a setlist {string}',
+    async ({ workerServers, ctx }, name: string) => {
+        ctx.setlistId = createSetlist(workerServers.dbPath, fanfareSlug, name);
+    },
+);
 
 Given(
     'there is a setlist {string}',
-    async ({ workerServers }, name: string) => {
-        currentSetlistId = createSetlist(
-            workerServers.dbPath,
-            fanfareSlug,
-            name,
-        );
+    async ({ workerServers, ctx }, name: string) => {
+        ctx.setlistId = createSetlist(workerServers.dbPath, fanfareSlug, name);
     },
 );
 
@@ -108,19 +107,15 @@ Given('the piece {string} has no part', async ({ workerServers }, title) => {
 
 Given(
     'I have a setlist {string} with tunes {string}',
-    async ({ workerServers }, name: string, tunes: string) => {
+    async ({ workerServers, ctx }, name: string, tunes: string) => {
         const titles = parseTitles(tunes);
         ensurePieces(workerServers.dbPath, titles);
-        currentSetlistId = createSetlist(
-            workerServers.dbPath,
-            fanfareSlug,
-            name,
-        );
+        ctx.setlistId = createSetlist(workerServers.dbPath, fanfareSlug, name);
         for (const title of titles) {
             addSetlistTune(
                 workerServers.dbPath,
                 fanfareSlug,
-                currentSetlistId,
+                ctx.setlistId,
                 title,
             );
         }
@@ -130,43 +125,24 @@ Given(
 Given(
     'the setlist {string} with tunes {string} is attached to the event {string}',
     async (
-        { workerServers },
+        { workerServers, ctx },
         name: string,
         tunes: string,
         eventName: string,
     ) => {
         const titles = parseTitles(tunes);
         ensurePieces(workerServers.dbPath, titles);
-        currentSetlistId = createSetlist(
-            workerServers.dbPath,
-            fanfareSlug,
-            name,
-        );
+        ctx.setlistId = createSetlist(workerServers.dbPath, fanfareSlug, name);
         for (const title of titles) {
             addSetlistTune(
                 workerServers.dbPath,
                 fanfareSlug,
-                currentSetlistId,
+                ctx.setlistId,
                 title,
             );
         }
         const eventId = ensureEvent(workerServers.dbPath, eventName);
-        attachSetlist(workerServers.dbPath, eventId, currentSetlistId);
-    },
-);
-
-Given(
-    'the setlist {string} is attached to the events {string} and {string}',
-    async ({ workerServers }, name: string, eventA: string, eventB: string) => {
-        currentSetlistId = createSetlist(
-            workerServers.dbPath,
-            fanfareSlug,
-            name,
-        );
-        for (const eventName of [eventA, eventB]) {
-            const eventId = ensureEvent(workerServers.dbPath, eventName);
-            attachSetlist(workerServers.dbPath, eventId, currentSetlistId);
-        }
+        attachSetlist(workerServers.dbPath, eventId, ctx.setlistId);
     },
 );
 
@@ -195,18 +171,18 @@ When('I open the {string} library tab', async ({ page }, name: string) => {
 
 // --- Board editing ---
 
-When('I create the setlist {string}', async ({ page }, name: string) => {
+When('I create the setlist {string}', async ({ page, ctx }, name: string) => {
     await page.getByRole('link', { name: 'New setlist' }).first().click();
     await page.locator('#setlist-name').fill(name);
     await page.getByRole('button', { name: 'Create setlist' }).click();
     await expect(page).toHaveURL(/\/partitions\/setlists\/[0-9a-f-]+/);
-    currentSetlistId = new URL(page.url()).pathname.split('/').pop() ?? '';
+    ctx.setlistId = new URL(page.url()).pathname.split('/').pop() ?? '';
 });
 
 /** The sheet that adds tunes, open over the setlist's edit page. */
-async function openTuneSheet(page: Page) {
+async function openTuneSheet(page: Page, setlistId: string) {
     await page.goto(
-        `/fanfare/${fanfareSlug}/partitions/setlists/${currentSetlistId}/edit`,
+        `/fanfare/${fanfareSlug}/partitions/setlists/${setlistId}/edit`,
     );
     // The button sits under the list, or in the empty state: one at a time.
     await page.getByRole('button', { name: 'Add tunes' }).click();
@@ -244,27 +220,27 @@ async function addFromSheet(page: Page, titles: string[]) {
 // The sheet stays open: the next step may take the tune back from it.
 When(
     'I add the tune {string} to the setlist',
-    async ({ page, workerServers }, title: string) => {
+    async ({ page, workerServers, ctx }, title: string) => {
         seedMemberPiece(workerServers.dbPath, fanfareSlug, title);
-        await openTuneSheet(page);
+        await openTuneSheet(page, stored(ctx.setlistId, SETLIST));
         await addFromSheet(page, [title]);
     },
 );
 
 When(
     'I add the tunes {string} to the setlist',
-    async ({ page, workerServers }, tunes: string) => {
+    async ({ page, workerServers, ctx }, tunes: string) => {
         const titles = parseTitles(tunes);
         ensurePieces(workerServers.dbPath, titles);
-        await openTuneSheet(page);
+        await openTuneSheet(page, stored(ctx.setlistId, SETLIST));
         await addFromSheet(page, titles);
         await tuneSheet(page).getByRole('button', { name: 'Done' }).click();
         await expect(tuneSheet(page)).toBeHidden();
     },
 );
 
-When('I open the sheet to add tunes', async ({ page }) => {
-    await openTuneSheet(page);
+When('I open the sheet to add tunes', async ({ page, ctx }) => {
+    await openTuneSheet(page, stored(ctx.setlistId, SETLIST));
 });
 
 When('I undo the last tune added', async ({ page }) => {
@@ -354,9 +330,10 @@ Then('the sheet does not offer {string}', async ({ page }, title: string) => {
 
 When(
     'I remove the tune {string} from the setlist',
-    async ({ page }, title: string) => {
+    async ({ page, ctx }, title: string) => {
+        const setlistId = stored(ctx.setlistId, SETLIST);
         await page.goto(
-            `/fanfare/${fanfareSlug}/partitions/setlists/${currentSetlistId}/edit`,
+            `/fanfare/${fanfareSlug}/partitions/setlists/${setlistId}/edit`,
         );
         await editRows(page)
             .filter({ hasText: title })
@@ -374,29 +351,57 @@ When(
     },
 );
 
-When('I rename the setlist to {string}', async ({ page }, name: string) => {
-    await page.goto(
-        `/fanfare/${fanfareSlug}/partitions/setlists/${currentSetlistId}/edit`,
-    );
-    // The name saves when its field is left. Wait for the server to have it:
-    // a later step loads another page, which would drop a save under way.
-    // Bounded: a name equal to the current one sends nothing, and the wait
-    // should fail as such rather than as the test's own timeout.
-    const saved = page.waitForResponse(
-        (response) =>
-            response.request().method() === 'PATCH' &&
-            /\/setlists\/[^/]+$/.test(new URL(response.url()).pathname),
-        { timeout: 10_000 },
-    );
-    const field = page.getByPlaceholder('Setlist name');
-    await field.fill(name);
-    await field.blur();
-    expect((await saved).ok()).toBe(true);
-});
+// The grip moves its row with the keyboard too: Enter picks the row up, an
+// arrow moves it and saves the order, Enter drops it.
+When(
+    'I move the tune {string} down one place',
+    async ({ page, ctx }, title: string) => {
+        const setlistId = stored(ctx.setlistId, SETLIST);
+        await page.goto(
+            `/fanfare/${fanfareSlug}/partitions/setlists/${setlistId}/edit`,
+        );
+        const grip = page.getByLabel(`Move ${title}`, { exact: true });
+        await grip.focus();
+        await page.keyboard.press('Enter');
+        const saved = page.waitForResponse(
+            (response) =>
+                response.request().method() === 'PATCH' &&
+                /\/items$/.test(new URL(response.url()).pathname),
+        );
+        await page.keyboard.press('ArrowDown');
+        expect((await saved).ok()).toBe(true);
+        await page.keyboard.press('Enter');
+    },
+);
 
-When('I clear the setlist name', async ({ page }) => {
+When(
+    'I rename the setlist to {string}',
+    async ({ page, ctx }, name: string) => {
+        const setlistId = stored(ctx.setlistId, SETLIST);
+        await page.goto(
+            `/fanfare/${fanfareSlug}/partitions/setlists/${setlistId}/edit`,
+        );
+        // The name saves when its field is left. Wait for the server to have it:
+        // a later step loads another page, which would drop a save under way.
+        // Bounded: a name equal to the current one sends nothing, and the wait
+        // should fail as such rather than as the test's own timeout.
+        const saved = page.waitForResponse(
+            (response) =>
+                response.request().method() === 'PATCH' &&
+                /\/setlists\/[^/]+$/.test(new URL(response.url()).pathname),
+            { timeout: 10_000 },
+        );
+        const field = page.getByPlaceholder('Setlist name');
+        await field.fill(name);
+        await field.blur();
+        expect((await saved).ok()).toBe(true);
+    },
+);
+
+When('I clear the setlist name', async ({ page, ctx }) => {
+    const setlistId = stored(ctx.setlistId, SETLIST);
     await page.goto(
-        `/fanfare/${fanfareSlug}/partitions/setlists/${currentSetlistId}/edit`,
+        `/fanfare/${fanfareSlug}/partitions/setlists/${setlistId}/edit`,
     );
     const field = page.getByPlaceholder('Setlist name');
     await field.fill('');
@@ -490,10 +495,10 @@ When(
 
 When(
     'I edit the event {string}',
-    async ({ page, workerServers }, name: string) => {
-        currentEventId = ensureEvent(workerServers.dbPath, name);
+    async ({ page, workerServers, ctx }, name: string) => {
+        ctx.setlistEventId = ensureEvent(workerServers.dbPath, name);
         await page.goto(
-            `/fanfare/${fanfareSlug}/events/${currentEventId}/edit`,
+            `/fanfare/${fanfareSlug}/events/${ctx.setlistEventId}/edit`,
         );
     },
 );
@@ -524,14 +529,15 @@ function setlistCards(page: Page, name: string) {
 
 When(
     'I tick the setlists {string} for the event',
-    async ({ page }, setlists: string) => {
+    async ({ page, ctx }, setlists: string) => {
+        const eventId = stored(ctx.setlistEventId, EVENT);
         const names = parseTitles(setlists);
         await toggleSetlists(page, names, true);
         for (const name of names) {
             await expect(setlistCards(page, name).first()).toBeVisible();
         }
         // Then view the event, where the tests look for them.
-        await page.goto(`/fanfare/${fanfareSlug}/events/${currentEventId}`);
+        await page.goto(`/fanfare/${fanfareSlug}/events/${eventId}`);
     },
 );
 
@@ -552,23 +558,6 @@ When(
     async ({ page }, name: string) => {
         const saved = detached(page);
         await toggleSetlists(page, [name], false);
-        await expect(setlistCards(page, name)).toHaveCount(0);
-        expect((await saved).ok()).toBe(true);
-    },
-);
-
-When(
-    'I detach the setlist {string} from the event {string}',
-    async ({ page, workerServers }, name: string, eventName: string) => {
-        const eventId = ensureEvent(workerServers.dbPath, eventName);
-        await page.goto(`/fanfare/${fanfareSlug}/events/${eventId}/edit`);
-        // No confirmation: detaching deletes nothing.
-        const saved = detached(page);
-        await page
-            .locator('li')
-            .filter({ hasText: name })
-            .getByRole('button', { name: 'Remove' })
-            .click();
         await expect(setlistCards(page, name)).toHaveCount(0);
         expect((await saved).ok()).toBe(true);
     },
@@ -712,22 +701,6 @@ When('I read the next tune', async ({ page }) => {
     await expect(page.locator('dialog[open]')).toBeVisible();
 });
 
-When(
-    'I pick the tune {string} in the reader',
-    async ({ page }, title: string) => {
-        const reader = page.locator('dialog[open]');
-        await reader.getByRole('button', { name: /Change piece/ }).click();
-        await reader
-            .getByRole('dialog')
-            .getByRole('button')
-            .filter({ hasText: title })
-            .click();
-        await expect(
-            reader.getByRole('button', { name: /Change piece/ }),
-        ).toContainText(title);
-    },
-);
-
 // --- Assertions ---
 
 Then(
@@ -805,20 +778,6 @@ Then(
     },
 );
 
-Then(
-    '{string} appears twice in the setlist',
-    async ({ page }, title: string) => {
-        await expect
-            .poll(
-                async () =>
-                    (await editTuneTitles(page)).filter((t) =>
-                        t.includes(title),
-                    ).length,
-            )
-            .toBe(2);
-    },
-);
-
 Then('{string} is in the setlist', async ({ page }, title: string) => {
     await expect
         .poll(async () =>
@@ -865,15 +824,6 @@ Then(
             page.getByRole('heading', { level: 1, name: eventName }),
         ).toBeVisible();
         await expect(page.getByRole('link', { name })).toHaveCount(0);
-    },
-);
-
-Then(
-    'the event {string} still shows the setlist {string}',
-    async ({ page, workerServers }, eventName: string, name: string) => {
-        const eventId = ensureEvent(workerServers.dbPath, eventName);
-        await page.goto(`/fanfare/${fanfareSlug}/events/${eventId}`);
-        await expect(page.getByRole('link', { name }).first()).toBeVisible();
     },
 );
 

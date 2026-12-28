@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, stored, test } from '../fixtures';
 import {
     eventIdByName,
     getFanfareSlug,
@@ -9,7 +9,6 @@ import {
     seedNoEventClaim,
     seedOwnClaim,
     seedPartSettledEvent,
-    seedPastEventClaim,
 } from '../helpers/db';
 import { openSheet } from '../helpers/picker';
 
@@ -105,27 +104,25 @@ Given(
     },
 );
 
-Given(
-    'a past event {string} with a reimbursed claim {string}',
-    async ({ workerServers }, event: string, description: string) => {
-        seedPastEventClaim(
-            workerServers.dbPath,
-            fanfareSlug,
-            event,
-            description,
-        );
-    },
-);
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The event whose claims the page shows. */
+        claimsEventId?: string;
+    }
+}
 
-// The event whose claims the page shows.
-let claimsEventId = '';
+const CLAIMS = 'I open the claims of the event';
 
 When(
     'I open the claims of the event {string}',
-    async ({ page, workerServers }, name: string) => {
-        claimsEventId = eventIdByName(workerServers.dbPath, fanfareSlug, name);
+    async ({ page, workerServers, ctx }, name: string) => {
+        ctx.claimsEventId = eventIdByName(
+            workerServers.dbPath,
+            fanfareSlug,
+            name,
+        );
         await page.goto(
-            `/fanfare/${fanfareSlug}/expenses/by-event/${claimsEventId}`,
+            `/fanfare/${fanfareSlug}/expenses/by-event/${ctx.claimsEventId}`,
         );
     },
 );
@@ -133,17 +130,19 @@ When(
 /** The button under the message of an empty list. It opens the form on the
  *  page's event. The header has its own button to the same form, but with an
  *  icon and no text. */
-Then('the empty page offers a claim for this event', async ({ page }) => {
+Then('the empty page offers a claim for this event', async ({ page, ctx }) => {
+    const eventId = stored(ctx.claimsEventId, CLAIMS);
     await expect(
         page
-            .locator(`a[href$="/expenses/new?event=${claimsEventId}"]`)
+            .locator(`a[href$="/expenses/new?event=${eventId}"]`)
             .filter({ hasText: 'New expense' }),
     ).toBeVisible();
 });
 
-When('I start a claim from the empty page', async ({ page }) => {
+When('I start a claim from the empty page', async ({ page, ctx }) => {
+    const eventId = stored(ctx.claimsEventId, CLAIMS);
     await page
-        .locator(`a[href$="/expenses/new?event=${claimsEventId}"]`)
+        .locator(`a[href$="/expenses/new?event=${eventId}"]`)
         .filter({ hasText: 'New expense' })
         .click();
     await expect(page).toHaveURL(/\/expenses\/new\?event=/);
@@ -163,23 +162,6 @@ Then('going back does not reopen the claim form', async ({ page }) => {
     await page.goBack();
     await expect(page).not.toHaveURL(/\/expenses\/new/);
 });
-
-When(
-    'I delete the event {string}',
-    async ({ page, workerServers }, name: string) => {
-        const id = eventIdByName(workerServers.dbPath, fanfareSlug, name);
-        await page.goto(`/fanfare/${fanfareSlug}/events/${id}/edit`);
-        await page
-            .getByRole('button', { name: 'Delete event', exact: true })
-            .filter({ visible: true })
-            .first()
-            .click();
-        const dialog = page.getByRole('alertdialog');
-        await expect(dialog).toBeVisible();
-        await dialog.locator('footer button').last().click();
-        await expect(page).not.toHaveURL(/\/edit$/);
-    },
-);
 
 When('I open the {string} row', async ({ page }, name: string) => {
     await page
@@ -223,8 +205,7 @@ When('I open the first musician', async ({ page }) => {
 });
 
 // Opens the confirmation without answering it: the scenario is about what the
-// dialog says, and confirming would take the member off the band for every
-// scenario sharing this worker's database.
+// dialog says.
 When('I start removing them', async ({ page }) => {
     await page
         .getByRole('button', { name: 'Remove from band', exact: true })
@@ -289,23 +270,6 @@ When(
         );
     },
 );
-
-When(
-    'I adjust the share to reimburse to {string}',
-    async ({ page }, share: string) => {
-        await adjust(page, (sheet) =>
-            sheet.getByLabel('Share (%)').fill(share),
-        );
-    },
-);
-
-When("I go back to the category's share", async ({ page }) => {
-    await adjust(page, (sheet) =>
-        sheet
-            .getByRole('button', { name: /^Back to the category's share/ })
-            .click(),
-    );
-});
 
 Then(
     'the amount to reimburse reads {string}',

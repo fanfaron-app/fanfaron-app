@@ -1,4 +1,3 @@
-@account-closure
 Feature: Account closure
 
   Users can permanently close their own account from the "Your data" page of
@@ -25,10 +24,8 @@ Feature: Account closure
 
   Rule: A closed account is no longer named by what it left behind
 
-    The activity feed reads a name from the account an entry points at rather
-    than from a copy made when the entry was written. Closing an account
-    therefore renames everything it authored at once, instead of leaving the
-    real name on display until the entry is purged a year later.
+    Once the account is closed, the activity feed calls its author "Deleted
+    user" at once, in the entries written before the closure too.
 
     Scenario: The activity feed stops naming a member who closed their account
       Given a member who published an announcement has closed their account

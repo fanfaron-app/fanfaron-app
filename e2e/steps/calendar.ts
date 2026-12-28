@@ -1,6 +1,6 @@
-import type { Page } from '@playwright/test';
+import type { APIRequest, Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, stored, test } from '../fixtures';
 import {
     bandSlugByLetter,
     createEvent,
@@ -15,7 +15,14 @@ const { Given, When, Then } = createBdd(test);
 
 const fanfareSlug = getFanfareSlug();
 
-let lastFetchBody: string | null = null;
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The calendar feed fetched last. */
+        feed?: string;
+        /** The address of a feed, before its links were reset. */
+        feedAddressBefore?: string;
+    }
+}
 
 /** The address of the chosen feed, as the calendar apps get it. The page
  *  shows no address: it picks the feed, then links to the apps with it.
@@ -34,19 +41,32 @@ async function feedAddress(page: Page, label: string): Promise<URL> {
     return new URL((href as string).replace(/^webcals:/, 'http:'));
 }
 
-/** Fetch the chosen feed. */
-async function fetchFeed(page: Page, label: string): Promise<void> {
+/** Fetch the chosen feed as a calendar app does: with the address alone,
+ *  and no session. */
+async function fetchFeed(
+    page: Page,
+    requests: APIRequest,
+    label: string,
+): Promise<string> {
     const { pathname, search } = await feedAddress(page, label);
-    const response = await page.request.get(pathname + search);
-    lastFetchBody = await response.text();
+    const calendarApp = await requests.newContext({
+        baseURL: new URL(page.url()).origin,
+    });
+    try {
+        const response = await calendarApp.get(pathname + search);
+        expect(response.ok()).toBe(true);
+        return await response.text();
+    } finally {
+        await calendarApp.dispose();
+    }
 }
 
-When('I open the personal calendar feed', async ({ page }) => {
-    await fetchFeed(page, 'My events');
+When('I open the personal calendar feed', async ({ page, playwright, ctx }) => {
+    ctx.feed = await fetchFeed(page, playwright.request, 'My events');
 });
 
-When('I open my confirmed calendar feed', async ({ page }) => {
-    await fetchFeed(page, 'Confirmed only');
+When('I open my confirmed calendar feed', async ({ page, playwright, ctx }) => {
+    ctx.feed = await fetchFeed(page, playwright.request, 'Confirmed only');
 });
 
 Given(
@@ -73,18 +93,18 @@ Given(
     },
 );
 
-When('I open the fanfare calendar feed', async ({ page }) => {
-    await fetchFeed(page, 'All events');
+When('I open the fanfare calendar feed', async ({ page, playwright, ctx }) => {
+    ctx.feed = await fetchFeed(page, playwright.request, 'All events');
 });
 
-Then('the page contains {string}', async ({}, text: string) => {
-    expect(lastFetchBody).toBeTruthy();
-    expect(lastFetchBody).toContain(text);
+Then('the feed holds {string}', async ({ ctx }, text: string) => {
+    expect(stored(ctx.feed, 'I open … calendar feed')).toContain(text);
 });
 
-Then('the page does not contain {string}', async ({}, text: string) => {
-    expect(lastFetchBody).toBeTruthy();
-    expect(lastFetchBody).not.toContain(text);
+Then('the feed does not hold {string}', async ({ ctx }, text: string) => {
+    const feed = stored(ctx.feed, 'I open … calendar feed');
+    expect(feed).toContain('BEGIN:VCALENDAR');
+    expect(feed).not.toContain(text);
 });
 
 When(
@@ -100,8 +120,6 @@ When(
     },
 );
 
-let addressBefore: string | null = null;
-
 Then(
     'calendar apps can subscribe to the {string} feed',
     async ({ page }, label: string) => {
@@ -114,8 +132,8 @@ Then(
 
 When(
     'I note the address of the {string} feed',
-    async ({ page }, label: string) => {
-        addressBefore = (await feedAddress(page, label)).pathname;
+    async ({ page, ctx }, label: string) => {
+        ctx.feedAddressBefore = (await feedAddress(page, label)).pathname;
     },
 );
 
@@ -126,9 +144,13 @@ When('I reset the calendar links', async ({ page }) => {
     await dialog.getByRole('button', { name: 'Reset links' }).click();
 });
 
-Then('the {string} feed has a new address', async ({ page }, label: string) => {
-    await expect(async () => {
-        const after = (await feedAddress(page, label)).pathname;
-        expect(after).not.toBe(addressBefore);
-    }).toPass();
-});
+Then(
+    'the {string} feed has a new address',
+    async ({ page, ctx }, label: string) => {
+        const before = stored(ctx.feedAddressBefore, 'I note the address');
+        await expect(async () => {
+            const after = (await feedAddress(page, label)).pathname;
+            expect(after).not.toBe(before);
+        }).toPass({ timeout: 10_000 });
+    },
+);

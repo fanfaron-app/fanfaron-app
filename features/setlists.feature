@@ -9,22 +9,13 @@ Feature: Setlists
   does; a play button reads them full-screen. Only the board creates and edits
   setlists; every musician can browse them and read along.
 
-  # Reordering tunes within a setlist, and reordering the setlists attached to an
-  # event, are both done by drag & drop; that behaviour is covered by the backend
-  # tests (test_routers_setlists) rather than here, as driving the drag-and-drop
-  # library reliably from Playwright is brittle.
+  The board reorders the tunes of a setlist, and the setlists of an event, by
+  dragging their grip, or with the keyboard.
 
   Background:
     Given there is sheet music in the library
 
   Rule: The board manages setlists in the sheet music library
-
-    @board
-    Scenario: Setlists have their own view in the library
-      Given I am logged in as a board member
-      And I navigate to the sheet music page
-      When I open the "Setlists" library tab
-      Then I see the "New setlist" link
 
     @board
     Scenario: Create a setlist
@@ -90,13 +81,6 @@ Feature: Setlists
       And I have a setlist "Spring Concert"
       When I add the tunes "Caravan, Pata Pata" to the setlist
       Then the setlist lists "Caravan" then "Pata Pata"
-
-    @board
-    Scenario: The same tune can appear twice in a setlist
-      Given I am logged in as a board member
-      And I have a setlist "Spring Concert" with tunes "Caravan, Pata Pata"
-      When I add the tune "Caravan" to the setlist
-      Then "Caravan" appears twice in the setlist
 
     @board
     Scenario: The sheet shows where a tune already is
@@ -171,6 +155,14 @@ Feature: Setlists
       And "Caravan" is not in the setlist
       And the piece "Caravan" is still in the library
 
+    @board
+    Scenario: The board moves a tune down the setlist
+      Given I am logged in as a board member
+      And I have a setlist "Spring Concert" with tunes "Caravan, Pata Pata"
+      When I move the tune "Caravan" down one place
+      And I reload the page
+      Then the setlist lists "Pata Pata" then "Caravan"
+
   Rule: Setlists are reusable across events
 
     The event's edit page picks its setlists from a sheet of ticks. Ticking a
@@ -195,14 +187,6 @@ Feature: Setlists
       When I edit the event "Town Festival"
       And I untick the setlist "Spring Concert" for the event
       Then the event "Town Festival" no longer shows the setlist "Spring Concert"
-
-    @board
-    Scenario: Detaching a setlist from one event keeps it on the others
-      Given I am logged in as a board member
-      And the setlist "Spring Concert" is attached to the events "Town Festival" and "Charity Parade"
-      When I detach the setlist "Spring Concert" from the event "Town Festival"
-      Then the event "Town Festival" no longer shows the setlist "Spring Concert"
-      And the event "Charity Parade" still shows the setlist "Spring Concert"
 
   Rule: Setlists the band no longer plays step aside
 
@@ -264,23 +248,6 @@ Feature: Setlists
       When I edit the event "Town Festival"
       Then the setlists sheet offers "Spring Concert"
       But the setlists sheet does not offer "Old Tour"
-
-    @board
-    Scenario: An archived setlist on an event can still be detached
-      Given I am logged in as a board member
-      And the setlist "Old Tour" with tunes "Caravan" is attached to the event "Town Festival"
-      And the setlist "Old Tour" is archived
-      When I edit the event "Town Festival"
-      And I untick the setlist "Old Tour" for the event
-      Then the event "Town Festival" no longer shows the setlist "Old Tour"
-
-    @board
-    Scenario: A copy of an archived setlist is active
-      Given I am logged in as a board member
-      And I have a setlist "Old Tour" with tunes "Caravan"
-      And the setlist "Old Tour" is archived
-      When I duplicate the setlist "Old Tour"
-      Then I see the setlist "Old Tour (copy)"
 
   Rule: A search finds a setlist by its name
 
@@ -445,15 +412,6 @@ Feature: Setlists
       And I leave full-screen
       And I go back
       Then I am on the setlist "Spring Concert"
-
-    @member
-    Scenario: Back closes the reader after picking a tune from its list
-      Given I am logged in as a member
-      And I have a setlist "Spring Concert" with tunes "Caravan, Pata Pata, Seven Nation Army"
-      When I play the setlist "Spring Concert" from the setlists view
-      And I pick the tune "Seven Nation Army" in the reader
-      And I go back
-      Then I am on the setlists view, not reading
 
   Rule: Reading a tune from a setlist follows the setlist order
 

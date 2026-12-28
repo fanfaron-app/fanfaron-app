@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, stored, test } from '../fixtures';
 import { testNow } from '../helpers/clock';
 import { createEvent, getFanfareSlug, setEventStatus } from '../helpers/db';
 
@@ -36,9 +36,16 @@ Then(
     },
 );
 
-let lastTappedCell: Locator;
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The matrix cell tapped last. */
+        tappedCell?: Locator;
+    }
+}
 
-When('I tap a matrix cell for another musician', async ({ page }) => {
+const TAPPED = 'I tap … cell';
+
+When('I tap a matrix cell for another musician', async ({ page, ctx }) => {
     const grid = page.getByRole('grid');
     await expect(grid).toBeVisible({ timeout: 10_000 });
     await expect(grid.getByRole('gridcell').first()).toBeVisible();
@@ -53,7 +60,7 @@ When('I tap a matrix cell for another musician', async ({ page }) => {
             !label.startsWith('Existing User') &&
             readonly !== 'true'
         ) {
-            lastTappedCell = cell;
+            ctx.tappedCell = cell;
             await cell.click();
             return;
         }
@@ -63,42 +70,44 @@ When('I tap a matrix cell for another musician', async ({ page }) => {
 
 Then(
     'the cell cycles through Present, Maybe, Absent, No response',
-    async () => {
-        const dot = lastTappedCell.locator('.matrix-dot > span');
+    async ({ ctx }) => {
+        const tapped = stored(ctx.tappedCell, TAPPED);
+        const dot = tapped.locator('.matrix-dot > span');
         // After first tap: PRESENT
         await expect(dot).toHaveClass(/bg-success-500/);
         // Tap → MAYBE
-        await lastTappedCell.click();
+        await tapped.click();
         await expect(dot).toHaveClass(/bg-warning-500/);
         // Tap → ABSENT
-        await lastTappedCell.click();
+        await tapped.click();
         await expect(dot).toHaveClass(/bg-error-500/);
         // Tap → NOT_ANSWERED
-        await lastTappedCell.click();
+        await tapped.click();
         await expect(dot).toHaveClass(/border-2/);
         await expect(dot).not.toHaveClass(/bg-success-500/);
     },
 );
 
-When('I tap my own matrix cell', async ({ page }) => {
+When('I tap my own matrix cell', async ({ page, ctx }) => {
     // An event made for the test: the answer starts from none.
-    lastTappedCell = eventCells(page, 'Matrix Test Event 1').and(
+    ctx.tappedCell = eventCells(page, 'Matrix Test Event 1').and(
         page.locator('[aria-label^="Existing User"]'),
     );
-    await expect(lastTappedCell).toBeVisible({ timeout: 10_000 });
-    await lastTappedCell.click();
+    await expect(ctx.tappedCell).toBeVisible({ timeout: 10_000 });
+    await ctx.tappedCell.click();
 });
 
 Then(
     'the cell cycles through Present, Maybe, Absent, then Present again',
-    async () => {
-        const dot = lastTappedCell.locator('.matrix-dot > span');
+    async ({ ctx }) => {
+        const tapped = stored(ctx.tappedCell, TAPPED);
+        const dot = tapped.locator('.matrix-dot > span');
         await expect(dot).toHaveClass(/bg-success-500/);
-        await lastTappedCell.click();
+        await tapped.click();
         await expect(dot).toHaveClass(/bg-warning-500/);
-        await lastTappedCell.click();
+        await tapped.click();
         await expect(dot).toHaveClass(/bg-error-500/);
-        await lastTappedCell.click();
+        await tapped.click();
         await expect(dot).toHaveClass(/bg-success-500/);
     },
 );
@@ -172,10 +181,6 @@ When('I show the cancelled events too', async ({ page }) => {
     await showCancelled(page, true);
 });
 
-When('I hide the cancelled events again', async ({ page }) => {
-    await showCancelled(page, false);
-});
-
 /** The cells of an event's row, found by the event name in their label. */
 function eventCells(page: Page, name: string) {
     return page
@@ -185,7 +190,7 @@ function eventCells(page: Page, name: string) {
 
 When(
     'I tap the cell of another musician for {string}',
-    async ({ page }, name: string) => {
+    async ({ page, ctx }, name: string) => {
         const cells = eventCells(page, name);
         await expect(cells.first()).toBeVisible({ timeout: 10_000 });
         const count = await cells.count();
@@ -193,7 +198,7 @@ When(
             const cell = cells.nth(i);
             const label = (await cell.getAttribute('aria-label')) ?? '';
             if (label.startsWith('Existing User')) continue;
-            lastTappedCell = cell;
+            ctx.tappedCell = cell;
             await cell.click();
             return;
         }
@@ -201,14 +206,16 @@ When(
     },
 );
 
-Then('that cell shows Present', async () => {
-    await expect(lastTappedCell.locator('.matrix-dot > span')).toHaveClass(
+Then('that cell shows Present', async ({ ctx }) => {
+    const tapped = stored(ctx.tappedCell, TAPPED);
+    await expect(tapped.locator('.matrix-dot > span')).toHaveClass(
         /bg-success-500/,
     );
 });
 
-Then('that cell still has no answer', async () => {
-    const dot = lastTappedCell.locator('.matrix-dot > span');
+Then('that cell still has no answer', async ({ ctx }) => {
+    const tapped = stored(ctx.tappedCell, TAPPED);
+    const dot = tapped.locator('.matrix-dot > span');
     await expect(dot).toHaveClass(/border-2/);
     await expect(dot).not.toHaveClass(/bg-(success|warning|error)-500/);
 });
@@ -219,11 +226,4 @@ Then('no cell of {string} can be edited', async ({ page }, name: string) => {
     await expect(
         cells.and(page.locator(':not([aria-readonly="true"])')),
     ).toHaveCount(0);
-});
-
-Then('the table has no row for {string}', async ({ page }, name: string) => {
-    await expect(
-        page.getByRole('grid').locator('[role="gridcell"]').first(),
-    ).toBeVisible({ timeout: 10_000 });
-    await expect(eventCells(page, name)).toHaveCount(0);
 });

@@ -1,9 +1,8 @@
 Feature: Adaptive layout across window size classes
 
-  The app adapts on two independent axes, and the point of these scenarios is
-  that they are independent: the window size decides the layout, the pointer type
-  decides the target sizes. Only the first is covered here — pointer rules need a
-  touch-enabled context, which this suite's Desktop Chrome does not provide.
+  The app adapts on two independent axes: the window size decides the layout,
+  the pointer type decides the target sizes. These scenarios cover the window
+  size.
 
   Material draws two lines by window width. At 600 the bottom navigation bar
   gives way to a rail; at 840 the list-detail layout splits into two panes. The
@@ -43,10 +42,9 @@ Feature: Adaptive layout across window size classes
     When I click the back arrow
     Then I see the heading "Events"
 
-  # The FAB and the header's create button are two affordances for one action,
-  # and they answer to different thresholds. Nothing but a count catches the
-  # window where both are on screen. Beside the list, the empty detail pane
-  # offers the action once more, in words (detail-pane-create.feature).
+  # The floating button and the header's button show at different widths: at
+  # each width, one of them offers the action. Beside the list, the empty
+  # detail pane offers it once more, in words (detail-pane-create.feature).
   Scenario Outline: The list offers the primary action exactly once
     Given the window is <size>
     When I navigate to the events page

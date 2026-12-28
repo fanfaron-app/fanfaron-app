@@ -1,18 +1,19 @@
 import type { Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
-import { testNow, testNowMs } from '../helpers/clock';
+import { expect, stored, test } from '../fixtures';
+import { testNowMs } from '../helpers/clock';
 import {
+    assertNoEvent,
     bandSlugByLetter,
     createEvent,
     daysFromNow,
     findEventId,
     getFanfareSlug,
     getMusicianIdByName,
+    newEvent,
     setAttendanceDirectly,
     setEventNotes,
-    setEventPrivateNotes,
     setEventStatus,
     storedDate,
 } from '../helpers/db';
@@ -26,11 +27,10 @@ const fanfareSlug = getFanfareSlug();
 
 // --- Setup ---
 
-// Idempotent, because "there is an event X" declares a state rather than an
-// action: asked twice in one file it used to leave two events of the same name,
-// and every later step picking "the first" then had a coin flip to lose.
+// Two events of the same name would leave every later step picking "the
+// first" with a coin flip to lose: declaring one twice fails the scenario.
 Given('there is an event {string}', async ({ workerServers }, name: string) => {
-    if (findEventId(workerServers.dbPath, fanfareSlug, name)) return;
+    assertNoEvent(workerServers.dbPath, fanfareSlug, name);
     createEvent(
         workerServers.dbPath,
         fanfareSlug,
@@ -45,7 +45,7 @@ Given(
     'there is an event {string} in band {word} in {int} days',
     async ({ workerServers }, name: string, band: string, days: number) => {
         const slug = bandSlugByLetter(workerServers.dbPath, band);
-        if (findEventId(workerServers.dbPath, slug, name)) return;
+        assertNoEvent(workerServers.dbPath, slug, name);
         createEvent(workerServers.dbPath, slug, name, daysFromNow(days));
     },
 );
@@ -53,7 +53,7 @@ Given(
 Given(
     'there is an event {string} {int} days ago',
     async ({ workerServers }, name: string, days: number) => {
-        if (findEventId(workerServers.dbPath, fanfareSlug, name)) return;
+        assertNoEvent(workerServers.dbPath, fanfareSlug, name);
         createEvent(
             workerServers.dbPath,
             fanfareSlug,
@@ -66,7 +66,7 @@ Given(
 Given(
     'there is an event {string} that started an hour ago and ends in two hours',
     async ({ workerServers }, name: string) => {
-        if (findEventId(workerServers.dbPath, fanfareSlug, name)) return;
+        assertNoEvent(workerServers.dbPath, fanfareSlug, name);
         const hour = 3_600_000;
         createEvent(
             workerServers.dbPath,
@@ -74,54 +74,6 @@ Given(
             name,
             storedDate(new Date(testNowMs() - hour)),
             storedDate(new Date(testNowMs() + 2 * hour)),
-        );
-    },
-);
-
-/** 00:00 UTC, `days` from today: an all-day event's days are UTC days. */
-function utcDay(days: number): Date {
-    const date = testNow();
-    date.setUTCDate(date.getUTCDate() + days);
-    date.setUTCHours(0, 0, 0, 0);
-    return date;
-}
-
-Given(
-    'there is an all-day event {string} from yesterday to tomorrow',
-    async ({ workerServers }, name: string) => {
-        if (findEventId(workerServers.dbPath, fanfareSlug, name)) return;
-        createEvent(
-            workerServers.dbPath,
-            fanfareSlug,
-            name,
-            storedDate(utcDay(-1)),
-            storedDate(utcDay(1)),
-            true,
-        );
-    },
-);
-
-// An all-day event stores its first and last days at 00:00 UTC.
-Given(
-    'there is an all-day event {string} from {int}-{int}-{int} to {int}-{int}-{int}',
-    async (
-        { workerServers },
-        name: string,
-        y1: number,
-        m1: number,
-        d1: number,
-        y2: number,
-        m2: number,
-        d2: number,
-    ) => {
-        if (findEventId(workerServers.dbPath, fanfareSlug, name)) return;
-        createEvent(
-            workerServers.dbPath,
-            fanfareSlug,
-            name,
-            new Date(Date.UTC(y1, m1 - 1, d1)).toISOString(),
-            new Date(Date.UTC(y2, m2 - 1, d2)).toISOString(),
-            true,
         );
     },
 );
@@ -176,14 +128,12 @@ Given(
 Given(
     'there is an event {string} with notes of {int} lines',
     async ({ workerServers }, name: string, lines: number) => {
-        const eventId =
-            findEventId(workerServers.dbPath, fanfareSlug, name) ??
-            createEvent(
-                workerServers.dbPath,
-                fanfareSlug,
-                name,
-                '2099-08-15T20:00:00Z',
-            );
+        const eventId = newEvent(
+            workerServers.dbPath,
+            fanfareSlug,
+            name,
+            '2099-08-15T20:00:00Z',
+        );
         const notes = Array.from(
             { length: lines },
             (_, i) => `Line ${i + 1} of the running order.`,
@@ -250,21 +200,6 @@ async function topOf(page: Page, part: 'who' | 'answer'): Promise<number> {
 Then('who is coming shows before my answer', async ({ page }) => {
     expect(await topOf(page, 'who')).toBeLessThan(await topOf(page, 'answer'));
 });
-
-Given(
-    'there is an event {string} with the private note {string}',
-    async ({ workerServers }, name: string, note: string) => {
-        const eventId =
-            findEventId(workerServers.dbPath, fanfareSlug, name) ??
-            createEvent(
-                workerServers.dbPath,
-                fanfareSlug,
-                name,
-                '2099-08-15T20:00:00Z',
-            );
-        setEventPrivateNotes(workerServers.dbPath, eventId, note);
-    },
-);
 
 Given(
     'I have answered {string} to {string}',
@@ -438,15 +373,6 @@ When(
     },
 );
 
-Then(
-    'the status filter includes {string} in the URL',
-    async ({ page }, status: string) => {
-        const url = page.url();
-        const statusParam = new URL(url).searchParams.get('status') ?? '';
-        expect(statusParam.toLowerCase()).toContain(status.toLowerCase());
-    },
-);
-
 /** The line saying which instrument I play at this event. Visible only: the
  *  swipe previews hold copies of the neighbouring events. */
 function instrumentButton(page: Page) {
@@ -499,17 +425,46 @@ Then(
 
 // --- The top of the event ---
 
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The calendar file the button opened, and its address. */
+        calendarFile?: { url: string; text: string };
+    }
+}
+
+// On the web, the date opens the event's calendar file in a new tab, which
+// the browser downloads.
+// On the web the button opens the event's calendar file in a new tab, and the
+// browser hands it to the calendar app. The file is read back from the address
+// that tab asked for.
+When('I add the event to my calendar', async ({ page, ctx }) => {
+    const opened = page
+        .context()
+        .waitForEvent('request', (request) =>
+            /\/export\.ics$/.test(new URL(request.url()).pathname),
+        );
+    await page.getByRole('button', { name: 'Add to calendar' }).click();
+    const url = (await opened).url();
+    const response = await page.request.get(url);
+    expect(response.ok()).toBe(true);
+    ctx.calendarFile = { url, text: await response.text() };
+});
+
+Then('my calendar gets the event {string}', async ({ ctx }, name: string) => {
+    const file = stored(ctx.calendarFile, 'I add the event to my calendar');
+    expect(file.url).toMatch(/\.ics$/);
+    expect(file.text).toContain(`SUMMARY:${name}`);
+});
+
 Given(
     'there is an event {string} at {string}',
     async ({ workerServers }, name: string, location: string) => {
-        const id =
-            findEventId(workerServers.dbPath, fanfareSlug, name) ??
-            createEvent(
-                workerServers.dbPath,
-                fanfareSlug,
-                name,
-                '2099-08-15T20:00:00Z',
-            );
+        const id = newEvent(
+            workerServers.dbPath,
+            fanfareSlug,
+            name,
+            '2099-08-15T20:00:00Z',
+        );
         const db = new Database(workerServers.dbPath);
         db.prepare('UPDATE event SET location = ? WHERE id = ?').run(
             location,
@@ -703,6 +658,16 @@ Then('who is coming names {string}', async ({ page }, name: string) => {
     ).toContainText(name);
 });
 
+Then('the attendance summary gives no counts', async ({ page }) => {
+    // The faces come with the summary: once they show, so would the counts.
+    await expect(
+        page.locator('[data-present-faces]').filter({ visible: true }),
+    ).toBeVisible();
+    await expect(
+        attendanceSummary(page).locator('[data-answer-count]'),
+    ).toHaveCount(0);
+});
+
 Then(
     "{string}'s row gives the instrument they play",
     async ({ page }, musician: string) => {
@@ -807,5 +772,16 @@ When(
         const dialog = page.getByRole('alertdialog');
         await expect(dialog).toBeVisible();
         await dialog.locator('footer button').last().click();
+    },
+);
+
+Then(
+    'the row of {string} in the list says {string}',
+    async ({ page }, name: string, text: string) => {
+        const row = page
+            .locator('li[data-agenda-row]')
+            .filter({ hasText: name, visible: true });
+        await expect(row).toHaveCount(1);
+        await expect(row).toContainText(text);
     },
 );

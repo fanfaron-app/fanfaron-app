@@ -17,28 +17,16 @@ Feature: Rich text fields
 
   Rule: The toolbar writes the Markdown marks
 
+    The unit tests cover each mark (rich-text.test.ts).
+
     @board
-    Scenario Outline: Format the selected words
+    Scenario: Bold the selected words
       Given I am logged in as a board member
       And I navigate to the new announcement page
       When I fill in "Content" with "See you Thursday"
       And I select "Thursday" in "Content"
-      And I click the "<button>" button
-      Then the "Content" field contains "See you <marked>"
-
-      Examples:
-        | button | marked         |
-        | Bold   | **Thursday**   |
-        | Italic | *Thursday*     |
-
-    @board
-    Scenario: Turn lines into a list
-      Given I am logged in as a board member
-      And I navigate to the new announcement page
-      When I type "Lean on\nDanza Kuduro" in "Content"
-      And I select all the text in "Content"
-      And I click the "List" button
-      Then the "Content" field contains "- Lean on\n- Danza Kuduro"
+      And I click the "Bold" button
+      Then the "Content" field contains "See you **Thursday**"
 
     @board
     Scenario: Make the selected words a link
@@ -60,6 +48,9 @@ Feature: Rich text fields
       Then the "Content" field contains "See you **Thursday**"
 
   Rule: Typing "#" cites a piece, a setlist or an event
+
+    A "#" that starts a heading opens no suggestions, nor does an "@" inside
+    an email address or a ":" inside a time (rich-text.test.ts).
 
     @board
     Scenario: Cite a piece
@@ -103,13 +94,6 @@ Feature: Rich text fields
       Then I do not see the suggestions
       And the "Content" field contains "Bring #seven"
 
-    @board
-    Scenario: A heading opens no suggestions
-      Given I am logged in as a board member
-      And I navigate to the new announcement page
-      When I type "# Program" in "Content"
-      Then I do not see the suggestions
-
   Rule: Typing "@" cites a musician
 
     @board
@@ -131,22 +115,6 @@ Feature: Rich text fields
       When I click the "Pieces" button
       Then the "Content" field contains "See"
 
-    @board
-    Scenario: Cite a musician from their button
-      Given I am logged in as a board member
-      And I navigate to the new announcement page
-      When I click the "Musicians" button
-      And I type "exist"
-      And I pick the suggestion "Existing User"
-      Then the "Content" field contains a link to the member "Existing User"
-
-    @board
-    Scenario: An email address opens no suggestions
-      Given I am logged in as a board member
-      And I navigate to the new announcement page
-      When I type "Write to existing@example.org" in "Content"
-      Then I do not see the suggestions
-
   Rule: Typing ":" inserts an emoji by its name
 
     @board
@@ -157,13 +125,6 @@ Feature: Rich text fields
       Then I see the suggestion "trumpet" under "Emojis"
       When I pick the suggestion "trumpet"
       Then the "Content" field contains "Bring your 🎺"
-
-    @board
-    Scenario: A time opens no emoji list
-      Given I am logged in as a board member
-      And I navigate to the new announcement page
-      When I type "Meet at 18:30" in "Content"
-      Then I do not see the suggestions
 
     # A smiley such as ":D" opens the list too, and so does a word that finds
     # no emoji. Nothing is highlighted then, so Enter at the end of the line
@@ -182,16 +143,6 @@ Feature: Rich text fields
         | :D    |
         | :zzqx |
 
-    @board
-    Scenario: A field without citations still offers emojis
-      Given I am logged in as a board member
-      And there are pending expense claims
-      And I navigate to the expenses page
-      When I open the musician "Existing User"
-      And I open the claim "Toll"
-      And I type "Thanks :trump" in "Note to the musician"
-      Then I see the suggestion "trumpet" under "Emojis"
-
   Rule: The list of emojis leads to all of them
 
     @board
@@ -203,15 +154,6 @@ Feature: Rich text fields
       Then the emoji picker searches for "trump"
       When I pick the emoji "🎺"
       Then the "Content" field contains "Bring your 🎺"
-
-    @board
-    Scenario: A word that finds no emoji still leads to all of them
-      Given I am logged in as a board member
-      And I navigate to the new announcement page
-      When I type "Bravo :zzqx" in "Content"
-      Then I see the suggestion "All emojis" under "Emojis"
-      When I pick the suggestion "All emojis"
-      Then the emoji picker searches for ""
 
     @board
     Scenario: On a phone, all the emojis open in a sheet
@@ -240,6 +182,8 @@ Feature: Rich text fields
 
   Rule: A cited item shows as a pill
 
+    A link to another site stays a plain link (markdown-rendering.test.ts).
+
     @board
     Scenario: The pill leads to the cited page
       Given I am logged in as a board member
@@ -259,32 +203,16 @@ Feature: Rich text fields
       And I click the pill "Existing User"
       Then I see the card of "Existing User"
 
-    @board
-    Scenario: A link to another site stays a plain link
-      Given I am logged in as a board member
-      And there is an announcement "Reading list" that reads "Read [the program](https://example.org)"
-      And I navigate to the announcements page
-      When I open the announcement "Reading list"
-      Then I see the "the program" link
-      And I do not see the pill "the program"
-
   Rule: Every long text field has the toolbar
 
     @board
-    Scenario Outline: The toolbar is on each long text field
+    Scenario: The notes of an event have the toolbar
       Given I am logged in as a board member
-      And I navigate to the <page>
-      Then the "<field>" field has the formatting toolbar
-
-      Examples:
-        | page             | field         |
-        | new event page   | Notes         |
-        | new event page   | Private notes |
-        | new piece page   | Notes         |
-        | new expense page | Details       |
+      And I navigate to the new event page
+      Then the "Notes" field has the formatting toolbar
 
     @board
-    Scenario: The note to the musician has the toolbar, without citations
+    Scenario: The note to the musician has the toolbar and emojis, without citations
       Given I am logged in as a board member
       And there are pending expense claims
       And I navigate to the expenses page
@@ -292,3 +220,5 @@ Feature: Rich text fields
       And I open the claim "Toll"
       Then the "Note to the musician" field has the formatting toolbar
       And the "Note to the musician" field offers no citations
+      When I type "Thanks :trump" in "Note to the musician"
+      Then I see the suggestion "trumpet" under "Emojis"

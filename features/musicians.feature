@@ -12,12 +12,6 @@ Feature: Musicians
     it is declined or withdrawn.
 
     @board
-    Scenario: Navigate to members page
-      Given I am logged in as a board member
-      And I navigate to the musicians page
-      Then I see the text "Regular Member"
-
-    @board
     Scenario: See member list with instruments
       Given I am logged in as a board member
       And I navigate to the musicians page
@@ -25,12 +19,6 @@ Feature: Musicians
       And I see the text "Existing User"
       And I see the text "Regular Member"
       And musicians have instruments assigned
-
-    @board
-    Scenario: See invite link
-      Given I am logged in as a board member
-      And I navigate to the musicians page
-      Then I see the "Invite a musician" link
 
     @board
     Scenario: Invite a musician
@@ -67,6 +55,15 @@ Feature: Musicians
       And I do not see the text "Expired invitations"
 
     @board
+    Scenario: The board removes a musician from the band
+      Given I am logged in as a board member
+      And I navigate to the musicians page
+      When I open the musician detail for "Regular Member"
+      And I remove them from the band
+      And I reload the page
+      Then "Regular Member" is listed among the former musicians
+
+    @board
     Scenario: Cancel pending invitation
       Given I am logged in as a board member
       And the band has a pending invitation
@@ -89,14 +86,14 @@ Feature: Musicians
     it back. The last board member leaves the board once someone else joins
     it.
 
-    @board @guest
+    @board
     Scenario: Board moves a member off the line-up
       Given I am logged in as a board member
       And I navigate to the musicians page
       When I set "Regular Member" role to "GUEST"
       Then "Regular Member" is listed as a guest
 
-    @board @guest
+    @board
     Scenario: Board brings a guest back onto the line-up
       Given I am logged in as a board member
       And I navigate to the musicians page
@@ -140,7 +137,7 @@ Feature: Musicians
       And the "GUEST" role option is disabled
       And I see the text "at least one board member"
 
-    @member @guest
+    @member
     Scenario: A member steps off the line-up on their own
       Given I am logged in as a member
       And I open the membership settings page
@@ -149,7 +146,7 @@ Feature: Musicians
       When I click the "Become a member again" button
       Then I see the "Become a guest" button
 
-    @member @guest
+    @member
     Scenario: A member steps off the line-up from their own card
       Given I am logged in as a member
       And I navigate to the musicians page
@@ -168,7 +165,7 @@ Feature: Musicians
       When I confirm the dialog
       Then the "Existing User" role is "MEMBER"
 
-    @board @guest
+    @board
     Scenario: Becoming a guest from the board asks first
       Given "Regular Member" is on the board
       And I am logged in as a board member
@@ -190,14 +187,14 @@ Feature: Musicians
 
   Rule: Guests keep full access but stay off events
 
-    @member @guest
+    @member
     Scenario: A guest reads the band like any member
       Given "Regular Member" is a guest of the band
       And I am logged in as a member
       And I navigate to the events page
       Then I see the heading "Events"
 
-    @board @guest
+    @board
     Scenario: A guest is absent from an event until the board brings them in
       Given there is an event "Guest Test Gig"
       And "Regular Member" is a guest of the band
@@ -216,26 +213,10 @@ Feature: Musicians
     The aggregated scope therefore covers the bands the musician plays in, so
     the ones they only guest for never drown the ones they answer for. Below
     two of those, there is nothing left to aggregate and the entry goes away —
-    the bands stay reachable from the switcher, one by one.
+    the bands stay reachable from the switcher, one by one. Which bands the
+    aggregated lists hold is covered by the backend tests (test_routers_auth).
 
-    @board @guest
-    Scenario: Events from the bands I play in show up in All my bands
-      Given band "B" has an event "Band B Gig"
-      And I am logged in as a board member
-      And I navigate to the all-bands events page
-      Then I see the text "Band B Gig"
-
-    @board @guest
-    Scenario: Events from a band I only guest for stay out of All my bands
-      Given band "B" has an event "Band B Gig"
-      And there is an event "Bastille Day" in band A
-      And "Existing User" is a guest of band "B"
-      And I am logged in as a board member
-      And I navigate to the all-bands events page
-      Then I see the text "Bastille Day"
-      And I do not see the text "Band B Gig"
-
-    @board @guest
+    @board
     Scenario: All my bands disappears when I play in a single band
       Given I am logged in as a board member
       And I navigate to the events page

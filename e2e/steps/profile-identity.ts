@@ -6,12 +6,9 @@ import { test } from '../fixtures';
 import { testNow } from '../helpers/clock';
 import { generateCalendarToken, setUserIdentity } from '../helpers/db';
 
-const { Given, When, Then } = createBdd(test);
+const { Given, Then } = createBdd(test);
 
-// Each identity scenario needs a known starting point. They used to inherit it
-// from the previous scenario — which is why "the last identity cannot be
-// removed" only held as long as the phone had just been removed by its
-// neighbour, and why none of them could be replayed on its own.
+// The identities of the seeded board account.
 const SEEDED_EMAIL = 'existing@example.com';
 const SEEDED_PHONE = '+33612345678';
 

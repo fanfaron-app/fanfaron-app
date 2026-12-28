@@ -99,11 +99,6 @@ Feature: Onboarding
 
   Rule: A dedicated screen creates a band
 
-    Scenario: The create button is disabled without a name
-      Given I am logged in as a board member
-      When I open the band creation page
-      Then the "Create band" button is disabled
-
     Scenario: Reach the create-band pane from the profile page
       Given I am logged in as a board member
       When I navigate to the profile page
@@ -278,17 +273,6 @@ Feature: Onboarding
       And I click the "Join band" button
       Then I am on the "activity" page
 
-    Scenario: Someone invited to the board who opens the link sees the invitation
-      Given a board member has created an invitation link for their band
-      And I have a pending board invitation to a band with a board
-      And I am logged in as the invited user
-      When I open the invitation link
-      Then I see the text "On the board, you:"
-      When I choose "Trumpet" as my instrument
-      And I click the "Join as a member" button
-      Then I am on the "activity" page
-      And I joined the band with the role "MEMBER"
-
     Scenario: Someone invited by name can leave the link without answering
       The link page has no other way back to the app. The invitation stays,
       in the app.
@@ -319,12 +303,15 @@ Feature: Onboarding
     instead, unless the band has nobody on its board yet.
 
     Scenario: Join as a member instead of the board
-      Given I have a pending board invitation to a band with a board
+      Given a board member has created an invitation link for their band
+      And I have a pending board invitation to a band with a board
       And I am logged in as the invited user
+      When I open the invitation link
       Then I see the text "On the board, you:"
       When I choose "Trumpet" as my instrument
       And I click the "Join as a member" button
-      Then I joined the band with the role "MEMBER"
+      Then I am on the "activity" page
+      And I joined the band with the role "MEMBER"
 
   Rule: Declining an invitation is final, so it asks first
 

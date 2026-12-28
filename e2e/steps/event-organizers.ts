@@ -2,10 +2,9 @@ import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
 import {
     addEventOrganizer,
-    createEvent,
-    findEventId,
     getFanfareSlug,
     getMusicianIdByName,
+    newEvent,
 } from '../helpers/db';
 
 const { Given, Then, When } = createBdd(test);
@@ -18,14 +17,12 @@ const fanfareSlug = getFanfareSlug();
 Given(
     'there is an event {string} that I organize',
     async ({ workerServers }, name: string) => {
-        const eventId =
-            findEventId(workerServers.dbPath, fanfareSlug, name) ??
-            createEvent(
-                workerServers.dbPath,
-                fanfareSlug,
-                name,
-                '2027-08-01T20:00:00Z',
-            );
+        const eventId = newEvent(
+            workerServers.dbPath,
+            fanfareSlug,
+            name,
+            '2027-08-01T20:00:00Z',
+        );
         addEventOrganizer(
             workerServers.dbPath,
             eventId,
@@ -44,14 +41,12 @@ Given(
 Given(
     'there is an event {string} that a plain member organizes',
     async ({ workerServers }, name: string) => {
-        const eventId =
-            findEventId(workerServers.dbPath, fanfareSlug, name) ??
-            createEvent(
-                workerServers.dbPath,
-                fanfareSlug,
-                name,
-                '2027-08-01T20:00:00Z',
-            );
+        const eventId = newEvent(
+            workerServers.dbPath,
+            fanfareSlug,
+            name,
+            '2027-08-01T20:00:00Z',
+        );
         addEventOrganizer(
             workerServers.dbPath,
             eventId,
@@ -67,14 +62,12 @@ Given(
 Given(
     'there is an event {string} that {string} organizes',
     async ({ workerServers }, name: string, organizer: string) => {
-        const eventId =
-            findEventId(workerServers.dbPath, fanfareSlug, name) ??
-            createEvent(
-                workerServers.dbPath,
-                fanfareSlug,
-                name,
-                '2027-08-01T20:00:00Z',
-            );
+        const eventId = newEvent(
+            workerServers.dbPath,
+            fanfareSlug,
+            name,
+            '2027-08-01T20:00:00Z',
+        );
         addEventOrganizer(
             workerServers.dbPath,
             eventId,

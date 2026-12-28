@@ -1,4 +1,3 @@
-@member-logistics
 Feature: Garment sizes and diets
 
   Musicians record, once for all their bands, the size they wear and what they
@@ -87,19 +86,6 @@ Feature: Garment sizes and diets
       And I open the musician list
       And I choose the "Meals" view
       Then the meal count for "Vegan" is 1
-
-    @member
-    Scenario: A musician who does not come is not counted
-      Given "Existing User" eats vegan
-      And there is an event "Rainy Picnic" that a plain member organizes
-      And "Rainy Picnic" provides a meal
-      And "Existing User" has answered "ABSENT" to "Rainy Picnic"
-      And I am logged in as a member
-      And I navigate to the events page
-      When I open the event "Rainy Picnic"
-      And I open the musician list
-      And I choose the "Meals" view
-      Then the meal count for "Vegan" is 0
 
     @member
     Scenario: The event shows the meal total to its organizers

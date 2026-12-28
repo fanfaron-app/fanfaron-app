@@ -5,7 +5,6 @@ import {
     getFanfareSlug,
     seedCategoryClaim,
     seedExpenseCategory,
-    setUserLocale,
 } from '../helpers/db';
 import { openSheet } from '../helpers/picker';
 
@@ -21,19 +20,6 @@ function percent(text: string): number {
     if (!/^\d+%$/.test(text)) throw new Error(`Not a whole share: ${text}`);
     return Number.parseInt(text, 10);
 }
-
-const LOCALES: Record<string, string> = { English: 'en', French: 'fr' };
-
-// The server names a new band's categories in its creator's language. The
-// seeded board user has none until the app sends the browser's, which it does
-// without waiting: setting it here keeps that out of the race.
-Given('my language is {word}', async ({ workerServers }, language: string) => {
-    setUserLocale(
-        workerServers.dbPath,
-        'existing@example.com',
-        LOCALES[language],
-    );
-});
 
 /** An amount as the spec writes it, "25.00", in cents. */
 function cents(text: string): number {
@@ -117,18 +103,6 @@ When(
         await expect(page).toHaveURL(LIST_URL);
     },
 );
-
-When('I remove the category {string}', async ({ page }, name: string) => {
-    await openCategory(page, name);
-    await page
-        .getByRole('button', { name: 'Delete the category', exact: true })
-        .click();
-    const dialog = page.getByRole('alertdialog');
-    await expect(dialog).toBeVisible();
-    await dialog.locator('footer button').last().click();
-    await expect(page).toHaveURL(LIST_URL);
-    await expect(categoryRow(page, name)).toHaveCount(0);
-});
 
 When('I pick the category {string}', async ({ page }, name: string) => {
     // The trigger reads as "Category <chosen one>".

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, type ServerInfo, test } from '../fixtures';
 import { getFanfareSlug } from '../helpers/db';
 import { onScreen } from '../helpers/locate';
 import { pickerField, pickInField } from '../helpers/picker';
@@ -14,19 +14,30 @@ const fanfareSlug = getFanfareSlug();
 
 // --- Auth ---
 
-Given('I am logged in as a board member', async () => {
-    // No-op: board auth is the default fixture.
+/** Puts the stored session of `role` in the browser, in place of the one
+ *  the scenario started with. */
+async function signInAs(
+    page: Page,
+    workerServers: ServerInfo,
+    role: 'board' | 'member',
+) {
+    // The session may have been ended by an earlier scenario on this worker.
+    await workerServers.ensureSession(role);
+    const path =
+        role === 'board'
+            ? workerServers.boardStatePath
+            : workerServers.memberStatePath;
+    const state = JSON.parse(readFileSync(path, 'utf-8'));
+    await page.context().clearCookies();
+    await page.context().addCookies(state.cookies);
+}
+
+Given('I am logged in as a board member', async ({ page, workerServers }) => {
+    await signInAs(page, workerServers, 'board');
 });
 
 Given('I am logged in as a member', async ({ page, workerServers }) => {
-    // A scenario without the @member tag gets here with the board's session:
-    // the member's may have been ended by an earlier scenario on this worker.
-    await workerServers.ensureSession('member');
-    const state = JSON.parse(
-        readFileSync(workerServers.memberStatePath, 'utf-8'),
-    );
-    await page.context().clearCookies();
-    await page.context().addCookies(state.cookies);
+    await signInAs(page, workerServers, 'member');
 });
 
 // --- Navigation ---
@@ -201,23 +212,12 @@ When('I toggle the {string} section', async ({ page }, label: string) => {
     await group.getByText(label, { exact: true }).click();
 });
 
-When('I blur the {string} field', async ({ page }, label: string) => {
-    await page.getByLabel(label).blur();
-});
-
 When(
     'I leave the {string} field and it saves',
     async ({ page }, label: string) => {
         const field = page.getByLabel(label);
         const value = await field.inputValue();
         await afterSave(page, () => field.blur(), value);
-    },
-);
-
-When(
-    'I blur the {string} placeholder',
-    async ({ page }, placeholder: string) => {
-        await page.getByPlaceholder(placeholder).blur();
     },
 );
 
@@ -296,12 +296,6 @@ Then('I do not see the text {string}', async ({ page }, text: string) => {
     await expect(onScreen(page, page.getByText(text))).toHaveCount(0);
 });
 
-Then('I see text matching {string}', async ({ page }, pattern: string) => {
-    await expect(
-        onScreen(page, page.getByText(new RegExp(pattern))).first(),
-    ).toBeVisible();
-});
-
 Then('I see the {string} dialog', async ({ page }, name: string) => {
     await expect(page.getByRole('dialog', { name })).toBeVisible();
 });
@@ -314,10 +308,6 @@ Then('I do not see the {string} button', async ({ page }, name: string) => {
     await expect(
         page.getByRole('button', { name }).filter({ visible: true }),
     ).toHaveCount(0);
-});
-
-Then('I see the {string} option', async ({ page }, name: string) => {
-    await expect(option(page, name)).toBeVisible();
 });
 
 Then('I see the {string} link', async ({ page }, name: string) => {
@@ -360,10 +350,12 @@ const PAGE_ROUTES: Record<string, RegExp> = {
     'invitation link': /\/join\//,
     events: /\/events$/,
     event: /\/events\/[0-9a-f-]+$/,
+    group: /\/events\/groups\/[^/?]+$/,
     'attendance matrix': /\/events\/matrix/,
     'new event': /\/events\/new$/,
     'getting started': /\/getting-started$/,
     'expenses by musician': /\/expenses\/by-musician$/,
+    'expense claim': /\/expenses\/[0-9a-f-]{36}$/,
     'all-bands activity': /\/fanfare\/all\/activity(\?|$)/,
     'all-bands expenses by musician': /\/fanfare\/all\/expenses\/by-musician$/,
     'all-bands expenses for one musician':
@@ -380,13 +372,6 @@ Then('I am on the {string} page', async ({ page }, name: string) => {
         throw new Error(`Unknown page "${name}". Known pages: ${known}`);
     }
     await expect(page).toHaveURL(route);
-});
-
-// Kept for the one scenario whose subject is the URL itself — the all-bands view
-// mirroring its period filter into the query string. Naming that page would
-// delete the requirement it exists to state.
-Then('the URL matches {string}', async ({ page }, pattern: string) => {
-    await expect(page).toHaveURL(new RegExp(pattern));
 });
 
 Then(

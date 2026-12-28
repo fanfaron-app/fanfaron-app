@@ -1,15 +1,13 @@
 import type { Locator, Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, stored, test } from '../fixtures';
 import {
     addBandMember,
     createEvent,
     daysFromNow,
     hexId,
     insertBand,
-    seedAnnouncement,
-    seedPartlessPiece,
     setBoard,
     setFeature,
 } from '../helpers/db';
@@ -20,9 +18,14 @@ const { Given, When, Then } = createBdd(test);
 const BOARD_EMAIL = 'existing@example.com';
 const MEMBER_EMAIL = 'member@example.com';
 
-// The new band of the scenario. Shared across its steps (workers run
-// scenarios one at a time).
-let newBand = '';
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The slug of the new band of the scenario. */
+        newBand?: string;
+    }
+}
+
+const NEW_BAND = 'I am logged in as … of a new band';
 
 /** Found a band that shows the getting started card, with the default
  *  account on its board. Returns its slug. */
@@ -54,44 +57,39 @@ function step(page: Page, title: string): Locator {
 
 Given(
     'I am logged in as the board member of a new band',
-    async ({ workerServers }) => {
-        newBand = foundNewBand(workerServers.dbPath);
+    async ({ workerServers, ctx }) => {
+        ctx.newBand = foundNewBand(workerServers.dbPath);
     },
 );
 
-Given('I am logged in as a member of a new band', async ({ workerServers }) => {
-    // The @member tag signs the scenario in as the member.
-    newBand = foundNewBand(workerServers.dbPath);
-    addBandMember(workerServers.dbPath, MEMBER_EMAIL, newBand);
-});
+Given(
+    'I am logged in as a member of a new band',
+    async ({ workerServers, ctx }) => {
+        // The @member tag signs the scenario in as the member.
+        ctx.newBand = foundNewBand(workerServers.dbPath);
+        addBandMember(workerServers.dbPath, MEMBER_EMAIL, ctx.newBand);
+    },
+);
 
 Given(
     'the {string} section is off in my new band',
-    async ({ workerServers }, label: string) => {
-        setFeature(workerServers.dbPath, newBand, label, false);
+    async ({ workerServers, ctx }, label: string) => {
+        const slug = stored(ctx.newBand, NEW_BAND);
+        setFeature(workerServers.dbPath, slug, label, false);
     },
 );
 
 Given(
     'my new band has an event {string}',
-    async ({ workerServers }, name: string) => {
-        createEvent(workerServers.dbPath, newBand, name, daysFromNow(3));
+    async ({ workerServers, ctx }, name: string) => {
+        const slug = stored(ctx.newBand, NEW_BAND);
+        createEvent(workerServers.dbPath, slug, name, daysFromNow(3));
     },
 );
 
-Given(
-    'every getting started step is done in my new band',
-    async ({ workerServers }) => {
-        const db = workerServers.dbPath;
-        addBandMember(db, MEMBER_EMAIL, newBand);
-        createEvent(db, newBand, 'First rehearsal', daysFromNow(3));
-        seedPartlessPiece(db, newBand, 'First tune');
-        seedAnnouncement(db, newBand, BOARD_EMAIL, 'Welcome');
-    },
-);
-
-When('I open the activity page of my new band', async ({ page }) => {
-    await page.goto(`/fanfare/${newBand}/activity`);
+When('I open the activity page of my new band', async ({ page, ctx }) => {
+    const slug = stored(ctx.newBand, NEW_BAND);
+    await page.goto(`/fanfare/${slug}/activity`);
 });
 
 When('I go back to the activity page', async ({ page }) => {
@@ -149,9 +147,10 @@ When('I open {string} from the navigation', async ({ page }, name: string) => {
 
 Then(
     'the navigation leads to the getting started page of my new band',
-    async ({ page }) => {
+    async ({ page, ctx }) => {
+        const slug = stored(ctx.newBand, NEW_BAND);
         await expect(
             navigation(page).getByRole('link', { name: /^Get started/ }),
-        ).toHaveAttribute('href', `/fanfare/${newBand}/getting-started`);
+        ).toHaveAttribute('href', `/fanfare/${slug}/getting-started`);
     },
 );

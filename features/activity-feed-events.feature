@@ -2,8 +2,12 @@ Feature: Events in the activity feed
 
   The feed shows what is about to happen at its top, and keeps what happened
   in its timeline. Imminent events are the ongoing ones and the ones that
-  start today or tomorrow. Past events are the confirmed events that are over.
-  The feed shows the same thing for one band and for all my bands.
+  start today or tomorrow, except cancelled events and those I declined. Past
+  events are the confirmed events that are over, each told once. The feed
+  shows the same thing for one band and for all my bands.
+
+  The events left out are covered by the unit tests (imminent.test.ts,
+  test_services_activity).
 
   Background:
     Given I am logged in as a member
@@ -20,22 +24,6 @@ Feature: Events in the activity feed
       When I navigate to the activity page
       Then the event is at the top of the feed
       And it says the event is ongoing
-
-    Scenario: An event in three days is not imminent
-      Given an event of my band starts in three days
-      When I navigate to the activity page
-      Then the event is not at the top of the feed
-
-    Scenario: A cancelled event is not imminent
-      Given a cancelled event of my band starts tomorrow
-      When I navigate to the activity page
-      Then the event is not at the top of the feed
-
-    Scenario: An event I declined is not imminent for me
-      Given an event of my band starts tomorrow
-      And I answered that I am absent
-      When I navigate to the activity page
-      Then the event is not at the top of the feed
 
     Scenario: Imminent events show across all my bands too
       Given an event of my band starts tomorrow
@@ -72,19 +60,6 @@ Feature: Events in the activity feed
       When the feed records the events that are over
       And I navigate to the activity page
       Then the feed says the event took place
-
-    Scenario: An event that was not confirmed does not join the feed
-      Given an event of my band that was never confirmed ended an hour ago
-      When the feed records the events that are over
-      And I navigate to the activity page
-      Then the feed does not say the event took place
-
-    Scenario: An event joins the feed only once
-      Given a confirmed event of my band ended an hour ago
-      When the feed records the events that are over
-      And the feed records the events that are over again
-      And I navigate to the activity page
-      Then the feed says once that the event took place
 
     Scenario: A past event shows my attendance
       Given a confirmed event of my band ended an hour ago

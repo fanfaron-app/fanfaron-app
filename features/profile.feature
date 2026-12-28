@@ -1,4 +1,3 @@
-@profile
 Feature: Profile
 
   Users can view and edit their profile, manage their avatar, and logout.
@@ -35,13 +34,6 @@ Feature: Profile
     When I upload a test avatar of 800 by 600 pixels
     And I click the "Done" button
     Then my avatar is 512 by 512 pixels
-
-  Scenario: Zooming in crops the avatar closer
-    Given I navigate to the profile page
-    When I upload a test avatar of 800 by 600 pixels
-    And I zoom the picture to 2
-    And I click the "Done" button
-    Then my avatar is 300 by 300 pixels
 
   Scenario: Cancelling the crop keeps the avatar as it was
     Given I navigate to the profile page

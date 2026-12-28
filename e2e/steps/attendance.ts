@@ -1,12 +1,10 @@
 import type { Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, stored, test } from '../fixtures';
 import {
-    clearEventAnswers,
-    createEvent,
-    findEventId,
     getFanfareSlug,
     getMusicianIdByName,
+    newEvent,
     setAttendanceDirectly,
 } from '../helpers/db';
 
@@ -14,37 +12,33 @@ const { Given, When, Then } = createBdd(test);
 
 const fanfareSlug = getFanfareSlug();
 
-// The counts these scenarios assert are only meaningful from a known starting
-// point, so the event is declared answer-free rather than merely present: an
-// earlier scenario of the same file answers it, and a plain "there is an event"
-// would hand the next one a roster that has already voted.
-/** The event the Background declared, so the answer steps need not name it. */
-let attendanceEventId: string | null = null;
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The event the Background declared, so the answer steps need not
+         *  name it. */
+        attendanceEventId?: string;
+    }
+}
 
 Given(
     'there is an unanswered event {string}',
-    async ({ workerServers }, name: string) => {
-        attendanceEventId =
-            findEventId(workerServers.dbPath, fanfareSlug, name) ??
-            createEvent(
-                workerServers.dbPath,
-                fanfareSlug,
-                name,
-                '2027-09-20T19:00:00Z',
-            );
-        clearEventAnswers(workerServers.dbPath, attendanceEventId);
+    async ({ workerServers, ctx }, name: string) => {
+        ctx.attendanceEventId = newEvent(
+            workerServers.dbPath,
+            fanfareSlug,
+            name,
+            '2027-09-20T19:00:00Z',
+        );
     },
 );
 
 Given(
     '{string} has answered {string}',
-    async ({ workerServers }, musician: string, status: string) => {
-        if (!attendanceEventId)
-            throw new Error('Declare the event in the Background first');
+    async ({ workerServers, ctx }, musician: string, status: string) => {
         setAttendanceDirectly(
             workerServers.dbPath,
             getMusicianIdByName(workerServers.dbPath, musician, fanfareSlug),
-            attendanceEventId,
+            stored(ctx.attendanceEventId, 'there is an unanswered event'),
             status,
         );
     },

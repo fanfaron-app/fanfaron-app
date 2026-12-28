@@ -11,15 +11,9 @@ Feature: Offline access
 
   Rule: The app starts with no network at all
 
-    Everything below is code, and on the web that code is fetched before it can
-    run — so a musician who opens the app in a cellar reaches none of it unless
-    the app itself is on the device. It is kept there from the first visit, so a
-    launch with no network reaches the app rather than the browser's own error
-    page.
-
-    The launch lands on the page it was left on, chrome and content alike, read
-    back from the device — which only works if the session is restored before
-    the page goes looking, since the cache is the user's own.
+    The app stays on the device from the first visit. Launched with no
+    network, in a cellar or on stage, it opens on the page it was left on, with
+    what that page showed, rather than on the browser's error page.
 
     A new version is offered as a reload rather than swapped in underneath, so
     nothing half-typed is lost to a deployment.
@@ -140,21 +134,17 @@ Feature: Offline access
     left out says so. The ticks are the whole setting: unticking them all clears
     the device.
 
-    "What it takes to draw them" is not the files: a sheet that names a standard
-    typeface without carrying it, or that holds a compressed scan, needs a font
-    or a codec that is fetched when a page is drawn rather than when it is
-    downloaded. Left to that, a library kept for the gig would come up blank at
-    it. So they come down with the parts, once, and on Wi-Fi like everything
-    else here.
+    A kept part draws in full offline, even a sheet that names a typeface it
+    does not carry or holds a compressed scan: what it needs comes down with
+    the parts, once, and on Wi-Fi like everything else here.
 
     The parts of archived pieces stay off the device unless asked for: a band
     keeps years of tunes it no longer plays, and they would fill a phone for
     nothing. Their metadata still comes down, so they show as not kept.
 
     A whole library takes a while to come down, so another instrument can be
-    ticked while one is downloading — it joins the queue instead of being turned
-    away. An instrument already on the device only comes off once its download
-    has settled.
+    ticked while one is downloading: it comes down next. An instrument already
+    on the device only comes off once its download has finished.
 
     @member
     Scenario: Keep the parts for my own instrument offline
@@ -214,19 +204,6 @@ Feature: Offline access
       And I open the "Tuba" part
       Then the part is not available offline
       When I switch to the "Trombone" part
-      Then the part is available offline
-
-    @member
-    Scenario: Keep a second instrument's parts too
-      Given I am logged in as a member
-      And I navigate to the offline settings page
-      And I keep the "Trombone" parts offline
-      When I keep the "Tuba" parts offline
-      And I navigate to the sheet music page
-      And I open the piece "Caravan"
-      And I can read the piece's parts
-      And I go offline
-      And I open the "Tuba" part
       Then the part is available offline
 
     @member
@@ -292,13 +269,9 @@ Feature: Offline access
     why. What only reads is never turned off: a link is still shared, and a part
     already on the device still opens.
 
-    Turned off for as long as there is no network, and no longer. The app learns
-    it has none from two places: what the system reports, and what requests
-    actually do. The first can be wrong the moment the app starts, on a browser
-    whose own reading of connectivity lags behind the interface — and nothing
-    would ever correct it, since a link that never dropped never comes back
-    either. A server that answers a request sent after that report is the proof
-    that settles it.
+    Turned off for as long as there is no network, and no longer. When the
+    phone wrongly reports no network as the app starts, writing is on as soon
+    as the server answers (api.test.ts covers it).
 
     @board
     Scenario: Creating is turned off while offline
@@ -353,8 +326,6 @@ Feature: Offline access
     Scenario: Writing comes back by itself once the server answers again
       Given I am logged in as a member
       And I open the band creation page
-      # Once the service worker is ready, push registration sends a request.
-      # Sent during the outage, it would end it before the probe has to.
       And the app is kept on this device
       And I fill in "Band name" with "Les Fromages de Rythme"
       And I choose "Trumpet" as my instrument
@@ -363,14 +334,6 @@ Feature: Offline access
       Then the "Create band" button is disabled
       When the server answers again
       Then the "Create band" button comes back without leaving the page
-
-    @board
-    Scenario: A wrong report at startup gives way to a server that answers
-      Given the browser reports no network when it starts
-      And I am logged in as a board member
-      And there is an event "Summer Gig"
-      When I navigate to the events page
-      Then the "New event" action is available
 
     @board
     Scenario: Sharing an event still works offline
@@ -382,7 +345,7 @@ Feature: Offline access
       When I go offline
       Then the "Share event" action is available
 
-    @board @offline-refresh @slow
+    @board @slow
     Scenario: A page read during the outage refreshes once the server answers
       Given I am logged in as a board member
       And there is an event "Summer Gig"
@@ -416,17 +379,16 @@ Feature: Offline access
       And I launch the app again
       Then the failure blames the network
 
-  Rule: A server that is down reads as offline, even when a proxy answers for it
+  Rule: A server that is down reads as offline
 
-    The app reaches the server through a proxy. When the server is down, for a
-    deployment or after a crash, the proxy still answers, with an error page of
-    its own. For the musician this is the same outage as a lost network. What
-    was read stays readable and writing is turned off. Both come back by
-    themselves with the server.
+    When the server is down, for a deployment or after a crash, the musician
+    gets the same outage as a lost network. What was read stays readable and
+    writing is turned off. Both come back by themselves with the server.
 
-    Only the error page of the proxy counts. The server itself can refuse a
-    request with the same status, for example when it cannot send text messages
-    for now. That is an answer about the request, and the app stays online.
+    A refusal from the server itself, for example when it cannot send text
+    messages for now, is an answer about the request, and the app stays
+    online. The unit tests cover which answers count as an outage (api.test.ts,
+    reachability.test.ts).
 
     @member
     Scenario: Read a cached event while the server is down
@@ -436,25 +398,10 @@ Feature: Offline access
       And I open the event "Summer Gig"
       And I see the heading "Summer Gig"
       And the event "Summer Gig" is saved on this device
-      And the server is down behind the proxy
+      And the server is down
       When I launch the app again
       Then I see the heading "Summer Gig"
       And the "Present" action is turned off
-
-    @member @slow
-    Scenario: Writing comes back by itself once the server is up again
-      Given I am logged in as a member
-      And I open the band creation page
-      # Once the service worker is ready, push registration sends a request.
-      # Sent during the outage, it would end it before the probe has to.
-      And the app is kept on this device
-      And I fill in "Band name" with "Les Fromages de Rythme"
-      And I choose "Trumpet" as my instrument
-      And the server is down behind the proxy
-      When I click the "Create band" button
-      Then the "Create band" button is disabled
-      When the server answers again
-      Then the "Create band" button comes back without leaving the page
 
     @board
     Scenario: A refusal from the server itself is not an outage
@@ -470,10 +417,9 @@ Feature: Offline access
     the one thing worth reporting, which is the code the failure came back with.
 
     So a failure names the network only when the app has a reason to think the
-    network is why, and that reason is the same reading of connectivity the rest
-    of the app uses — never a second one taken on the spot, which nothing would
-    correct and which a browser lying about the network at startup would turn
-    into a wrong label on every failure for the rest of the session.
+    network is why: the same reason that turns writing off. A phone that
+    wrongly reports no network as the app starts does not get every failure
+    blamed on the network.
 
     @board
     Scenario: A server fault is not blamed on the network

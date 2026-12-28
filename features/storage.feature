@@ -12,7 +12,23 @@ Feature: Storage of a band's files
     the band's storage and asks to delete files the band no longer needs. When
     the same change also removes files, the room they free is counted.
 
+    @member
+    Scenario: A piece too big for the band's storage is refused
+      Given there is sheet music in the library
+      And the band has no room left for files
+      And I am logged in as a member
+      And I navigate to the new piece page
+      When I fill in "Title" with "Sir Duke"
+      And I attach the part file "Sir Duke - Trumpet.pdf"
+      And I click the "Create piece" button
+      Then I see the text "The band's storage is full"
+      When I navigate to the sheet music page
+      Then the piece "Sir Duke" is not in the list
+
   Rule: The team sees what the bands store
+
+    The backend tests cover this rule and the next one (test_admin_home,
+    test_admin_forms, test_services_storage_quota).
 
     The backoffice home lists the bands that use the largest share of their
     quota, fullest first, with their number of files, their size and that

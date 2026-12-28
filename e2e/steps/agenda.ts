@@ -1,6 +1,6 @@
 import type { Page, Request, Response } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, stored, test } from '../fixtures';
 import {
     createEvent,
     daysFromNow,
@@ -556,12 +556,18 @@ Then('more past events show', async ({ page }) => {
 
 // --- Going back ---
 
-/** The event first on screen, as noted in a scenario. */
-let noted = '';
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The event first on screen, as noted in a scenario. */
+        notedEvent?: string;
+    }
+}
+
+const NOTED = 'I note the first event on screen';
 
 // Twice the same, so that a page of older events arriving cannot move the
 // rows after the note.
-When('I note the first event on screen', async ({ page }) => {
+When('I note the first event on screen', async ({ page, ctx }) => {
     let previous = '';
     await expect
         .poll(async () => {
@@ -571,10 +577,11 @@ When('I note the first event on screen', async ({ page }) => {
             return stable;
         })
         .toBe(true);
-    noted = previous;
+    ctx.notedEvent = previous;
 });
 
-Then('the event I noted lights up', async ({ page }) => {
+Then('the event I noted lights up', async ({ page, ctx }) => {
+    const noted = stored(ctx.notedEvent, NOTED);
     await expect
         .poll(() =>
             page.evaluate((name) => {
@@ -590,7 +597,8 @@ Then('the event I noted lights up', async ({ page }) => {
         .toBe(true);
 });
 
-When('I open the event I noted', async ({ page }) => {
+When('I open the event I noted', async ({ page, ctx }) => {
+    const noted = stored(ctx.notedEvent, NOTED);
     // A click on the row as it is, without scrolling it into view.
     await page.evaluate((name) => {
         const links = document.querySelectorAll<HTMLAnchorElement>(
@@ -601,7 +609,8 @@ When('I open the event I noted', async ({ page }) => {
     await expect(page).toHaveURL(/\/events\/[0-9a-f-]+/);
 });
 
-Then('the first event on screen is the one I noted', async ({ page }) => {
+Then('the first event on screen is the one I noted', async ({ page, ctx }) => {
+    const noted = stored(ctx.notedEvent, NOTED);
     await expect
         .poll(async () => firstOnScreen(await agendaShot(page))?.name ?? '')
         .toBe(noted);

@@ -1,4 +1,3 @@
-@public-calendar
 Feature: Public calendar of a band
 
   A band publishes its public events on its own website through a calendar
@@ -21,6 +20,8 @@ Feature: Public calendar of a band
 
   Rule: An event starts public or private from its type
 
+    Which types start public is covered by the unit tests (eventTypes.test.ts).
+
     @board
     Scenario: A busking event starts public
       Given I am logged in as a board member
@@ -36,13 +37,6 @@ Feature: Public calendar of a band
       Then the "Public" switch is off
 
     @board
-    Scenario: A contract starts public
-      Given I am logged in as a board member
-      And I navigate to the new event page
-      When I select "Contract" in the event type dropdown
-      Then the "Public" switch is on
-
-    @board
     Scenario: The board makes a private party private
       Given I am logged in as a board member
       And there is a confirmed public contract "Wedding Party"
@@ -52,25 +46,7 @@ Feature: Public calendar of a band
 
   Rule: The public feed holds the confirmed public events and nothing private
 
-    Scenario: A confirmed public event is in the feed with its place
-      Given there is a confirmed public event "Street Parade" at "Place du Marché"
-      When I open the public feed of the band
-      Then the feed holds "Street Parade"
-      And the feed holds "Place du Marché"
-
-    Scenario: A private event is not in the feed
-      Given there is a confirmed public event "Street Parade" at "Place du Marché"
-      And there is a confirmed private event "Saturday Rehearsal"
-      When I open the public feed of the band
-      Then the feed holds "Street Parade"
-      And the feed does not hold "Saturday Rehearsal"
-
-    Scenario: An event still to confirm is not in the feed
-      Given there is a confirmed public event "Street Parade" at "Place du Marché"
-      And there is a public event "Maybe Parade" still to confirm
-      When I open the public feed of the band
-      Then the feed holds "Street Parade"
-      And the feed does not hold "Maybe Parade"
+    The backend tests cover what the feed leaves out (test_routers_calendar).
 
     Scenario: The description and the notes stay out of the feed
       Given there is a confirmed public event "Street Parade" described as "Meet at 2:15 pm, call 06 39 98 12 34"
@@ -94,7 +70,13 @@ Feature: Public calendar of a band
     that stops publishing makes its events private, and the feed empties.
 
     @member
-    Scenario: A member finds the address of the public feed
-      Given I am logged in as a member
+    Scenario: The public address serves the confirmed public events
+      Given there is a confirmed public event "Street Parade" at "Place du Marché"
+      And there is a confirmed private event "Saturday Rehearsal"
+      And I am logged in as a member
       And I open the calendar settings page
-      Then I see the "Copy the public address" button
+      When I copy the public address
+      And a website opens the copied address
+      Then the feed holds "Street Parade"
+      And the feed holds "Place du Marché"
+      And the feed does not hold "Saturday Rehearsal"

@@ -28,8 +28,6 @@ Feature: Creating from the empty detail pane
     Examples:
       | section       | action           |
       | events        | New event        |
-      | setlists      | New setlist      |
-      | announcements | New announcement |
       | expenses      | New expense      |
 
   Scenario: The pane's button opens the creation

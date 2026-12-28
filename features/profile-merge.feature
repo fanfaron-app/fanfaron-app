@@ -1,9 +1,10 @@
 Feature: Profile identity management
 
   Users can add, change, or remove identities (email or phone) on their profile.
-  Email and phone each have their own pane; adding or changing one requires OTP
-  verification, and after success the pane shows the new value.
-  Removing an identity requires confirmation via a dialog.
+  Adding or changing one requires a code sent to it, and then the profile shows
+  the new value. Removing an identity asks for confirmation. Email and phone
+  work the same way: the scenarios show one of each, and the backend tests
+  cover the rest (test_routers_profile).
   If the identity already belongs to another user, the two profiles are merged.
 
   Background:
@@ -54,27 +55,6 @@ Feature: Profile identity management
       When I enter the OTP code for "+33699000002"
       And I click the "Verify" button
       Then I see the text "06 99 00 00 02"
-
-    Scenario: Remove email when phone is present
-      Given my profile has an email and a phone number
-      And I navigate to the sign-in settings
-      When I open the email line
-      And I click the "Remove email" button
-      And I click the "Remove" button
-      Then I do not see the text "existing@example.com"
-      And I am on the identity page for "email"
-
-    Scenario: Add email to phone-only profile
-      Given my profile has only a phone number
-      And I navigate to the sign-in settings
-      When I open the email line
-      Then I am on the identity page for "email"
-      When I fill in "Enter your new email address" with "newemail@example.com"
-      And I click the "Send code" button
-      Then I see the text "A verification code was sent to"
-      When I enter the OTP code for "newemail@example.com"
-      And I click the "Verify" button
-      Then I see the text "newemail@example.com"
 
   Rule: Back from the code step returns to the address or number
 

@@ -12,8 +12,9 @@ Feature: Schedule conflict detection
   The list says the level in words, not by its colour alone. It also says
   when the other event is still to confirm, and gives my answer to it.
   Timed events without an end date can only trigger same-day warnings.
-  An all-day event takes its days in full, cut in UTC: any event on one of
-  its days overlaps it.
+  An all-day event takes its days in full: any event on one of its days
+  overlaps it. Which events clash is covered in detail by the backend tests
+  (test_services_event_dates, test_routers_events).
 
   Rule: Conflicts are detected in the event list
 
@@ -35,21 +36,6 @@ Feature: Schedule conflict detection
       Then "Morning rehearsal" shows a same-day warning
       And the warning mentions "Evening concert" from band B
 
-    Scenario: An event on a middle day of an all-day event overlaps it
-      Given a musician belongs to two bands
-      And band A has an event "Rehearsal A" from 19:00 to 21:00 on 2027-06-16
-      And band B has an all-day event "Residency B" from 2027-06-15 to 2027-06-17
-      When the musician views band A's event list
-      Then "Rehearsal A" shows a conflict indicator
-      And the conflict mentions "Residency B" from band B
-
-    Scenario: No conflict for events on different days
-      Given a musician belongs to two bands
-      And band A has an event on 2027-06-15
-      And band B has an event on 2027-06-16
-      When the musician views band A's event list
-      Then no conflict indicator is shown
-
   Rule: Event detail shows conflict information
 
     Scenario: Event detail shows conflicting event with link
@@ -58,8 +44,8 @@ Feature: Schedule conflict detection
       When the musician views the event detail in band A
       Then they see a conflict warning with a link to the event in band B
 
-    # Band A is answered first: the button must write to the band it names, not
-    # to the event whose page it sits on.
+    # Band A is answered first, so the scenario shows that the card answers
+    # the event of band B, not the event of the page.
     Scenario: Answering the conflicting event from the overlap card
       Given a musician belongs to two bands
       And both bands have overlapping events on 2027-06-15

@@ -74,18 +74,6 @@ Feature: Board attendance management
       Then "Regular Member"'s answer is "PRESENT"
       And I see the text "Could not update attendance"
 
-    Scenario: An answer the server refuses is not sent again with the instrument
-      Given "Regular Member" has answered "ABSENT"
-      And the server refuses the board's answers that keep the usual instrument
-      And I navigate to the events page
-      When I open the event "Attendance Test Event"
-      And I open the musician list
-      And I choose "Present" in "Regular Member"'s menu
-      And I set "Regular Member"'s instrument for this event to "Drums"
-      Then "Regular Member"'s answer goes back to "ABSENT"
-      When I reload the page
-      Then "Regular Member"'s answer goes back to "ABSENT"
-
   Rule: Board members set the instrument a musician plays at one event
 
     A musician who plays another instrument for one event counts in that

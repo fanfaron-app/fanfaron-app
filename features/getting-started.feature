@@ -15,7 +15,9 @@ Feature: Getting started
     board of a band already running has nothing to start.
 
     Bands created before the card existed do not show it: they are already
-    running. The demo band does not show it either: it is full already.
+    running. The demo band does not show it either: it is full already. The
+    backend tests cover both (test_routers_getting_started,
+    test_services_demo).
 
     Scenario: The board sees the card on a new band
       Given I am logged in as the board member of a new band
@@ -28,17 +30,6 @@ Feature: Getting started
     Scenario: A member does not see the card
       Given I am logged in as a member of a new band
       When I open the activity page of my new band
-      Then I see the activity feed
-      And I do not see the heading "Get started"
-
-    Scenario: A band created before the card does not show it
-      Given I am logged in as a board member
-      When I navigate to the activity page
-      Then I see the activity feed
-      And I do not see the heading "Get started"
-
-    Scenario: The demo band does not show the card
-      Given I opened a demo band
       Then I see the activity feed
       And I do not see the heading "Get started"
 
@@ -106,20 +97,14 @@ Feature: Getting started
     all their devices. The rest of the board still sees it. The navigation
     still leads to it.
 
-    The card goes as soon as it is closed, before the server has heard. If the
-    server refuses, the card comes back and a message says so.
+    The card goes at once when it is closed. If the closing fails, the card
+    comes back and a message says so. Once every step is done, the card goes
+    too (test_routers_getting_started).
 
     The card shows for 60 days after the band is created, done or not. A band
     that never takes a step, say because it never posts announcements, would
     otherwise keep it for good. A step left undone, or a section turned on
     later, does not bring it back past that.
-
-    Scenario: The card goes away once every step is done
-      Given I am logged in as the board member of a new band
-      And every getting started step is done in my new band
-      When I open the activity page of my new band
-      Then I see the activity feed
-      And I do not see the heading "Get started"
 
     Scenario: A board member closes the card
       Given I am logged in as the board member of a new band

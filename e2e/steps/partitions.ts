@@ -170,11 +170,6 @@ When('I attach the part file {string}', async ({ page }, filename: string) => {
         });
 });
 
-Then('I can open the file {string}', async ({ page }, name: string) => {
-    // The whole attachment row is the open button, labelled by the file name.
-    await expect(page.getByRole('button', { name })).toBeVisible();
-});
-
 /** The reader, open. Shared by both ways in: the header's fullscreen action and
  *  a tap on a part's tile. */
 async function expectReaderReady(page: Page) {

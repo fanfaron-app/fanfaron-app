@@ -81,37 +81,6 @@ Given(
 );
 
 Given(
-    'there is a group {string} with the events {string}, {string} and {string}',
-    async (
-        { workerServers },
-        group: string,
-        first: string,
-        second: string,
-        third: string,
-    ) => {
-        groupOf(workerServers.dbPath, group, [first, second, third]);
-    },
-);
-
-Given(
-    'there is a group {string} with an event {string} in {int} days and an event {string} in {int} days',
-    async (
-        { workerServers },
-        group: string,
-        first: string,
-        firstDays: number,
-        second: string,
-        secondDays: number,
-    ) => {
-        const { dbPath } = workerServers;
-        createEventGroup(dbPath, fanfareSlug, group, [
-            eventIn(dbPath, first, firstDays),
-            eventIn(dbPath, second, secondDays),
-        ]);
-    },
-);
-
-Given(
     'there is a group {string} with an event {string} in {int} days',
     async ({ workerServers }, group: string, event: string, days: number) => {
         const { dbPath } = workerServers;
@@ -312,21 +281,6 @@ When(
 );
 
 Then(
-    'the agenda shows the group {string} then the event {string}',
-    async ({ page }, group: string, event: string) => {
-        const groupBlock = block(page, group);
-        const row = eventRow(page, event);
-        await expect(groupBlock).toBeVisible();
-        await expect(row).toBeVisible();
-        const [groupTop, rowTop] = await Promise.all([
-            groupBlock.evaluate((el) => el.getBoundingClientRect().bottom),
-            row.evaluate((el) => el.getBoundingClientRect().top),
-        ]);
-        expect(rowTop).toBeGreaterThanOrEqual(groupTop - 1);
-    },
-);
-
-Then(
     '{string} shows a clash with {string}',
     async ({ page }, event: string, other: string) => {
         await expect(
@@ -336,15 +290,6 @@ Then(
         ).toBeVisible();
     },
 );
-
-Then('I see a group of {int} events', async ({ page }, count: number) => {
-    await expect(
-        page
-            .locator('[data-agenda-list] li[data-group]')
-            .filter({ hasText: `${count} events` })
-            .first(),
-    ).toBeVisible();
-});
 
 // --- The group page ---
 

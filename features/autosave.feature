@@ -1,4 +1,3 @@
-@autosave
 Feature: Edit pages save on their own
 
   The pages that edit an event, a piece or a setlist have no Save button. A

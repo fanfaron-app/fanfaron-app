@@ -27,29 +27,22 @@ export default defineConfig({
     fullyParallel: true,
     forbidOnly: isCI,
     retries: isCI ? 2 : 0,
-    // Four everywhere, and never Playwright's default of half the logical cores.
-    // In CI the runner is an LXC pinned to eight CPUs with no quota taking four
-    // jobs at once, so `os.cpus()` reports all eight and the default would claim
-    // cores the other three jobs are using. Locally the default was survivable
-    // only while whole files were scheduled; now that scenarios are, every worker
-    // really does spin up — each carries its own backend, vite preview, fakeredis
-    // and database copy, about 860 MB — and eleven of them thrash.
-    //
-    // Four is also where the measured curve sits: 2.2 min at four, 2.3 at six,
-    // 2.6 at eight plus a failure, because the fake Redis starts dropping
-    // connections under that much load. The constraint is the per-worker cost,
-    // not the scheduling granularity.
+    // Four everywhere, not Playwright's default of half the logical cores. Each
+    // worker runs its own backend, vite preview, fakeredis and database copy,
+    // so a worker costs far more than a core. In CI, the suite runs in three
+    // shards (.github/workflows/ci.yml), each on a standard GitHub-hosted
+    // runner, which has 4 vCPUs for a public repository.
     workers: 4,
     // Playwright recycles the worker after every failed test, and the worker
-    // fixture re-spawns both servers from scratch (~30s each time). Without a
-    // bail-out a broken suite pays that cost once per test *per retry*, which
-    // reads as a hung job rather than a failing one.
+    // fixture spawns its servers again (about 10 s in CI). Without a bail-out
+    // a broken suite pays that cost once per test *per retry*, which reads as
+    // a hung job rather than a failing one. In CI the limit applies per shard.
     //
     // Three rather than one now that the suite is green: one tells you a test
     // broke, three tell you whether it is that test or the whole application,
     // and that is the question you actually have when the run goes red. Not
     // more, because the cost is bounded by this number — three failures, each
-    // retried twice, is already about four minutes of respawning. Only tests
+    // retried twice, already means nine respawns. Only tests
     // that fail every attempt count here, so flakes do not consume the budget.
     maxFailures: isCI ? 3 : undefined,
     // 'github' alone only surfaces errors in the final summary, so a run that

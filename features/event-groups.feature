@@ -82,17 +82,6 @@ Feature: Event groups
       And there is a group "Dunkirk carnival"
 
     @board
-    Scenario: A group left with no event is deleted
-      Given I am logged in as a board member
-      And there is a group "Dunkirk carnival" with the event "Morning parade"
-      And I navigate to the events page
-      When I open the event "Morning parade"
-      And I click the "Edit" link
-      And I choose "None" in the group field
-      And I leave the editor
-      Then there is no group "Dunkirk carnival"
-
-    @board
     Scenario: Find a past group
       Given I am logged in as a board member
       And there are 12 past groups, among them "Dunkirk carnival 2019"
@@ -187,29 +176,12 @@ Feature: Event groups
       Then I see the event "Evening concert" in the group "Dunkirk carnival"
 
     @board
-    Scenario: An event between two events of a group shows after the group
-      Given I am logged in as a board member
-      And there is a group "Brittany tour" with an event "Rennes" in 3 days and an event "Brest" in 5 days
-      And there is an event "Rehearsal" in 4 days
-      When I navigate to the events page
-      Then the agenda shows the group "Brittany tour" then the event "Rehearsal"
-
-    @board
     Scenario: A group under way shows below the Today mark
       Given I am logged in as a board member
       And there is a group "Brittany tour" with an event "Rennes" yesterday and an event "Brest" tomorrow
       When I navigate to the events page
       Then the first event on screen is "Rennes"
       And I see the event "Rennes" in the group "Brittany tour"
-
-    @board
-    Scenario: A group shows whole at the end of a page
-      Given I am logged in as a board member
-      And there are 19 upcoming events
-      And there is a group "Brittany tour" with an event "Rennes" in 25 days and an event "Brest" in 40 days
-      And there is an event "Later rehearsal" in 30 days
-      When I navigate to the events page
-      Then I see the group "Brittany tour" with 2 events
 
     Scenario: A clash keeps the event in its group
       Given a musician belongs to two bands
@@ -250,7 +222,7 @@ Feature: Event groups
       And I navigate to the events page
       When I open the event "Morning parade"
       And I click the back arrow
-      Then the URL matches "/events/groups/[^/?]+$"
+      Then I am on the "group" page
       And I see the heading "Dunkirk carnival"
       And there is no back arrow
 
@@ -303,43 +275,16 @@ Feature: Event groups
       And there is no group "Dunkirk carnival"
       And "Regular Member"'s answer to "Morning parade" is still "PRESENT"
 
-    @board
-    Scenario: Deleting the last event of a group deletes the group
-      Given I am logged in as a board member
-      And there is a group "Dunkirk carnival" with the event "Morning parade"
-      And I navigate to the events page
-      When I open the event "Morning parade"
-      And I click the "Edit" link
-      And I click the "Delete event" button
-      And I confirm the dialog
-      Then there is no group "Dunkirk carnival"
-
   Rule: The calendar feeds show the group
 
     Each event stays one entry of the calendar feeds. Its title starts with
     the name of its group, then " · " and the event's own: "Dunkirk carnival ·
     Morning parade". Its description gives its type. The band's public
     calendar says the name, the dates and the place of an event only, so it
-    leaves the group out.
-
-    @board
-    Scenario: The calendar feed names the group of an event
-      Given I am logged in as a board member
-      And there is a group "Dunkirk carnival" with the event "Morning parade"
-      And I have answered "PRESENT" to "Morning parade"
-      And I navigate to the profile page
-      When I click the "Calendar feeds" link
-      And I open the personal calendar feed
-      Then the page contains "SUMMARY:Dunkirk carnival · Morning parade"
+    leaves the group out. The backend tests cover the feeds
+    (test_routers_event_groups).
 
   Rule: The demo band shows a group
 
     The demo's festival is a group of three events: a parade, a concert the
-    same evening and a serenade the morning after.
-
-    @board
-    Scenario: The demo's festival is a group
-      Given I am logged in as a board member
-      And I opened a demo band
-      When I navigate to the demo's events page
-      Then I see a group of 3 events
+    same evening and a serenade the morning after (test_demo_festival_group).

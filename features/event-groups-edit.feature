@@ -153,7 +153,7 @@ Feature: Editing event groups
       And I navigate to the page of the group "Dunkirk carnival"
       When I click the "New event in this group" link
       And I click the back arrow
-      Then the URL matches "/events/groups/[^/?]+$"
+      Then I am on the "group" page
       And I see the heading "Dunkirk carnival"
 
     @board

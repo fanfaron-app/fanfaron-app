@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { test } from '../fixtures';
+import { stored, test } from '../fixtures';
 import {
     bandCreatedAt,
     getFanfareSlug,
@@ -83,8 +83,13 @@ Then(
 
 const subscriptionUrl = `/fanfare/${fanfareSlug}/settings/subscription`;
 
-// The checkout page the fake Mollie opened last, to settle it as the bank.
-let checkoutUrl = '';
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The checkout page the fake Mollie opened last, to settle it as
+         *  the bank. */
+        checkoutUrl?: string;
+    }
+}
 
 When('I open the subscription settings', async ({ page }) => {
     await page.goto(subscriptionUrl);
@@ -156,12 +161,16 @@ async function fillAddress(page: Page): Promise<void> {
     await page.getByLabel('City', { exact: true }).fill('Nantes');
 }
 
-/** Tick every box the form asks for, from its row. */
-async function acceptAll(page: Page): Promise<void> {
-    const boxes = page.locator('form input[type=checkbox]');
-    for (const box of await boxes.all()) {
-        if (!(await box.isChecked())) await box.locator('xpath=..').click();
-    }
+const TERMS = 'I accept the sales terms.';
+const MANDATE = 'I accept the direct debit mandate and the sales terms.';
+
+/** Tick the box the scenario consents with, by its name. A box the scenario
+ *  does not expect stays unticked, and the form then refuses to go on. The
+ *  box itself is hidden under its row, so the row takes the click. */
+async function accept(page: Page, consent: string): Promise<void> {
+    const box = page.getByRole('checkbox', { name: consent, exact: true });
+    await box.locator('xpath=..').click();
+    await expect(box).toBeChecked();
 }
 
 When('I fill in the invoice address', async ({ page }) => {
@@ -176,9 +185,7 @@ Then('I cannot go on before I accept the sales terms', async ({ page }) => {
         if (request.method() !== 'GET' && request.url().includes('/api/'))
             writes.push(`${request.method()} ${request.url()}`);
     });
-    const terms = page.getByRole('checkbox', {
-        name: 'I accept the sales terms.',
-    });
+    const terms = page.getByRole('checkbox', { name: TERMS });
     await page.getByRole('button', { name: 'Enter the card' }).click();
     await expect(terms).toBeFocused();
     await expect(terms).not.toBeChecked();
@@ -215,7 +222,7 @@ When(
     "I enter my card on Mollie's page and it is {string}",
     async ({ page }, outcome: string) => {
         await fillAddress(page);
-        await acceptAll(page);
+        await accept(page, TERMS);
         await page.getByRole('button', { name: 'Enter the card' }).click();
         await page.waitForURL(/\/fake-mollie\/checkout\//);
         await page.getByRole('button', { name: outcome, exact: true }).click();
@@ -230,7 +237,7 @@ Then('I am back in the subscription settings', async ({ page }) => {
 async function signMandate(page: Page, iban: string): Promise<void> {
     await page.getByLabel('IBAN').fill(iban);
     await fillAddress(page);
-    await acceptAll(page);
+    await accept(page, MANDATE);
     // Signed means the server answered: a step that leaves the page next would
     // otherwise race the request.
     const answer = page.waitForResponse(
@@ -312,19 +319,23 @@ Then('the next payment is {string}', async ({ page }, amount: string) => {
     await expect(next).toContainText(`${amount} on `);
 });
 
-When('I ask Mollie for the transfer details', async ({ page }) => {
+When('I ask Mollie for the transfer details', async ({ page, ctx }) => {
     await fillAddress(page);
-    await acceptAll(page);
+    await accept(page, TERMS);
     await page
         .getByRole('button', { name: 'Get the transfer details' })
         .click();
     await page.waitForURL(/\/fake-mollie\/checkout\//);
-    checkoutUrl = page.url();
+    ctx.checkoutUrl = page.url();
     // Mollie's page gives the bank details; the board comes back to the app.
     await page.goto(subscriptionUrl);
 });
 
-When('Mollie receives the transfer', async ({ page }) => {
+When('Mollie receives the transfer', async ({ page, ctx }) => {
+    const checkoutUrl = stored(
+        ctx.checkoutUrl,
+        'I ask Mollie for the transfer details',
+    );
     const response = await page.request.post(checkoutUrl, {
         form: { outcome: 'paid' },
         maxRedirects: 0,

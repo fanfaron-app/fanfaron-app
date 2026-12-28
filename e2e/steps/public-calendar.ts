@@ -1,6 +1,7 @@
+import type { APIRequest } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, stored, test } from '../fixtures';
 import { testNow, testNowMs } from '../helpers/clock';
 import {
     generateHexId,
@@ -60,8 +61,14 @@ function publicToken(dbPath: string): string {
     return row.public_calendar_token;
 }
 
-const events = new Map<string, string>();
-let feed = '';
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The events the scenario added, by name. */
+        publicEvents?: Map<string, string>;
+        /** The address the page copied. */
+        copiedAddress?: string;
+    }
+}
 
 Given(
     'there is a confirmed public event {string} at {string}',
@@ -88,17 +95,6 @@ Given(
 );
 
 Given(
-    'there is a public event {string} still to confirm',
-    async ({ workerServers }, name: string) => {
-        addEvent(workerServers.dbPath, {
-            name,
-            isPublic: true,
-            confirmed: false,
-        });
-    },
-);
-
-Given(
     'there is a confirmed public event {string} described as {string}',
     async ({ workerServers }, name: string, notes: string) => {
         addEvent(workerServers.dbPath, {
@@ -112,37 +108,77 @@ Given(
 
 Given(
     'there is a confirmed public contract {string}',
-    async ({ workerServers }, name: string) => {
+    async ({ workerServers, ctx }, name: string) => {
         const id = addEvent(workerServers.dbPath, {
             name,
             type: 'CONTRACT',
             isPublic: true,
             confirmed: true,
         });
-        events.set(name, id);
+        ctx.publicEvents ??= new Map();
+        ctx.publicEvents.set(name, id);
     },
 );
 
-When('I open the edit page of {string}', async ({ page }, name: string) => {
-    await page.goto(`/fanfare/${fanfareSlug}/events/${events.get(name)}/edit`);
-});
+When(
+    'I open the edit page of {string}',
+    async ({ page, ctx }, name: string) => {
+        const id = stored(ctx.publicEvents, 'there is a … event').get(name);
+        expect(id).toBeDefined();
+        await page.goto(`/fanfare/${fanfareSlug}/events/${id}/edit`);
+    },
+);
 
-When('I open the public feed of the band', async ({ page, workerServers }) => {
-    const token = publicToken(workerServers.dbPath);
-    const response = await page.request.get(
-        `/api/calendar/public/${token}.ics`,
+/** Fetch a feed as a website does: with the address alone, and no session.
+ *  The address is served on this worker's port, whatever host it names. */
+async function fetchAsWebsite(
+    requests: APIRequest,
+    baseURL: string,
+    address: string,
+): Promise<string> {
+    const { pathname } = new URL(address, baseURL);
+    const website = await requests.newContext({ baseURL });
+    try {
+        const response = await website.get(pathname);
+        expect(response.ok()).toBe(true);
+        return await response.text();
+    } finally {
+        await website.dispose();
+    }
+}
+
+When(
+    'I open the public feed of the band',
+    async ({ playwright, workerServers, ctx }) => {
+        const token = publicToken(workerServers.dbPath);
+        ctx.feed = await fetchAsWebsite(
+            playwright.request,
+            workerServers.baseURL,
+            `/api/calendar/public/${token}.ics`,
+        );
+    },
+);
+
+When('I copy the public address', async ({ page, context, ctx }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.getByRole('button', { name: 'Copy the public address' }).click();
+    await expect(page.getByText('Address copied')).toBeVisible();
+    ctx.copiedAddress = await page.evaluate(() =>
+        navigator.clipboard.readText(),
     );
-    expect(response.ok()).toBe(true);
-    feed = await response.text();
+    expect(ctx.copiedAddress).toMatch(/\/api\/calendar\/public\/[^/]+\.ics$/);
 });
 
-Then('the feed holds {string}', async ({}, text: string) => {
-    expect(feed).toContain(text);
-});
-
-Then('the feed does not hold {string}', async ({}, text: string) => {
-    expect(feed).not.toContain(text);
-});
+When(
+    'a website opens the copied address',
+    async ({ playwright, workerServers, ctx }) => {
+        ctx.feed = await fetchAsWebsite(
+            playwright.request,
+            workerServers.baseURL,
+            stored(ctx.copiedAddress, 'I copy the public address'),
+        );
+    },
+);
 
 Then(
     'the public feed of the band does not hold {string}',

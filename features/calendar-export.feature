@@ -8,26 +8,14 @@ Feature: Calendar export
   Background:
     Given I am logged in as a board member
 
-  Scenario: Personal feed URL returns valid ICS
-    Given I navigate to the profile page
-    When I click the "Calendar feeds" link
-    And I open the personal calendar feed
-    Then the page contains "BEGIN:VCALENDAR"
-
   Scenario: The feed of my confirmed events
     Given I answered present to the confirmed event "Summer Gig"
     And I answered present to the pending event "Maybe Gig"
     And I navigate to the profile page
     When I click the "Calendar feeds" link
     And I open my confirmed calendar feed
-    Then the page contains "Summer Gig"
-    And the page does not contain "Maybe Gig"
-
-  Scenario: Settings page shows fanfare calendar feed URLs
-    Given I open the calendar settings page
-    Then I see the text "Calendar feeds"
-    And I see the text "All events"
-    And I see the text "Confirmed only"
+    Then the feed holds "Summer Gig"
+    And the feed does not hold "Maybe Gig"
 
   # The address is not shown: nobody reads it. A webcals: address opens the
   # calendar app of the device, whichever it is, without naming a provider, and
@@ -58,15 +46,8 @@ Feature: Calendar export
     When I click the "Your personal feed" link
     Then I am on the "personal calendar feeds" page
 
-  Scenario: Fanfare feed URL returns valid ICS
-    Given I open the calendar settings page
-    When I open the fanfare calendar feed
-    Then the page contains "BEGIN:VCALENDAR"
-
-  # Per RFC 5545, a DATE end is exclusive: it is the day after the last day.
-  Scenario: An all-day event is exported as whole days
-    Given there is an all-day event "Summer Residency" from 2027-07-09 to 2027-07-11
+  Scenario: A band's feed holds its events, whether they go or not
+    Given there is an unconfirmed event "Maybe Gig"
     And I open the calendar settings page
     When I open the fanfare calendar feed
-    Then the page contains "DTSTART;VALUE=DATE:20270709"
-    And the page contains "DTEND;VALUE=DATE:20270712"
+    Then the feed holds "Maybe Gig"

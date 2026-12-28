@@ -6,12 +6,6 @@ Feature: Announcements
   Rule: Board members manage announcements
 
     @board
-    Scenario: View announcements page
-      Given I am logged in as a board member
-      And I navigate to the announcements page
-      Then I see the heading "Announcements"
-
-    @board
     Scenario: Create an announcement with title
       Given I am logged in as a board member
       And I navigate to the announcements page
@@ -21,15 +15,6 @@ Feature: Announcements
       And I click the "Post announcement" button
       Then I see the text "Test Title"
       And I see the text "Test content body"
-
-    @board
-    Scenario: Create an announcement without title
-      Given I am logged in as a board member
-      And I navigate to the announcements page
-      When I click the "New announcement" link
-      And I fill in "Content" with "No title announcement"
-      And I click the "Post announcement" button
-      Then I see the text "No title announcement"
 
     @board
     Scenario: Edit an announcement

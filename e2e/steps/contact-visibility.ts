@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, stored, test } from '../fixtures';
 import {
     addBandMember,
     getBandSlugs,
@@ -11,7 +11,7 @@ import {
     setMemberLeft,
 } from '../helpers/db';
 
-const { Before, Given, When, Then } = createBdd(test);
+const { Given, When, Then } = createBdd(test);
 
 const MEMBER_EMAIL = 'member@example.com';
 const EMAIL_BY_NAME: Record<string, string> = {
@@ -38,9 +38,6 @@ async function awaitDetailPane(page: Page, musician: string) {
     ).toBeVisible();
 }
 
-// Sharing flags live in the worker's database copy, which every scenario of a
-// worker shares, so each one sets both flags rather than relying on what the
-// previous scenario left behind.
 Given(
     '{string} keeps the default contact sharing settings',
     async ({ workerServers }, musician: string) => {
@@ -135,31 +132,33 @@ async function openCard(page: Page, musician: string) {
 
 const CONTACT_LINKS = 'a[href^="tel:"], a[href^="sms:"], a[href^="mailto:"]';
 
-// Ids of what a scenario seeded, by title, so the step that opens it can.
-const seededAnnouncements = new Map<string, string>();
-const seededExpenses = new Map<string, string>();
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The ids of the expense claims the scenario seeded, by
+         *  description. */
+        seededExpenses?: Map<string, string>;
+    }
+}
 
 Given(
     '{string} published the announcement {string}',
     async ({ workerServers }, musician: string, title: string) => {
         const { a } = getBandSlugs(workerServers.dbPath);
-        seededAnnouncements.set(
+        seedAnnouncement(
+            workerServers.dbPath,
+            a,
+            EMAIL_BY_NAME[musician],
             title,
-            seedAnnouncement(
-                workerServers.dbPath,
-                a,
-                EMAIL_BY_NAME[musician],
-                title,
-            ),
         );
     },
 );
 
 Given(
     '{string} filed the expense claim {string}',
-    async ({ workerServers }, musician: string, description: string) => {
+    async ({ workerServers, ctx }, musician: string, description: string) => {
         const { a } = getBandSlugs(workerServers.dbPath);
-        seededExpenses.set(
+        ctx.seededExpenses ??= new Map();
+        ctx.seededExpenses.set(
             description,
             seedMemberExpense(
                 workerServers.dbPath,
@@ -173,9 +172,12 @@ Given(
 
 When(
     'I open the expense claim {string}',
-    async ({ page, workerServers }, description: string) => {
+    async ({ page, workerServers, ctx }, description: string) => {
         const { a } = getBandSlugs(workerServers.dbPath);
-        const id = seededExpenses.get(description) ?? '';
+        const id = stored(
+            ctx.seededExpenses?.get(description),
+            `"…" filed the expense claim "${description}"`,
+        );
         await page.goto(`/fanfare/${a}/expenses/${toUuid(id)}`);
         await expect(
             page.getByText(description).filter({ visible: true }).first(),
@@ -219,10 +221,4 @@ Then('I see their phone', async ({ page }) => {
 
 Then('I do not see their phone', async ({ page }) => {
     await expect(page.locator('a[href^="sms:"]')).toHaveCount(0);
-});
-
-// The seeded ids are only good until the next restore.
-Before(() => {
-    seededAnnouncements.clear();
-    seededExpenses.clear();
 });

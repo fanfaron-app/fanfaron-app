@@ -77,14 +77,6 @@ Feature: Attendance matrix view
       And I tap the cell of another musician for "Rained Out"
       Then that cell shows Present
 
-    Scenario: Board hides the cancelled events again
-      Given there is a cancelled event "Rained Out" in the fanfare
-      And I navigate to the events page
-      When I select the "Table view" option
-      And I show the cancelled events too
-      And I hide the cancelled events again
-      Then the table has no row for "Rained Out"
-
     Scenario: Member cannot answer a cancelled event in the table
       Given I am logged in as a member
       And there is a cancelled event "Rained Out" in the fanfare

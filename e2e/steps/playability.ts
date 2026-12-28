@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, stored, test } from '../fixtures';
 import { testNow } from '../helpers/clock';
 import {
     createEvent,
@@ -20,8 +20,14 @@ function generateHexId(): string {
     return crypto.randomUUID().replace(/-/g, '');
 }
 
-/** Shared state for playability scenarios within a worker. */
-let playabilityEventId: string | null = null;
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The event the playability scenario reasons about. */
+        playabilityEventId?: string;
+    }
+}
+
+const EVENT = 'an event … instrument …';
 
 interface InstrumentInfo {
     id: string;
@@ -179,14 +185,14 @@ function setAttendance(
 
 Given(
     'an event exists with instrument minimums configured',
-    async ({ workerServers }) => {
+    async ({ workerServers, ctx }) => {
         ensurePupitres(workerServers.dbPath);
         ensurePlayabilityMusicians(workerServers.dbPath);
 
         const tomorrow = testNow();
         tomorrow.setDate(tomorrow.getDate() + 1);
         tomorrow.setHours(20, 0, 0, 0);
-        playabilityEventId = createEvent(
+        ctx.playabilityEventId = createEvent(
             workerServers.dbPath,
             fanfareSlug,
             'Playability Test',
@@ -195,89 +201,91 @@ Given(
     },
 );
 
-Given('an event with a red instrument section', async ({ workerServers }) => {
-    ensurePupitres(workerServers.dbPath);
-    ensurePlayabilityMusicians(workerServers.dbPath);
+Given(
+    'an event with a red instrument section',
+    async ({ workerServers, ctx }) => {
+        ensurePupitres(workerServers.dbPath);
+        ensurePlayabilityMusicians(workerServers.dbPath);
 
-    const tomorrow = testNow();
-    tomorrow.setDate(tomorrow.getDate() + 2);
-    tomorrow.setHours(20, 0, 0, 0);
-    playabilityEventId = createEvent(
-        workerServers.dbPath,
-        fanfareSlug,
-        'Red Section Test',
-        tomorrow.toISOString(),
-    );
+        const tomorrow = testNow();
+        tomorrow.setDate(tomorrow.getDate() + 2);
+        tomorrow.setHours(20, 0, 0, 0);
+        ctx.playabilityEventId = createEvent(
+            workerServers.dbPath,
+            fanfareSlug,
+            'Red Section Test',
+            tomorrow.toISOString(),
+        );
 
-    // Trumpet section: min=2, 1 present → red. The board user's own answer
-    // makes it 2 out of 2.
-    setAttendance(
-        workerServers.dbPath,
-        'trumpet2@test.com',
-        playabilityEventId,
-        'PRESENT',
-    );
-    // Set some other sections to present so we can isolate the red one
-    setAttendance(
-        workerServers.dbPath,
-        'tuba1@test.com',
-        playabilityEventId,
-        'PRESENT',
-    );
-    setAttendance(
-        workerServers.dbPath,
-        'drums1@test.com',
-        playabilityEventId,
-        'PRESENT',
-    );
-});
+        // Trumpet section: min=2, 1 present → red. The board user's own answer
+        // makes it 2 out of 2.
+        setAttendance(
+            workerServers.dbPath,
+            'trumpet2@test.com',
+            ctx.playabilityEventId,
+            'PRESENT',
+        );
+        // Set some other sections to present so we can isolate the red one
+        setAttendance(
+            workerServers.dbPath,
+            'tuba1@test.com',
+            ctx.playabilityEventId,
+            'PRESENT',
+        );
+        setAttendance(
+            workerServers.dbPath,
+            'drums1@test.com',
+            ctx.playabilityEventId,
+            'PRESENT',
+        );
+    },
+);
 
 // --- Step: Set attendance patterns ---
 
 Given(
     'enough musicians have responded "Present" to meet all minimums',
-    async ({ workerServers }) => {
-        if (!playabilityEventId)
-            throw new Error('No playability event created');
+    async ({ workerServers, ctx }) => {
+        const eventId = stored(ctx.playabilityEventId, EVENT);
 
         // Trumpet min=2: existing user (trumpet) + trumpet2
         setAttendance(
             workerServers.dbPath,
             'existing@example.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
         setAttendance(
             workerServers.dbPath,
             'trumpet2@test.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
         // Trombone min=2: trombone1 + trombone2
         setAttendance(
             workerServers.dbPath,
             'trombone1@test.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
         setAttendance(
             workerServers.dbPath,
             'trombone2@test.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
         // Tuba min=1: tuba1
         setAttendance(
             workerServers.dbPath,
             'tuba1@test.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
         // Drums min=1: drums1
         setAttendance(
             workerServers.dbPath,
             'drums1@test.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
     },
@@ -285,47 +293,46 @@ Given(
 
 Given(
     'one section has fewer present than required but enough maybe to cover',
-    async ({ workerServers }) => {
-        if (!playabilityEventId)
-            throw new Error('No playability event created');
+    async ({ workerServers, ctx }) => {
+        const eventId = stored(ctx.playabilityEventId, EVENT);
 
         // Trumpet min=2: 1 present + 1 maybe = uncertain (yellow)
         setAttendance(
             workerServers.dbPath,
             'existing@example.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
         setAttendance(
             workerServers.dbPath,
             'trumpet2@test.com',
-            playabilityEventId,
+            eventId,
             'MAYBE',
         );
         // Trombone min=2: 2 present = green
         setAttendance(
             workerServers.dbPath,
             'trombone1@test.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
         setAttendance(
             workerServers.dbPath,
             'trombone2@test.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
         // Others met
         setAttendance(
             workerServers.dbPath,
             'tuba1@test.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
         setAttendance(
             workerServers.dbPath,
             'drums1@test.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
     },
@@ -333,99 +340,83 @@ Given(
 
 Given(
     'one section has fewer present plus maybe than required',
-    async ({ workerServers }) => {
-        if (!playabilityEventId)
-            throw new Error('No playability event created');
+    async ({ workerServers, ctx }) => {
+        const eventId = stored(ctx.playabilityEventId, EVENT);
 
         // Trumpet min=2: 1 present + 0 maybe = red
         setAttendance(
             workerServers.dbPath,
             'existing@example.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
         setAttendance(
             workerServers.dbPath,
             'trumpet2@test.com',
-            playabilityEventId,
+            eventId,
             'ABSENT',
         );
         // Trombone: 2 present = green
         setAttendance(
             workerServers.dbPath,
             'trombone1@test.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
         setAttendance(
             workerServers.dbPath,
             'trombone2@test.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
         // Others met
         setAttendance(
             workerServers.dbPath,
             'tuba1@test.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
         setAttendance(
             workerServers.dbPath,
             'drums1@test.com',
-            playabilityEventId,
+            eventId,
             'PRESENT',
         );
     },
 );
 
-Given('musicians have responded', async ({ workerServers }) => {
-    if (!playabilityEventId) throw new Error('No playability event created');
+Given('musicians have responded', async ({ workerServers, ctx }) => {
+    const eventId = stored(ctx.playabilityEventId, EVENT);
 
     // Mix of responses for testing counts display
     setAttendance(
         workerServers.dbPath,
         'existing@example.com',
-        playabilityEventId,
+        eventId,
         'PRESENT',
     );
-    setAttendance(
-        workerServers.dbPath,
-        'trumpet2@test.com',
-        playabilityEventId,
-        'MAYBE',
-    );
+    setAttendance(workerServers.dbPath, 'trumpet2@test.com', eventId, 'MAYBE');
     setAttendance(
         workerServers.dbPath,
         'trombone1@test.com',
-        playabilityEventId,
+        eventId,
         'PRESENT',
     );
     setAttendance(
         workerServers.dbPath,
         'trombone2@test.com',
-        playabilityEventId,
+        eventId,
         'PRESENT',
     );
-    setAttendance(
-        workerServers.dbPath,
-        'tuba1@test.com',
-        playabilityEventId,
-        'PRESENT',
-    );
-    setAttendance(
-        workerServers.dbPath,
-        'drums1@test.com',
-        playabilityEventId,
-        'PRESENT',
-    );
+    setAttendance(workerServers.dbPath, 'tuba1@test.com', eventId, 'PRESENT');
+    setAttendance(workerServers.dbPath, 'drums1@test.com', eventId, 'PRESENT');
 });
 
 // --- Step: Navigate to event detail ---
 
-When('I navigate to the event detail', async ({ page }) => {
-    if (!playabilityEventId) throw new Error('No playability event created');
-    await page.goto(`/fanfare/${fanfareSlug}/events/${playabilityEventId}`);
+When('I navigate to the event detail', async ({ page, ctx }) => {
+    const eventId = stored(ctx.playabilityEventId, EVENT);
+    await page.goto(`/fanfare/${fanfareSlug}/events/${eventId}`);
 });
 
 // --- Step: Indicator assertions ---
@@ -446,10 +437,6 @@ Then('each instrument section shows a green indicator', async ({ page }) => {
 
 Then('that instrument section shows a yellow indicator', async ({ page }) => {
     await expect(indicators(page, 'uncertain').first()).toBeVisible();
-});
-
-Then('that instrument section shows a red indicator', async ({ page }) => {
-    await expect(indicators(page, 'not_playable').first()).toBeVisible();
 });
 
 /** A section of the musician list's sections view, by its instrument. The
@@ -494,21 +481,24 @@ function trumpetChip(page: Page) {
         .filter({ hasText: 'Trumpet' });
 }
 
-When('a musician from that section responds "Present"', async ({ page }) => {
-    if (!playabilityEventId) throw new Error('No playability event created');
-    // The board user plays the trumpet, and answers on the event.
-    await page.goto(`/fanfare/${fanfareSlug}/events/${playabilityEventId}`);
-    await expect(
-        trumpetChip(page).locator('[data-section-status]'),
-    ).toHaveAttribute('data-section-status', 'not_playable');
-    const saved = page.waitForResponse(
-        (response) =>
-            response.request().method() === 'PUT' &&
-            /\/attendance$/.test(new URL(response.url()).pathname),
-    );
-    await page.getByRole('radio', { name: 'Present', exact: true }).click();
-    expect((await saved).ok()).toBe(true);
-});
+When(
+    'a musician from that section responds "Present"',
+    async ({ page, ctx }) => {
+        const eventId = stored(ctx.playabilityEventId, EVENT);
+        // The board user plays the trumpet, and answers on the event.
+        await page.goto(`/fanfare/${fanfareSlug}/events/${eventId}`);
+        await expect(
+            trumpetChip(page).locator('[data-section-status]'),
+        ).toHaveAttribute('data-section-status', 'not_playable');
+        const saved = page.waitForResponse(
+            (response) =>
+                response.request().method() === 'PUT' &&
+                /\/attendance$/.test(new URL(response.url()).pathname),
+        );
+        await page.getByRole('radio', { name: 'Present', exact: true }).click();
+        expect((await saved).ok()).toBe(true);
+    },
+);
 
 Then(
     'the instrument section indicator updates accordingly',

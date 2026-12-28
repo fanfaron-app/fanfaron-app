@@ -1,4 +1,3 @@
-@expenses-aggregated
 Feature: Aggregated expense reimbursement
 
   The all-bands expenses view mirrors a single band: the same two tabs, the

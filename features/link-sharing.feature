@@ -15,47 +15,20 @@ Feature: Sharing links
     and the band with its logo. The text of an announcement is written for
     the band and stays out of the card. Dates read in the
     Paris time zone, as the bands are French. A link to anything else, or to
-    something that no longer exists, gets the card of the app.
-
-    Scenario: The card of an event link shows the event
-      Given there is an event "Summer Parade" on 2099-08-15 at 20:00 UTC
-      When a messaging app reads the link to the event "Summer Parade"
-      Then the card title is "Summer Parade · Saturday, August 15, 2099, 10:00 PM"
-      And the card text is "Test Fanfare"
-
-    Scenario: The card of a piece link shows the piece
-      Given there is a piece "Night Train"
-      And the piece "Night Train" is by "Jimmy Forrest"
-      When a messaging app reads the link to the piece "Night Train"
-      Then the card title is "Night Train, Jimmy Forrest"
-      And the card text is "Sheet music of Test Fanfare"
-
-    Scenario: The card of a setlist link shows the setlist
-      Given I have a setlist "Carnival" with tunes "Night Train, Caravan"
-      When a messaging app reads the link to the setlist "Carnival"
-      Then the card title is "Carnival"
-      And the card text is "Setlist of Test Fanfare · 2 tunes"
-
-    @board
-    Scenario: The card of an announcement link shows its title only
-      Given there is an announcement "Rehearsal moved"
-      When a messaging app reads the link to the announcement "Rehearsal moved"
-      Then the card title is "Rehearsal moved"
-      And the card does not show "Rehearsal moved details"
-
-    Scenario: The card of a link to something gone shows the app
-      When a messaging app reads a link to an event that does not exist
-      Then the card title is "Fanfaron.app"
+    something that no longer exists, gets the card of the app. A messaging app
+    reads the card without a browser: the backend tests cover it
+    (test_routers_link_preview).
 
   Rule: Sharing gives a short link
 
     The share button of an event, a piece, a setlist or an announcement gives
     a short link, the same one each time: /e/ for an event, /p/ for a piece,
-    /s/ for a setlist, /a/ for an announcement, then a code. Each one gets its code when it is made, so the
-    button shares at once, offline too. Opening the link leads to the page for
+    /s/ for a setlist, /a/ for an announcement, then a code. The button
+    shares at once, offline too. Opening the link leads to the page for
     a member of the band, and nowhere for anyone else. The button opens the
     share sheet every time, even in a browser that never reports the end of
-    a share.
+    a share. The link of each kind is covered by the unit tests
+    (share.test.ts, test_routers_share_links).
 
     @board
     Scenario: Share an event and open its short link
@@ -78,24 +51,6 @@ Feature: Sharing links
       When I go offline
       And I share it
       Then the shared link is a short link to the piece
-
-    @board
-    Scenario: Share a setlist
-      Given I have a setlist "Carnival" with tunes "Night Train, Caravan"
-      And I am logged in as a board member
-      When I open the setlist "Carnival"
-      And I share it
-      Then the shared link is a short link to the setlist
-
-    @board
-    Scenario: Share an announcement and open its short link
-      Given there is an announcement "Rehearsal moved"
-      And I navigate to the announcements page
-      When I open the announcement "Rehearsal moved"
-      And I share it
-      Then the shared link is a short link to the announcement
-      When I open the shared link
-      Then I see the heading "Rehearsal moved"
 
     # Firefox for Android: https://bugzilla.mozilla.org/show_bug.cgi?id=2063832
     @board

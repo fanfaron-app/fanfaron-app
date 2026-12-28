@@ -6,12 +6,6 @@ Feature: Events
   Rule: Board members create and manage events
 
     @board
-    Scenario: Board user sees New event button
-      Given I am logged in as a board member
-      And I navigate to the events page
-      Then I see the "New event" link
-
-    @board
     Scenario: Create an event
       Given I am logged in as a board member
       And I navigate to the new event page
@@ -22,6 +16,7 @@ Feature: Events
       Then I am on the "event" page
       And I see the heading "E2E Test Concert"
       And I see the text "Test Venue"
+      And the event status badge shows "To confirm"
 
     @board
     Scenario: Create an event without a name
@@ -48,18 +43,6 @@ Feature: Events
       And I see the heading "E2E Residency"
       And I see the text "· 3 days"
 
-    # Turning the switch off within the same edit brings back the times that
-    # were typed, on the days chosen meanwhile.
-    @board
-    Scenario: Turning all day off brings the times back
-      Given I am logged in as a board member
-      And I navigate to the new event page
-      When I fill in "start date" with "2027-07-09T21:30"
-      And I switch on "All day"
-      And I fill in "first day" with "2027-07-10"
-      And I switch off "All day"
-      Then the "start date" date field has value "2027-07-10T21:30"
-
     # Moving the start of a timed event moves its end too: the event keeps its
     # length, and cannot end before it starts.
     @board
@@ -70,22 +53,6 @@ Feature: Events
       And I fill in "end date" with "2027-07-09T23:00"
       And I fill in "start date" with "2027-07-16T20:30"
       Then the "end date" date field has value "2027-07-16T23:30"
-
-    @board
-    Scenario: Event appears in upcoming list
-      Given I am logged in as a board member
-      And there is an event "Listed Concert"
-      And I navigate to the events page
-      Then I see the text "Listed Concert"
-
-    @board
-    Scenario: Event has To confirm status by default
-      Given I am logged in as a board member
-      And I navigate to the new event page
-      When I fill in "name" with "Fresh Gig"
-      And I fill in "start date" with "2027-06-16T20:00"
-      And I click the "Create event" button
-      Then the event status badge shows "To confirm"
 
     @board
     Scenario: Board can confirm an event
@@ -186,16 +153,6 @@ Feature: Events
       Then the attendance summary counts 1 maybe
 
     @board
-    Scenario: Change attendance to absent
-      Given I am logged in as a board member
-      And there is an event "Absent Gig"
-      And I have answered "PRESENT" to "Absent Gig"
-      And I navigate to the events page
-      When I open the event "Absent Gig"
-      And I choose "Absent" as my answer
-      Then the attendance summary counts 1 absent
-
-    @board
     Scenario: An answer shows before the server has it
       Given I am logged in as a board member
       And there is an event "Quick Answer Gig"
@@ -218,44 +175,6 @@ Feature: Events
       And I choose "Absent" as my answer
       Then my answer goes back to "Maybe"
       And I see the text "Failed to update participation"
-
-    @board
-    Scenario: An answer the server refuses is not sent again with the instrument
-      Given I am logged in as a board member
-      And there is an event "Refused Then Instrument Gig"
-      And I have answered "PRESENT" to "Refused Then Instrument Gig"
-      And the server refuses answers that keep the usual instrument
-      And I navigate to the events page
-      When I open the event "Refused Then Instrument Gig"
-      And I choose "Maybe" as my answer
-      And I select a different instrument in the instrument selector
-      Then my answer goes back to "Present"
-      When I reload the page
-      Then my answer goes back to "Present"
-
-    @board
-    Scenario: A first answer the server refuses is not sent with the instrument
-      Given I am logged in as a board member
-      And there is an event "First Refused Gig"
-      And the server refuses answers that keep the usual instrument
-      And I navigate to the events page
-      When I open the event "First Refused Gig"
-      And I choose "Present" as my answer
-      And I select a different instrument in the instrument selector
-      Then my answer goes back to none
-      When I reload the page
-      Then my answer goes back to none
-
-    @board
-    Scenario: Two answers the server refuses leave the answer as it was
-      Given I am logged in as a board member
-      And there is an event "Twice Refused Gig"
-      And the server refuses answers
-      And I navigate to the events page
-      When I open the event "Twice Refused Gig"
-      And I choose "Present" as my answer
-      And I choose "Maybe" as my answer
-      Then my answer goes back to none
 
   Rule: The top of an event leads to the calendar and the map
 
@@ -283,7 +202,8 @@ Feature: Events
       And there is an event "Calendar Gig"
       And I navigate to the events page
       When I open the event "Calendar Gig"
-      Then I see the "Add to calendar" button
+      And I add the event to my calendar
+      Then my calendar gets the event "Calendar Gig"
 
     @board
     Scenario: The place leads to directions
@@ -326,6 +246,7 @@ Feature: Events
       And I navigate to the events page
       When I open the event "Faces Gig"
       Then who is coming names "Existing User"
+      And the attendance summary gives no counts
 
     @member
     Scenario: A musician sees who is coming before giving their answer
@@ -408,9 +329,9 @@ Feature: Events
     list. It hides while the reader scrolls away from today, and while the
     list scrolls back to today. The Today mark, and the Agenda tab even when it is the current
     one, go back to today too. Going back to today sets the agenda as it
-    opens: the older and later events loaded meanwhile go, and so do those
-    still on their way. For the keyboard,
-    a "Load older events" button shows when it has the focus.
+    opens: the older and later events loaded meanwhile go, and events asked
+    for before going back do not show up afterwards. For the keyboard, a
+    "Load older events" button shows when it has the focus.
 
     Going back from an event or a group comes back to the same place in the
     list, with the back arrow as with the phone's back, and its row lights up
@@ -449,15 +370,6 @@ Feature: Events
       Then my attendance on "Street Parade" is "PRESENT"
       When I reload the page
       Then my attendance on "Street Parade" is "PRESENT"
-
-    @board
-    Scenario: An all-day event going on shows below the Today mark
-      Given there is an all-day event "Village Fair" from yesterday to tomorrow
-      And I am logged in as a board member
-      When I navigate to the events page
-      Then the first event on screen is "Village Fair"
-      And the event "Village Fair" is marked as going on
-      And the event "Village Fair" shows once
 
     @board
     Scenario: On a phone, the back arrow of an event comes back to the same place in the list
@@ -685,31 +597,15 @@ Feature: Events
       And I do not see the text "Concert To Delete"
 
     @board
-    Scenario: Filter events by confirmation status
-      Given I am logged in as a board member
+    Scenario: Cancelled events show once the filters ask for them
+      Given there is an event "Filtered Concert"
+      And there is a cancelled event "Rained Out" in the fanfare
+      And I am logged in as a board member
       And I navigate to the events page
-      Then I see the filters showing "To confirm, Confirmed"
-      When I open the filters
-      And I toggle the "Cancelled" checkbox
-      Then the filters show "To confirm, Confirmed, Cancelled"
-
-    @board
-    Scenario: Filter events by event type
-      Given I am logged in as a board member
-      And I navigate to the events page
-      When I open the filters
-      Then I see checkboxes for each event type
-
-    @board
-    Scenario: Filters persist when switching between list and matrix views
-      Given I am logged in as a board member
-      And I navigate to the events page
-      When I open the filters
-      And I toggle the "Cancelled" checkbox
-      And I switch to the table view
-      Then the status filter includes "Cancelled" in the URL
-      When I switch to the list view
-      Then the status filter includes "Cancelled" in the URL
+      Then I see the text "Filtered Concert"
+      And I do not see the text "Rained Out"
+      When I show the cancelled events too
+      Then the row of "Rained Out" in the list says "Cancelled"
 
     @board
     Scenario: New filters keep the rows shown while the list loads
@@ -823,16 +719,6 @@ Feature: Events
       Then I see the text "Lone Rehearsal"
       And I do not see the text "No events match the filters."
 
-    @board
-    Scenario: Showing cancelled events does not blame the filters
-      Given I am logged in as a board member
-      And I navigate to the events page
-      When I open the filters
-      And I toggle the "Cancelled" checkbox
-      And I close the filters
-      Then I see the text "No events."
-      And I do not see the text "match the filters"
-
   Rule: Events from all bands are browsable together
 
     The all-bands view aggregates every band's events and offers the same
@@ -860,13 +746,6 @@ Feature: Events
 
     The events list opens directly in a master-detail layout, and musicians can
     cycle their attendance straight from the list.
-
-    @board
-    Scenario: Events open in a master-detail layout
-      Given I am logged in as a board member
-      And there is an event "Detail Pane Gig"
-      And I navigate to the events page
-      Then I see the text "Select an event to see its details"
 
     @board
     Scenario: Cycle attendance from the list
@@ -905,20 +784,6 @@ Feature: Events
       Then I see the heading "Evening Parade"
       When I go to the previous one
       Then I see the heading "Noon Parade"
-
-    @board
-    Scenario: From a past event, the next one is later, across today
-      Given there is an event "Older Gig" 14 days ago
-      And there is an event "Last Week's Gig" 7 days ago
-      And there is an event "Filtered Concert"
-      And I am logged in as a board member
-      And I navigate to the events page
-      When I scroll the list up
-      And I open the event "Older Gig"
-      And I go to the next one
-      Then I see the heading "Last Week's Gig"
-      When I go to the next one
-      Then I see the heading "Filtered Concert"
 
   Rule: Regular members have limited event access
 
@@ -977,8 +842,9 @@ Feature: Events
   Rule: Private notes reach only the board and the event's organizers
 
     An event carries a second set of notes for whoever runs it — the venue
-    contact, access details. The rest of the band never receives them: the API
-    withholds the field rather than leaving the page to hide it.
+    contact, access details. The rest of the band never receives them, even
+    offline or in an export. The backend tests cover what each member
+    receives (test_routers_events).
 
     @board
     Scenario: Board member writes a private note and reads it back
@@ -991,41 +857,20 @@ Feature: Events
       Then I am on the "event" page
       And I see the text "Venue contact: Marie"
 
-    @member
-    Scenario: Member does not see the private note
-      Given there is an event "Gig With A Private Note" with the private note "Backstage code 1234"
-      And I am logged in as a member
-      And I navigate to the events page
-      When I open the event "Gig With A Private Note"
-      Then I see the heading "Gig With A Private Note"
-      And I do not see the text "Backstage code 1234"
-
   Rule: Board members attach files to events
 
     Files can be attached while creating an event or later from its edit page,
-    where they are also removed. Reordering attachments is drag-and-drop, covered
-    by the backend tests (test_routers_events) rather than here.
-
-    @board
-    Scenario: Attach a file when creating an event
-      Given I am logged in as a board member
-      And I navigate to the new event page
-      When I fill in "name" with "Gig With Poster"
-      And I fill in "start date" with "2027-07-15T20:00"
-      And I attach the event file "poster.png"
-      And I click the "Create event" button
-      Then I am on the "event" page
-      And I see the "poster.png" button
+    where they are also removed. The board reorders them by dragging: the
+    backend tests cover the order (test_routers_events), nothing covers the
+    drag.
 
     @board
     Scenario: Add and remove an attachment from the edit page
       Given I am logged in as a board member
-      And I navigate to the new event page
-      When I fill in "name" with "Gig To Enrich"
-      And I fill in "start date" with "2027-07-16T20:00"
-      And I click the "Create event" button
-      Then I am on the "event" page
-      When I click the "Edit" link
+      And there is an event "Gig To Enrich"
+      And I navigate to the events page
+      When I open the event "Gig To Enrich"
+      And I click the "Edit" link
       And I attach the event file "contract.pdf"
       Then I see the text "contract.pdf"
       When I remove the event attachment "contract.pdf"

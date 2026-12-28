@@ -1,8 +1,7 @@
-@playability
 Feature: Playability
 
-  The system calculates a playability status for each event based on
-  musician responses and instrument section (pupitre) requirements.
+  Each event says whether the band can play it: whether the musicians who
+  answered cover the minimum the band sets for each instrument section.
 
   Bands that never count heads turn the whole thing off from the band's
   features settings, under "Events".
@@ -10,7 +9,8 @@ Feature: Playability
   Rule: Each instrument section shows a colored indicator
 
     Green when the minimum is met, yellow when maybe responses
-    could fill the gap, red when the section cannot be covered.
+    could fill the gap, red when the section cannot be covered. The backend
+    tests cover the three colours (test_routers_events).
 
     @board
     Scenario: Green indicator when an instrument section minimum is met
@@ -28,14 +28,6 @@ Feature: Playability
       When I navigate to the event detail
       Then that instrument section shows a yellow indicator
 
-    @board
-    Scenario: Red indicator when a section cannot be covered
-      Given I am logged in as a board member
-      And an event exists with instrument minimums configured
-      And one section has fewer present plus maybe than required
-      When I navigate to the event detail
-      Then that instrument section shows a red indicator
-
   Rule: Section counts are displayed
 
     @board
@@ -49,10 +41,10 @@ Feature: Playability
       Then each instrument section shows "present/minimum" counts
       And sections with maybe responses show the maybe count
 
-  Rule: Playability updates in real time
+  Rule: Playability follows the answers
 
     @board
-    Scenario: Playability updates when a musician responds
+    Scenario: Playability changes when a musician answers
       Given I am logged in as a board member
       And an event with a red instrument section
       When a musician from that section responds "Present"

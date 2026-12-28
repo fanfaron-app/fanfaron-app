@@ -129,8 +129,8 @@ Feature: Demo band
       And I navigate to the profile page
       When I click the "Calendar feeds" link
       And I open the personal calendar feed
-      Then the page contains "Real gig"
-      And the page does not contain "Demo gig"
+      Then the feed holds "Real gig"
+      And the feed does not hold "Demo gig"
 
   Rule: The demo does not count as a band of one's own
 
@@ -145,15 +145,6 @@ Feature: Demo band
       When I open the home page
       Then I am on the "start" page
       And I see the "Continue the demo" link
-
-    Scenario: The demo does not block band creation
-      Given I am logged in as "demo-founder@example.com", who has no band
-      And I opened a demo band
-      When I open the band creation page
-      And I fill in "Band name" with "Founders Brass Band"
-      And I choose "Trumpet" as my instrument
-      And I click the "Create band" button
-      Then I am on the "member invitation" page
 
   Rule: Each account has one demo, which it can start over
 

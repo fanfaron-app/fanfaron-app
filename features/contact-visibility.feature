@@ -1,8 +1,8 @@
-@contact-visibility
 Feature: Member contact visibility
 
   Members choose, in each band, whether the other members see their email and
-  phone. Board members and the member themselves always see the full details.
+  phone. Board members and the member themselves always see the full details
+  (test_services_visibility covers these two cases).
 
   Rule: Email is shared by default, phone is opt-in
 
@@ -34,24 +34,6 @@ Feature: Member contact visibility
       Then I do not see their email
       But I see their phone
 
-    @board
-    Scenario: Board members are exempt
-      Given "Regular Member" hides their email and hides their phone
-      And I am logged in as a board member
-      And I navigate to the musicians page
-      When I open the musician detail for "Regular Member"
-      Then I see their email
-      And I see their phone
-
-    @member
-    Scenario: A member always sees their own details
-      Given "Regular Member" hides their email and hides their phone
-      And I am logged in as a member
-      And I navigate to the musicians page
-      When I open the musician detail for "Regular Member"
-      Then I see their email
-      And I see their phone
-
   Rule: Sharing ends with the membership
 
     Sharing was consent to being reachable while in the band, so it stops when
@@ -70,8 +52,9 @@ Feature: Member contact visibility
 
   Rule: A member's card offers the ways to reach them that they share
 
-    Tapping a member's avatar or name on an event opens their card, with a
-    button for each way to reach them.
+    Tapping a member's avatar or name opens their card, with a button for
+    each way to reach them: on an event, an announcement, an expense claim or
+    the attendance table.
 
     @member
     Scenario: Calling, texting or emailing an organizer from their card
@@ -80,16 +63,6 @@ Feature: Member contact visibility
       And I am logged in as a member
       And I navigate to the events page
       When I open the event "Gig With A Reachable Organizer"
-      And I open the card of "Existing User"
-      Then the card offers to call, text and email them
-
-    @member
-    Scenario: Reaching the author of an announcement from their card
-      Given "Existing User" shares their email and shares their phone
-      And "Existing User" published the announcement "Rehearsal Moved To Thursday"
-      And I am logged in as a member
-      And I navigate to the announcements page
-      When I open the announcement "Rehearsal Moved To Thursday"
       And I open the card of "Existing User"
       Then the card offers to call, text and email them
 
@@ -103,16 +76,6 @@ Feature: Member contact visibility
       And I am logged in as a board member
       When I open the expense claim "Train To The Festival"
       And I open the card of "Regular Member"
-      Then the card offers to call, text and email them
-
-    @member
-    Scenario: Reaching a member from the attendance table
-      Given "Existing User" shares their email and shares their phone
-      And there is an event "Gig In The Attendance Table" tomorrow
-      And I am logged in as a member
-      And I navigate to the events page
-      When I select the "Table view" option
-      And I open the card of "Existing User"
       Then the card offers to call, text and email them
 
   Rule: Visibility is set per band

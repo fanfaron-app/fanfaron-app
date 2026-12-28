@@ -249,9 +249,9 @@ Feature: Band cover and read-only bands
 
     The app never sees the card number. The board member enters the card on
     Mollie's hosted page, which checks it with a payment of 0 €, or charges
-    the first period of a read-only band. Back in the app, the page asks
-    Mollie for the answer, then says if the card was accepted. A board member
-    who left Mollie's page without paying can choose again at once.
+    the first period of a read-only band. Back in the app, the page says if
+    the card was accepted. A board member who left Mollie's page without
+    paying can choose again at once.
 
     @board
     Scenario: The board comes back from Mollie with an accepted card
@@ -338,7 +338,8 @@ Feature: Band cover and read-only bands
     price, and is at most 100 € a month or 1,200 € a year; the price itself
     just pays the price. No amount is
     suggested. The total, with the price and the support apart, shows before
-    the board pays.
+    the board pays. The floor and the cap are covered by the unit tests
+    (billing.test.ts, test_services_billing_support).
 
     Later, the board changes the amount from the subscription settings, or
     goes back to the price there, after a confirmation. A higher amount
@@ -381,36 +382,6 @@ Feature: Band cover and read-only bands
       Then I see the text "Including €5 of support."
       When I enter my card on Mollie's page and it is "paid"
       Then the next payment is "€15"
-
-    @board
-    Scenario: The box ticked with the price pays the price
-      Given the band is in its free months
-      And I am logged in as a board member
-      And I open the subscription settings
-      When I toggle the "Pay more than the price, to support Fanfaron.app" checkbox
-      And I click the "Continue" button
-      Then I see the text "First payment: €10 on"
-      And I do not see the text "of support"
-
-    @board
-    Scenario: The amount cannot be less than the price
-      Given the band is in its free months
-      And I am logged in as a board member
-      And I open the subscription settings
-      When I toggle the "Pay more than the price, to support Fanfaron.app" checkbox
-      And I fill in "Amount, each month" with "5"
-      And I click the "Continue" button
-      Then I see the text "Enter at least €10."
-
-    @board
-    Scenario: The amount has a cap
-      Given the band is in its free months
-      And I am logged in as a board member
-      And I open the subscription settings
-      When I toggle the "Pay more than the price, to support Fanfaron.app" checkbox
-      And I fill in "Amount, each month" with "400"
-      And I click the "Continue" button
-      Then I see the text "€100 a month at most."
 
     @board
     Scenario: The board pays more from the subscription settings

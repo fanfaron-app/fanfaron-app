@@ -4,8 +4,8 @@ import { expect, test } from '../fixtures';
 import { AS_THE_APP } from '../helpers/api';
 import { testNowMs } from '../helpers/clock';
 import {
+    assertNoEvent,
     createEvent,
-    findEventId,
     getFanfareSlug,
     seedMemberPiece,
 } from '../helpers/db';
@@ -54,7 +54,7 @@ Given('there is a piece {string}', async ({ workerServers }, title: string) => {
 Given(
     'there is an event {string} tomorrow',
     async ({ workerServers }, name: string) => {
-        if (findEventId(workerServers.dbPath, fanfareSlug, name)) return;
+        assertNoEvent(workerServers.dbPath, fanfareSlug, name);
         const tomorrow = new Date(testNowMs() + 24 * 3600 * 1000);
         createEvent(
             workerServers.dbPath,
@@ -119,13 +119,6 @@ Given(
     },
 );
 
-Given(
-    'there is an announcement {string} that reads {string}',
-    async ({ page }, title: string, content: string) => {
-        await postAnnouncement(page, title, content);
-    },
-);
-
 // --- Typing ---
 
 When(
@@ -142,15 +135,6 @@ When(
         }, text);
     },
 );
-
-When('I select all the text in {string}', async ({ page }, name: string) => {
-    const field = await textField(page, name);
-    await field.evaluate((element) => {
-        const area = element as HTMLTextAreaElement;
-        area.focus();
-        area.setSelectionRange(0, area.value.length);
-    });
-});
 
 When('I type {string}', async ({ page }, text: string) => {
     await page.keyboard.type(lines(text));
@@ -294,12 +278,6 @@ Then(
 
 When('I click the pill {string}', async ({ page }, label: string) => {
     await page.locator('a[data-cite]', { hasText: label }).first().click();
-});
-
-Then('I do not see the pill {string}', async ({ page }, label: string) => {
-    await expect(page.locator('a[data-cite]', { hasText: label })).toHaveCount(
-        0,
-    );
 });
 
 Then('I see the card of {string}', async ({ page }, name: string) => {

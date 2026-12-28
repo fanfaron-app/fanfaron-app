@@ -1,14 +1,12 @@
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, stored, test } from '../fixtures';
 import {
     createEvent,
     findEventId,
-    generateHexId,
     getBandSlugs,
     getFanfareSlug,
-    getSetlistId,
     latestOtpCode,
 } from '../helpers/db';
 
@@ -16,129 +14,14 @@ const { Given, When, Then } = createBdd(test);
 
 const fanfareSlug = getFanfareSlug();
 
-/** The card the messaging app got, as HTML. */
-let card = '';
-/** The links shared in this scenario, in order. Read from the page, which is
- *  new for each scenario. */
-let shared: string[] = [];
-/** A short link prepared by a step, to open in a later one. */
-let preparedLink = '';
-
-/** The id of a piece of the band, by its title. */
-function pieceId(dbPath: string, title: string): string {
-    const db = new Database(dbPath);
-    const row = db
-        .prepare(
-            'SELECT p.id FROM piece p JOIN fanfare f ON f.id = p.fanfare_id WHERE f.slug = ? AND p.title = ?',
-        )
-        .get(fanfareSlug, title) as { id: string };
-    db.close();
-    return row.id;
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The link shared last. */
+        sharedLink?: string;
+        /** A short link prepared by a step, to open in a later one. */
+        preparedLink?: string;
+    }
 }
-
-/** Fetch the card of a page as WhatsApp does, asking for English. */
-async function readCard(
-    request: APIRequestContext,
-    path: string,
-): Promise<void> {
-    const response = await request.get(`/api/link-preview/${path}`, {
-        headers: { 'User-Agent': 'WhatsApp/2.24', 'Accept-Language': 'en' },
-    });
-    card = await response.text();
-}
-
-/** The content of an Open Graph tag of the card, unescaped. */
-function cardTag(property: string): string {
-    const match = card.match(
-        new RegExp(`<meta property="og:${property}" content="([^"]*)">`),
-    );
-    return (match?.[1] ?? '')
-        .replaceAll('&quot;', '"')
-        .replaceAll('&#x27;', "'")
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&amp;', '&');
-}
-
-// --- The card of a link ---
-
-Given(
-    'there is an event {string} on {word} at {word} UTC',
-    async ({ workerServers }, name: string, day: string, time: string) => {
-        createEvent(
-            workerServers.dbPath,
-            fanfareSlug,
-            name,
-            `${day}T${time}:00Z`,
-        );
-    },
-);
-
-When(
-    'a messaging app reads the link to the event {string}',
-    async ({ page, workerServers }, name: string) => {
-        const id = findEventId(workerServers.dbPath, fanfareSlug, name);
-        await readCard(page.request, `fanfare/${fanfareSlug}/events/${id}`);
-    },
-);
-
-When(
-    'a messaging app reads the link to the piece {string}',
-    async ({ page, workerServers }, title: string) => {
-        const id = pieceId(workerServers.dbPath, title);
-        await readCard(page.request, `fanfare/${fanfareSlug}/partitions/${id}`);
-    },
-);
-
-When(
-    'a messaging app reads the link to the setlist {string}',
-    async ({ page, workerServers }, name: string) => {
-        const id = getSetlistId(workerServers.dbPath, fanfareSlug, name);
-        await readCard(
-            page.request,
-            `fanfare/${fanfareSlug}/partitions/setlists/${id}`,
-        );
-    },
-);
-
-When(
-    'a messaging app reads the link to the announcement {string}',
-    async ({ page, workerServers }, title: string) => {
-        const db = new Database(workerServers.dbPath);
-        const row = db
-            .prepare(
-                'SELECT a.id FROM announcement a JOIN fanfare f ON f.id = a.fanfare_id WHERE f.slug = ? AND a.title = ?',
-            )
-            .get(fanfareSlug, title) as { id: string };
-        db.close();
-        await readCard(
-            page.request,
-            `fanfare/${fanfareSlug}/announcements/${row.id}`,
-        );
-    },
-);
-
-When(
-    'a messaging app reads a link to an event that does not exist',
-    async ({ page }) => {
-        await readCard(
-            page.request,
-            `fanfare/${fanfareSlug}/events/${generateHexId()}`,
-        );
-    },
-);
-
-Then('the card title is {string}', async ({}, title: string) => {
-    expect(cardTag('title')).toBe(title);
-});
-
-Then('the card text is {string}', async ({}, text: string) => {
-    expect(cardTag('description')).toBe(text);
-});
-
-Then('the card does not show {string}', async ({}, text: string) => {
-    expect(card).not.toContain(text);
-});
 
 // --- Sharing ---
 
@@ -149,7 +32,7 @@ function sharedCount(page: Page): Promise<number> {
     );
 }
 
-When('I share it', async ({ page }) => {
+When('I share it', async ({ page, ctx }) => {
     // Catch what the share sheet would get, as a phone would show it.
     await page.evaluate(() => {
         const win = window as unknown as { shared?: string[] };
@@ -170,8 +53,8 @@ When('I share it', async ({ page }) => {
         .first()
         .click();
     await expect.poll(() => sharedCount(page)).toBe(before + 1);
-    shared = await page.evaluate(
-        () => (window as unknown as { shared: string[] }).shared,
+    ctx.sharedLink = await page.evaluate(() =>
+        (window as unknown as { shared: string[] }).shared.at(-1),
     );
 });
 
@@ -259,24 +142,26 @@ Then('no message about the link shows', async ({ page }) => {
 
 Then(
     'the shared link is a short link to the {word}',
-    async ({}, kind: string) => {
+    async ({ ctx }, kind: string) => {
         const letter = {
             event: 'e',
             piece: 'p',
             setlist: 's',
             announcement: 'a',
         }[kind];
-        expect(shared.at(-1)).toMatch(new RegExp(`/${letter}/[A-Za-z0-9]{8}$`));
+        expect(stored(ctx.sharedLink, 'I share it')).toMatch(
+            new RegExp(`/${letter}/[A-Za-z0-9]{8}$`),
+        );
     },
 );
 
-When('I open the shared link', async ({ page }) => {
-    await page.goto(new URL(shared.at(-1) ?? '').pathname);
+When('I open the shared link', async ({ page, ctx }) => {
+    await page.goto(new URL(stored(ctx.sharedLink, 'I share it')).pathname);
 });
 
 Given(
     'there is a short link to an event of another band',
-    async ({ workerServers }) => {
+    async ({ workerServers, ctx }) => {
         const other = getBandSlugs(workerServers.dbPath).b;
         const eventId = createEvent(
             workerServers.dbPath,
@@ -289,12 +174,17 @@ Given(
             .prepare('SELECT share_code FROM event WHERE id = ?')
             .get(eventId) as { share_code: string };
         db.close();
-        preparedLink = `/e/${event.share_code}`;
+        ctx.preparedLink = `/e/${event.share_code}`;
     },
 );
 
-When('I open that short link', async ({ page }) => {
-    await page.goto(preparedLink);
+When('I open that short link', async ({ page, ctx }) => {
+    await page.goto(
+        stored(
+            ctx.preparedLink,
+            'there is a short link to an event of another band',
+        ),
+    );
 });
 
 // --- After the login ---

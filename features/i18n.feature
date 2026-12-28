@@ -10,12 +10,6 @@ Feature: Internationalization
   language. Only a browser offers it there: the native app follows the phone's
   language.
 
-  Scenario: Language selector in the display settings
-    Given I am logged in as a board member
-    And I navigate to the display settings
-    Then I see the text "Language"
-    And the "Language" combobox reads "English"
-
   Scenario: Switch to French
     Given I am logged in as a board member
     And I navigate to the display settings

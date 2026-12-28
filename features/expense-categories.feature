@@ -14,20 +14,9 @@ Feature: Expense categories
     The share is a whole percentage, from 0 to 100. A new band starts with two
     categories reimbursed in full, travel and drinks and food, named in the
     language of whoever created the band; the board renames, adds and removes
-    categories. Every member can read them.
-
-    @board
-    Scenario: A new band starts with travel and drinks and food
-      Given my language is English
-      And I am logged in as a board member
-      When I open the band creation page
-      And I fill in "Band name" with "Fresh Brass Band"
-      And I choose "Trumpet" as my instrument
-      And I click the "Create band" button
-      Then I am on the "member invitation" page
-      When I open the expense-categories page for the current band
-      Then I see the category "Travel" at "100%"
-      And I see the category "Drinks and food" at "100%"
+    categories. Every member can read them. The default categories and what
+    removing one does are covered by the backend tests
+    (test_routers_expense_categories).
 
     @board
     Scenario: The board adds a category with the share it reimburses
@@ -43,16 +32,6 @@ Feature: Expense categories
       And I open the expense-categories settings page
       When I change the share of the category "Meals" to "75%"
       Then I see the category "Meals" at "75%"
-
-    @board
-    Scenario: Removing a category leaves its claims without one
-      Given there is a pending claim "Lunch" of "25.00" in the category "Meals" at "50%"
-      And I am logged in as a board member
-      And I open the expense-categories settings page
-      When I remove the category "Meals"
-      And I navigate to the expenses page
-      And I open the musician "Existing User"
-      Then the claim "Lunch" reads "No category"
 
     @member
     Scenario: Only the board sets the categories
@@ -95,7 +74,8 @@ Feature: Expense categories
     The reimbursed amount starts at the claim's amount times the share of its
     category, to the cent; a claim without a category starts at its full
     amount. The share in force when the board settles the claim is the one
-    used.
+    used. The board may also set a share of its own, then go back to the
+    category's (reimburse.test.ts).
 
     @board
     Scenario: The reimbursed amount starts at the category's share
@@ -116,24 +96,3 @@ Feature: Expense categories
       And I adjust the amount to reimburse to "⅓"
       And I settle the open claim
       Then the claim "Fuel" reads "€12.80"
-
-    @board
-    Scenario: The board sets the share and the amount follows
-      Given there is a pending claim "Lunch" of "25.00" in the category "Meals" at "50%"
-      And I am logged in as a board member
-      And I navigate to the expenses page
-      When I open the musician "Existing User"
-      And I open the claim "Lunch"
-      And I adjust the share to reimburse to "80"
-      Then the amount to reimburse reads "€20.00"
-
-    @board
-    Scenario: The board goes back to the category's share
-      Given there is a pending claim "Lunch" of "25.00" in the category "Meals" at "50%"
-      And I am logged in as a board member
-      And I navigate to the expenses page
-      When I open the musician "Existing User"
-      And I open the claim "Lunch"
-      And I adjust the amount to reimburse to "Full"
-      And I go back to the category's share
-      Then the amount to reimburse reads "€12.50"

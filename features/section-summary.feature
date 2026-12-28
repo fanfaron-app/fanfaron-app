@@ -68,7 +68,7 @@ Feature: Attendance
       When I navigate to the event detail
       Then that section is marked as short in the summary
 
-    @board @optional-section
+    @board
     Scenario: An optional section nobody fills is left out
       Given I am logged in as a board member
       And an event exists with instrument minimums configured

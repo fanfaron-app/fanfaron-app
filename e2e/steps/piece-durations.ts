@@ -92,18 +92,6 @@ Then(
     },
 );
 
-Then('the setlist shows no duration', async ({ page }) => {
-    await expect(
-        page
-            .getByText(/^\d+ tunes?$/)
-            .filter({ visible: true })
-            .first(),
-    ).toBeVisible();
-    await expect(
-        page.getByText(/ · \d+:\d{2}|with no duration|–:––/),
-    ).toHaveCount(0);
-});
-
 Then(
     'the tune {string} shows {string}',
     async ({ page }, title: string, duration: string) => {

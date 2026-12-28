@@ -1,11 +1,11 @@
-@feature-toggles
 Feature: Optional band features
 
   The board turns each feature on or off for their band: announcements, events,
   sheet music, setlists and expenses, plus the lineup requirements computed
   inside events. Everything is on by default (opt-out). A disabled section
-  leaves the navigation, its pages redirect to the activity feed, and its API
-  rejects requests. Setlists depend on sheet music and lineup requirements on
+  leaves the navigation, its pages redirect to the activity feed, and the
+  server refuses its data (test_routers_events covers the refusal). Setlists
+  depend on sheet music and lineup requirements on
   events, so a dependent switch is unavailable while its parent is off. The
   always-on activity feed has no toggle.
 
@@ -61,13 +61,6 @@ Feature: Optional band features
       And I am logged in as a board member
       When I navigate to the announcements page
       Then I am on the "activity" page
-
-    @board
-    Scenario: A disabled section's API rejects requests
-      Given the "Events" section is disabled for my band
-      And I am logged in as a board member
-      When I request the band's events
-      Then the response status is 403
 
   Rule: Aggregated views skip bands that disabled a section
 

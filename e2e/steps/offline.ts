@@ -238,10 +238,13 @@ Then('I see the text {string} at once', async ({ page }, text: string) => {
 Given('the server stops answering', async ({ page }) => {
     // Every API call fails while the browser still reports a network: the case
     // no OS event ever announces, a server down or a link that drops packets.
+    // A scenario that waits for the probe keeps the app on the device first:
+    // once the service worker is ready, push registration sends a request,
+    // and sent during the outage it would end it before the probe has to.
     await page.route('**/api/**', (route) => route.abort());
 });
 
-Given('the server is down behind the proxy', async ({ page }) => {
+Given('the server is down', async ({ page }) => {
     // The proxy answers, with its own error page: what nginx sends while the
     // server restarts for a deployment.
     await page.route('**/api/**', (route) =>

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { test } from '../fixtures';
+import { stored, test } from '../fixtures';
 import { AS_THE_APP } from '../helpers/api';
 import { testNowMs } from '../helpers/clock';
 import {
@@ -12,9 +12,14 @@ import { PAGE_ROUTE_REMAP } from '../helpers/routes';
 
 const { Given, When, Then } = createBdd(test);
 
-// The demo opened by the scenario. Shared across its steps (workers run
-// scenarios one at a time).
-let openedSlug = '';
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** The slug of the demo the scenario opened. */
+        demoSlug?: string;
+    }
+}
+
+const OPENED = 'I opened a demo band';
 
 /** A band of the account, as `/api/auth/me` lists it. */
 interface DemoFlags {
@@ -57,28 +62,28 @@ async function openBandMenu(page: Page) {
     await expect(page.getByRole('menu')).toBeVisible();
 }
 
-Given('I opened a demo band', async ({ page }) => {
+Given('I opened a demo band', async ({ page, ctx }) => {
     const response = await page.request.post('/api/demo', {
         headers: AS_THE_APP,
     });
     expect(response.ok()).toBe(true);
     const { slug } = (await response.json()) as { slug: string };
-    openedSlug = slug;
+    ctx.demoSlug = slug;
     await page.goto(`/fanfare/${slug}/activity`);
     await expect(page.getByRole('region', { name: 'Demo band' })).toBeVisible();
 });
 
-Given('I opened a demo band with a second band', async ({ page }) => {
+Given('I opened a demo band with a second band', async ({ page, ctx }) => {
     const response = await page.request.post('/api/demo', {
         headers: AS_THE_APP,
     });
     expect(response.ok()).toBe(true);
-    openedSlug = ((await response.json()) as { slug: string }).slug;
+    ctx.demoSlug = ((await response.json()) as { slug: string }).slug;
     const second = await page.request.post('/api/demo/second', {
         headers: AS_THE_APP,
     });
     expect(second.ok()).toBe(true);
-    await page.goto(`/fanfare/${openedSlug}/activity`);
+    await page.goto(`/fanfare/${ctx.demoSlug}/activity`);
     await expect(page.getByRole('region', { name: 'Demo band' })).toBeVisible();
 });
 
@@ -205,12 +210,13 @@ Then(
 
 Then(
     "I do not see the event {string} in the demo's events",
-    async ({ page }, name: string) => {
+    async ({ page, ctx }, name: string) => {
+        const opened = stored(ctx.demoSlug, OPENED);
         // Started over, the demo is a new band.
         await expect
             .poll(async () => {
                 const slug = await demoSlug(page);
-                return slug !== null && slug !== openedSlug;
+                return slug !== null && slug !== opened;
             })
             .toBe(true);
         await page.goto(`/fanfare/${await currentDemo(page)}/events`);
@@ -220,9 +226,10 @@ Then(
     },
 );
 
-Then('I have no demo band', async ({ page }) => {
+Then('I have no demo band', async ({ page, ctx }) => {
+    const opened = stored(ctx.demoSlug, OPENED);
     await expect.poll(() => demoSlug(page)).toBeNull();
-    await expect(page).not.toHaveURL(new RegExp(openedSlug));
+    await expect(page).not.toHaveURL(new RegExp(opened));
 });
 
 /** Check that no band of the menu is marked as a demo. The board account
@@ -261,18 +268,8 @@ Then('I see a clash between the two demo bands', async ({ page }) => {
     await expect(clash).toContainText('At the same time');
 });
 
-Then('I have a demo band without a second band', async ({ page }) => {
+Then('I have a demo band without a second band', async ({ page, ctx }) => {
+    const opened = stored(ctx.demoSlug, OPENED);
     await expect.poll(() => secondSlug(page)).toBeNull();
-    expect(await demoSlug(page)).toBe(openedSlug);
-});
-
-Then('I have a demo band with a second band', async ({ page }) => {
-    // Started over, both bands are new.
-    await expect
-        .poll(async () => {
-            const slug = await demoSlug(page);
-            return slug !== null && slug !== openedSlug;
-        })
-        .toBe(true);
-    expect(await secondSlug(page)).not.toBeNull();
+    expect(await demoSlug(page)).toBe(opened);
 });

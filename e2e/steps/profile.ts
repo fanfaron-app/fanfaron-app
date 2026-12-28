@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, stored, test } from '../fixtures';
 import { PNG } from '../helpers/files';
 import { imageFacts, opaquePng } from '../helpers/images';
 
@@ -25,19 +25,6 @@ When(
         });
     },
 );
-
-When('I zoom the picture to {float}', async ({ page }, zoom: number) => {
-    // The slider reads the zoom in powers of two from the start, where the
-    // picture fills the circle, and moves by hundredths.
-    const slider = page.getByRole('slider', { name: 'Zoom' });
-    const target = Math.log2(zoom);
-    await slider.focus();
-    await page.keyboard.press('Home');
-    for (let step = 0; step < Math.round(target * 100); step++) {
-        await page.keyboard.press('ArrowRight');
-    }
-    await expect(slider).toHaveAttribute('aria-valuenow', String(target));
-});
 
 Then(
     'my avatar is {int} by {int} pixels',
@@ -82,8 +69,15 @@ When('I take a photo for my avatar', async ({ page }) => {
     });
 });
 
-/** Whether the file picker opened since the last click that may open it. */
-let pickerOpened: Promise<boolean> | null = null;
+declare module '../fixtures' {
+    interface ScenarioState {
+        /** Whether the file picker opened since the last click that may
+         *  open it. */
+        pickerOpened?: Promise<boolean>;
+    }
+}
+
+const PICKER = 'I click my avatar';
 
 /** Watch for the file picker, which may not open. */
 function watchPicker(page: Page): Promise<boolean> {
@@ -93,13 +87,14 @@ function watchPicker(page: Page): Promise<boolean> {
     );
 }
 
-When('I click my avatar', async ({ page }) => {
-    pickerOpened = watchPicker(page);
+When('I click my avatar', async ({ page, ctx }) => {
+    ctx.pickerOpened = watchPicker(page);
     await avatarZone(page).click();
 });
 
-Then('the file picker opens', async ({ page }) => {
-    expect(await pickerOpened, 'the file picker opened').toBe(true);
+Then('the file picker opens', async ({ page, ctx }) => {
+    const opened = stored(ctx.pickerOpened, PICKER);
+    expect(await opened, 'the file picker opened').toBe(true);
     await expect(
         page.getByRole('button', { name: 'Take a photo' }),
     ).toHaveCount(0);
@@ -204,7 +199,7 @@ When('I close the photo dialog', async ({ page }) => {
     ).toHaveCount(0);
 });
 
-When('I choose a picture instead of the photo', async ({ page }) => {
-    pickerOpened = watchPicker(page);
+When('I choose a picture instead of the photo', async ({ page, ctx }) => {
+    ctx.pickerOpened = watchPicker(page);
     await page.getByRole('button', { name: 'Choose a picture' }).click();
 });

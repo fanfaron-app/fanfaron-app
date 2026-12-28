@@ -369,6 +369,32 @@ export function findEventId(
     return row?.id;
 }
 
+/** Fail when the band already has an event of that name. Each scenario starts
+ *  from the seed, so a second one means the scenario declares it twice, and
+ *  the steps that find it by name would pick either. */
+export function assertNoEvent(
+    dbPath: string,
+    fanfareSlug: string,
+    name: string,
+): void {
+    if (findEventId(dbPath, fanfareSlug, name)) {
+        throw new Error(`The scenario declares the event "${name}" twice.`);
+    }
+}
+
+/** Create an event of a name the band does not use yet. */
+export function newEvent(
+    dbPath: string,
+    fanfareSlug: string,
+    name: string,
+    startISO: string,
+    endISO: string | null = null,
+    allDay = false,
+): string {
+    assertNoEvent(dbPath, fanfareSlug, name);
+    return createEvent(dbPath, fanfareSlug, name, startISO, endISO, allDay);
+}
+
 /** Get the musician id of a user in a band, by the name the specs use. */
 export function getMusicianIdByName(
     dbPath: string,
@@ -388,18 +414,8 @@ export function getMusicianIdByName(
     return row.id;
 }
 
-/** Drop every answer to an event, so a count assertion starts from zero. */
-export function clearEventAnswers(dbPath: string, eventId: string): void {
-    const db = new Database(dbPath);
-    db.prepare('DELETE FROM attendance WHERE event_id = ?').run(eventId);
-    db.close();
-}
-
-/**
- * Idempotently create an event with two pending expense claims (from the board
- * user) in the given fanfare. Used by the expenses feature; created per-test so
- * it does not pollute the shared base seed for other features.
- */
+/** Create an event with two pending expense claims, "Gas" and "Toll", from
+ *  the board user. */
 export function seedExpenseClaims(dbPath: string, fanfareSlug: string): void {
     const db = new Database(dbPath);
     const fanfare = db
@@ -407,27 +423,15 @@ export function seedExpenseClaims(dbPath: string, fanfareSlug: string): void {
         .get(fanfareSlug) as {
         id: string;
     };
-    // Both claims, and both still pending. The expenses feature reimburses "Gas"
-    // and refuses "Toll" from the queue, so testing for one row's existence — or
-    // even for one of them being pending — lets a later feature skip the seed and
-    // then hunt for a claim the board has already settled.
-    const pending = db
+    const seeded = db
         .prepare(
-            "SELECT COUNT(*) AS n FROM expense e JOIN event ev ON ev.id = e.event_id WHERE ev.fanfare_id = ? AND e.comment IN ('Gas', 'Toll') AND e.status = 'PENDING'",
+            "SELECT 1 FROM event WHERE fanfare_id = ? AND name = 'Expense Festival'",
         )
-        .get(fanfare.id) as { n: number };
-    if (pending.n === 2) {
+        .get(fanfare.id);
+    if (seeded) {
         db.close();
-        return;
+        throw new Error('The scenario seeds the expense claims twice.');
     }
-    // Settled leftovers from a previous scenario, cleared so re-seeding does not
-    // stack a second festival next to the first.
-    db.prepare(
-        "DELETE FROM expense WHERE event_id IN (SELECT id FROM event WHERE fanfare_id = ? AND name = 'Expense Festival')",
-    ).run(fanfare.id);
-    db.prepare(
-        "DELETE FROM event WHERE fanfare_id = ? AND name = 'Expense Festival'",
-    ).run(fanfare.id);
     const musician = { id: boardMusicianId(db, fanfare.id) };
     const now = testNow().toISOString();
     const eventId = generateHexId();
@@ -773,11 +777,8 @@ export function addEventOrganizer(
     db.close();
 }
 
-/** Set a user's identities outright, by the name the specs use.
- *
- * The identity scenarios each need a known starting point — one address, two, or
- * the other one — and they used to get it from whatever the previous scenario
- * had left. `null` clears the field. */
+/** Set a user's identities outright, by the name the specs use. `null`
+ *  clears the field. */
 export function setUserIdentity(
     dbPath: string,
     userName: string,
@@ -1161,20 +1162,6 @@ export function setEventNotes(
 ): void {
     const db = new Database(dbPath);
     db.prepare('UPDATE event SET notes = ? WHERE id = ?').run(notes, eventId);
-    db.close();
-}
-
-/** Set an event's private notes, which only the board and its organizers read. */
-export function setEventPrivateNotes(
-    dbPath: string,
-    eventId: string,
-    notes: string,
-): void {
-    const db = new Database(dbPath);
-    db.prepare('UPDATE event SET private_notes = ? WHERE id = ?').run(
-        notes,
-        eventId,
-    );
     db.close();
 }
 
@@ -1674,17 +1661,6 @@ function fanfareId(db: Database.Database, fanfareSlug: string): string {
     return fanfare.id;
 }
 
-/** Set the language a user's texts are written in, as their profile would. */
-export function setUserLocale(
-    dbPath: string,
-    email: string,
-    locale: string,
-): void {
-    const db = new Database(dbPath);
-    db.prepare('UPDATE user SET locale = ? WHERE email = ?').run(locale, email);
-    db.close();
-}
-
 /** The musician the seeded claims belong to: the board user. */
 function boardMusicianId(db: Database.Database, bandId: string): string {
     const row = db
@@ -1716,51 +1692,6 @@ export function seedNoEventClaim(
         description,
         1990,
         'PENDING',
-        now,
-        now,
-    );
-    db.close();
-}
-
-/** Seed a past event of its own with one reimbursed claim. */
-export function seedPastEventClaim(
-    dbPath: string,
-    fanfareSlug: string,
-    eventName: string,
-    description: string,
-): void {
-    const db = new Database(dbPath);
-    const fanfare = db
-        .prepare('SELECT id FROM fanfare WHERE slug = ?')
-        .get(fanfareSlug) as { id: string };
-    const now = testNow().toISOString();
-    const eventId = generateHexId();
-    db.prepare(
-        'INSERT INTO event (id, name, start_date, end_date, fanfare_id, event_type, confirmation_status, notified_complete, created_at, updated_at, share_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).run(
-        eventId,
-        eventName,
-        '2025-03-15T19:00:00Z',
-        null,
-        fanfare.id,
-        'CONTRACT',
-        'CONFIRMED',
-        1,
-        now,
-        now,
-        generateShareCode(),
-    );
-    db.prepare(
-        'INSERT INTO expense (id, fanfare_id, event_id, musician_id, comment, amount, status, reimbursed_amount, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).run(
-        generateHexId(),
-        fanfare.id,
-        eventId,
-        boardMusicianId(db, fanfare.id),
-        description,
-        3200,
-        'REIMBURSED',
-        3200,
         now,
         now,
     );

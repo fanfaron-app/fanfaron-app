@@ -319,9 +319,9 @@ function writeStorageState(filePath: string, sessionId: string): void {
     writeFileSync(filePath, JSON.stringify(state));
 }
 
-type Role = 'board' | 'member';
+export type Role = 'board' | 'member';
 
-type ServerInfo = {
+export type ServerInfo = {
     baseURL: string;
     boardStatePath: string;
     memberStatePath: string;
@@ -705,9 +705,29 @@ const workerTest = base.extend<object, WorkerFixtures>({
 // always resolves `storageState` to build the context, so the seed is back
 // before the session is checked without an implicit ordering.
 
+/** What the steps of one scenario hand to each other. Each step file adds
+ *  its own fields (`declare module '../fixtures'`). It starts empty in every
+ *  scenario, so a step never reads what an earlier scenario left. */
+// biome-ignore lint/suspicious/noEmptyInterface: the step files extend it.
+export interface ScenarioState {}
+
+/** The value an earlier step of the scenario stored, or an error that names
+ *  the step the scenario lacks. */
+export function stored<T>(value: T | undefined, step: string): T {
+    if (value === undefined) {
+        throw new Error(
+            `Nothing stored yet: the scenario needs "${step}" first.`,
+        );
+    }
+    return value;
+}
+
 /** A test signed in as a board member. A scenario tagged @member starts
  *  signed in as a plain member instead. */
-export const test = workerTest.extend({
+export const test = workerTest.extend<{ ctx: ScenarioState }>({
+    ctx: async ({}, use) => {
+        await use({});
+    },
     storageState: async ({ workerServers, $tags }, use) => {
         await workerServers.beginTest();
         if ($tags.includes('@member')) {

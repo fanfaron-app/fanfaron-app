@@ -346,3 +346,37 @@ Then(
         ).toHaveCount(0);
     },
 );
+
+When('I remove them from the band', async ({ page }) => {
+    await page
+        .getByRole('button', { name: 'Remove from band', exact: true })
+        .click();
+    const dialog = page.getByRole('alertdialog');
+    const removed = page.waitForResponse(
+        (response) =>
+            response.request().method() === 'DELETE' &&
+            /\/musicians\/[^/]+$/.test(new URL(response.url()).pathname),
+    );
+    await dialog
+        .getByRole('button', { name: 'Remove from band', exact: true })
+        .click();
+    expect((await removed).ok()).toBe(true);
+    // The card closes on the list once the musician is gone.
+    await page.waitForURL(/\/settings\/members$/);
+});
+
+Then(
+    '{string} is listed among the former musicians',
+    async ({ page }, name: string) => {
+        // The seed has no former musician, and that group comes last.
+        const heading = page.getByRole('heading', {
+            name: 'Former musicians (1)',
+        });
+        await expect(heading).toBeVisible();
+        await expect(
+            heading
+                .locator('xpath=following-sibling::a')
+                .filter({ hasText: name }),
+        ).toBeVisible();
+    },
+);

@@ -7,13 +7,6 @@ Feature: Instruments
   Rule: Board members manage instruments
 
     @board
-    Scenario: Default instruments are listed
-      Given I am logged in as a board member
-      And I navigate to the instruments page
-      Then I see the text "Trumpet"
-      And I see the text "Trombone"
-
-    @board
     Scenario: Add an instrument from the catalog
       Given I am logged in as a board member
       And I navigate to the instruments page

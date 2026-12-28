@@ -10,8 +10,6 @@ import {
 
 const { Given, When, Then } = createBdd(test);
 
-let lastResponseStatus = 0;
-
 /** The switch group of the sections settings page, keyed off its hint text so
  *  the band navigation's section links stay out of the way. */
 function switchGroup(page: Page): Locator {
@@ -79,18 +77,6 @@ When(
         expect(response.status(), `turning ${label} ${state} failed`).toBe(200);
     },
 );
-
-When("I request the band's events", async ({ page, workerServers }) => {
-    const { a } = getBandSlugs(workerServers.dbPath);
-    const response = await page.request.get(
-        `${workerServers.baseURL}/api/fanfare/${a}/events`,
-    );
-    lastResponseStatus = response.status();
-});
-
-Then('the response status is {int}', async ({}, status: number) => {
-    expect(lastResponseStatus).toBe(status);
-});
 
 Then(
     'I see a switch for each of {string}',

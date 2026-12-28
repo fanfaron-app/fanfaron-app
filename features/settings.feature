@@ -52,26 +52,14 @@ Feature: Settings
       And I do not see the "Identity" link
       And I do not see the "Features" link
       And I do not see the "Instruments" link
+      When I click the "Membership" link
+      Then I see the "Leave this band" button
 
     @member
     Scenario: A member cannot open a board-only page directly
       Given I am logged in as a member
       And I open the identity settings page
       Then I am on the "settings" page
-
-    @member
-    Scenario: Choose my instrument
-      Given I am logged in as a member
-      And I open the preferences settings page
-      Then I see the heading "My preferences"
-      And I see the text "My instrument"
-
-    @member
-    Scenario: Leave actions live under Membership
-      Given I am logged in as a member
-      And I open the membership settings page
-      Then I see the heading "Membership"
-      And I see the "Leave this band" button
 
   Rule: The menu says when a band is read-only, and its members learn why
 
@@ -135,14 +123,6 @@ Feature: Settings
       Then the fanfare logo is 400 by 400 pixels
       And the fanfare logo shows the whole picture, with transparent bands above and below
 
-  Rule: Board members toggle features
-
-    @board
-    Scenario: Open the features page
-      Given I am logged in as a board member
-      And I open the sections settings page
-      Then I see the heading "Features"
-
   Rule: Deleting the band lives in the identity danger zone
 
     Deletion is scheduled with a 30-day grace period, during which all pages are
@@ -152,9 +132,8 @@ Feature: Settings
     expenses and every file they carry. The date shown to the members is the one
     that job acts on.
 
-    That last step has no scenario below on purpose. It happens on a date with
-    nobody clicking, so it is covered by the backend tests rather than by a
-    browser.
+    # The deletion for good happens on a date with nobody clicking: the
+    # backend tests cover it.
 
     @board
     Scenario: Request and cancel deletion from the danger zone
@@ -169,27 +148,8 @@ Feature: Settings
       Then I see the heading "Deletion scheduled"
       And I see the text "permanently deleted on"
       And I do not see the "Events" link
-      When I click the "Reactivate band" button
-      Then I see the text "Band reactivated successfully"
-      And I see the heading "Events"
-
-    @board
-    Scenario: A scheduled band blocks other pages
-      Given I am logged in as a board member
-      And I open the identity settings page
-      When I click the "Delete this band" button
-      And I confirm the deletion by typing the band name
-      And I click the "Confirm deletion" button
-      Then I see the heading "Deletion scheduled"
       When I navigate to the events page
       Then I see the heading "Deletion scheduled"
       When I click the "Reactivate band" button
       Then I see the text "Band reactivated successfully"
-
-  Rule: Every member reaches settings from the app
-
-    @member
-    Scenario: Member sees the settings link
-      Given I am logged in as a member
-      And I navigate to the events page
-      Then I see the "Settings" link
+      And I see the heading "Events"

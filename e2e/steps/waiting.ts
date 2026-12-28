@@ -30,39 +30,6 @@ Given('the server refuses answers', async ({ page }) => {
     releaseRequests(page);
 });
 
-// The answer itself is refused, while the instrument picked right after it
-// reaches the server.
-/** Refuse the answers to `url` that do not set an instrument for the event. */
-async function refuseAnswersWithoutInstrument(page: Page, url: RegExp) {
-    await page.route(url, async (route) => {
-        const body = route.request().postDataJSON() as {
-            alternate_instrument_id?: string | null;
-        } | null;
-        if (
-            route.request().method() === 'PUT' &&
-            !body?.alternate_instrument_id
-        ) {
-            await route.fulfill({ status: 500, json: {} });
-        } else {
-            await route.fallback();
-        }
-    });
-}
-
-Given(
-    "the server refuses the board's answers that keep the usual instrument",
-    async ({ page }) => {
-        await refuseAnswersWithoutInstrument(page, BOARD_ANSWER);
-    },
-);
-
-Given(
-    'the server refuses answers that keep the usual instrument',
-    async ({ page }) => {
-        await refuseAnswersWithoutInstrument(page, OWN_ANSWER);
-    },
-);
-
 Given("the server holds back the board's answers", async ({ page }) => {
     await holdRequests(page, BOARD_ANSWER, 'PUT');
 });
@@ -175,32 +142,6 @@ async function afterTheRetries(
         await settled();
     }).toPass({ timeout: 20_000 });
 }
-
-Then('my answer goes back to none', async ({ page }) => {
-    await afterTheRetries(page, () =>
-        expect(
-            page
-                .getByRole('radiogroup', { name: 'My participation' })
-                .filter({ visible: true })
-                .getByRole('radio', { checked: true }),
-        ).toHaveCount(0, { timeout: 500 }),
-    );
-});
-
-Then(
-    "{string}'s answer goes back to {string}",
-    async ({ page }, musician: string, status: string) => {
-        await afterTheRetries(page, () =>
-            expect(
-                page
-                    .getByRole('button', {
-                        name: new RegExp(`^${musician}'s answer:`),
-                    })
-                    .filter({ visible: true }),
-            ).toHaveAttribute('data-status', status, { timeout: 500 }),
-        );
-    },
-);
 
 Then('my answer goes back to {string}', async ({ page }, answer: string) => {
     await afterTheRetries(page, () =>

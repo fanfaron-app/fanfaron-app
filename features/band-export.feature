@@ -9,16 +9,13 @@ Feature: Band export
   asked for it, that describes the rest. The names of the files and folders
   are the same in every language.
 
+  The rules with no scenario here are covered by the backend tests
+  (test_routers_band_export, test_services_band_export).
+
   Rule: Only the board exports the band
 
     A board member asks for the export from the band's exports page. Other
     members do not see it.
-
-    @board
-    Scenario: A board member asks for the export of the band
-      Given I am logged in as a board member
-      When I ask for the export of the band
-      Then the export of the band is being prepared
 
     @member
     Scenario: A member does not see the band export

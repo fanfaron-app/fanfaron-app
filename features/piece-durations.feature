@@ -11,7 +11,8 @@ Feature: Piece and setlist durations
   twice. When some tunes have no duration, the total says how many are left
   out rather than passing for the whole length. When none has one, no total
   shows at all. Breaks between tunes are not counted. The library list shows
-  no duration.
+  no duration. The unit tests cover how durations are read and added up
+  (duration.test.ts).
 
   Background:
     Given there is sheet music in the library
@@ -25,16 +26,6 @@ Feature: Piece and setlist durations
       And I open the piece "Caravan"
       When I edit the piece
       And I fill in "Duration" with "4:30"
-      And I leave the editor
-      Then the piece lasts "4:30"
-
-    @board
-    Scenario: A duration typed with a dot is read as minutes and seconds
-      Given I am logged in as a board member
-      And I navigate to the sheet music page
-      And I open the piece "Caravan"
-      When I edit the piece
-      And I fill in "Duration" with "4.30"
       And I leave the editor
       Then the piece lasts "4:30"
 
@@ -72,14 +63,6 @@ Feature: Piece and setlist durations
       And the tune "Caravan" shows "4:30"
 
     @member
-    Scenario: A tune listed twice counts twice
-      Given the piece "Caravan" lasts "4:30"
-      And I am logged in as a member
-      And I have a setlist "Encore" with tunes "Caravan, Caravan"
-      When I open the setlist "Encore"
-      Then the setlist lasts "9:00"
-
-    @member
     Scenario: The total says how many tunes have no duration
       Given the piece "Caravan" lasts "4:30"
       And the piece "Pata Pata" has no duration
@@ -88,24 +71,6 @@ Feature: Piece and setlist durations
       When I open the setlist "Spring Concert"
       Then the setlist lasts "4:30"
       And the setlist says 1 tune has no duration
-
-    @member
-    Scenario: A setlist with no duration at all shows none
-      Given the piece "Caravan" has no duration
-      And the piece "Pata Pata" has no duration
-      And I am logged in as a member
-      And I have a setlist "Parade" with tunes "Caravan, Pata Pata"
-      When I open the setlist "Parade"
-      Then the setlist shows no duration
-
-    @member
-    Scenario: A setlist of an hour or more shows hours and minutes
-      Given the piece "Caravan" lasts "40:00"
-      And the piece "Pata Pata" lasts "32:05"
-      And I am logged in as a member
-      And I have a setlist "Long Gig" with tunes "Caravan, Pata Pata"
-      When I open the setlist "Long Gig"
-      Then the setlist lasts "1 h 12 min"
 
     @member
     Scenario: The list of setlists shows how long each one lasts

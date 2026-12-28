@@ -106,52 +106,6 @@ Given(
 );
 
 Given(
-    'band {word} has an all-day event {string} from {int}-{int}-{int} to {int}-{int}-{int}',
-    async (
-        { workerServers },
-        band: string,
-        name: string,
-        y1: number,
-        m1: number,
-        d1: number,
-        y2: number,
-        m2: number,
-        d2: number,
-    ) => {
-        const slug = bandSlug(band, workerServers.dbPath);
-        createEvent(
-            workerServers.dbPath,
-            slug,
-            name,
-            toISO(y1, m1, d1, 0, 0),
-            toISO(y2, m2, d2, 0, 0),
-            true,
-        );
-    },
-);
-
-Given(
-    'band {word} has an event on {int}-{int}-{int}',
-    async (
-        { workerServers },
-        band: string,
-        y: number,
-        mo: number,
-        d: number,
-    ) => {
-        const slug = bandSlug(band, workerServers.dbPath);
-        const name = `Event ${band}`;
-        createEvent(
-            workerServers.dbPath,
-            slug,
-            name,
-            toISO(y, mo, d, 14, 0),
-            toISO(y, mo, d, 16, 0),
-        );
-    },
-);
-
-Given(
     'both bands have overlapping events on {int}-{int}-{int}',
     async ({ workerServers }, y: number, mo: number, d: number) => {
         const slugs = getBandSlugs(workerServers.dbPath);
@@ -447,15 +401,6 @@ Then(
         );
     },
 );
-
-// The boxes come with the rows: once the row shows, a missing box is
-// missing and not late.
-Then('no conflict indicator is shown', async ({ page }) => {
-    await expect(eventRows(page).filter({ hasText: 'Event A' })).toBeVisible();
-    await expect(
-        page.locator('[data-conflict]').filter({ visible: true }),
-    ).toHaveCount(0);
-});
 
 Then(
     'they see a conflict warning with a link to the event in band B',

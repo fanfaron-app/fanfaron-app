@@ -93,18 +93,6 @@ Feature: Sheet music
       Then I see the piece "Pata Pata"
       And I am still reading the "Trumpet" part
 
-    @member
-    Scenario: The next piece has nothing written for that instrument
-      Given I am logged in as a member
-      And I have added the piece "Pata Pata"
-      And I navigate to the sheet music page
-      When I open the piece "Caravan"
-      And I open the "Tuba" part
-      And I swipe to the next piece
-      Then I see the piece "Pata Pata"
-      And I am still reading the "Tuba" part
-      And there is no part for that instrument
-
   Rule: Zooming into a part
 
     A musician can zoom into the part being read for a closer look at a
@@ -173,13 +161,6 @@ Feature: Sheet music
   Rule: A piece can carry extra files
 
     @member
-    Scenario: Open a piece's conductor score
-      Given I am logged in as a member
-      And I navigate to the sheet music page
-      When I open the piece "Caravan"
-      Then I can open the file "Caravan - Conductor.mscz"
-
-    @member
     Scenario: The extra files are listed apart from the parts
       Given I am logged in as a member
       And I navigate to the sheet music page
@@ -210,28 +191,7 @@ Feature: Sheet music
     The file name is searched for the instrument's name in every language of
     the app, so a part named in English is recognised in a French band. A few
     common abbreviations count too, and the words for a full score point to
-    the conductor.
-
-    @member
-    Scenario: An instrument named in another language is recognised
-      Given I am logged in as a member
-      And I navigate to the new piece page
-      When I attach the part file "Zombie - Posaune.pdf"
-      Then the part is assigned to "Trombone"
-
-    @member
-    Scenario: An abbreviation is recognised
-      Given I am logged in as a member
-      And I navigate to the new piece page
-      When I attach the part file "Zombie - Tpt 1.pdf"
-      Then the part is assigned to "Trumpet"
-
-    @member
-    Scenario: A full score is recognised as the conductor's
-      Given I am logged in as a member
-      And I navigate to the new piece page
-      When I attach the part file "Zombie - Full score.pdf"
-      Then the part is assigned to "Conductor"
+    the conductor. The unit tests cover the names (pieces.test.ts).
 
   Rule: A piece holds parts for instruments the band does not play
 
@@ -323,7 +283,8 @@ Feature: Sheet music
     Anybody may add a piece, and is credited as its arranger by default. Once it
     is in, the board and the members credited as its arrangers may change it
     and delete it; the others read it. Crediting another member gives them the
-    same rights, and taking a credit off takes them away.
+    same rights, and taking a credit off takes them away. The backend tests
+    cover the other cases (test_routers_pieces).
 
     @member
     Scenario: A member who added a piece without a credit cannot edit it
@@ -334,26 +295,25 @@ Feature: Sheet music
       Then I do not see the "Edit" action
 
     @member
-    Scenario: A member cannot edit someone else's piece
-      Given I am logged in as a member
-      And I navigate to the sheet music page
-      When I open the piece "Caravan"
-      Then I do not see the "Edit" action
-
-    @board
-    Scenario: The board can edit any piece
-      Given I am logged in as a board member
-      And I navigate to the sheet music page
-      When I open the piece "Caravan"
-      Then I see the "Edit" action
-
-    @member
     Scenario: A member credited as an arranger can edit the piece
       Given I am logged in as a member
       And the piece "Caravan" is arranged by the member "Regular Member"
       And I navigate to the sheet music page
       When I open the piece "Caravan"
       Then I see the "Edit" action
+
+    @board
+    Scenario: The board deletes a piece
+      Given there is a piece "Nostalgia"
+      And I am logged in as a board member
+      And I navigate to the sheet music page
+      And I open the piece "Caravan"
+      When I edit the piece
+      And I click the "Delete piece" button
+      And I confirm the dialog
+      Then the piece "Caravan" is not in the list
+      When I reload the page
+      Then the piece "Caravan" is not in the list
 
   Rule: A piece carries the band's notes
 
@@ -377,9 +337,8 @@ Feature: Sheet music
 
     The board archives a piece once the band stops playing it. The list then
     leaves it out, so what the band plays now is not lost among years of old
-    tunes. A toggle in the header, beside the search, shows the archived pieces
-    instead, and the title says so. The search opens from the header too, in
-    place of its title. Out of the archives, a search looks through the
+    tunes. A toggle shows the archived pieces instead, and the title says so.
+    Out of the archives, a search looks through the
     archived pieces too, marked, so a piece nobody plays any more is never
     taken for deleted. The toggle is off on every visit, and stays on in
     another band. An archived piece stays in its setlists, and its parts stay

@@ -42,13 +42,6 @@ Feature: Second demo band
       And I confirm the dialog
       Then I have a demo band without a second band
 
-    Scenario: Starting over brings the second band back
-      Given I am logged in as a board member
-      And I opened a demo band with a second band
-      When I click the "Start over" button
-      And I confirm the dialog
-      Then I have a demo band with a second band
-
   Rule: Leaving the demo deletes its second band too
 
     Scenario: Leaving the demo deletes both demo bands

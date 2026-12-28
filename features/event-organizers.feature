@@ -48,7 +48,7 @@ Feature: Event organizers
     And I click the "Edit" link
     Then I see the heading "Edit event"
 
-  @member @guest
+  @member
   Scenario: An organizer set aside as a guest stops editing their event
     Given there is an event "Gig I Ran" that a plain member organizes
     And "Regular Member" is a guest of the band
