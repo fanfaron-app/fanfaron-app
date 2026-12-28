@@ -12,7 +12,9 @@ import {
     formatFullDateTime,
     formatList,
     formatPercent,
+    formatRelative,
     formatTime,
+    formatWeekday,
 } from './format';
 
 const runtime = vi.hoisted(() => ({ locale: 'fr' }));
@@ -32,6 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
 });
 
 describe('displayLocale', () => {
@@ -85,6 +88,21 @@ describe('dateFormat', () => {
         expect(sydney).not.toBe(paris);
     });
 
+    it('makes another formatter for a zone with the same offset today', () => {
+        // Paris and Lagos are both at UTC+1 in winter, not in summer.
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2027-01-15T12:00:00Z'));
+        browserLanguages(['fr-FR']);
+        try {
+            vi.stubEnv('TZ', 'Europe/Paris');
+            expect(formatTime('2027-07-01T12:00:00Z')).toBe('14:00');
+            vi.stubEnv('TZ', 'Africa/Lagos');
+            expect(formatTime('2027-07-01T12:00:00Z')).toBe('13:00');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('writes an invalid date as the toLocale methods did', () => {
         browserLanguages(['fr-FR']);
         expect(formatTime('')).toBe('Invalid Date');
@@ -117,16 +135,62 @@ describe('dateFormat', () => {
                 minute: '2-digit',
             }),
         );
-        expect(formatDayMonth(iso)).toBe(
-            date.toLocaleDateString(locale, {
-                day: 'numeric',
-                month: 'long',
-                year:
-                    date.getFullYear() === new Date().getFullYear()
-                        ? undefined
-                        : 'numeric',
-            }),
+    });
+});
+
+describe('the year of a day', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2027-03-01T12:00:00Z'));
+        browserLanguages(['fr-FR']);
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('shows only when it is not this year', () => {
+        expect(formatDayMonth('2027-07-05T12:00:00Z')).toBe('5 juillet');
+        expect(formatDayMonth('2026-12-18T12:00:00Z')).toBe('18 décembre 2026');
+        expect(formatWeekday('2027-03-09T12:00:00Z')).toBe('mar. 9 mars');
+        expect(formatWeekday('2026-03-09T12:00:00Z')).toBe('lun. 9 mars 2026');
+    });
+
+    it('is the UTC year for an all-day event', () => {
+        // 2027-01-01 at 00:00 UTC is still 2026 in New York.
+        vi.stubEnv('TZ', 'America/New_York');
+        expect(formatWeekday('2027-01-01T00:00:00Z', true)).toBe(
+            'ven. 1 janv.',
         );
+    });
+});
+
+describe('formatRelative', () => {
+    const NOW = new Date('2027-03-01T12:00:00Z').getTime();
+
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(NOW);
+        runtime.locale = 'en';
+        browserLanguages(['en-US']);
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it.for([
+        [-59, '59 seconds ago'],
+        [-60, '1 minute ago'],
+        [-23 * 3600, '23 hours ago'],
+        [-24 * 3600, 'yesterday'],
+        [-29 * 86400, '29 days ago'],
+        [-11 * 30 * 86400, '11 months ago'],
+        [-2 * 365 * 86400, '2 years ago'],
+        [2 * 3600, 'in 2 hours'],
+    ] as const)('writes %i s from now as "%s"', ([seconds, text]) => {
+        const iso = new Date(NOW + seconds * 1000).toISOString();
+        expect(formatRelative(iso)).toBe(text);
     });
 });
 

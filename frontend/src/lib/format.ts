@@ -20,17 +20,22 @@ const formats = new Map<string, unknown>();
 /** The formatter of this kind for the display locale and these options, made
  *  once. Making one costs about 30 times what a format call does.
  *
- *  A date formatter keeps the device's time zone of when it was made. The key
- *  holds the current UTC offset, so a device moved to another zone gets new
- *  formatters without a reload. */
+ *  A date formatter keeps the device's time zone of when it was made. So a
+ *  device moved to another zone gets new formatters without a reload, the key
+ *  holds the UTC offsets of today, of January and of July. Two zones at the
+ *  same offset today, such as Paris and Lagos in winter, differ in summer. */
 function cached<T>(
     kind: string,
     options: object,
     create: (locale: string) => T,
 ): T {
     const locale = displayLocale();
-    const offset = new Date().getTimezoneOffset();
-    const key = `${kind} ${locale} ${offset} ${JSON.stringify(options)}`;
+    const now = new Date();
+    const year = now.getFullYear();
+    const offsets = [now, new Date(year, 0, 1), new Date(year, 6, 1)]
+        .map((date) => date.getTimezoneOffset())
+        .join(' ');
+    const key = `${kind} ${locale} ${offsets} ${JSON.stringify(options)}`;
     let format = formats.get(key) as T | undefined;
     if (!format) {
         format = create(locale);
