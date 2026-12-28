@@ -226,7 +226,7 @@ importers:
         version: 9.0.2(@capacitor/core@9.2.0)
       '@capacitor/share':
         specifier: ^9.0.2
-        version: 9.0.2(@capacitor/core@9.2.0)
+        version: 9.0.3(@capacitor/core@9.2.0)
       '@capawesome-team/capacitor-file-opener':
         specifier: ^9.0.0
         version: 9.0.0(@capacitor/core@9.2.0)
@@ -530,8 +530,8 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
-  '@capacitor/share@9.0.2':
-    resolution: {integrity: sha512-xWbMyQNSSXX+FXGjJJoYClf86xFlVDjl40A6ucjJmK8h55eFwYA7DobuENOO2EGPYQwEHmPoMa/GFT1DlutAwg==}
+  '@capacitor/share@9.0.3':
+    resolution: {integrity: sha512-0vpyFfZob0f0dLu2ZnDkVwBb926eqMPg6hrHM2/fJ32XpVMO90PXJZt6QHOjtmU1c8RjM2hSjzLIMlHBi1n0EA==}
     peerDependencies:
       '@capacitor/core': '>=9.0.0'
 
@@ -2771,7 +2771,7 @@ snapshots:
     dependencies:
       '@capacitor/core': 9.2.0
 
-  '@capacitor/share@9.0.2(@capacitor/core@9.2.0)':
+  '@capacitor/share@9.0.3(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
 
