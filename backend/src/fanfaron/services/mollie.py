@@ -25,6 +25,7 @@ from uuid import UUID
 import httpx
 from mollie import ClientSDK, Security, models
 from mollie.types.basemodel import Unset
+from mollie.utils import BackoffStrategy, RetryConfig
 
 from fanfaron.config import settings
 from fanfaron.models.billing import (
@@ -36,6 +37,11 @@ from fanfaron.models.billing import (
 )
 
 _TIMEOUT_MS = 10_000
+
+# The SDK's default, written out. A 429, a 5xx or a connection error is tried
+# again for up to 7.5 s. The first wait is 0.5 s, then each wait doubles, up to
+# 5 s, plus up to 1 s at random. Tests shorten it.
+_RETRIES = RetryConfig("backoff", BackoffStrategy(500, 5000, 2, 7500), True)
 
 # Tests set it to reach the fake Mollie without a server.
 _transport: httpx.AsyncBaseTransport | None = None
@@ -217,6 +223,7 @@ async def _mollie() -> AsyncGenerator[ClientSDK]:
             server_url=settings.mollie_api_url,
             async_client=http,
             timeout_ms=_TIMEOUT_MS,
+            retry_config=_RETRIES,
         )
         try:
             yield sdk
