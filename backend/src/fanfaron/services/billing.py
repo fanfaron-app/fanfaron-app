@@ -693,9 +693,15 @@ async def _customer_id(
     return profile.mollie_customer_id
 
 
+def _refused(error: MollieError) -> bool:
+    """Whether Mollie read the call and said no. A 5xx or a 429 says it could
+    not answer: like no answer at all, the payment may still exist."""
+    return error.status is not None and error.status < 500 and error.status != 429
+
+
 def _billing_error(error: MollieError) -> BillingError:
     """Mollie's refusal, or its silence, as a billing error."""
-    if error.status is None:
+    if not _refused(error):
         return BillingError(Refusal.PAYMENT_UNAVAILABLE, error.detail)
 
     return BillingError(Refusal.PAYMENT_REFUSED, error.detail)
@@ -828,7 +834,7 @@ async def _send(
             locale=locale,
         )
     except MollieError as error:
-        if error.status is not None:
+        if _refused(error):
             payment.status = PaymentStatus.FAILED
             payment.failed_at = now
             payment.failure_reason = error.detail

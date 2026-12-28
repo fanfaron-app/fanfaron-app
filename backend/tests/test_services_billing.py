@@ -855,10 +855,20 @@ async def test_only_its_signer_uses_an_account_again(
     ("answer", "refusal"),
     [
         (MollieError("Mollie did not answer"), Refusal.PAYMENT_UNAVAILABLE),
+        (MollieError("Bad Gateway", status=502), Refusal.PAYMENT_UNAVAILABLE),
+        (MollieError("Too many requests", status=429), Refusal.PAYMENT_UNAVAILABLE),
+        (MollieError("Forbidden", status=403), Refusal.PAYMENT_REFUSED),
         (MollieError("Gone", status=410), Refusal.NO_ACCOUNT_TO_REUSE),
         (None, Refusal.NO_ACCOUNT_TO_REUSE),
     ],
-    ids=["out of reach", "mandate gone", "no account"],
+    ids=[
+        "out of reach",
+        "mollie down",
+        "too busy",
+        "refused",
+        "mandate gone",
+        "no account",
+    ],
 )
 async def test_the_last_account_can_be_out_of_reach(
     async_session, free_band, now, mollie_fake, monkeypatch, answer, refusal
@@ -1038,6 +1048,26 @@ async def test_a_debit_mollie_refuses_is_a_failure(
     (debit,) = await payments(async_session)
     assert debit.status is PaymentStatus.FAILED
     assert subscription.status is SubscriptionStatus.PAST_DUE
+
+
+@pytest.mark.parametrize("status", [429, 500, 503])
+async def test_a_debit_mollie_cannot_take_waits_for_the_next_run(
+    async_session, free_band, now, mollie_fake, monkeypatch, status
+):
+    """A Mollie outage on the due day is no refusal: the band does not fall
+    behind and the board is not told the payment failed."""
+    subscription = await subscribe_debit(async_session, free_band, now)
+
+    async def unavailable(**_kwargs):
+        """Answer as Mollie does when it cannot take the call."""
+        raise MollieError("Service unavailable", status=status)
+
+    monkeypatch.setattr(mollie, "create_payment", unavailable)
+    due = subscription.next_due_on
+    await billing.run_billing(async_session, day_start(due) + timedelta(hours=8))
+    (debit,) = await payments(async_session)
+    assert debit.status is PaymentStatus.CREATING
+    assert subscription.status is SubscriptionStatus.ACTIVE
 
 
 async def test_a_lost_answer_is_found_the_next_day(
