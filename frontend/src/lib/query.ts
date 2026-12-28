@@ -211,7 +211,12 @@ export const queryClient = new QueryClient({
             // back means the page becoming visible again; in the Android app,
             // the app becoming active (capacitor-app.ts).
             refetchOnWindowFocus: true,
-            refetchOnReconnect: true,
+            // The root layout refreshes the screens when the network or the
+            // server comes back, with a cooldown (routes/+layout.svelte). A
+            // refetch here would skip that cooldown. When one endpoint fails
+            // while the server answers, the probe finds the server, the
+            // endpoint fails again, and the app went offline every 2 s.
+            refetchOnReconnect: false,
             persister: persister.persisterFn,
         },
         mutations: {
