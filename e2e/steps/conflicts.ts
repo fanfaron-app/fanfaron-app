@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
+import { testNowMs } from '../helpers/clock';
 import {
     createEvent,
     findEventId,
@@ -172,7 +173,7 @@ Given(
 Given(
     'band {word} had an event {string} yesterday',
     async ({ workerServers }, band: string, name: string) => {
-        const start = Date.now() - 24 * 60 * 60 * 1000;
+        const start = testNowMs() - 24 * 60 * 60 * 1000;
         createEvent(
             workerServers.dbPath,
             bandSlug(band, workerServers.dbPath),
@@ -188,7 +189,7 @@ Given(
     'both bands have overlapping events in an hour',
     async ({ workerServers }) => {
         const slugs = getBandSlugs(workerServers.dbPath);
-        const start = Date.now() + 60 * 60 * 1000;
+        const start = testNowMs() + 60 * 60 * 1000;
         const at = (hours: number) =>
             new Date(start + hours * 60 * 60 * 1000).toISOString();
         createEvent(workerServers.dbPath, slugs.a, 'Event A', at(0), at(2));

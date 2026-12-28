@@ -3,6 +3,7 @@ import { expect } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
 import { test } from '../fixtures';
+import { testNow } from '../helpers/clock';
 import { generateCalendarToken, setUserIdentity } from '../helpers/db';
 
 const { Given, When, Then } = createBdd(test);
@@ -58,7 +59,7 @@ Given(
     'a second user with phone {string} in a band called {string}',
     async ({ workerServers }, phone: string, bandName: string) => {
         const db = new Database(workerServers.dbPath);
-        const now = new Date().toISOString();
+        const now = testNow().toISOString();
         const slug = bandName.toLowerCase().replace(/\s+/g, '-');
 
         const fanfareId = generateHexId();

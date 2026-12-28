@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
 import { AS_THE_APP } from '../helpers/api';
+import { testNowMs } from '../helpers/clock';
 import {
     createEvent,
     findEventId,
@@ -54,7 +55,7 @@ Given(
     'there is an event {string} tomorrow',
     async ({ workerServers }, name: string) => {
         if (findEventId(workerServers.dbPath, fanfareSlug, name)) return;
-        const tomorrow = new Date(Date.now() + 24 * 3600 * 1000);
+        const tomorrow = new Date(testNowMs() + 24 * 3600 * 1000);
         createEvent(
             workerServers.dbPath,
             fanfareSlug,

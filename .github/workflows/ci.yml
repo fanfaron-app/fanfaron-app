@@ -311,11 +311,25 @@ jobs:
             frontend/.svelte-kit
           key: spa-dev-${{ hashFiles('frontend/src/**', 'frontend/static/**', 'frontend/messages/**', 'frontend/project.inlang/**', 'frontend/plugins/**', 'frontend/vite.config.ts', 'frontend/svelte.config.js', 'frontend/tsconfig.json', 'frontend/package.json', 'frontend/pnpm-lock.yaml', 'frontend/.env.development') }}
 
+      # The suite runs at a fixed date: libfaketime moves the servers and the
+      # seed there (e2e/helpers/clock.ts). Built from source: with the Ubuntu
+      # package (0.9.8), time.sleep() fails from Python 3.11 on.
+      - name: Build libfaketime
+        env:
+          LIBFAKETIME_VERSION: 0.9.14
+          LIBFAKETIME_SHA256: d6468957b11bae8e541524ad43f2cdf91e5d87c8996183897c0499856024c90c
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends gcc make libc6-dev
+          curl -LsSf -o /tmp/libfaketime.tar.gz "https://github.com/wolfcw/libfaketime/archive/refs/tags/v${LIBFAKETIME_VERSION}.tar.gz"
+          echo "${LIBFAKETIME_SHA256}  /tmp/libfaketime.tar.gz" | sha256sum -c -
+          tar xzf /tmp/libfaketime.tar.gz -C /tmp
+          make -C "/tmp/libfaketime-${LIBFAKETIME_VERSION}" install PREFIX=/usr/local
       # bddgen loads the step files, which read the seed database at import
       # time, so it must exist before `pnpm test`. Mirrors `just db-reset-e2e`.
       - name: Seed the e2e database
         working-directory: backend
-        run: DATABASE_URL=sqlite+aiosqlite:///fanfaron_e2e.db uv run python scripts/seed_e2e.py
+        run: TZ=UTC DATABASE_URL=sqlite+aiosqlite:///fanfaron_e2e.db uv run ../e2e/faketime.sh '@2027-03-01 09:00:00' python scripts/seed_e2e.py
       - name: e2e (Playwright BDD)
         run: pnpm test
         working-directory: e2e

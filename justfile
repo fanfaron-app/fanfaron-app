@@ -208,9 +208,10 @@ home-screenshots:
 demo-scores:
     python3 backend/scripts/demo/scores/build.py
 
+# Seeded at the date the e2e clock starts from, less an hour (e2e/helpers/clock.ts).
 db-reset-e2e:
     rm -f backend/fanfaron_e2e.db
-    cd backend && DATABASE_URL=sqlite+aiosqlite:///fanfaron_e2e.db uv run python scripts/seed_e2e.py
+    cd backend && TZ=UTC DATABASE_URL=sqlite+aiosqlite:///fanfaron_e2e.db uv run ../e2e/faketime.sh '@2027-03-01 09:00:00' python scripts/seed_e2e.py
 
 # Android (Capacitor)
 #

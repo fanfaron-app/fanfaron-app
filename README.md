@@ -14,6 +14,7 @@ The development setup needs the following tools:
 - Node.js 24 and [pnpm](https://pnpm.io/) 11.
 - [just](https://just.systems/), which runs the project tasks.
 - [prek](https://prek.j178.dev/), which runs the Git hooks.
+- [libfaketime](https://github.com/wolfcw/libfaketime) 0.9.11 or later, for the Playwright scenarios. With older versions, `time.sleep()` fails in Python.
 
 The development setup needs no Redis server and no PostgreSQL server. `just dev` starts an in-memory Redis, and the backend uses SQLite in development.
 
@@ -64,6 +65,8 @@ The `justfile` runs the checks that the CI runs:
 | `just check` | Linters and type checkers of the backend, frontend and e2e code. Breaking API changes since the version in production, with podman or docker. |
 | `just test` | Backend and frontend unit tests. |
 | `just db-reset-e2e` then `just test-e2e` | Playwright scenarios, written in Gherkin in `features/`. |
+
+The Playwright scenarios run on 2027-03-01 at 10:00 UTC, whatever the real date, so a date written in a feature stays valid. The servers and the seed get that date from libfaketime, the pages from Playwright's clock, and the steps from `testNow()` in `e2e/helpers/clock.ts`. A step reads the time through `testNow()`, never through `new Date()`.
 
 `just --list` shows every task.
 

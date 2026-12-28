@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
+import { testNow, testNowMs } from './clock';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DB_PATH =
@@ -24,7 +25,7 @@ const MINIMAL_PDF = Buffer.from(
 
 /** 20:00 UTC, `days` from today: in the past when negative. */
 export function daysFromNow(days: number): string {
-    const date = new Date();
+    const date = testNow();
     date.setUTCDate(date.getUTCDate() + days);
     date.setUTCHours(20, 0, 0, 0);
     return date.toISOString();
@@ -67,7 +68,7 @@ export function insertBand(
     name: string,
     slug: string,
 ): string {
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     const id = hexId();
     db.prepare(
         'INSERT INTO fanfare (id, name, slug, public_calendar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -144,7 +145,7 @@ export function createEvent(
         .prepare('SELECT id FROM fanfare WHERE slug = ?')
         .get(fanfareSlug) as { id: string };
     const eventId = generateHexId();
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
 
     db.prepare(
         'INSERT INTO event (id, name, start_date, end_date, all_day, fanfare_id, event_type, confirmation_status, notified_complete, created_at, updated_at, share_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -243,7 +244,7 @@ export function setMemberLeft(
         `UPDATE musician SET left_at = ?
 		 WHERE user_id = (SELECT id FROM user WHERE email = ?)
 		   AND fanfare_id = (SELECT id FROM fanfare WHERE slug = ?)`,
-    ).run(left ? new Date().toISOString() : null, userEmail, fanfareSlug);
+    ).run(left ? testNow().toISOString() : null, userEmail, fanfareSlug);
     db.close();
 }
 
@@ -265,7 +266,7 @@ export function addBandMember(
         .get(user.id, fanfare.id);
 
     if (!existing) {
-        const now = new Date().toISOString();
+        const now = testNow().toISOString();
         db.prepare(
             `INSERT INTO musician (id, user_id, fanfare_id, role,
 			 share_email, share_phone, calendar_token, created_at, updated_at)
@@ -402,7 +403,7 @@ export function seedExpenseClaims(dbPath: string, fanfareSlug: string): void {
         "DELETE FROM event WHERE fanfare_id = ? AND name = 'Expense Festival'",
     ).run(fanfare.id);
     const musician = { id: boardMusicianId(db, fanfare.id) };
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     const eventId = generateHexId();
     db.prepare(
         'INSERT INTO event (id, name, start_date, end_date, fanfare_id, event_type, confirmation_status, notified_complete, created_at, updated_at, share_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -454,7 +455,7 @@ export function seedClaimOnEvent(
             'SELECT m.id FROM musician m JOIN user u ON u.id = m.user_id JOIN fanfare f ON f.id = m.fanfare_id WHERE u.email = ? AND f.slug = ?',
         )
         .get(userEmail, fanfareSlug) as { id: string };
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     db.prepare(
         'INSERT INTO expense (id, event_id, musician_id, comment, amount, status, created_at, updated_at, fanfare_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ).run(
@@ -480,7 +481,7 @@ function bandEventId(db: Database.Database, fanfareId: string): string {
         )
         .get(fanfareId) as { id: string } | undefined;
     if (event) return event.id;
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     const eventId = generateHexId();
     db.prepare(
         'INSERT INTO event (id, name, start_date, end_date, fanfare_id, event_type, confirmation_status, notified_complete, created_at, updated_at, share_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -537,7 +538,7 @@ export function seedOwnClaim(
             'SELECT m.id FROM musician m JOIN user u ON u.id = m.user_id WHERE u.email = ? AND m.fanfare_id = ?',
         )
         .get(userEmail, fanfare.id) as { id: string };
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     db.prepare(
         'INSERT INTO expense (id, event_id, musician_id, comment, amount, status, created_at, updated_at, fanfare_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ).run(
@@ -577,7 +578,7 @@ export function seedPartSettledEvent(
         return;
     }
     const musician = { id: boardMusicianId(db, fanfare.id) };
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     const eventId = generateHexId();
     db.prepare(
         'INSERT INTO event (id, name, start_date, end_date, fanfare_id, event_type, confirmation_status, notified_complete, created_at, updated_at, share_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -644,7 +645,7 @@ export function seedDepartedClaimant(
         db.close();
         return;
     }
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     const userId = generateHexId();
     const musicianId = generateHexId();
     db.prepare(
@@ -739,8 +740,8 @@ export function addEventOrganizer(
             generateHexId(),
             eventId,
             musicianId,
-            new Date().toISOString(),
-            new Date().toISOString(),
+            testNow().toISOString(),
+            testNow().toISOString(),
         );
     }
     db.close();
@@ -782,7 +783,7 @@ export function seedPendingInvitation(
     db.prepare(
         'DELETE FROM invitation WHERE fanfare_id = ? AND resolved_at IS NULL',
     ).run(fanfare.id);
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     let user = db.prepare('SELECT id FROM user WHERE email = ?').get(email) as
         | { id: string }
         | undefined;
@@ -860,7 +861,7 @@ function insertPiece(
     composer: string,
     instrumentKinds: string[],
 ): void {
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     const pieceId = generateHexId();
     db.prepare(
         'INSERT INTO piece (id, fanfare_id, title, composer, created_at, updated_at, share_code) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -966,7 +967,7 @@ export function seedPartFor(
         .get(fanfare.id, kind) as { id: string } | undefined;
     if (!instrument) {
         instrument = { id: generateHexId() };
-        const now = new Date().toISOString();
+        const now = testNow().toISOString();
         db.prepare(
             'INSERT INTO instrument (id, fanfare_id, kind, position, on_line_up, created_at, updated_at) VALUES (?, ?, ?, 99, 0, ?, ?)',
         ).run(instrument.id, fanfare.id, kind, now, now);
@@ -977,7 +978,7 @@ export function seedPartFor(
         )
         .get(piece.id, instrument.id);
     if (!linked) {
-        const now = new Date().toISOString();
+        const now = testNow().toISOString();
         const partId = generateHexId();
         const filename = `piece-${piece.id}-${kind.toLowerCase()}.pdf`;
         writeFileSync(path.join(PRIVATE_UPLOADS_DIR, filename), MINIMAL_PDF);
@@ -1154,7 +1155,7 @@ export function setAttendanceDirectly(
 ): void {
     const db = new Database(dbPath);
     const id = generateHexId();
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     db.prepare(
         'INSERT INTO attendance (id, musician_id, event_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
     ).run(id, musicianId, eventId, status, now, now);
@@ -1182,7 +1183,7 @@ export function ensureNonBoardUser(): void {
 
     const userId = generateHexId();
     const musicianId = generateHexId();
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
 
     db.prepare(
         'INSERT INTO user (id, name, email, phone, calendar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -1223,7 +1224,7 @@ export function createSetlist(
         .prepare('SELECT id FROM fanfare WHERE slug = ?')
         .get(fanfareSlug) as { id: string };
     const id = generateHexId();
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     db.prepare(
         'INSERT INTO setlist (id, fanfare_id, name, created_at, updated_at, share_code) VALUES (?, ?, ?, ?, ?, ?)',
     ).run(id, fanfare.id, name, now, now, generateShareCode());
@@ -1273,8 +1274,8 @@ export function addSetlistTune(
         setlistId,
         piece.id,
         maxRow.m + 1,
-        new Date().toISOString(),
-        new Date().toISOString(),
+        testNow().toISOString(),
+        testNow().toISOString(),
     );
     db.close();
 }
@@ -1298,8 +1299,8 @@ export function attachSetlist(
         eventId,
         setlistId,
         maxRow.m + 1,
-        new Date().toISOString(),
-        new Date().toISOString(),
+        testNow().toISOString(),
+        testNow().toISOString(),
     );
     db.close();
 }
@@ -1340,7 +1341,7 @@ export function seedClosedAccountActivity(
     const fanfare = db
         .prepare('SELECT id FROM fanfare WHERE slug = ?')
         .get(fanfareSlug) as { id: string };
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     const userId = generateHexId();
 
     // A closed account keeps its row under the anonymous name, with its
@@ -1449,7 +1450,7 @@ export function seedAnnouncement(
         .prepare('SELECT id FROM fanfare WHERE slug = ?')
         .get(fanfareSlug) as { id: string };
     const id = generateHexId();
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     db.prepare(
         'INSERT INTO announcement (id, fanfare_id, author_id, title, content, created_at, updated_at, share_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     ).run(
@@ -1479,7 +1480,7 @@ export function seedMemberExpense(
     const fanfare = db
         .prepare('SELECT id FROM fanfare WHERE slug = ?')
         .get(fanfareSlug) as { id: string };
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     const eventId = generateHexId();
     db.prepare(
         'INSERT INTO event (id, name, start_date, end_date, fanfare_id, event_type, confirmation_status, notified_complete, created_at, updated_at, share_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -1553,7 +1554,7 @@ export function setBandAge(
     fanfareSlug: string,
     days: number,
 ): void {
-    const created = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const created = new Date(testNowMs() - days * 24 * 60 * 60 * 1000);
     // The column holds naive UTC, as the backend's TZDateTime writes it.
     const value = created.toISOString().replace('T', ' ').replace('Z', '000');
     const db = new Database(dbPath);
@@ -1584,7 +1585,7 @@ function upsertCategory(
     name: string,
     rate: number,
 ): string {
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     const existing = db
         .prepare(
             'SELECT id FROM expense_category WHERE fanfare_id = ? AND name = ?',
@@ -1615,7 +1616,7 @@ export function seedCategoryClaim(
     const bandId = fanfareId(db, fanfareSlug);
     const categoryId = upsertCategory(db, bandId, claim.category, claim.rate);
     const musician = { id: boardMusicianId(db, bandId) };
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     db.prepare(
         'INSERT INTO expense (id, event_id, musician_id, category_id, comment, amount, status, created_at, updated_at, fanfare_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ).run(
@@ -1672,7 +1673,7 @@ export function seedNoEventClaim(
     const fanfare = db
         .prepare('SELECT id FROM fanfare WHERE slug = ?')
         .get(fanfareSlug) as { id: string };
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     db.prepare(
         'INSERT INTO expense (id, fanfare_id, event_id, spent_on, musician_id, comment, amount, status, created_at, updated_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)',
     ).run(
@@ -1700,7 +1701,7 @@ export function seedPastEventClaim(
     const fanfare = db
         .prepare('SELECT id FROM fanfare WHERE slug = ?')
         .get(fanfareSlug) as { id: string };
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     const eventId = generateHexId();
     db.prepare(
         'INSERT INTO event (id, name, start_date, end_date, fanfare_id, event_type, confirmation_status, notified_complete, created_at, updated_at, share_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -1776,7 +1777,7 @@ export function createEventGroup(
         .prepare('SELECT id FROM fanfare WHERE slug = ?')
         .get(fanfareSlug) as { id: string };
     const groupId = generateHexId();
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     db.prepare(
         'INSERT INTO event_group (id, fanfare_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
     ).run(groupId, fanfare.id, name, now, now);
@@ -1840,7 +1841,7 @@ export function addGroupAttachment(
     originalName: string,
 ): void {
     const db = new Database(dbPath);
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     db.prepare(
         'INSERT INTO event_group_attachment (id, group_id, filename, original_name, content_type, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)',
     ).run(
@@ -1862,7 +1863,7 @@ export function addGroupOrganizer(
     musicianId: string,
 ): void {
     const db = new Database(dbPath);
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     db.prepare(
         'INSERT INTO event_group_organizer (id, group_id, musician_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
     ).run(generateHexId(), groupId, musicianId, now, now);
@@ -1882,8 +1883,8 @@ export function seedLapsedInvitation(
             .prepare('SELECT id FROM fanfare WHERE slug = ?')
             .get(fanfareSlug) as { id: string };
         const day = 86_400_000;
-        const lapsed = new Date(Date.now() - 2 * day).toISOString();
-        const sent = new Date(Date.now() - 32 * day).toISOString();
+        const lapsed = new Date(testNowMs() - 2 * day).toISOString();
+        const sent = new Date(testNowMs() - 32 * day).toISOString();
         const userId = generateHexId();
         db.prepare(
             'INSERT INTO user (id, name, email, calendar_token, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
@@ -1932,7 +1933,7 @@ export function seedBoardInvitation(
                 "SELECT user_id FROM musician WHERE fanfare_id = ? AND role = 'BOARD' AND left_at IS NULL LIMIT 1",
             )
             .get(member.fanfare_id) as { user_id: string };
-        const now = new Date().toISOString();
+        const now = testNow().toISOString();
         db.prepare(
             `INSERT INTO invitation (id, kind, fanfare_id, user_id, musician_id, role, invited_by_id, expires_at, created_at, updated_at)
              VALUES (?, 'BOARD', ?, ?, ?, 'BOARD', ?, ?, ?, ?)`,
@@ -1977,5 +1978,5 @@ export function roleOf(
  * board seat, 30 days otherwise. */
 export function invitationExpiry(role = 'MEMBER'): string {
     const days = role === 'BOARD' ? 14 : 30;
-    return new Date(Date.now() + days * 86_400_000).toISOString();
+    return new Date(testNowMs() + days * 86_400_000).toISOString();
 }

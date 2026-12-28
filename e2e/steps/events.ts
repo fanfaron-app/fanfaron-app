@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
+import { testNow, testNowMs } from '../helpers/clock';
 import {
     bandSlugByLetter,
     createEvent,
@@ -70,15 +71,15 @@ Given(
             workerServers.dbPath,
             fanfareSlug,
             name,
-            storedDate(new Date(Date.now() - hour)),
-            storedDate(new Date(Date.now() + 2 * hour)),
+            storedDate(new Date(testNowMs() - hour)),
+            storedDate(new Date(testNowMs() + 2 * hour)),
         );
     },
 );
 
 /** 00:00 UTC, `days` from today: an all-day event's days are UTC days. */
 function utcDay(days: number): Date {
-    const date = new Date();
+    const date = testNow();
     date.setUTCDate(date.getUTCDate() + days);
     date.setUTCHours(0, 0, 0, 0);
     return date;
@@ -649,13 +650,18 @@ Then('I see the musician list of {string}', async ({ page }, event: string) => {
     await expect(page).toHaveTitle(new RegExp(`Musicians - ${event} - `));
 });
 
-// "Tuesday Rehearsal · Mon, Dec 14": the short day follows the name.
+// "Tuesday Rehearsal · Mon, Dec 14": the short day follows the name. The year
+// shows when the event is not in this year.
 Then(
     'the header gives the day of {string}',
     async ({ page }, event: string) => {
         await expect(
             page
-                .getByText(new RegExp(`^${event} · \\w{3}, \\w{3} \\d{1,2}$`))
+                .getByText(
+                    new RegExp(
+                        `^${event} · \\w{3}, \\w{3} \\d{1,2}(, \\d{4})?$`,
+                    ),
+                )
                 .filter({ visible: true }),
         ).toBeVisible();
     },

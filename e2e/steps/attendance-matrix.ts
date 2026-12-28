@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
+import { testNow } from '../helpers/clock';
 import { createEvent, getFanfareSlug, setEventStatus } from '../helpers/db';
 
 const { Given, When, Then } = createBdd(test);
@@ -8,7 +9,7 @@ const { Given, When, Then } = createBdd(test);
 const fanfareSlug = getFanfareSlug();
 
 Given('there are upcoming events in the fanfare', async ({ workerServers }) => {
-    const future1 = new Date();
+    const future1 = testNow();
     future1.setMonth(future1.getMonth() + 1);
     createEvent(
         workerServers.dbPath,
@@ -16,7 +17,7 @@ Given('there are upcoming events in the fanfare', async ({ workerServers }) => {
         'Matrix Test Event 1',
         future1.toISOString(),
     );
-    const future2 = new Date();
+    const future2 = testNow();
     future2.setMonth(future2.getMonth() + 2);
     createEvent(
         workerServers.dbPath,
@@ -128,7 +129,7 @@ Then('I see the events list', async ({ page }) => {
 Given(
     'there is a cancelled event {string} in the fanfare',
     async ({ workerServers }, name: string) => {
-        const start = new Date();
+        const start = testNow();
         start.setMonth(start.getMonth() + 1);
         const eventId = createEvent(
             workerServers.dbPath,

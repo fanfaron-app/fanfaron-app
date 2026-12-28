@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
+import { testNow } from '../helpers/clock';
 import { hexId, insertBand, invitationExpiry } from '../helpers/db';
 
 const { Given, When, Then } = createBdd(test);
@@ -21,7 +22,7 @@ Given(
             const { id: userId } = db
                 .prepare('SELECT id FROM user WHERE email = ?')
                 .get(BOARD_EMAIL) as { id: string };
-            const now = new Date().toISOString();
+            const now = testNow().toISOString();
             db.prepare(
                 "INSERT INTO invitation (id, kind, fanfare_id, user_id, role, expires_at, created_at, updated_at) VALUES (?, 'BAND', ?, ?, ?, ?, ?, ?)",
             ).run(

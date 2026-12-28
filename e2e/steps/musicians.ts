@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
+import { testNowMs } from '../helpers/clock';
 import {
     bandSlugByLetter,
     createEvent,
@@ -270,7 +271,9 @@ Given(
     'band {string} has an event {string}',
     async ({ workerServers }, letter: string, name: string) => {
         const slug = bandSlugByLetter(workerServers.dbPath, letter);
-        const start = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
+        const start = new Date(
+            testNowMs() + 7 * 24 * 3600 * 1000,
+        ).toISOString();
         createEvent(workerServers.dbPath, slug, name, start);
     },
 );

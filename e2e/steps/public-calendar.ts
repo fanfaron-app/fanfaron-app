@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
+import { testNow, testNowMs } from '../helpers/clock';
 import {
     generateHexId,
     generateShareCode,
@@ -27,8 +28,8 @@ function addEvent(dbPath: string, event: PublicEvent): string {
         .prepare('SELECT id FROM fanfare WHERE slug = ?')
         .get(fanfareSlug) as { id: string };
     const id = generateHexId();
-    const now = new Date().toISOString();
-    const start = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
+    const now = testNow().toISOString();
+    const start = new Date(testNowMs() + 7 * 24 * 3600 * 1000).toISOString();
     db.prepare(
         'INSERT INTO event (id, name, start_date, all_day, fanfare_id, event_type, confirmation_status, is_public, location, notes, notified_complete, created_at, updated_at, share_code) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)',
     ).run(

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import type { Request } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { test as base } from 'playwright-bdd';
+import { FAKETIME_SH, serverClock, testNowMs } from './helpers/clock';
 import { latestOtpCode } from './helpers/db';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -373,8 +374,14 @@ const workerTest = base.extend<object, WorkerFixtures>({
             // environment on every launch, once per server and per worker, and
             // that showed up as load flakiness.
             const redisProc: ChildProcess = spawn(
-                path.join(BACKEND_DIR, '.venv/bin/python'),
-                ['scripts/fake_redis_server.py', '--port', String(redisPort)],
+                FAKETIME_SH,
+                [
+                    serverClock(),
+                    path.join(BACKEND_DIR, '.venv/bin/python'),
+                    'scripts/fake_redis_server.py',
+                    '--port',
+                    String(redisPort),
+                ],
                 {
                     cwd: BACKEND_DIR,
                     env: { ...process.env },
@@ -420,8 +427,10 @@ const workerTest = base.extend<object, WorkerFixtures>({
             };
             let workerProc: ChildProcess | undefined;
             const backendProc: ChildProcess = spawn(
-                path.join(BACKEND_DIR, '.venv/bin/granian'),
+                FAKETIME_SH,
                 [
+                    serverClock(),
+                    path.join(BACKEND_DIR, '.venv/bin/granian'),
                     '--interface',
                     'asgi',
                     '--host',
@@ -496,8 +505,10 @@ const workerTest = base.extend<object, WorkerFixtures>({
                 // answers: the other jobs (notifications, thumbnails) stay
                 // off, as the scenarios expect.
                 workerProc = spawn(
-                    path.join(BACKEND_DIR, '.venv/bin/dramatiq'),
+                    FAKETIME_SH,
                     [
+                        serverClock(),
+                        path.join(BACKEND_DIR, '.venv/bin/dramatiq'),
                         'fanfaron.tasks',
                         '--queues',
                         'band_exports',
@@ -648,6 +659,9 @@ const workerTest = base.extend<object, WorkerFixtures>({
         });
         context.on('response', (response) => settle(response.request()));
         context.on('requestfailed', settle);
+        // The pages run on the suite's clock too. Service and web workers do
+        // not: Playwright's clock covers pages only.
+        await context.clock.install({ time: testNowMs() });
         await use(context);
         if (pendingWrites.size === 0) return;
         // `response()` resolves on the answer, or with null on a failure.

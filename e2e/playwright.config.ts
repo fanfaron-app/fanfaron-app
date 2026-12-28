@@ -3,6 +3,10 @@ import { defineBddConfig } from 'playwright-bdd';
 
 const isCI = !!process.env.CI;
 
+// The real time this run starts at, the origin of the suite's clock
+// (helpers/clock.ts). Set once here; the workers inherit it.
+process.env.E2E_RUN_START ??= String(Date.now());
+
 const testDir = defineBddConfig({
     features: '../features/*.feature',
     steps: ['./steps/**/*.ts', './fixtures.ts'],

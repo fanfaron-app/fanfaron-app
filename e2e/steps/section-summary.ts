@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
+import { testNow } from '../helpers/clock';
 import {
     generateCalendarToken,
     generateHexId,
@@ -131,7 +132,7 @@ Given(
         const fanfare = db
             .prepare('SELECT id FROM fanfare WHERE slug = ?')
             .get(fanfareSlug) as { id: string };
-        const now = new Date().toISOString();
+        const now = testNow().toISOString();
         const instrumentId = generateHexId();
         banjo.instrumentId = instrumentId;
         db.prepare(

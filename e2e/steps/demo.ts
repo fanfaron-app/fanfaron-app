@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { test } from '../fixtures';
 import { AS_THE_APP } from '../helpers/api';
+import { testNowMs } from '../helpers/clock';
 import {
     createEvent,
     getMusicianId,
@@ -84,7 +85,9 @@ Given('I opened a demo band with a second band', async ({ page }) => {
 Given(
     'I created an event {string} in the demo',
     async ({ page, workerServers }, name: string) => {
-        const start = new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString();
+        const start = new Date(
+            testNowMs() + 3 * 24 * 3600 * 1000,
+        ).toISOString();
         createEvent(workerServers.dbPath, await currentDemo(page), name, start);
     },
 );

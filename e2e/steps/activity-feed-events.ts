@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
+import { FAKETIME_SH, serverClock, testNow, testNowMs } from '../helpers/clock';
 import {
     createEvent,
     getFanfareSlug,
@@ -30,12 +31,12 @@ let current = { id: '', name: '' };
 
 /** A time `hours` from now. */
 function hoursFromNow(hours: number): string {
-    return storedDate(new Date(Date.now() + hours * 3_600_000));
+    return storedDate(new Date(testNowMs() + hours * 3_600_000));
 }
 
 /** A local time on a day after today: tomorrow is 1. */
 function dayFromToday(days: number, hours: number): string {
-    const date = new Date();
+    const date = testNow();
     date.setDate(date.getDate() + days);
     date.setHours(hours, 0, 0, 0);
     return storedDate(date);
@@ -258,8 +259,10 @@ When(
     async ({ workerServers }) => {
         // The periodic task's own code, run against this worker's database.
         execFileSync(
-            path.join(BACKEND_DIR, '.venv/bin/python'),
+            FAKETIME_SH,
             [
+                serverClock(),
+                path.join(BACKEND_DIR, '.venv/bin/python'),
                 '-c',
                 [
                     'import asyncio',

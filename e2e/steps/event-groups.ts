@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
+import { testNow } from '../helpers/clock';
 import {
     addEventOrganizer,
     addGroupAttachment,
@@ -471,7 +472,7 @@ Given(
     'there is a group {string} with an event {string} on the last day of next month and an event {string} on the first day of the month after',
     async ({ workerServers }, group: string, first: string, second: string) => {
         const { dbPath } = workerServers;
-        const now = new Date();
+        const now = testNow();
         const at = (month: number, day: number) =>
             storedDate(
                 new Date(Date.UTC(now.getUTCFullYear(), month, day, 12)),

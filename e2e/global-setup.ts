@@ -1,4 +1,4 @@
-import { execSync, spawn } from 'node:child_process';
+import { execFileSync, execSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
     existsSync,
@@ -12,6 +12,7 @@ import {
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AUTH_DIR } from './helpers/auth-states';
+import { FAKETIME_SH } from './helpers/clock';
 import { ensureNonBoardUser } from './helpers/db';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -232,6 +233,9 @@ function assertImmutableRevisions(frontendDir: string): void {
 
 /** Seed additional test data before all e2e tests. */
 export default async function globalSetup(): Promise<void> {
+    // The servers run through it: without libfaketime, say so before any
+    // worker waits for a server that never starts.
+    execFileSync(FAKETIME_SH, ['+0', 'true'], { stdio: 'inherit' });
     freeStaleServerPorts();
     cleanStaleWorkerFiles();
     ensureNonBoardUser();

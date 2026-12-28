@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
 import { expect, test } from '../fixtures';
+import { testNow } from '../helpers/clock';
 import {
     createEvent,
     generateCalendarToken,
@@ -55,7 +56,7 @@ function ensurePupitres(dbPath: string): void {
         )
         .all(fanfare.id) as InstrumentInfo[];
 
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     for (const inst of instruments) {
         const minimum = SECTION_MINIMUMS[inst.kind];
         if (minimum === undefined) continue;
@@ -83,7 +84,7 @@ function ensurePlayabilityMusicians(dbPath: string): void {
     const tubaId = instruments.find((i) => i.kind === 'TUBA')!.id;
     const drumsId = instruments.find((i) => i.kind === 'DRUMS')!.id;
 
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     const testMusicians = [
         {
             name: 'Trumpet2',
@@ -167,7 +168,7 @@ function setAttendance(
         'DELETE FROM attendance WHERE musician_id = ? AND event_id = ?',
     ).run(musicianId, eventId);
     const id = generateHexId();
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     db.prepare(
         'INSERT INTO attendance (id, musician_id, event_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
     ).run(id, musicianId, eventId, status, now, now);
@@ -182,7 +183,7 @@ Given(
         ensurePupitres(workerServers.dbPath);
         ensurePlayabilityMusicians(workerServers.dbPath);
 
-        const tomorrow = new Date();
+        const tomorrow = testNow();
         tomorrow.setDate(tomorrow.getDate() + 1);
         tomorrow.setHours(20, 0, 0, 0);
         playabilityEventId = createEvent(
@@ -198,7 +199,7 @@ Given('an event with a red instrument section', async ({ workerServers }) => {
     ensurePupitres(workerServers.dbPath);
     ensurePlayabilityMusicians(workerServers.dbPath);
 
-    const tomorrow = new Date();
+    const tomorrow = testNow();
     tomorrow.setDate(tomorrow.getDate() + 2);
     tomorrow.setHours(20, 0, 0, 0);
     playabilityEventId = createEvent(

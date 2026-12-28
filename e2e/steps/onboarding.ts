@@ -3,6 +3,7 @@ import Database from 'better-sqlite3';
 import { createBdd } from 'playwright-bdd';
 import { test } from '../fixtures';
 import { AS_THE_APP } from '../helpers/api';
+import { testNow } from '../helpers/clock';
 import {
     generateCalendarToken,
     getFanfareSlug,
@@ -157,7 +158,7 @@ function inviteNewAccount(
     fanfareId: string,
     role: string,
 ) {
-    const now = new Date().toISOString();
+    const now = testNow().toISOString();
     invitedEmail = `pending-${hexId()}@example.com`;
     const userId = hexId();
     db.prepare(
