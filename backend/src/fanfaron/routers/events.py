@@ -1384,18 +1384,11 @@ async def set_board_attendance(
     musician_id: UUID,
     body: AttendanceRequest,
     fanfare: BandFanfare,
-    current_musician: BandMusician,
+    current_musician: BoardMember,
     user: CurrentUser,
     session: DbSession,
 ) -> AttendanceWriteResponse | AttendanceClearedResponse:
     """Set or update attendance for any musician (board members only)."""
-    if not current_musician.is_board:
-        raise ApiError(
-            status_code=status.HTTP_403_FORBIDDEN,
-            code=ErrorCode.FORBIDDEN,
-            detail="Board members only",
-        )
-
     event = await get_or_404(
         session,
         select(Event).where(Event.id == event_id, Event.fanfare_id == fanfare.id),

@@ -17,7 +17,6 @@ from fanfaron.models import (
     Event,
     EventSetlist,
     HeldTopic,
-    Musician,
     Piece,
     Setlist,
     SetlistItem,
@@ -26,8 +25,10 @@ from fanfaron.models.base import EventType
 from fanfaron.routers.dependencies import (
     BandFanfare,
     BandMusician,
+    BoardMember,
     DbSession,
     RequestModel,
+    require_board,
     require_event_editor,
     require_feature,
 )
@@ -161,16 +162,6 @@ def setlist_timing(items: Iterable[SetlistItem]) -> SetlistTiming:
     )
 
 
-def _require_board(musician: Musician) -> None:
-    """Raise 403 unless the musician is a board member."""
-    if not musician.is_board:
-        raise ApiError(
-            status_code=status.HTTP_403_FORBIDDEN,
-            code=ErrorCode.FORBIDDEN,
-            detail="Board members only",
-        )
-
-
 def _setlist_query() -> SelectOfScalar[Setlist]:
     """Load a setlist with its ordered tunes and the events it is attached to.
 
@@ -300,12 +291,10 @@ async def get_setlist(
 async def create_setlist(
     body: SetlistNameRequest,
     fanfare: BandFanfare,
-    musician: BandMusician,
+    musician: BoardMember,
     session: DbSession,
 ) -> SetlistDetailResponse:
     """Create an empty setlist (board only)."""
-    _require_board(musician)
-
     setlist = Setlist(fanfare_id=fanfare.id, name=body.name)
     session.add(setlist)
     held = await hold(session, HeldTopic.SETLIST_CREATED, setlist.id, musician.user_id)
@@ -316,18 +305,19 @@ async def create_setlist(
     return _serialize_setlist_detail(setlist)
 
 
-@router.patch("/setlists/{setlist_id}", summary="Update a setlist")
+@router.patch(
+    "/setlists/{setlist_id}",
+    summary="Update a setlist",
+    dependencies=[Depends(require_board)],
+)
 async def update_setlist(
     setlist_id: UUID,
     body: SetlistUpdateRequest,
     fanfare: BandFanfare,
-    musician: BandMusician,
     session: DbSession,
 ) -> SetlistDetailResponse:
     """Rename a setlist, or set it aside once the band no longer plays it
     (board only)."""
-    _require_board(musician)
-
     setlist = await _get_setlist_or_404(session, fanfare.id, setlist_id)
     if body.name is not None:
         setlist.name = body.name
@@ -347,16 +337,14 @@ async def update_setlist(
     "/setlists/{setlist_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete a setlist",
+    dependencies=[Depends(require_board)],
 )
 async def delete_setlist(
     setlist_id: UUID,
     fanfare: BandFanfare,
-    musician: BandMusician,
     session: DbSession,
 ) -> None:
     """Delete a setlist without touching its pieces (board only)."""
-    _require_board(musician)
-
     setlist = await _get_setlist_or_404(session, fanfare.id, setlist_id)
     await session.delete(setlist)
     await session.commit()
@@ -371,15 +359,13 @@ async def duplicate_setlist(
     setlist_id: UUID,
     body: SetlistNameRequest,
     fanfare: BandFanfare,
-    musician: BandMusician,
+    musician: BoardMember,
     session: DbSession,
 ) -> SetlistDetailResponse:
     """Copy a setlist under a new name, its tunes in the same order (board only).
 
     The copy is attached to no event: the events keep the setlist they chose.
     """
-    _require_board(musician)
-
     source = await _get_setlist_or_404(session, fanfare.id, setlist_id)
     copy = Setlist(fanfare_id=fanfare.id, name=body.name)
     session.add(copy)
@@ -395,17 +381,18 @@ async def duplicate_setlist(
     return _serialize_setlist_detail(copy)
 
 
-@router.post("/setlists/{setlist_id}/items", summary="Add a tune to a setlist")
+@router.post(
+    "/setlists/{setlist_id}/items",
+    summary="Add a tune to a setlist",
+    dependencies=[Depends(require_board)],
+)
 async def add_setlist_item(
     setlist_id: UUID,
     body: SetlistItemAddRequest,
     fanfare: BandFanfare,
-    musician: BandMusician,
     session: DbSession,
 ) -> SetlistDetailResponse:
     """Append a tune to a setlist; the same tune may appear more than once."""
-    _require_board(musician)
-
     setlist = await _get_setlist_or_404(session, fanfare.id, setlist_id)
 
     piece = await get_or_404(
@@ -429,17 +416,18 @@ async def add_setlist_item(
     return _serialize_setlist_detail(setlist)
 
 
-@router.patch("/setlists/{setlist_id}/items", summary="Reorder a setlist's tunes")
+@router.patch(
+    "/setlists/{setlist_id}/items",
+    summary="Reorder a setlist's tunes",
+    dependencies=[Depends(require_board)],
+)
 async def reorder_setlist_items(
     setlist_id: UUID,
     body: SetlistReorderRequest,
     fanfare: BandFanfare,
-    musician: BandMusician,
     session: DbSession,
 ) -> SetlistDetailResponse:
     """Reorder tunes from an ordered list of item IDs (board only)."""
-    _require_board(musician)
-
     setlist = await _get_setlist_or_404(session, fanfare.id, setlist_id)
     items_by_id = {item.id: item for item in setlist.items}
 
@@ -464,17 +452,15 @@ async def reorder_setlist_items(
     "/setlists/{setlist_id}/items/{item_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Remove a tune from a setlist",
+    dependencies=[Depends(require_board)],
 )
 async def remove_setlist_item(
     setlist_id: UUID,
     item_id: UUID,
     fanfare: BandFanfare,
-    musician: BandMusician,
     session: DbSession,
 ) -> None:
     """Remove one tune occurrence from a setlist (board only)."""
-    _require_board(musician)
-
     setlist = await _get_setlist_or_404(session, fanfare.id, setlist_id)
     item = next((i for i in setlist.items if i.id == item_id), None)
     if item is None:

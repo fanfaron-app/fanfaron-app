@@ -48,7 +48,6 @@ FOR_INVITEES = {
 
 EVENT_EDITORS = "the board or the event's organizers, checked in the handler"
 GROUP_EDITORS = "the board or the group's organizers, checked in the handler"
-BOARD_IN_HANDLER = "the board, checked in the handler"
 
 # Band routes that change something without the board dependency, and who may
 # call them.
@@ -76,10 +75,6 @@ MEMBER_WRITABLE = {
         "/fanfare/{slug}/events/{event_id}/attachments/{attachment_id}",
     ): EVENT_EDITORS,
     ("PUT", "/fanfare/{slug}/events/{event_id}/attendance"): "a member, their answer",
-    (
-        "PUT",
-        "/fanfare/{slug}/events/{event_id}/attendance/{musician_id}",
-    ): BOARD_IN_HANDLER,
     ("POST", "/fanfare/{slug}/events/{event_id}/setlists"): EVENT_EDITORS,
     ("PATCH", "/fanfare/{slug}/events/{event_id}/setlists"): EVENT_EDITORS,
     (
@@ -103,16 +98,6 @@ MEMBER_WRITABLE = {
     ("POST", "/fanfare/{slug}/pieces"): "any member adds a piece",
     ("PATCH", "/fanfare/{slug}/pieces/{piece_id}"): "the board or its arrangers",
     ("DELETE", "/fanfare/{slug}/pieces/{piece_id}"): "the board or its arrangers",
-    ("POST", "/fanfare/{slug}/setlists"): BOARD_IN_HANDLER,
-    ("PATCH", "/fanfare/{slug}/setlists/{setlist_id}"): BOARD_IN_HANDLER,
-    ("DELETE", "/fanfare/{slug}/setlists/{setlist_id}"): BOARD_IN_HANDLER,
-    ("POST", "/fanfare/{slug}/setlists/{setlist_id}/duplicate"): BOARD_IN_HANDLER,
-    ("POST", "/fanfare/{slug}/setlists/{setlist_id}/items"): BOARD_IN_HANDLER,
-    ("PATCH", "/fanfare/{slug}/setlists/{setlist_id}/items"): BOARD_IN_HANDLER,
-    (
-        "DELETE",
-        "/fanfare/{slug}/setlists/{setlist_id}/items/{item_id}",
-    ): BOARD_IN_HANDLER,
 }
 
 ROUTES = api_routes()
