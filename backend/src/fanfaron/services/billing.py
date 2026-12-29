@@ -1949,7 +1949,9 @@ async def resume(
     if until is None:
         raise BillingError(Refusal.ALREADY_COVERED, "The band has cover with no end.")
 
-    while day_start(locked.next_due_on) < until:
+    # Compare days: a cover can end an hour off midnight once summer time
+    # changed since it started.
+    while locked.next_due_on < paris_today(until):
         locked.next_due_on = anchored_due(locked.next_due_on, locked.anchor_day, 1)
 
     locked.cancelled_at = None

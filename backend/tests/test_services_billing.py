@@ -1611,6 +1611,33 @@ async def test_a_cancelled_subscription_can_be_resumed(
     assert len(await payments(async_session)) == 2
 
 
+@pytest.mark.parametrize("hours", [1, -1])
+async def test_resuming_after_a_cover_that_ends_off_midnight(
+    async_session, read_only_band, now, mollie_fake, mollie_webhooks, hours
+):
+    """A cover can end an hour off midnight, once summer time has changed
+    since it started. The next payment is still the day it ends."""
+    subscription = await subscribe_card(
+        async_session, read_only_band, now, mollie_fake, mollie_webhooks
+    )
+    later = now + billing.WITHDRAWAL + timedelta(days=1)
+    due = subscription.next_due_on
+    after = anchored_due(due, subscription.anchor_day, 1)
+    await billing.cancel(async_session, subscription, later)
+    async_session.add(
+        BandCover(
+            fanfare_id=read_only_band.fanfare.id,
+            source=CoverSource.GIFT,
+            starts_at=day_start(due),
+            ends_at=day_start(after) + timedelta(hours=hours),
+        )
+    )
+    await async_session.commit()
+
+    await billing.resume(async_session, subscription, later)
+    assert subscription.next_due_on == after
+
+
 async def test_a_band_being_deleted_resumes_once_the_deletion_is_cancelled(
     async_session, read_only_band, now, mollie_fake, mollie_webhooks
 ):
