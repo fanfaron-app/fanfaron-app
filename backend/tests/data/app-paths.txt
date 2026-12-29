@@ -1,0 +1,22 @@
+# The pages of the app the backend links to, in e-mails, notifications,
+# exports and short links. Each one must stay a page of the app: links already
+# sent keep pointing at it. backend/tests/test_app_paths.py checks that the
+# backend builds no other kind of link. frontend/src/app-paths.test.ts checks
+# that each one is a page of the frontend.
+/billing/manage/{slug}
+/billing/return/{slug}
+/terms
+/fanfare/{slug}/activity/invitation/{slug}
+/fanfare/{slug}/announcements/{id}
+/fanfare/{slug}/events/{id}
+/fanfare/{slug}/expenses
+/fanfare/{slug}/expenses/{id}
+/fanfare/{slug}/expenses/by-musician/{id}
+/fanfare/{slug}/partitions/{id}
+/fanfare/{slug}/partitions/setlists/{id}
+/fanfare/{slug}/settings/exports
+# Short links: one line per letter.
+/a/{code}
+/e/{code}
+/p/{code}
+/s/{code}
