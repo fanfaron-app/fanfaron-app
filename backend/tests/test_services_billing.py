@@ -38,6 +38,7 @@ from fanfaron.services.cover import (
     CoverError,
     CoverState,
     add_months,
+    anchored_due,
     band_cover,
     day_start,
     offer_months,
@@ -1417,7 +1418,7 @@ async def test_a_year_by_transfer_pushes_a_subscription_back(
     )
     await pay(mollie_fake, url)
     await report(async_session, mollie_webhooks, now)
-    assert subscription.next_due_on == due.replace(year=due.year + 1)
+    assert subscription.next_due_on == anchored_due(due, subscription.anchor_day, 12)
 
 
 async def test_cancelling_within_14_days_refunds_the_first_payment(
@@ -1786,7 +1787,7 @@ async def test_resuming_comes_after_a_year_paid_by_transfer(
     await report(async_session, mollie_webhooks, later)
 
     await billing.resume(async_session, subscription, later)
-    assert subscription.next_due_on == due.replace(year=due.year + 1)
+    assert subscription.next_due_on == anchored_due(due, subscription.anchor_day, 12)
     assert (await subscription_cover(async_session, subscription)).ends_at is None
 
 

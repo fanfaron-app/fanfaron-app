@@ -25,7 +25,7 @@ from fanfaron.models import (
 )
 from fanfaron.services import billing, invoicing, mollie
 from fanfaron.services.billing import Consent, Invoicee
-from fanfaron.services.cover import add_months
+from fanfaron.services.cover import add_months, anchored_due
 from fanfaron.services.mollie import MollieError
 from fanfaron.services.storage import private_files
 from tests.factories import FanfareFactory, UserFactory
@@ -153,7 +153,7 @@ async def test_a_payment_received_gets_its_invoice(
     assert body["recipient"]["organizationNumber"] == "123456789"
     assert body["memo"] == invoicing.VAT_MENTION
     first = billing.paris_today(now)
-    last = add_months(now, 1).astimezone(invoicing.PARIS).date() - timedelta(days=1)
+    last = anchored_due(first, first.day, 1) - timedelta(days=1)
     assert body["lines"][0]["description"] == (
         f"Abonnement Fanfaron du {first:%d/%m/%Y} au {last:%d/%m/%Y}. "
         "TVA non applicable, art. L. 233-3 du CIBS"

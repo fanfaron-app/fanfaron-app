@@ -26,7 +26,7 @@ from fanfaron.services import billing, billing_notices, mollie
 from fanfaron.services.account import close_account
 from fanfaron.services.billing import PriceError
 from fanfaron.services.billing_notices import Notice, notice_mail
-from fanfaron.services.cover import add_months, day_start, offer_months
+from fanfaron.services.cover import add_months, anchored_due, day_start, offer_months
 from tests.factories import MusicianFactory, UserFactory
 from tests.test_services_billing import (  # noqa: F401
     CONSENT,
@@ -330,7 +330,8 @@ async def test_a_new_price_is_announced_to_every_subscription(
     (notice,) = await notices(async_session, NoticeKind.NEW_PRICE)
     assert notice.amount_cents == 1200
     assert notice.due_on >= price.effective_on
-    assert notice.due_on.day == subscription.next_due_on.day
+    # On the anchor day, or the month's last day when the month is shorter.
+    assert notice.due_on == anchored_due(notice.due_on, subscription.anchor_day, 0)
     with pytest.raises(PriceError, match="waiting"):
         await billing.announce_price(async_session, price.id, now)
 
