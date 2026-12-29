@@ -974,10 +974,7 @@ async def list_my_activity(
     )
 
     if cursor is None:
-        for m in musicians:
-            mark_seen(m)
-            session.add(m)
-
+        await mark_seen(session, [m.id for m in musicians])
         await session.commit()
 
     return ActivityFeedResponse(

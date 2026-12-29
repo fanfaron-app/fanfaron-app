@@ -176,12 +176,18 @@ def _setlist_query() -> SelectOfScalar[Setlist]:
 
     populate_existing refreshes collections after a mutation within the same
     session, where selectinload alone would keep the stale loaded state.
+
+    Each tune comes with its piece, and each link with its event, in one
+    statement. In two statements, a piece or an event deleted in between
+    would leave a tune or a link without it.
     """
     return (
         select(Setlist)
         .options(
-            selectinload(Setlist.items).selectinload(SetlistItem.piece),
-            selectinload(Setlist.event_links).selectinload(EventSetlist.event),
+            selectinload(Setlist.items).joinedload(SetlistItem.piece, innerjoin=True),
+            selectinload(Setlist.event_links).joinedload(
+                EventSetlist.event, innerjoin=True
+            ),
         )
         .execution_options(populate_existing=True)
     )

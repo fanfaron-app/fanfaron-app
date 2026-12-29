@@ -526,9 +526,18 @@ async def count_unseen(
     return (await session.execute(stmt)).scalar_one()
 
 
-def mark_seen(musician: Musician, at: datetime | None = None) -> None:
-    """Advance the musician's activity high-water mark."""
-    musician.last_activity_seen_at = at if at is not None else datetime.now(UTC)
+async def mark_seen(session: AsyncSession, musician_ids: Collection[UUID]) -> None:
+    """Advance the activity high-water mark of these musicians to now.
+
+    A plain UPDATE, not a change to loaded rows: a feed is a read, and a
+    membership deleted while it ran (a band purged, a demo left) is skipped
+    rather than failing the read.
+    """
+    await session.execute(
+        update(Musician)
+        .where(col(Musician.id).in_(musician_ids))
+        .values(last_activity_seen_at=datetime.now(UTC))
+    )
 
 
 def _to_utc(value: datetime) -> datetime:

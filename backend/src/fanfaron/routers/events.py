@@ -818,10 +818,12 @@ async def get_event(
             selectinload(Event.organizers)
             .selectinload(EventOrganizer.musician)
             .selectinload(Musician.user),
+            # Joined, not selected apart: a setlist or a piece deleted between
+            # two statements would leave a link or a tune without it.
             selectinload(Event.setlist_links)
-            .selectinload(EventSetlist.setlist)
+            .joinedload(EventSetlist.setlist, innerjoin=True)
             .selectinload(Setlist.items)
-            .selectinload(SetlistItem.piece),
+            .joinedload(SetlistItem.piece, innerjoin=True),
             selectinload(Event.attachments),
             selectinload(Event.group),
         ),

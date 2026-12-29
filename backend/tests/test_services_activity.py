@@ -691,14 +691,27 @@ def test_is_unseen_handles_mixed_timezones():
 
 
 async def test_mark_seen_sets_high_water_mark(async_session):
-    """Marking entries seen stores the current time, or the time given."""
-    musician = Musician(user_id=uuid.uuid4(), fanfare_id=uuid.uuid4())
-    assert musician.last_activity_seen_at is None
-    activity_service.mark_seen(musician)
-    assert musician.last_activity_seen_at is not None
-    fixed = datetime(2027, 1, 1, tzinfo=UTC)
-    activity_service.mark_seen(musician, at=fixed)
-    assert musician.last_activity_seen_at == fixed
+    """Marking entries seen stores the current time on the musicians given."""
+    fanfare = FanfareFactory()
+    users = [UserFactory(), UserFactory()]
+    async_session.add_all([fanfare, *users])
+    await async_session.commit()
+
+    reader, other = (
+        MusicianFactory(user_id=u.id, fanfare_id=fanfare.id) for u in users
+    )
+    async_session.add_all([reader, other])
+    await async_session.commit()
+
+    before = datetime.now(UTC)
+    await activity_service.mark_seen(async_session, [reader.id, uuid.uuid4()])
+    await async_session.commit()
+
+    await async_session.refresh(reader)
+    await async_session.refresh(other)
+    assert reader.last_activity_seen_at is not None
+    assert reader.last_activity_seen_at.replace(tzinfo=UTC) >= before
+    assert other.last_activity_seen_at is None
 
 
 async def _held_feed(session, *, board: bool):

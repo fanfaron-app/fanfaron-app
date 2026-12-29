@@ -65,8 +65,7 @@ async def list_fanfare_activity(
     )
 
     if cursor is None:
-        mark_seen(musician)
-        session.add(musician)
+        await mark_seen(session, [musician.id])
         await session.commit()
 
     return ActivityFeedResponse(
