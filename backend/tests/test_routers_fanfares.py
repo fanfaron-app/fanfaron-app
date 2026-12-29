@@ -534,3 +534,7 @@ async def test_create_fanfare_allowed_for_a_flagged_account(
     )
 
     assert response.status_code == 201
+    band = (await async_session.execute(select(Fanfare))).scalar_one()
+    assert band.name == "Allowed Band"
+    seat = (await async_session.execute(select(Musician))).scalar_one()
+    assert (seat.user_id, seat.fanfare_id, seat.is_board) == (user.id, band.id, True)

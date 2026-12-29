@@ -217,15 +217,24 @@ def test_compute_playability_without_pupitres_is_none():
 
 
 async def test_actor_impl_opens_a_session(async_session, monkeypatch):
-    """The background task opens its own session to run the check."""
+    """The background task opens its own session and runs the check on it."""
+    calls = []
 
     @asynccontextmanager
     async def fake_session():
         yield async_session
 
+    async def check(*args):
+        """Keep what the check was called with."""
+        calls.append(args)
+
     monkeypatch.setattr("fanfaron.tasks.async_session", fake_session)
-    # Unknown id: exercises the glue (session open + dispatch) without side effects.
-    await evaluate_event_notification_impl(str(uuid4()))
+    monkeypatch.setattr("fanfaron.tasks.run_event_notification_check", check)
+    event_id = uuid4()
+
+    await evaluate_event_notification_impl(str(event_id))
+
+    assert calls == [(async_session, event_id)]
 
 
 def test_broker_is_stub_under_tests():
@@ -254,16 +263,25 @@ async def test_playability_disabled_is_noop(async_session):
 
 
 async def test_debounced_actor_impls_open_a_session(async_session, monkeypatch):
-    """Each delayed check opens its own session; unknown ids leave nothing to do."""
+    """The delayed answer check opens its own session and runs on it, with
+    each id in its place."""
+    calls = []
 
     @asynccontextmanager
     async def fake_session():
         yield async_session
 
+    async def check(*args):
+        """Keep what the check was called with."""
+        calls.append(args)
+
     monkeypatch.setattr("fanfaron.tasks.async_session", fake_session)
-    await tasks.evaluate_attendance_impl(
-        str(uuid4()), str(uuid4()), str(uuid4()), str(uuid4())
-    )
+    monkeypatch.setattr("fanfaron.tasks.run_attendance_check", check)
+    ids = [uuid4() for _ in range(4)]
+
+    await tasks.evaluate_attendance_impl(*map(str, ids))
+
+    assert calls == [(async_session, *ids)]
 
 
 def test_schedule_debounced_survives_an_unreachable_broker(monkeypatch, caplog):

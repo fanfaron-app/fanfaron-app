@@ -24,6 +24,7 @@ from fanfaron.services.cover import add_months
 from fanfaron.services.mollie import MollieError
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests.factories import FanfareFactory, MusicianFactory, UserFactory
+from tests.helpers import assert_refused
 
 INVOICEE = {
     "customer_kind": "organization",
@@ -127,7 +128,7 @@ async def test_only_the_board_sees_the_billing(api_client, async_session, fake_r
         async_session, fake_redis, api_client, role=MusicianRole.MEMBER
     )
     response = await api_client.get(band.url)
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Board members only")
 
 
 async def test_the_board_gets_a_quote(api_client, async_session, fake_redis):
@@ -322,6 +323,8 @@ async def test_a_consumer_starting_later_has_nothing_to_ask(
         },
     )
     assert response.status_code == 200, response.text
+    terms = (await async_session.execute(select(TermsAcceptance))).scalars().one()
+    assert terms.immediate_start is False
 
 
 async def test_the_board_subscribes_again_on_the_same_account(
@@ -555,10 +558,13 @@ async def test_a_person_is_invoiced_by_both_names(
     assert invoicee["organization_number"] is None
 
 
-async def test_the_webhook_ignores_an_unknown_payment(api_client, mollie_fake):
+async def test_the_webhook_ignores_an_unknown_payment(
+    api_client, async_session, mollie_fake
+):
     """Mollie does not know it: nothing to do, and nothing to call again."""
     response = await api_client.post("/api/billing/webhook", data={"id": "tr_x"})
     assert response.status_code == 200
+    assert (await async_session.execute(select(Payment))).first() is None
 
 
 async def test_the_webhook_takes_only_a_payment_id(api_client, mollie_fake):

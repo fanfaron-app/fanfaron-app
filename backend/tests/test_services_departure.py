@@ -21,8 +21,41 @@ from tests.factories import (
     MusicianFactory,
     UserFactory,
 )
+from tests.helpers import person_columns
 
 NOW = datetime(2026, 11, 19, 18, 0, tzinfo=UTC)
+
+# What closing an account does with each column that points at a user or a
+# musician. The user row stays as a tombstone with its personal fields
+# cleared: a row kept with its link points at nobody.
+CLOSING = {
+    "client_version.user_id": "deleted",
+    "pushsubscription.user_id": "deleted",
+    "invitationlink.created_by": "deleted",
+    "fanfare.demo_owner_id": "deleted with the demo band",
+    "musician.user_id": "anonymised: the membership ends, the user row is cleared",
+    "invitation.user_id": "anonymised: declined if waiting, address cleared",
+    "attendance.musician_id": "kept: past answers stay, answers to come go",
+    "attendance_notice.musician_id": "deleted with the answers to come",
+    "notificationpreference.musician_id": "kept: a setting of the membership",
+    "event_organizer.musician_id": "kept: the band's event",
+    "event_group_organizer.musician_id": "kept: the band's group",
+    "expense.musician_id": "kept: the band's accounts",
+    "announcement.author_id": "kept: the band's announcement",
+    "announcement_read_receipt.musician_id": "kept: the band's announcement",
+    "piece_arranger.musician_id": "kept: the band's sheet music",
+    "invitation.musician_id": "kept: the band's invitation",
+    "invitation.invited_by_id": "kept: the band's invitation",
+    "activity.actor_id": "kept: the band's activity feed",
+    "activity.musician_id": "kept: the band's activity feed",
+    "activity.visible_to_user_id": "kept: the band's activity feed",
+    "band_export.requested_by_user_id": "kept: the band's archive",
+    "subscription.payer_user_id": "kept: billing record, its subscription ends",
+    "mandate.signed_by_user_id": "kept: billing record, kept ten years",
+    "terms_acceptance.user_id": "kept: billing record, kept ten years",
+    "payment.initiated_by_user_id": "kept: billing record, kept ten years",
+    "subscription_amount.set_by_user_id": "kept: billing record, kept ten years",
+}
 
 
 async def _band(session: AsyncSession):
@@ -116,6 +149,14 @@ async def test_leaving_drops_a_pending_notice_of_the_board(
 
     notices = await async_session.execute(select(AttendanceNotice.event_id))
     assert set(notices.scalars().all()) == {past.id}
+
+
+def test_closing_an_account_handles_every_link_to_a_person():
+    """A new column that points at a user or a musician fails here until
+    closing an account deletes it, anonymises it, or says why it stays."""
+    assert CLOSING.keys() == person_columns()
+    for column, what in CLOSING.items():
+        assert what.startswith(("deleted", "anonymised", "kept: ")), column
 
 
 async def test_closing_an_account_drops_its_answers_to_come(

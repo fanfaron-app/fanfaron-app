@@ -12,6 +12,7 @@ from fanfaron.models import (
     Activity,
     Attendance,
     AttendanceStatus,
+    Instrument,
     InstrumentKind,
     Musician,
     Pupitre,
@@ -361,6 +362,7 @@ async def test_delete_instrument(
     )
 
     assert response.status_code == 204
+    assert await async_session.get(Instrument, instrument.id) is None
 
 
 async def test_delete_instrument_not_found(
@@ -527,6 +529,8 @@ async def test_an_instrument_off_the_line_up_can_go_after_the_last(
     )
 
     assert response.status_code == 204
+    assert await async_session.get(Instrument, tuba.id) is None
+    assert await async_session.get(Instrument, trumpet.id) is not None
 
 
 # --- Reorder instruments ---

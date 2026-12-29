@@ -19,6 +19,7 @@ from fanfaron.models import (
     HeldTopic,
     Invitation,
     InvitationKind,
+    InvitationLink,
     InvitationOutcome,
     Musician,
     MusicianRole,
@@ -40,6 +41,7 @@ from tests.factories import (
     MusicianFactory,
     UserFactory,
 )
+from tests.helpers import assert_refused
 
 
 async def _auth_client(client: AsyncClient, redis, user_id) -> AsyncClient:
@@ -594,7 +596,7 @@ async def test_invite_without_notifying_keeps_the_quota(
         json={"identifier": "quiet@example.com", "notify": False, "name": "Quiet"},
     )
 
-    assert response.status_code == 429
+    assert_refused(response, 429, "too_many_invitations")
 
 
 async def test_invite_without_notifying_spares_the_invitee_quota(
@@ -781,7 +783,8 @@ async def test_invite_not_board(
         json={"identifier": "someone@example.com"},
     )
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Board members only")
+    assert (await async_session.execute(select(Invitation))).first() is None
 
 
 # --- Accept invitation ---
@@ -907,7 +910,7 @@ async def test_decline_no_invitation(
     await _auth_client(api_client, fake_redis, user.id)
     response = await api_client.post(f"/api/fanfare/{fanfare.slug}/invitations/decline")
 
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 async def test_decline_fanfare_not_found(
@@ -1083,7 +1086,8 @@ async def test_cancel_invitation_not_board(
         f"/api/fanfare/{fanfare.slug}/invitations/{pending.id}"
     )
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Board members only")
+    assert (await async_session.get(Invitation, pending.id)).outcome is None
 
 
 # --- Update musician ---
@@ -1312,7 +1316,8 @@ async def test_update_not_board(
         json={"role": "GUEST"},
     )
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Board members only")
+    assert (await async_session.get(Musician, target.id)).role is MusicianRole.MEMBER
 
 
 async def test_update_musician_not_found(
@@ -1339,7 +1344,7 @@ async def test_update_musician_not_found(
         json={"role": "GUEST"},
     )
 
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 # --- Auth required ---
@@ -1505,7 +1510,7 @@ async def test_update_own_instrument_not_member(
         json={"primary_instrument_id": None},
     )
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Not a musician of this fanfare")
 
 
 # --- Garment and diet visibility ---
@@ -2010,7 +2015,7 @@ async def test_leave_band_not_member(
     await _auth_client(api_client, fake_redis, user.id)
     response = await api_client.post(f"/api/fanfare/{fanfare.slug}/leave")
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Not a musician of this fanfare")
 
 
 async def test_left_musician_info_hidden(
@@ -2234,7 +2239,7 @@ async def test_left_musician_cannot_access_fanfare(
     await _auth_client(api_client, fake_redis, user.id)
     response = await api_client.get(f"/api/fanfare/{fanfare.slug}/musicians")
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Not a musician of this fanfare")
 
 
 # --- Auth required ---
@@ -2312,7 +2317,8 @@ async def test_create_invitation_link_forbidden_for_member(
     await _auth_client(api_client, fake_redis, member_user.id)
     response = await api_client.post(f"/api/fanfare/{fanfare.slug}/invitations/link")
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Board members only")
+    assert (await async_session.execute(select(InvitationLink))).first() is None
 
 
 async def test_revoking_the_invitation_link_stops_it_working(
@@ -2374,10 +2380,14 @@ async def test_revoking_a_link_leaves_another_band_alone(
     kept = (
         await api_client.post(f"/api/fanfare/{theirs.slug}/invitations/link")
     ).json()["token"]
-    await api_client.post(f"/api/fanfare/{mine.slug}/invitations/link")
+    revoked = (
+        await api_client.post(f"/api/fanfare/{mine.slug}/invitations/link")
+    ).json()["token"]
 
-    await api_client.delete(f"/api/fanfare/{mine.slug}/invitations/link")
+    response = await api_client.delete(f"/api/fanfare/{mine.slug}/invitations/link")
 
+    assert response.status_code == 200
+    assert (await api_client.get(f"/api/invitations/link/{revoked}")).status_code == 404
     assert (await api_client.get(f"/api/invitations/link/{kept}")).status_code == 200
 
 
@@ -2396,7 +2406,7 @@ async def test_revoke_invitation_link_forbidden_for_member(
     await _auth_client(api_client, fake_redis, member_user.id)
     response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/invitations/link")
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Board members only")
 
 
 # --- Pending invitation info ---
@@ -2439,7 +2449,7 @@ async def test_get_invitation_without_pending_is_404(
     await _auth_client(api_client, fake_redis, user.id)
     response = await api_client.get(f"/api/fanfare/{fanfare.slug}/invitation")
 
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 async def test_get_invitation_unknown_fanfare_is_404(
@@ -2453,7 +2463,7 @@ async def test_get_invitation_unknown_fanfare_is_404(
     await _auth_client(api_client, fake_redis, user.id)
     response = await api_client.get("/api/fanfare/ghost/invitation")
 
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 # --- Accept with instrument ---
@@ -2508,7 +2518,7 @@ async def test_accept_invitation_with_invalid_instrument(
         json={"primary_instrument_id": str(foreign.id)},
     )
 
-    assert response.status_code == 400
+    assert_refused(response, 400, "invalid_instrument")
 
 
 # --- Guest status ---
@@ -3196,7 +3206,7 @@ async def test_removal_refuses_a_pending_invitation(
         f"/api/fanfare/{fanfare.slug}/musicians/{pending.id}"
     )
 
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 async def test_removal_is_not_repeatable(
@@ -3212,7 +3222,7 @@ async def test_removal_is_not_repeatable(
         f"/api/fanfare/{fanfare.slug}/musicians/{target.id}"
     )
 
-    assert response.status_code == 400
+    assert_refused(response, 400, "musician_already_left")
 
 
 async def test_removal_of_an_unknown_musician(
@@ -3227,7 +3237,7 @@ async def test_removal_of_an_unknown_musician(
         f"/api/fanfare/{fanfare.slug}/musicians/{uuid7()}"
     )
 
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 async def test_removal_forbidden_for_a_plain_member(
@@ -3243,7 +3253,8 @@ async def test_removal_forbidden_for_a_plain_member(
         f"/api/fanfare/{fanfare.slug}/musicians/{target.id}"
     )
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Board members only")
+    assert (await async_session.get(Musician, target.id)).left_at is None
 
 
 async def test_a_member_who_left_meanwhile_is_not_told_their_new_role(
@@ -3394,6 +3405,7 @@ async def test_a_cancelled_subscription_lets_the_payer_go(
     response = await api_client.post(f"/api/fanfare/{fanfare.slug}/leave")
 
     assert response.status_code == 200
+    assert (await async_session.get(Musician, payer.id)).left_at is not None
 
 
 async def test_another_board_member_may_leave(api_client, async_session, fake_redis):
@@ -3404,6 +3416,7 @@ async def test_another_board_member_may_leave(api_client, async_session, fake_re
     response = await api_client.post(f"/api/fanfare/{fanfare.slug}/leave")
 
     assert response.status_code == 200
+    assert (await async_session.get(Musician, other.id)).left_at is not None
 
 
 # --- Board seats and expiry ---
@@ -3577,7 +3590,7 @@ async def test_a_lapsed_invitation_cannot_be_accepted(
     await _auth_client(api_client, fake_redis, user.id)
     response = await api_client.post(f"/api/fanfare/{fanfare.slug}/invitations/accept")
 
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 async def test_the_board_sees_lapsed_invitations_on_request(
@@ -3757,7 +3770,7 @@ async def test_changing_the_role_of_an_unknown_invitation(
         json={"role": "BOARD"},
     )
 
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 # --- Invitation onto the board ---
@@ -3942,7 +3955,7 @@ async def test_the_board_invitation_offers_no_role_to_change(
         json={"role": "MEMBER"},
     )
 
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 async def test_the_board_withdraws_its_invitation_by_its_id(

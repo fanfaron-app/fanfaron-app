@@ -272,11 +272,14 @@ async def test_leaving_without_a_demo_changes_nothing(
     api_client, fake_redis, async_session
 ):
     """Leaving without a demo changes nothing."""
-    await _signed_in(api_client, fake_redis, async_session)
+    user = await _signed_in(api_client, fake_redis, async_session)
+    band = await _real_band(async_session, user)
 
     response = await api_client.delete("/api/demo")
 
     assert response.status_code == 204
+    bands = (await async_session.execute(select(Fanfare))).scalars().all()
+    assert [fanfare.id for fanfare in bands] == [band.id]
 
 
 # --- The second band --------------------------------------------------------

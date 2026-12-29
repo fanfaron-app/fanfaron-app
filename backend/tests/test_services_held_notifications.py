@@ -413,14 +413,25 @@ async def test_a_deletion_of_the_band_cancelled_at_once_reaches_nobody(
 
 
 async def test_the_held_actor_opens_a_session(async_session, monkeypatch):
-    """The delayed check opens its own session; an unknown id leaves nothing."""
+    """The delayed check opens its own session and runs on it, with the topic
+    and each id in its place."""
+    calls = []
 
     @asynccontextmanager
     async def fake_session():
         yield async_session
 
+    async def check(*args):
+        """Keep what the check was called with."""
+        calls.append(args)
+
     monkeypatch.setattr("fanfaron.tasks.async_session", fake_session)
-    await tasks.evaluate_held_impl("band_deletion", str(uuid4()), str(uuid4()))
+    monkeypatch.setattr("fanfaron.tasks.run_held_check", check)
+    subject, change = uuid4(), uuid4()
+
+    await tasks.evaluate_held_impl("band_deletion", str(subject), str(change))
+
+    assert calls == [(async_session, HeldTopic.BAND_DELETION, subject, change)]
 
 
 async def test_a_held_notification_is_checked_after_the_wait(

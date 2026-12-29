@@ -471,6 +471,7 @@ async def test_delete_avatar_none(
 
     response = await api_client.delete("/api/auth/profile/avatar")
     assert response.status_code == 204
+    assert (await async_session.get(User, user.id)).avatar is None
 
 
 # --- Identity: POST /identity ---

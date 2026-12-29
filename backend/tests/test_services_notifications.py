@@ -17,6 +17,7 @@ from fanfaron.formatting import Day
 from fanfaron.i18n import Localized, Msg, Verbatim
 from fanfaron.models import (
     AttendanceStatus,
+    Musician,
     MusicianRole,
     PushSubscription,
     PushTransport,
@@ -758,7 +759,7 @@ async def test_stale_subscription_deleted_on_failed_send(async_session: AsyncSes
     assert result is None
 
 
-async def test_stale_subscription_already_deleted(async_session: AsyncSession):
+async def test_stale_subscription_already_deleted(async_session: AsyncSession, caplog):
     """No error when stale subscription was already deleted before cleanup."""
     user = UserFactory()
     fanfare = FanfareFactory()
@@ -797,20 +798,26 @@ async def test_stale_subscription_already_deleted(async_session: AsyncSession):
             Verbatim("Body"),
         )
 
+    assert mock_fcm.call_args.args[0] == "vanishing-tok"
+    assert not [record for record in caplog.records if record.levelname == "ERROR"]
 
-async def test_notify_exception_does_not_raise(async_session: AsyncSession):
-    """notify_musicians catches all exceptions and doesn't raise."""
+
+async def test_notify_exception_does_not_raise(async_session: AsyncSession, caplog):
+    """notify_musicians catches all exceptions, logs them and doesn't raise."""
     with patch(
         "fanfaron.services.notifications.select",
         side_effect=RuntimeError("DB error"),
     ):
-        # Should not raise
         await notify_musicians(
             async_session,
             [uuid7()],
             EVENT_CREATED,
             Verbatim("Body"),
         )
+
+    (record,) = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert record.getMessage() == "Failed to send notifications"
+    assert str(record.exc_info[1]) == "DB error"
 
 
 # ---------------------------------------------------------------------------
@@ -1106,8 +1113,23 @@ async def test_notify_musician_left_notifies_board(async_session: AsyncSession):
 # ---------------------------------------------------------------------------
 
 
+async def _member_of_another_band(
+    session: AsyncSession, role: MusicianRole = MusicianRole.MEMBER
+) -> Musician:
+    """An active musician of a band of their own."""
+    user = UserFactory()
+    fanfare = FanfareFactory()
+    session.add_all([user, fanfare])
+    await session.commit()
+    musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id, role=role)
+    session.add(musician)
+    await session.commit()
+    return musician
+
+
 async def test_get_roster_musician_ids(async_session: AsyncSession):
-    """_get_roster_musician_ids returns only the line-up: no invitation, no guest."""
+    """_get_roster_musician_ids returns only the band's line-up: no invitation,
+    no guest, nobody of another band."""
     user1 = UserFactory(email="a1@example.com")
     user2 = UserFactory(email="a2@example.com")
     user3 = UserFactory(email="a3@example.com")
@@ -1125,12 +1147,15 @@ async def test_get_roster_musician_ids(async_session: AsyncSession):
     async_session.add_all([m_active, m_pending, m_guest])
     await async_session.commit()
 
+    await _member_of_another_band(async_session)
+
     ids = await _get_roster_musician_ids(async_session, fanfare.id)
     assert ids == [m_active.id]
 
 
 async def test_get_attending_musician_ids(async_session: AsyncSession):
-    """_get_attending_musician_ids filters by attendance status."""
+    """_get_attending_musician_ids filters by attendance status, on this event
+    only."""
     user = UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([user, fanfare])
@@ -1148,6 +1173,20 @@ async def test_get_attending_musician_ids(async_session: AsyncSession):
         event_id=event.id, musician_id=m.id, status=AttendanceStatus.PRESENT
     )
     async_session.add(att)
+    other_user = UserFactory()
+    other_event = EventFactory(fanfare_id=fanfare.id)
+    async_session.add_all([other_user, other_event])
+    await async_session.commit()
+    other = MusicianFactory(user_id=other_user.id, fanfare_id=fanfare.id)
+    async_session.add(other)
+    await async_session.commit()
+    async_session.add(
+        AttendanceFactory(
+            event_id=other_event.id,
+            musician_id=other.id,
+            status=AttendanceStatus.PRESENT,
+        )
+    )
     await async_session.commit()
 
     ids = await _get_attending_musician_ids(
@@ -1210,7 +1249,7 @@ async def test_get_attending_musician_ids_drops_the_ones_who_left(
 
 
 async def test_get_board_musician_ids(async_session: AsyncSession):
-    """_get_board_musician_ids returns only board members."""
+    """_get_board_musician_ids returns only the band's board members."""
     user1 = UserFactory(email="b1@example.com")
     user2 = UserFactory(email="b2@example.com")
     fanfare = FanfareFactory()
@@ -1225,6 +1264,8 @@ async def test_get_board_musician_ids(async_session: AsyncSession):
     m_normal = MusicianFactory(user_id=user2.id, fanfare_id=fanfare.id)
     async_session.add_all([m_board, m_normal])
     await async_session.commit()
+
+    await _member_of_another_band(async_session, MusicianRole.BOARD)
 
     ids = await _get_board_musician_ids(async_session, fanfare.id)
     assert ids == [m_board.id]

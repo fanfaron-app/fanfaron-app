@@ -4,7 +4,7 @@ from uuid import uuid7
 import pytest
 from sqlmodel import select
 
-from fanfaron.models import EventType, Piece, Setlist
+from fanfaron.models import EventSetlist, EventType, Piece, Setlist
 from fanfaron.services import held_notifications
 from fanfaron.services.notification_kinds import SETLIST_CREATED
 from tests.factories import (
@@ -13,7 +13,7 @@ from tests.factories import (
     FanfareFactory,
     PieceFactory,
 )
-from tests.helpers import setup_member
+from tests.helpers import assert_refused, setup_member
 
 
 async def _add_pieces(session, fanfare_id, *titles):
@@ -395,7 +395,7 @@ async def test_delete_setlist_not_found(api_client, async_session, fake_redis):
     response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/setlists/{uuid7()}"
     )
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 # --- Items ---
@@ -645,6 +645,8 @@ async def test_attach_setlist_by_organizer(api_client, async_session, fake_redis
         json={"setlist_id": str(setlist.id)},
     )
     assert response.status_code == 201
+    link = (await async_session.execute(select(EventSetlist))).scalar_one()
+    assert (link.event_id, link.setlist_id) == (event.id, setlist.id)
 
 
 async def test_attach_same_setlist_to_several_events(

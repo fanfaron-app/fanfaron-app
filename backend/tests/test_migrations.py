@@ -76,3 +76,56 @@ def test_a_migration_gives_up_on_a_busy_table(empty_db_url):
     assert waited < 30
     assert "5dd493d682c7" not in _alembic(empty_db_url, "current")
     _alembic(empty_db_url, "upgrade", "head")
+
+
+def test_dropping_the_not_answered_rows_keeps_the_answers(empty_db_url):
+    """c4e1a7d93b25 deletes the attendance rows stored as NOT_ANSWERED, and
+    only them. PostgreSQL stores the status as an enum: a wrong literal would
+    fail the deployment or delete nothing."""
+    if empty_db_url.startswith("sqlite"):
+        pytest.skip("The status is an enum on PostgreSQL only")
+
+    _alembic(empty_db_url, "upgrade", "adc23c0bb365")
+    engine = create_engine(empty_db_url.replace("+asyncpg", "+psycopg"))
+    try:
+        with engine.begin() as connection:
+            for statement in (
+                "INSERT INTO fanfare (id, name, slug, public_calendar_token,"
+                " created_at, updated_at) VALUES"
+                " ('00000000-0000-0000-0000-000000000001', 'Band', 'band',"
+                " 'band-token', now(), now())",
+                'INSERT INTO "user" (id, name, calendar_token, created_at,'
+                " updated_at) VALUES"
+                " ('00000000-0000-0000-0000-000000000002', 'Ann', 'user-token',"
+                " now(), now())",
+                "INSERT INTO musician (id, user_id, fanfare_id, role,"
+                " calendar_token, created_at, updated_at) VALUES"
+                " ('00000000-0000-0000-0000-000000000003',"
+                " '00000000-0000-0000-0000-000000000002',"
+                " '00000000-0000-0000-0000-000000000001', 'MEMBER',"
+                " 'musician-token', now(), now())",
+                "INSERT INTO event (id, fanfare_id, start_date, share_code,"
+                " confirmation_status, notified_complete, created_at, updated_at)"
+                " SELECT ('00000000-0000-0000-0000-00000000001' || n)::uuid,"
+                " '00000000-0000-0000-0000-000000000001', now(), 'code' || n,"
+                " 'PENDING', false, now(), now() FROM generate_series(1, 2) AS n",
+                "INSERT INTO attendance (id, event_id, musician_id, status,"
+                " created_at, updated_at) VALUES"
+                " ('00000000-0000-0000-0000-000000000021',"
+                " '00000000-0000-0000-0000-000000000011',"
+                " '00000000-0000-0000-0000-000000000003', 'NOT_ANSWERED',"
+                " now(), now()),"
+                " ('00000000-0000-0000-0000-000000000022',"
+                " '00000000-0000-0000-0000-000000000012',"
+                " '00000000-0000-0000-0000-000000000003', 'PRESENT', now(), now())",
+            ):
+                connection.execute(text(statement))
+
+        _alembic(empty_db_url, "upgrade", "c4e1a7d93b25")
+
+        with engine.connect() as connection:
+            left = connection.execute(text("SELECT status FROM attendance")).all()
+    finally:
+        engine.dispose()
+
+    assert [status for (status,) in left] == ["PRESENT"]

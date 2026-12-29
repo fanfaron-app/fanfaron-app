@@ -105,8 +105,11 @@ async def test_subscribing_confirms_the_next_payment(
 async def test_the_board_and_the_payer_each_get_it_once(
     async_session, free_band, now, billing_mails, mollie_fake
 ):
-    """The board gets every billing e-mail, the payer once even on the board."""
+    """The board gets every billing e-mail, the payer once even on the board.
+    The board of another band gets nothing."""
     member = await board_member(async_session, free_band)
+    other_band = await make_band(async_session, 1, now)
+    await board_member(async_session, other_band)
     await board_member(async_session, free_band, email=None, phone="+33612345678")
     async_session.add(
         MusicianFactory(
@@ -206,6 +209,31 @@ async def test_a_monthly_payment_as_expected_is_not_told(
     assert await notices(async_session, NoticeKind.NEXT_PAYMENT) == []
 
 
+async def test_a_payment_at_a_new_amount_is_told_7_days_before(
+    async_session, read_only_band, now, mollie_fake, mollie_webhooks
+):
+    """A month after the last payment, but at a new price: the board is told
+    7 days before."""
+    subscription = await paid_debit(
+        async_session, read_only_band, now, mollie_fake, mollie_webhooks, Rhythm.MONTHLY
+    )
+    async_session.add(
+        Price(
+            rhythm=Rhythm.MONTHLY,
+            amount_cents=1200,
+            effective_on=billing.paris_today(now),
+            announced_at=now - billing.PRICE_NOTICE - timedelta(days=1),
+        )
+    )
+    await async_session.commit()
+
+    await billing.run_billing(async_session, at(subscription.next_due_on, 7))
+
+    (notice,) = await notices(async_session, NoticeKind.NEXT_PAYMENT)
+    assert notice.due_on == subscription.next_due_on
+    assert notice.amount_cents == 1200
+
+
 async def test_offered_months_move_the_payment_and_it_is_told(
     async_session, read_only_band, now, mollie_fake, mollie_webhooks
 ):
@@ -301,12 +329,12 @@ async def test_changing_the_way_to_pay_is_told(
     assert billing_mails[-1].subject == "Nouveau moyen de paiement pour Brass Band"
 
 
-async def later_price(session, now, amount_cents=1200) -> Price:
-    """A monthly price added for 40 days from now, not announced."""
+async def later_price(session, now, amount_cents=1200, days=40) -> Price:
+    """A monthly price added for some days from now, not announced."""
     price = Price(
         rhythm=Rhythm.MONTHLY,
         amount_cents=amount_cents,
-        effective_on=billing.paris_today(now) + timedelta(days=40),
+        effective_on=billing.paris_today(now) + timedelta(days=days),
     )
     session.add(price)
     await session.commit()
@@ -330,13 +358,50 @@ async def test_a_new_price_is_announced_to_every_subscription(
     (notice,) = await notices(async_session, NoticeKind.NEW_PRICE)
     assert notice.amount_cents == 1200
     assert notice.due_on >= price.effective_on
-    # On the anchor day, or the month's last day when the month is shorter.
-    assert notice.due_on == anchored_due(notice.due_on, subscription.anchor_day, 0)
+    # The next payment comes before the price: it starts with the one after.
+    assert notice.due_on == anchored_due(
+        subscription.next_due_on, subscription.anchor_day, 1
+    )
     with pytest.raises(PriceError, match="waiting"):
         await billing.announce_price(async_session, price.id, now)
 
     with pytest.raises(PriceError, match="not there"):
         await billing.announce_price(async_session, UUID(int=1), now)
+
+
+async def test_a_price_months_ahead_is_told_with_its_first_payment(
+    async_session, read_only_band, now, mollie_fake, mollie_webhooks
+):
+    """Several payments come before the new price: the board is told the
+    first payment at the new price."""
+    await paid_debit(
+        async_session, read_only_band, now, mollie_fake, mollie_webhooks, Rhythm.MONTHLY
+    )
+    price = await later_price(async_session, now, days=100)
+
+    await billing.announce_price(async_session, price.id, now)
+    await async_session.commit()
+
+    (notice,) = await notices(async_session, NoticeKind.NEW_PRICE)
+    assert price.effective_on <= notice.due_on < price.effective_on + timedelta(31)
+
+
+async def test_a_cancelled_subscription_is_not_told_of_a_new_price(
+    async_session, read_only_band, now, mollie_fake, mollie_webhooks
+):
+    """A subscription that ends with its period never pays the new price."""
+    subscription = await paid_debit(
+        async_session, read_only_band, now, mollie_fake, mollie_webhooks, Rhythm.MONTHLY
+    )
+    later = now + timedelta(days=20)
+    await billing.cancel(async_session, subscription, later)
+    price = await later_price(async_session, later)
+
+    told = await billing.announce_price(async_session, price.id, later)
+    await async_session.commit()
+
+    assert told == 0
+    assert await notices(async_session, NoticeKind.NEW_PRICE) == []
 
 
 async def test_subscribing_after_an_announcement_tells_the_new_price(

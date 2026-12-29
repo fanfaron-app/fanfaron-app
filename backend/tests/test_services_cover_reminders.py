@@ -9,6 +9,7 @@ from fanfaron.models import (
     BandCover,
     CoverReminder,
     CoverSource,
+    Musician,
     MusicianRole,
     Price,
     ReminderKind,
@@ -80,6 +81,20 @@ async def _band(session, *, email="board@example.com", phone=None):
     )
     await session.commit()
     return fanfare
+
+
+async def _other_band(session) -> Musician:
+    """A band still in its free months, and its board member."""
+    fanfare = FanfareFactory(name="Other Band", created_at=_at(2027, 5, 1))
+    board = UserFactory(email="other-board@example.com")
+    session.add_all([fanfare, board])
+    await session.commit()
+    musician = MusicianFactory(
+        user_id=board.id, fanfare_id=fanfare.id, role=MusicianRole.BOARD
+    )
+    session.add(musician)
+    await session.commit()
+    return musician
 
 
 async def _sent(session) -> list[ReminderKind]:
@@ -173,9 +188,11 @@ def test_end_day_is_the_day_in_france():
 
 
 async def test_month_reminder_mails_the_board_only(async_session, launched, senders):
-    """A month ahead, the board gets an e-mail, and no notification yet."""
+    """A month ahead, the board gets an e-mail, and no notification yet. The
+    board of another band gets nothing."""
     email, sms, push = senders
     await _band(async_session)
+    await _other_band(async_session)
 
     await run_cover_reminders(
         async_session, fakeredis.aioredis.FakeRedis(), _at(2027, 6, 1)
@@ -206,9 +223,18 @@ async def test_a_reminder_is_sent_once(async_session, launched, senders):
 
 
 async def test_week_reminder_also_notifies(async_session, launched, senders):
-    """A week ahead, the board also gets a neutral notification."""
+    """A week ahead, the board also gets a neutral notification. The board of
+    another band gets nothing."""
     _email, _sms, push = senders
     fanfare = await _band(async_session)
+    await _other_band(async_session)
+    board = (
+        await async_session.execute(
+            select(Musician.id).where(
+                Musician.fanfare_id == fanfare.id, Musician.role == MusicianRole.BOARD
+            )
+        )
+    ).scalar_one()
 
     await run_cover_reminders(
         async_session, fakeredis.aioredis.FakeRedis(), _at(2027, 6, 24)
@@ -216,7 +242,7 @@ async def test_week_reminder_also_notifies(async_session, launched, senders):
 
     push.assert_awaited_once()
     _session, board_ids, name, date = push.await_args.args
-    assert len(board_ids) == 1
+    assert board_ids == [board]
     assert name == fanfare.name
     assert date.render("fr") == "1 juillet 2027"
     assert push.await_args.kwargs == {"read_only": False}

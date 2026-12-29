@@ -19,6 +19,7 @@ from tests.factories import (
     MusicianFactory,
     UserFactory,
 )
+from tests.helpers import assert_refused
 
 
 async def _auth_client(client: AsyncClient, redis, user_id) -> None:
@@ -67,7 +68,7 @@ async def test_get_link_info_returns_band_and_instruments(
 async def test_get_link_info_not_found(api_client: AsyncClient):
     """An unknown token is a 404."""
     response = await api_client.get("/api/invitations/link/nope")
-    assert response.status_code == 404
+    assert_refused(response, 404, "invitation_not_found")
 
 
 async def test_get_link_info_expired(
@@ -209,7 +210,7 @@ async def test_redeem_link_invalid_instrument(
         json={"primary_instrument_id": str(foreign.id)},
     )
 
-    assert response.status_code == 400
+    assert_refused(response, 400, "invalid_instrument")
 
 
 async def test_redeem_link_already_member_is_idempotent(
@@ -399,7 +400,7 @@ async def test_redeem_link_expired(
     await _auth_client(api_client, fake_redis, user.id)
     response = await api_client.post("/api/invitations/link/tok-old/redeem")
 
-    assert response.status_code == 410
+    assert_refused(response, 410, "invitation_expired")
 
 
 async def test_redeem_link_deletion_requested(
@@ -417,7 +418,7 @@ async def test_redeem_link_deletion_requested(
     await _auth_client(api_client, fake_redis, joiner.id)
     response = await api_client.post("/api/invitations/link/tok-valid/redeem")
 
-    assert response.status_code == 410
+    assert_refused(response, 410, "band_unavailable")
 
 
 async def test_redeem_link_unauthenticated(
@@ -447,4 +448,4 @@ async def test_redeem_link_not_found(
     await _auth_client(api_client, fake_redis, user.id)
     response = await api_client.post("/api/invitations/link/nope/redeem")
 
-    assert response.status_code == 404
+    assert_refused(response, 404, "invitation_not_found")

@@ -165,8 +165,16 @@ async def test_the_list_page_offers_to_settle_a_direct_debit(
     assert 'value="failed"' in dashboard.text
 
 
-async def test_a_payment_without_a_webhook_calls_none(fake: httpx2.AsyncClient) -> None:
+async def test_a_payment_without_a_webhook_calls_none() -> None:
     """Nothing is sent when the app gave no webhook."""
+    calls: list[httpx2.Request] = []
+
+    def record(request: httpx2.Request) -> httpx2.Response:
+        """Keep the webhook call."""
+        calls.append(request)
+        return httpx2.Response(200)
+
+    fake = client_for(fake_mollie.create_app(webhooks=httpx2.MockTransport(record)))
     payment = await new_payment(
         fake, method="creditcard", customerId=await new_customer(fake)
     )
@@ -174,6 +182,9 @@ async def test_a_payment_without_a_webhook_calls_none(fake: httpx2.AsyncClient) 
         f"/checkout/{payment['id']}", data={"outcome": "canceled"}
     )
     assert response.status_code == 200
+    paid = await fake.get(f"/v2/payments/{payment['id']}")
+    assert paid.json()["status"] == "canceled"
+    assert calls == []
 
 
 async def test_a_webhook_out_of_reach_is_logged(

@@ -52,6 +52,51 @@ from tests.factories import (
     PieceFactory,
     UserFactory,
 )
+from tests.helpers import person_columns
+
+# What merging two accounts does with each column that points at the absorbed
+# user, or at their musician in a band both accounts play in. In another band
+# the musician itself moves to the kept account, with all it holds.
+MERGING = {
+    "musician.user_id": "handed over: merged with the kept one in a shared band",
+    "fanfare.demo_owner_id": "handed over, or deleted if the kept account has one",
+    "invitation.user_id": "handed over: the running one wins in a shared band",
+    "invitation.invited_by_id": "handed over",
+    "invitationlink.created_by": "handed over",
+    "activity.actor_id": "handed over",
+    "activity.visible_to_user_id": "handed over",
+    "band_export.requested_by_user_id": "handed over",
+    "subscription.payer_user_id": "handed over",
+    "mandate.signed_by_user_id": "handed over",
+    "terms_acceptance.user_id": "handed over",
+    "payment.initiated_by_user_id": "handed over",
+    "subscription_amount.set_by_user_id": "handed over",
+    "attendance.musician_id": "handed over: the kept musician's answer wins",
+    "event_organizer.musician_id": "handed over",
+    "event_group_organizer.musician_id": "handed over",
+    "piece_arranger.musician_id": "handed over",
+    "announcement_read_receipt.musician_id": "handed over",
+    "announcement.author_id": "handed over",
+    "expense.musician_id": "handed over",
+    "activity.musician_id": "handed over",
+    "invitation.musician_id": "handed over",
+    "pushsubscription.user_id": "dropped: deleted with the absorbed account",
+    "client_version.user_id": "dropped: deleted with the absorbed account",
+    "attendance_notice.musician_id": (
+        "dropped: the check that sends it looks for the absorbed musician"
+    ),
+    "notificationpreference.musician_id": (
+        "dropped: the kept musician's settings stay"
+    ),
+}
+
+
+def test_merge_handles_every_link_to_a_person():
+    """A new column that points at a user or a musician fails here until the
+    merge hands it over, or says why it is dropped."""
+    assert MERGING.keys() == person_columns()
+    for column, what in MERGING.items():
+        assert what.startswith(("handed over", "dropped: ")), column
 
 
 async def test_merge_basic_different_fanfares(async_session, fake_redis):

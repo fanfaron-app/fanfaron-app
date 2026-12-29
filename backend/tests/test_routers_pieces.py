@@ -15,6 +15,7 @@ from fanfaron.models import (
     Instrument,
     MusicianRole,
     PendingNotification,
+    Piece,
     PieceAttachment,
 )
 from fanfaron.routers import piece_schemas, pieces
@@ -33,7 +34,7 @@ from tests.factories import (
     PieceFactory,
     UserFactory,
 )
-from tests.helpers import setup_member
+from tests.helpers import assert_refused, setup_member
 
 _KIND_BY_LABEL = {
     "Trumpet": "TRUMPET",
@@ -1448,6 +1449,7 @@ async def test_edit_piece_board_can_edit_any(api_client, async_session, fake_red
         data={"title": "Curated"},
     )
     assert response.status_code == 200
+    assert (await async_session.get(Piece, piece.id)).title == "Curated"
 
 
 async def test_edit_piece_not_found(api_client, async_session, fake_redis):
@@ -1810,7 +1812,8 @@ async def test_delete_piece_forbidden(api_client, async_session, fake_redis):
     piece = await _seed_piece(async_session, fanfare.id, "Caravan", [(None, [trumpet])])
 
     response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/pieces/{piece.id}")
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Not allowed")
+    assert await async_session.get(Piece, piece.id) is not None
 
 
 async def test_delete_piece_not_found(api_client, async_session, fake_redis):
@@ -1820,7 +1823,7 @@ async def test_delete_piece_not_found(api_client, async_session, fake_redis):
     )
 
     response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/pieces/{uuid4()}")
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 async def test_deleting_an_instrument_keeps_its_part_link(

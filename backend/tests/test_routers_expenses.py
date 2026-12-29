@@ -851,6 +851,7 @@ async def test_cancel_expense(
         f"/api/fanfare/{fanfare.slug}/expenses/{expense.id}"
     )
     assert response.status_code == 204
+    assert await async_session.get(Expense, expense.id) is None
 
 
 async def test_cancel_expense_not_owner(
@@ -1758,6 +1759,7 @@ async def test_delete_expense_board_any(
         f"/api/fanfare/{fanfare.slug}/expenses/{expense.id}"
     )
     assert response.status_code == 204
+    assert await async_session.get(Expense, expense.id) is None
 
 
 # --- Model __str__ coverage ---
@@ -1821,7 +1823,10 @@ async def test_cancel_expense_other_fanfare(
 
 
 async def test_cancel_expense_with_attachments(
-    api_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient,
+    async_session: AsyncSession,
+    fake_redis,
+    private_storage_dir,
 ):
     """Cancelling an expense deletes its attachment files."""
     fanfare, user, musician = await setup_member(
@@ -1841,11 +1846,14 @@ async def test_cancel_expense_with_attachments(
     )
     assert create_resp.status_code == 201
     expense_id = create_resp.json()["id"]
+    assert files.stored(private_storage_dir)
 
     response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/expenses/{expense_id}"
     )
     assert response.status_code == 204
+    assert files.stored(private_storage_dir) == []
+    assert (await async_session.execute(select(ExpenseAttachment))).first() is None
 
 
 async def test_batch_reimburse_other_fanfare(

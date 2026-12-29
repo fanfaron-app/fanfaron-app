@@ -19,7 +19,7 @@ from tests.factories import (
     MusicianFactory,
     UserFactory,
 )
-from tests.helpers import setup_member
+from tests.helpers import assert_refused, setup_member
 
 
 async def test_announcement_hides_the_contact_of_a_departed_author(
@@ -62,6 +62,36 @@ async def test_announcement_hides_the_contact_of_a_departed_author(
     assert item["author_email"] is None
     assert item["author_phone"] is None
     assert item["author_avatar"] is None
+
+
+async def test_announcement_hides_an_unshared_phone_from_a_plain_member(
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A member who is not on the board sees the author's phone and e-mail
+    only when the author shares them."""
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
+    )
+    author_user = UserFactory(email="author@example.com", phone="+33600000013")
+    async_session.add(author_user)
+    await async_session.commit()
+    author = MusicianFactory(
+        user_id=author_user.id,
+        fanfare_id=fanfare.id,
+        share_email=True,
+        share_phone=False,
+    )
+    async_session.add(author)
+    await async_session.commit()
+    async_session.add(AnnouncementFactory(fanfare_id=fanfare.id, author_id=author.id))
+    await async_session.commit()
+
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/announcements")
+
+    assert response.status_code == 200
+    item = response.json()["items"][0]
+    assert item["author_email"] == "author@example.com"
+    assert item["author_phone"] is None
 
 
 # --- CRUD ---
@@ -414,6 +444,7 @@ async def test_delete_announcement(
         f"/api/fanfare/{fanfare.slug}/announcements/{a.id}"
     )
     assert response.status_code == 204
+    assert await async_session.get(Announcement, a.id) is None
 
 
 async def test_delete_announcement_not_found(
@@ -427,7 +458,7 @@ async def test_delete_announcement_not_found(
     response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/announcements/{uuid4()}"
     )
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 async def test_delete_announcement_non_board(
@@ -445,7 +476,8 @@ async def test_delete_announcement_non_board(
     response = await api_client.delete(
         f"/api/fanfare/{fanfare.slug}/announcements/{a.id}"
     )
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Board members only")
+    assert await async_session.get(Announcement, a.id) is not None
 
 
 # --- Attachments ---

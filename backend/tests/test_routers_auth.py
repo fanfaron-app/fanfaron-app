@@ -2155,6 +2155,51 @@ async def test_list_my_announcements_hides_a_departed_author_contact(
     assert item["author_avatar"] is None
 
 
+async def test_list_my_announcements_shows_contacts_by_each_band_role(
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """On the board of one band and a plain member of another, the viewer sees
+    an unshared phone only in the band they run."""
+    user = UserFactory()
+    run, play = FanfareFactory(), FanfareFactory()
+    authors = [
+        UserFactory(phone="+33600000014"),
+        UserFactory(phone="+33600000015"),
+    ]
+    async_session.add_all([user, run, play, *authors])
+    await async_session.commit()
+    async_session.add_all(
+        [
+            MusicianFactory(
+                user_id=user.id, fanfare_id=run.id, role=MusicianRole.BOARD
+            ),
+            MusicianFactory(user_id=user.id, fanfare_id=play.id),
+        ]
+    )
+    run_author = MusicianFactory(
+        user_id=authors[0].id, fanfare_id=run.id, share_phone=False
+    )
+    play_author = MusicianFactory(
+        user_id=authors[1].id, fanfare_id=play.id, share_phone=False
+    )
+    async_session.add_all([run_author, play_author])
+    await async_session.commit()
+    async_session.add_all(
+        [
+            AnnouncementFactory(fanfare_id=run.id, author_id=run_author.id),
+            AnnouncementFactory(fanfare_id=play.id, author_id=play_author.id),
+        ]
+    )
+    await async_session.commit()
+    api_client.cookies.set(SESSION_COOKIE, await create_session(fake_redis, user.id))
+
+    response = await api_client.get("/api/auth/announcements")
+
+    assert response.status_code == 200
+    phones = {item["fanfare_slug"]: item["author_phone"] for item in response.json()}
+    assert phones == {run.slug: "+33600000014", play.slug: None}
+
+
 async def test_aggregated_routes_refused_without_a_name(
     api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):

@@ -36,6 +36,41 @@ from tests.factories import (
     PushSubscriptionFactory,
     UserFactory,
 )
+from tests.helpers import person_columns
+
+# Where the personal export puts the rows of each column that points at a user
+# or a musician. A path is a key of the export, and "bands" is each band in it.
+EXPORTED = {
+    "musician.user_id": "bands.membership",
+    "notificationpreference.musician_id": "bands.notification_preferences",
+    "attendance.musician_id": "bands.attendances",
+    "event_organizer.musician_id": "bands.organized_events",
+    "event_group_organizer.musician_id": "bands.organized_groups",
+    "expense.musician_id": "bands.expenses",
+    "announcement.author_id": "bands.announcements",
+    "announcement_read_receipt.musician_id": "bands.announcements_read",
+    "piece_arranger.musician_id": "bands.sheet_music_arranged",
+    "invitationlink.created_by": "bands.invitations_created",
+    "activity.actor_id": "bands.activity",
+    "invitation.user_id": "invitations_received",
+    "pushsubscription.user_id": "account.devices",
+    "client_version.user_id": "account.app_versions",
+}
+# The columns the export leaves out, and why.
+NOT_EXPORTED = {
+    "fanfare.demo_owner_id": "the demo band holds sample data, not the user's",
+    "activity.musician_id": "what someone did about the membership",
+    "activity.visible_to_user_id": "what someone else did, shown to the user",
+    "invitation.musician_id": "the membership an invitation is about: in it",
+    "invitation.invited_by_id": "invitations sent to other people",
+    "attendance_notice.musician_id": "a notice waiting to be sent, then deleted",
+    "band_export.requested_by_user_id": "the band's archive, not the user's data",
+    "subscription.payer_user_id": "a billing record of the band",
+    "mandate.signed_by_user_id": "a billing record of the band",
+    "terms_acceptance.user_id": "a billing record of the band",
+    "payment.initiated_by_user_id": "a billing record of the band",
+    "subscription_amount.set_by_user_id": "a billing record of the band",
+}
 
 
 async def _band_with_member(session: AsyncSession, user, **musician_kwargs):
@@ -549,3 +584,25 @@ async def test_export_gives_the_day_of_a_claim_with_no_event(
     claim = result["bands"][0]["expenses"][0]
     assert claim["event"] is None
     assert claim["spent_on"] == "2099-03-04"
+
+
+async def test_every_link_to_a_person_is_exported_or_says_why(
+    async_session: AsyncSession,
+):
+    """A new column that points at a user or a musician fails here until it is
+    exported, or listed with the reason it is not."""
+    assert not EXPORTED.keys() & NOT_EXPORTED.keys()
+    assert EXPORTED.keys() | NOT_EXPORTED.keys() == person_columns()
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.flush()
+    await _band_with_member(async_session, user)
+
+    data = await build_export(async_session, user)
+
+    for path in EXPORTED.values():
+        node = data
+        for key in path.split("."):
+            node = node[0] if isinstance(node, list) else node
+            assert key in node, path
+            node = node[key]

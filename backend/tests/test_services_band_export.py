@@ -247,6 +247,73 @@ async def _band(session: AsyncSession) -> dict:
     }
 
 
+async def _other_band(session: AsyncSession) -> dict:
+    """A second band with a member and a record of each kind that holds
+    personal data or a file."""
+    fanfare = FanfareFactory(name="Other Band")
+    session.add(fanfare)
+    await session.flush()
+    _, member = await _member(session, fanfare, "Olga", "+33698765432")
+    event = EventFactory(fanfare_id=fanfare.id, name="Other parade")
+    piece = PieceFactory(fanfare_id=fanfare.id, title="Other tune")
+    session.add_all([event, piece])
+    await session.flush()
+    attendance = AttendanceFactory(event_id=event.id, musician_id=member.id)
+    part = PartFactory(
+        piece_id=piece.id,
+        filename=private_files.sync.save(b"%PDF other part", "other-part.pdf"),
+    )
+    announcement = AnnouncementFactory(fanfare_id=fanfare.id, author_id=member.id)
+    expense = ExpenseFactory(fanfare_id=fanfare.id, musician_id=member.id)
+    session.add_all([attendance, part, announcement, expense])
+    await session.flush()
+    receipt = ExpenseAttachmentFactory(
+        expense_id=expense.id,
+        filename=private_files.sync.save(b"other receipt", "other-receipt.jpg"),
+    )
+    invoice = Invoice(
+        kind=InvoiceKind.INVOICE,
+        fanfare_id=fanfare.id,
+        band_name=fanfare.name,
+        number="I-00002",
+        issued_at=NOW - timedelta(60),
+        amount_cents=600,
+        pdf_key=private_files.sync.save(b"%PDF other invoice", "other-invoice.pdf"),
+    )
+    session.add_all([receipt, invoice])
+    await session.commit()
+    return {
+        "ids": [
+            fanfare.id,
+            member.id,
+            event.id,
+            piece.id,
+            part.id,
+            announcement.id,
+            expense.id,
+            receipt.id,
+            invoice.id,
+        ],
+        "texts": ["Olga", "+33698765432", "Other parade", "Other tune", "I-00002"],
+        "keys": [part.filename, receipt.filename, invoice.pdf_key],
+        "contents": [b"%PDF other part", b"other receipt", b"%PDF other invoice"],
+    }
+
+
+async def test_another_band_stays_out_of_the_data(async_session):
+    """No id, text or file of another band is in the data."""
+    band = await _band(async_session)
+    other = await _other_band(async_session)
+
+    data, files = await band_data(async_session, band["fanfare"], NOW)
+
+    text = json.dumps(data)
+    for leaked in [*map(str, other["ids"]), *other["texts"]]:
+        assert leaked not in text
+
+    assert not {item.key for item in files} & set(other["keys"])
+
+
 async def test_the_data_holds_every_record_of_the_band(async_session):
     """Each kind of record is in the data, linked by ids."""
     band = await _band(async_session)
@@ -352,9 +419,10 @@ def test_a_name_is_cleaned_for_every_file_system():
 async def test_preparing_stores_the_archive_and_tells_who_asked(
     async_session, monkeypatch
 ):
-    """The archive holds the texts and the files. Who asked gets a mail and a
-    push notification."""
+    """The archive holds the texts and the files of the band, and nothing of
+    another band. Who asked gets a mail and a push notification."""
     band = await _band(async_session)
+    other = await _other_band(async_session)
     mails, pushes = [], []
 
     async def keep_mail(to, mail):
@@ -398,6 +466,11 @@ async def test_preparing_stores_the_archive_and_tells_who_asked(
     assert archive.getinfo("logo.png").compress_type == zipfile.ZIP_STORED
     notes = data["announcements"][0]["attachments"][0]["path"]
     assert archive.getinfo(notes).compress_type == zipfile.ZIP_DEFLATED
+    for name in names:
+        content = archive.read(name)
+        assert content not in other["contents"]
+        assert not any(text.encode() in content for text in other["texts"])
+
     assert [to for to, _mail in mails] == [band["alice"].email]
     assert "Brass Band" in mails[0][1].subject
     assert pushes == [([band["board"].id], "settings/exports")]

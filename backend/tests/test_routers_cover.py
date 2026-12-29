@@ -1,8 +1,9 @@
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
+from sqlmodel import select
 
-from fanfaron.models import InvitationLink, MusicianRole
+from fanfaron.models import Invitation, InvitationKind, InvitationLink, MusicianRole
 from fanfaron.services.cover import offer_without_end
 from fanfaron.services.session import SESSION_COOKIE, create_session
 from tests.factories import (
@@ -228,3 +229,7 @@ async def test_read_only_band_lets_the_board_change_roles(
     )
 
     assert response.status_code == 200
+    # Joining the board takes the member's consent: an invitation is sent.
+    invitation = (await async_session.execute(select(Invitation))).scalar_one()
+    assert invitation.musician_id == musician.id
+    assert invitation.kind is InvitationKind.BOARD

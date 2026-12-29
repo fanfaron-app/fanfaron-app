@@ -21,6 +21,7 @@ from fanfaron.models import (
     EventAttachment,
     EventOrganizer,
     EventType,
+    Fanfare,
     MusicianRole,
     PendingNotification,
     Rhythm,
@@ -43,7 +44,7 @@ from tests.factories import (
     PupitreFactory,
     UserFactory,
 )
-from tests.helpers import setup_member
+from tests.helpers import assert_refused, setup_member
 
 # --- Fanfare info ---
 
@@ -506,6 +507,7 @@ async def test_delete_logo_when_none(
     response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/logo")
 
     assert response.status_code == 204
+    assert (await async_session.get(Fanfare, fanfare.id)).logo is None
 
 
 async def test_delete_logo_not_board(
@@ -518,7 +520,7 @@ async def test_delete_logo_not_board(
 
     response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/logo")
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Board members only")
 
 
 # --- Events CRUD ---
@@ -1534,7 +1536,8 @@ async def test_delete_event_non_board(
 
     response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Board members only")
+    assert await async_session.get(Event, event.id) is not None
 
 
 async def test_delete_event_not_found(
@@ -1549,7 +1552,7 @@ async def test_delete_event_not_found(
 
     response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{uuid4()}")
 
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 # --- ICS Export ---
@@ -2866,7 +2869,8 @@ async def test_request_deletion_non_board(
 
     response = await api_client.post(f"/api/fanfare/{fanfare.slug}/request-deletion")
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Board members only")
+    assert (await async_session.get(Fanfare, fanfare.id)).deletion_requested_at is None
 
 
 async def test_request_deletion_already_requested(
@@ -2882,7 +2886,7 @@ async def test_request_deletion_already_requested(
 
     response = await api_client.post(f"/api/fanfare/{fanfare.slug}/request-deletion")
 
-    assert response.status_code == 409
+    assert_refused(response, 409, "deletion_already_requested")
 
 
 async def test_cancel_deletion(
@@ -2963,7 +2967,9 @@ async def test_cancel_deletion_non_board(
     response = await api_client.post(f"/api/fanfare/{fanfare.slug}/cancel-deletion")
 
     # Non-board is blocked by the dependency (fanfare scheduled for deletion)
-    assert response.status_code == 403
+    assert_refused(response, 403, "band_scheduled_for_deletion")
+    stored = await async_session.get(Fanfare, fanfare.id)
+    assert stored.deletion_requested_at is not None
 
 
 async def test_cancel_deletion_none_pending(
@@ -2976,7 +2982,7 @@ async def test_cancel_deletion_none_pending(
 
     response = await api_client.post(f"/api/fanfare/{fanfare.slug}/cancel-deletion")
 
-    assert response.status_code == 409
+    assert_refused(response, 409, "no_deletion_pending")
 
 
 async def test_cancel_deletion_non_board_no_deletion(
@@ -2989,7 +2995,7 @@ async def test_cancel_deletion_non_board_no_deletion(
 
     response = await api_client.post(f"/api/fanfare/{fanfare.slug}/cancel-deletion")
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Board members only")
 
 
 async def test_deleted_fanfare_blocks_non_board(
@@ -3142,6 +3148,62 @@ async def test_event_detail_hides_the_contact_of_a_departed_attendee(
     assert left_att[0]["musician_name"] == "Left Person"
     assert left_att[0]["email"] is None
     assert left_att[0]["phone"] is None
+
+
+async def test_event_detail_hides_unshared_contacts_from_a_plain_member(
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A member who is not on the board sees an active attendee's and
+    organizer's phone and e-mail only when they share them."""
+    fanfare, user, musician = await setup_member(
+        async_session, fake_redis, api_client, is_board=False
+    )
+    hidden_user = UserFactory(email="hidden@example.com", phone="+33600000011")
+    shared_user = UserFactory(email="shared@example.com", phone="+33600000012")
+    event = EventFactory(
+        fanfare_id=fanfare.id, start_date=datetime.now(UTC) + timedelta(days=7)
+    )
+    async_session.add_all([hidden_user, shared_user, event])
+    await async_session.commit()
+    hidden = MusicianFactory(
+        user_id=hidden_user.id,
+        fanfare_id=fanfare.id,
+        share_email=False,
+        share_phone=False,
+    )
+    shared = MusicianFactory(
+        user_id=shared_user.id,
+        fanfare_id=fanfare.id,
+        share_email=True,
+        share_phone=True,
+    )
+    async_session.add_all([hidden, shared])
+    await async_session.commit()
+    async_session.add_all(
+        [
+            AttendanceFactory(event_id=event.id, musician_id=hidden.id),
+            AttendanceFactory(event_id=event.id, musician_id=shared.id),
+            EventOrganizerFactory(event_id=event.id, musician_id=hidden.id),
+            EventOrganizerFactory(event_id=event.id, musician_id=shared.id),
+        ]
+    )
+    await async_session.commit()
+
+    response = await api_client.get(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
+
+    assert response.status_code == 200
+    body = response.json()
+    rows = {row["musician_id"]: row for row in body["attendances"]}
+    organizers = {row["musician_id"]: row for row in body["organizers"]}
+    for seen in (rows, organizers):
+        assert (seen[str(hidden.id)]["email"], seen[str(hidden.id)]["phone"]) == (
+            None,
+            None,
+        )
+        assert (seen[str(shared.id)]["email"], seen[str(shared.id)]["phone"]) == (
+            "shared@example.com",
+            "+33600000012",
+        )
 
 
 async def test_event_detail_hides_the_contact_of_a_departed_organizer(
@@ -5700,6 +5762,16 @@ async def test_add_event_attachments_by_organizer(
     )
 
     assert response.status_code == 201
+    attachments = (
+        (
+            await async_session.execute(
+                select(EventAttachment).where(EventAttachment.event_id == event.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert [a.original_name for a in attachments] == ["poster.png"]
 
 
 async def test_add_event_attachments_event_not_found(
@@ -5951,7 +6023,7 @@ async def test_delete_event_attachment_not_board(
         f"/api/fanfare/{fanfare.slug}/events/{uuid4()}/attachments/{uuid4()}"
     )
 
-    assert response.status_code == 403
+    assert_refused(response, 403, "forbidden", "Board members or event organizers only")
 
 
 async def test_delete_event_attachment_not_found(
@@ -5964,7 +6036,7 @@ async def test_delete_event_attachment_not_found(
         f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments/{uuid4()}"
     )
 
-    assert response.status_code == 404
+    assert_refused(response, 404, "not_found")
 
 
 async def test_delete_event_removes_attachment_files(
@@ -6116,6 +6188,12 @@ async def test_schedule_swallows_broker_error(
 
     # A broker failure must not break the user's request.
     assert response.status_code == 200
+    answer = (
+        await async_session.execute(
+            select(Attendance).where(Attendance.event_id == event.id)
+        )
+    ).scalar_one()
+    assert answer.status is AttendanceStatus.PRESENT
 
 
 async def test_create_event_seeds_notified_complete(
@@ -7367,6 +7445,8 @@ async def test_update_all_day_event_takes_a_last_day_without_a_time_zone(
     )
 
     assert response.status_code == 200
+    stored = await async_session.get(Event, event.id)
+    assert stored.end_date == datetime(2026, 12, 7, tzinfo=UTC)
 
 
 async def _gigs(session, fanfare_id, days):

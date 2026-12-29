@@ -14,10 +14,12 @@ from sqlmodel import col, select
 from fanfaron.config import settings
 from fanfaron.models import (
     BandCover,
+    BillingNotice,
     BillingProfile,
     CoverSource,
     CustomerKind,
     EndReason,
+    Invoice,
     Mandate,
     MandateMethod,
     MandateStatus,
@@ -135,6 +137,19 @@ async def payments(session, subscription_id=None) -> list[Payment]:
         query = query.where(Payment.subscription_id == subscription_id)
 
     return list((await session.execute(query)).scalars().all())
+
+
+async def all_rows(session, model) -> list:
+    """Every row of a table."""
+    return list((await session.execute(select(model))).scalars().all())
+
+
+def refunds(mollie_app) -> list[tuple[str, str]]:
+    """The refunds Mollie made: the payment and the amount, in euros."""
+    return [
+        (refund["paymentId"], refund["amount"]["value"])
+        for refund in mollie_app.state.fake.data["refunds"].values()
+    ]
 
 
 async def subscription_cover(session, subscription: Subscription) -> BandCover:
@@ -359,6 +374,48 @@ async def test_the_amount_due_is_the_amount_taken_back(
     assert due.period_start == first.period_start
 
 
+async def test_the_amount_due_is_the_last_payment_that_failed(
+    async_session, read_only_band, now, mollie_fake, mollie_webhooks
+):
+    """A first debit failed and was paid, then a period at a new price was
+    taken back: the band owes the later one."""
+    subscription = await subscribe_debit(async_session, read_only_band, now)
+    (first,) = await payments(async_session)
+    await settle(mollie_fake, first, "failed")
+    await report(async_session, mollie_webhooks, now)
+    url = await billing.pay_amount_due(
+        async_session, subscription, read_only_band.user, BACK, now
+    )
+    await pay(mollie_fake, url)
+    await report(async_session, mollie_webhooks, now)
+    assert subscription.status is SubscriptionStatus.ACTIVE
+    async_session.add(
+        Price(
+            rhythm=Rhythm.MONTHLY,
+            amount_cents=1200,
+            effective_on=billing.paris_today(now),
+            announced_at=now - billing.PRICE_NOTICE - timedelta(days=1),
+        )
+    )
+    await async_session.commit()
+    later = day_start(subscription.next_due_on) + timedelta(hours=8)
+    await billing.run_billing(async_session, later)
+    second = (await payments(async_session))[-1]
+    assert second.amount_cents == 1200
+    await settle(mollie_fake, second, "chargeback")
+    await report(async_session, mollie_webhooks, later)
+    assert subscription.status is SubscriptionStatus.PAST_DUE
+
+    await billing.pay_amount_due(
+        async_session, subscription, read_only_band.user, BACK, later
+    )
+
+    due = (await payments(async_session))[-1]
+    assert due.kind is PaymentKind.AMOUNT_DUE
+    assert due.amount_cents == 1200
+    assert due.period_start == second.period_start
+
+
 async def test_a_band_being_deleted_takes_no_payment(
     async_session, read_only_band, now
 ):
@@ -555,6 +612,31 @@ async def test_a_read_only_band_opens_once_its_card_payment_succeeds(
     assert cover.state is CoverState.COVERED
 
 
+async def test_a_first_card_payment_reported_again_changes_nothing(
+    async_session, read_only_band, now, mollie_fake, mollie_app, mollie_webhooks
+):
+    """Mollie sends the webhook of a paid first payment again: it is not
+    refunded as paid twice, and the band keeps one cover and one invoice."""
+    subscription = await subscribe_card(
+        async_session, read_only_band, now, mollie_fake, mollie_webhooks
+    )
+    (first,) = await payments(async_session)
+    due = subscription.next_due_on
+    notices = await all_rows(async_session, BillingNotice)
+    assert len(await all_rows(async_session, Invoice)) == 1
+
+    later = now + timedelta(hours=1)
+    await billing.handle_webhook(async_session, first.mollie_payment_id, later)
+
+    assert first.refunded_at is None
+    assert refunds(mollie_app) == []
+    assert subscription.status is SubscriptionStatus.ACTIVE
+    assert subscription.next_due_on == due
+    assert len(await all_rows(async_session, BandCover)) == 1
+    assert len(await all_rows(async_session, Invoice)) == 1
+    assert len(await all_rows(async_session, BillingNotice)) == len(notices)
+
+
 async def test_a_refused_card_leaves_room_for_another_try(
     async_session, read_only_band, now, mollie_fake, mollie_webhooks
 ):
@@ -597,9 +679,9 @@ async def test_a_band_subscribes_once(
 
 
 async def test_a_first_payment_paid_twice_is_refunded(
-    async_session, read_only_band, now, mollie_fake, mollie_webhooks
+    async_session, read_only_band, now, mollie_fake, mollie_app, mollie_webhooks
 ):
-    """Two pages paid in two tabs: the second payment goes back."""
+    """Two pages paid in two tabs: the second payment goes back in full."""
     first_url = await billing.subscribe_by_card(
         async_session,
         read_only_band.fanfare,
@@ -627,6 +709,7 @@ async def test_a_first_payment_paid_twice_is_refunded(
     first, second = await payments(async_session)
     assert first.refunded_at is None
     assert second.refunded_at == now
+    assert refunds(mollie_app) == [(second.mollie_payment_id, "10.00")]
 
 
 async def test_mollie_refusing_a_payment_marks_it_failed(
@@ -1159,6 +1242,29 @@ async def test_a_disputed_payment_counts_as_a_failure(
     assert mandate.status is MandateStatus.REVOKED
 
 
+async def test_a_chargeback_reported_again_keeps_the_14_days(
+    async_session, read_only_band, now, mollie_fake, mollie_webhooks
+):
+    """A later webhook for the same chargeback does not restart the 14 days
+    to pay, and tells the board nothing new."""
+    subscription = await subscribe_debit(async_session, read_only_band, now)
+    (debit,) = await payments(async_session)
+    await settle(mollie_fake, debit, "paid")
+    await settle(mollie_fake, debit, "chargeback")
+    await report(async_session, mollie_webhooks, now)
+    past_due_on = subscription.past_due_on
+    ends_at = (await subscription_cover(async_session, subscription)).ends_at
+    notices = await all_rows(async_session, BillingNotice)
+
+    later = now + timedelta(days=3)
+    await billing.handle_webhook(async_session, debit.mollie_payment_id, later)
+
+    assert debit.charged_back_at == now
+    assert subscription.past_due_on == past_due_on
+    assert (await subscription_cover(async_session, subscription)).ends_at == ends_at
+    assert len(await all_rows(async_session, BillingNotice)) == len(notices)
+
+
 async def test_the_board_pays_the_amount_due_with_a_new_card(
     async_session, read_only_band, now, mollie_fake, mollie_webhooks
 ):
@@ -1366,6 +1472,27 @@ async def test_a_year_by_transfer_follows_the_cover(
     assert cover.ends_at == add_months(free_end, 12)
 
 
+async def test_a_year_by_transfer_reported_again_covers_one_year(
+    async_session, free_band, now, mollie_fake, mollie_webhooks
+):
+    """Mollie sends the webhook of a paid transfer again: the band still has
+    one year of cover and one invoice."""
+    url = await billing.pay_year_by_transfer(
+        async_session, free_band.fanfare, free_band.user, INVOICEE, CONSENT, BACK, now
+    )
+    await pay(mollie_fake, url)
+    await report(async_session, mollie_webhooks, now)
+    (payment,) = await payments(async_session)
+
+    later = now + timedelta(hours=1)
+    await billing.handle_webhook(async_session, payment.mollie_payment_id, later)
+
+    (cover,) = await all_rows(async_session, BandCover)
+    free_end = add_months(free_band.fanfare.created_at, 6)
+    assert cover.ends_at == add_months(free_end, 12)
+    assert len(await all_rows(async_session, Invoice)) == 1
+
+
 async def test_a_year_by_transfer_costs_the_price_of_its_first_day(
     async_session, free_band, now, mollie_fake
 ):
@@ -1422,9 +1549,10 @@ async def test_a_year_by_transfer_pushes_a_subscription_back(
 
 
 async def test_cancelling_within_14_days_refunds_the_first_payment(
-    async_session, read_only_band, now, mollie_fake, mollie_webhooks
+    async_session, read_only_band, now, mollie_fake, mollie_app, mollie_webhooks
 ):
-    """The subscription ends now, and the band is read-only again."""
+    """The first payment goes back in full (Code de la consommation
+    L. 221-28), the subscription ends now, and the band is read-only again."""
     subscription = await subscribe_card(
         async_session, read_only_band, now, mollie_fake, mollie_webhooks
     )
@@ -1434,6 +1562,7 @@ async def test_cancelling_within_14_days_refunds_the_first_payment(
     assert subscription.end_reason is EndReason.REFUNDED
     (first,) = await payments(async_session)
     assert first.refunded_at == now
+    assert refunds(mollie_app) == [(first.mollie_payment_id, "10.00")]
     later = now + timedelta(seconds=1)
     assert (await band_cover(async_session, read_only_band.fanfare, later)).state is (
         CoverState.READ_ONLY
