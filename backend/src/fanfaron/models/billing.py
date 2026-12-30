@@ -116,9 +116,8 @@ class MandateStatus(StrEnum):
 class Mandate(TimestampMixin, table=True):
     """A card or a SEPA direct debit mandate that Mollie can charge.
 
-    For a direct debit, the row is the proof of the mandate. It is kept while
-    the mandate is used, then 13 months, the time during which a debit can be
-    disputed.
+    For a direct debit, the row is the proof of the mandate. It is kept ten
+    years, as an accounting record.
     """
 
     __tablename__ = "mandate"

@@ -277,8 +277,8 @@ Feature: Band cover and read-only bands
     account holder and the IBAN. Mollie checks the IBAN, and the form says when
     it refuses it. The mandate gets a unique reference. The app keeps the
     proof of the mandate: the text accepted, the date, the IP address and the
-    reference. The proof is kept while the mandate is used, then 13 months, the
-    time during which a debit can be disputed. A mandate unused for 36 months
+    reference. The proof is kept ten years, as an accounting record, even
+    after the band or the account is deleted. A mandate unused for 36 months
     is no longer used, and the board signs a new one.
 
     @board
