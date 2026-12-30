@@ -26,6 +26,7 @@ from fanfaron.models import (
     MandateMethod,
     Musician,
     MusicianRole,
+    NotificationPreference,
     Payment,
     PaymentKind,
     PaymentMethod,
@@ -48,6 +49,7 @@ from tests.factories import (
     InstrumentFactory,
     InvitationFactory,
     MusicianFactory,
+    NotificationPreferenceFactory,
     PieceArrangerFactory,
     PieceFactory,
     UserFactory,
@@ -80,13 +82,16 @@ MERGING = {
     "expense.musician_id": "handed over",
     "activity.musician_id": "handed over",
     "invitation.musician_id": "handed over",
-    "pushsubscription.user_id": "dropped: deleted with the absorbed account",
+    "pushsubscription.user_id": (
+        "dropped: the absorbed account is signed out, and its devices register"
+        " again for the kept account at the next sign-in"
+    ),
     "client_version.user_id": "dropped: deleted with the absorbed account",
     "attendance_notice.musician_id": (
         "dropped: the check that sends it looks for the absorbed musician"
     ),
     "notificationpreference.musician_id": (
-        "dropped: the kept musician's settings stay"
+        "handed over when the kept musician has none"
     ),
 }
 
@@ -276,6 +281,61 @@ async def test_merge_same_fanfare_consolidation(async_session, fake_redis):
     m = musicians[0]
     assert m.role == MusicianRole.BOARD
     assert m.is_board is True
+
+
+async def _shared_band_settings(async_session, fake_redis, *, kept_has_settings):
+    """Merge two accounts that play in one band, the absorbed musician having
+    turned the expense notifications off. Returns the kept musician's settings."""
+    initiator = UserFactory(name="Alice", email="alice@example.com", phone=None)
+    absorbed = UserFactory(name="Bob", email=None, phone="+33600000001")
+    fanfare = FanfareFactory()
+    async_session.add_all([initiator, absorbed, fanfare])
+    await async_session.flush()
+    m_init = MusicianFactory(user_id=initiator.id, fanfare_id=fanfare.id)
+    m_abs = MusicianFactory(user_id=absorbed.id, fanfare_id=fanfare.id)
+    async_session.add_all([m_init, m_abs])
+    await async_session.flush()
+    async_session.add(
+        NotificationPreferenceFactory(musician_id=m_abs.id, expenses=False)
+    )
+    if kept_has_settings:
+        async_session.add(
+            NotificationPreferenceFactory(musician_id=m_init.id, announcements=False)
+        )
+    await async_session.commit()
+
+    await merge_users(async_session, fake_redis, initiator, absorbed)
+    await async_session.commit()
+
+    return (await async_session.execute(select(NotificationPreference))).scalars().all()
+
+
+async def test_merge_keeps_a_notification_turned_off_on_the_absorbed_account(
+    async_session, fake_redis
+):
+    """In a shared band, a kept musician who never changed their settings takes
+    the absorbed musician's, so a notification turned off stays off."""
+    [settings] = await _shared_band_settings(
+        async_session, fake_redis, kept_has_settings=False
+    )
+
+    musician = await async_session.get(Musician, settings.musician_id)
+    assert (await async_session.get(User, musician.user_id)).name == "Alice"
+    assert settings.expenses is False
+    assert settings.announcements is True
+
+
+async def test_merge_keeps_the_kept_musician_notification_settings(
+    async_session, fake_redis
+):
+    """In a shared band, the kept musician's own settings win over the absorbed
+    musician's."""
+    [settings] = await _shared_band_settings(
+        async_session, fake_redis, kept_has_settings=True
+    )
+
+    assert settings.announcements is False
+    assert settings.expenses is True
 
 
 async def test_merge_hands_over_the_invitations(async_session, fake_redis):

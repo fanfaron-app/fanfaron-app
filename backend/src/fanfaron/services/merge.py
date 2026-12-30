@@ -24,6 +24,7 @@ from fanfaron.models import (
     Mandate,
     Musician,
     MusicianRole,
+    NotificationPreference,
     Payment,
     PieceArranger,
     Subscription,
@@ -222,6 +223,22 @@ async def merge_users(
                 (col(Invitation.musician_id), None),
             ):
                 await _hand_over(session, owner, abs_m.id, init_m.id, once_per=once_per)
+
+            # The kept musician's notification settings win. Without any, they
+            # take the absorbed musician's, so a notification turned off there
+            # stays off.
+            kept_settings = await session.scalar(
+                select(NotificationPreference.id).where(
+                    col(NotificationPreference.musician_id) == init_m.id
+                )
+            )
+            if kept_settings is None:
+                await _hand_over(
+                    session,
+                    col(NotificationPreference.musician_id),
+                    abs_m.id,
+                    init_m.id,
+                )
 
             session.add(init_m)
 
