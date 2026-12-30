@@ -136,7 +136,8 @@ async def build_user_calendar(
 
     Bands on their way out drop off the feed: their pages already refuse to
     open, and a subscription is the one place their dates would keep arriving.
-    A demo band's made-up dates stay out of it too.
+    A demo band's made-up dates stay out of it too, and so do the dates of a
+    band that turned its events off.
     """
     musician_result = await session.execute(
         select(Musician)
@@ -145,6 +146,7 @@ async def build_user_calendar(
             Musician.user_id == user.id,
             col(Fanfare.deletion_requested_at).is_(None),
             col(Fanfare.demo_owner_id).is_(None),
+            col(Fanfare.events_enabled).is_(True),
             *band_access_clauses(),
         )
     )
@@ -180,13 +182,19 @@ async def build_fanfare_calendar(
     fanfare: Fanfare,
     locale: str,
     confirmed_only: bool = False,
+    *,
+    events: bool = True,
 ) -> Calendar:
-    """Build an ICS calendar with events for a fanfare, in this language."""
+    """Build an ICS calendar with events for a fanfare, in this language. With
+    `events` false, the calendar is empty: the band feed while the band has
+    its events off, so that the subscription keeps working."""
     cal = _make_calendar(
         BAND_CONFIRMED_EVENTS.render(locale, band=fanfare.name)
         if confirmed_only
         else fanfare.name
     )
+    if not events:
+        return cal
 
     query = (
         select(Event)
@@ -196,10 +204,7 @@ async def build_fanfare_calendar(
     if confirmed_only:
         query = query.where(Event.confirmation_status == ConfirmationStatus.CONFIRMED)
 
-    result = await session.execute(query)
-    events = result.scalars().all()
-
-    for event in events:
+    for event in (await session.execute(query)).scalars().all():
         cal.add_component(_build_ics_event(event, locale))
 
     return cal
@@ -207,8 +212,11 @@ async def build_fanfare_calendar(
 
 async def build_public_calendar(session: AsyncSession, fanfare: Fanfare) -> Calendar:
     """Build the band's public calendar: its confirmed public events, with
-    their name, dates and place only."""
+    their name, dates and place only. Empty while the band has its events off,
+    so that the websites showing it keep working."""
     cal = _make_calendar(fanfare.name)
+    if not fanfare.events_enabled:
+        return cal
     query = select(Event).where(
         Event.fanfare_id == fanfare.id,
         col(Event.is_public).is_(True),

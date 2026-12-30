@@ -4,7 +4,8 @@ Feature: Optional band features
   sheet music, setlists and expenses, plus the lineup requirements computed
   inside events. Everything is on by default (opt-out). A disabled section
   leaves the navigation, its pages redirect to the activity feed, and the
-  server refuses its data (test_routers_events covers the refusal). Setlists
+  server refuses its data (test_routers_events covers the refusal). Calendar
+  subscriptions keep working but hold no event while events are off. Setlists
   depend on sheet music and lineup requirements on
   events, so a dependent switch is unavailable while its parent is off. The
   always-on activity feed has no toggle.

@@ -232,6 +232,33 @@ async def test_build_fanfare_calendar_all_events(async_session: AsyncSession):
     assert "Test Band" in ical_str
 
 
+async def test_build_fanfare_calendar_lists_the_events_of_a_band_with_events_off(
+    async_session: AsyncSession,
+):
+    """The band's own archive builds its calendar with the events, whatever the
+    toggle says. Only the feed passes `events=False`."""
+    fanfare = FanfareFactory(name="Quiet Band", events_enabled=False)
+    async_session.add(fanfare)
+    await async_session.commit()
+    async_session.add(
+        EventFactory(
+            fanfare_id=fanfare.id,
+            name="Archived Gig",
+            start_date=datetime.now(UTC) + timedelta(days=1),
+        )
+    )
+    await async_session.commit()
+
+    listed = (await build_fanfare_calendar(async_session, fanfare, "en")).to_ical()
+    empty = (
+        await build_fanfare_calendar(async_session, fanfare, "en", events=False)
+    ).to_ical()
+
+    assert b"Archived Gig" in listed
+    assert b"BEGIN:VEVENT" not in empty
+    assert b"Quiet Band" in empty
+
+
 async def test_build_fanfare_calendar_confirmed_only(
     async_session: AsyncSession,
 ):

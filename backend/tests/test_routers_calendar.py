@@ -153,6 +153,69 @@ async def test_user_feed_drops_a_band_on_its_way_out(
     assert "Doomed Gig" not in response.text
 
 
+async def test_user_feed_drops_a_band_that_turned_its_events_off(
+    api_client: AsyncClient, async_session: AsyncSession
+):
+    """A band that turned its events off stops sending dates to a personal
+    subscription. The other bands still send theirs."""
+    off, off_event = await _band_with_event(async_session, name="Hidden Gig")
+    on, on_event = await _band_with_event(async_session, name="Shown Gig")
+    user = UserFactory()
+    async_session.add(user)
+    await async_session.commit()
+
+    for fanfare, event in ((off, off_event), (on, on_event)):
+        musician = MusicianFactory(user_id=user.id, fanfare_id=fanfare.id)
+        async_session.add(musician)
+        await async_session.commit()
+        async_session.add(
+            AttendanceFactory(
+                event_id=event.id, musician_id=musician.id, status="PRESENT"
+            )
+        )
+
+    off.events_enabled = False
+    async_session.add(off)
+    await async_session.commit()
+
+    response = await api_client.get(f"/api/calendar/user/{user.calendar_token}.ics")
+
+    assert response.status_code == 200
+    assert "Shown Gig" in response.text
+    assert "Hidden Gig" not in response.text
+
+
+async def test_fanfare_feed_is_empty_while_the_events_are_off(
+    api_client: AsyncClient, async_session: AsyncSession
+):
+    """The band feed keeps answering, with no event, while the band has its
+    events off. Turning them back on brings the dates back."""
+    fanfare, _event = await _band_with_event(
+        async_session, name="Paused Gig", confirmation_status="CONFIRMED"
+    )
+    _user, musician = await _member(async_session, fanfare)
+    url = f"/api/calendar/fanfare/{musician.calendar_token}.ics"
+    fanfare.events_enabled = False
+    async_session.add(fanfare)
+    await async_session.commit()
+
+    off = await api_client.get(url)
+    confirmed_off = await api_client.get(url.replace(".ics", "/confirmed.ics"))
+    fanfare.events_enabled = True
+    async_session.add(fanfare)
+    await async_session.commit()
+    on = await api_client.get(url)
+    confirmed_on = await api_client.get(url.replace(".ics", "/confirmed.ics"))
+
+    assert off.status_code == 200
+    assert "BEGIN:VCALENDAR" in off.text
+    assert "BEGIN:VEVENT" not in off.text
+    assert confirmed_off.status_code == 200
+    assert "BEGIN:VEVENT" not in confirmed_off.text
+    assert "Paused Gig" in on.text
+    assert "Paused Gig" in confirmed_on.text
+
+
 async def test_fanfare_feed_of_a_band_on_its_way_out_returns_404(
     api_client: AsyncClient, async_session: AsyncSession
 ):
@@ -478,6 +541,27 @@ async def test_a_website_reads_the_public_feed_from_its_own_pages(
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "*"
+
+
+async def test_public_feed_is_empty_while_the_events_are_off(
+    api_client: AsyncClient, async_session: AsyncSession
+):
+    """A website showing the public feed gets an empty calendar, not an error,
+    while the band has its events off."""
+    fanfare, _event = await _band_with_event(
+        async_session,
+        name="Street Parade",
+        is_public=True,
+        confirmation_status="CONFIRMED",
+    )
+    fanfare.events_enabled = False
+    async_session.add(fanfare)
+    await async_session.commit()
+
+    feed = await _public_feed(api_client, fanfare)
+
+    assert "BEGIN:VCALENDAR" in feed
+    assert "Street Parade" not in feed
 
 
 async def test_public_feed_of_an_unknown_or_leaving_band_returns_404(

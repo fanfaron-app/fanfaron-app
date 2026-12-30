@@ -108,7 +108,9 @@ async def user_confirmed_calendar_feed(token: str, session: DbSession) -> Respon
 async def fanfare_calendar_feed(token: str, session: DbSession) -> Response:
     """ICS feed of all events for the band the token's member belongs to."""
     fanfare, locale = await _fanfare_for_token(token, session)
-    cal = await build_fanfare_calendar(session, fanfare, locale)
+    cal = await build_fanfare_calendar(
+        session, fanfare, locale, events=fanfare.events_enabled
+    )
     return Response(content=cal.to_ical(), media_type=ICS_MEDIA_TYPE)
 
 
@@ -119,7 +121,9 @@ async def fanfare_calendar_feed(token: str, session: DbSession) -> Response:
 async def fanfare_confirmed_calendar_feed(token: str, session: DbSession) -> Response:
     """ICS feed of confirmed events for the band the token's member belongs to."""
     fanfare, locale = await _fanfare_for_token(token, session)
-    cal = await build_fanfare_calendar(session, fanfare, locale, confirmed_only=True)
+    cal = await build_fanfare_calendar(
+        session, fanfare, locale, confirmed_only=True, events=fanfare.events_enabled
+    )
     return Response(content=cal.to_ical(), media_type=ICS_MEDIA_TYPE)
 
 
