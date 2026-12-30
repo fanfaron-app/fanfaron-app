@@ -151,6 +151,82 @@ function atEnd(page: Page, end: 'start' | 'end'): Promise<boolean> {
     }, end);
 }
 
+/**
+ * Where the mark that loads older events stands, and whether a new observer
+ * sees it. The mark follows the "Load older events" button, which only the
+ * keyboard shows. When older events never load, this tells a mark off screen
+ * from an observer of the app that stopped reporting.
+ */
+function olderMark(page: Page): Promise<unknown> {
+    return page.evaluate(async () => {
+        const button = [...document.querySelectorAll('button')].find(
+            (el) =>
+                el.textContent?.trim() === 'Load older events' &&
+                el.nextElementSibling,
+        );
+        const mark = button?.nextElementSibling;
+        if (!mark) return 'no mark: no older events to load';
+
+        let box = mark.parentElement;
+        while (
+            box &&
+            box !== document.body &&
+            !/auto|scroll/.test(getComputedStyle(box).overflowY)
+        ) {
+            box = box.parentElement;
+        }
+        const root = box && box !== document.body ? box : null;
+        const place = (el: Element) => {
+            const { top, bottom } = el.getBoundingClientRect();
+            return { top: Math.round(top), bottom: Math.round(bottom) };
+        };
+        // The app watches the mark the same way. No answer in 2 s means the
+        // page draws no frame.
+        const seen = await new Promise<boolean | 'no answer'>((resolve) => {
+            const observer = new IntersectionObserver(
+                ([entry]) => {
+                    observer.disconnect();
+                    resolve(entry.isIntersecting);
+                },
+                { root },
+            );
+            observer.observe(mark);
+            setTimeout(() => {
+                observer.disconnect();
+                resolve('no answer');
+            }, 2000);
+        });
+        return {
+            mark: place(mark),
+            box: root
+                ? {
+                      ...place(root),
+                      scrollTop: root.scrollTop,
+                      scrollHeight: root.scrollHeight,
+                      clientHeight: root.clientHeight,
+                  }
+                : { viewport: window.innerHeight },
+            seenByNewObserver: seen,
+            visibility: document.visibilityState,
+        };
+    });
+}
+
+/** Run a step that waits for older events, and say where their mark stands
+ *  if they never come. */
+async function waitingForOlder(page: Page, step: () => Promise<void>) {
+    try {
+        await step();
+    } catch (error) {
+        const mark = await olderMark(page);
+        throw new Error(
+            `${error instanceof Error ? error.message : error}\n` +
+                `Mark that loads older events: ${JSON.stringify(mark)}`,
+            { cause: error },
+        );
+    }
+}
+
 /** Scroll to one end of the agenda until it shows: the older or the later
  *  events load on the way. */
 async function scrollToEnd(page: Page, end: 'start' | 'end') {
@@ -181,9 +257,13 @@ async function scrollToEnd(page: Page, end: 'start' | 'end') {
             loading: document.querySelectorAll('.animate-pulse').length,
             scrollTop: document.scrollingElement?.scrollTop,
         }));
+        const mark = end === 'start' ? await olderMark(page) : null;
         throw new Error(
             `The ${end} of the agenda never showed: ${JSON.stringify(shown)}\n` +
-                `Event lists the server answered:\n${answers.join('\n')}`,
+                `Event lists the server answered:\n${answers.join('\n')}` +
+                (mark
+                    ? `\nMark that loads older events: ${JSON.stringify(mark)}`
+                    : ''),
             { cause: error },
         );
     } finally {
@@ -383,13 +463,15 @@ When('I scroll the list up by two screens', async ({ page }) => {
         // At the top of the rows loaded, wait for the older events. On a
         // slow server they come late, and the list is too short to leave
         // today off screen.
-        await expect
-            .poll(
-                async () =>
-                    (await scrollAgenda(page, 0)) > 1 ||
-                    (await atEnd(page, 'start')),
-            )
-            .toBe(true);
+        await waitingForOlder(page, () =>
+            expect
+                .poll(
+                    async () =>
+                        (await scrollAgenda(page, 0)) > 1 ||
+                        (await atEnd(page, 'start')),
+                )
+                .toBe(true),
+        );
     }
 });
 
@@ -416,12 +498,14 @@ When(
     'I scroll the list up until older events are asked for',
     async ({ page }) => {
         // Again until they are: the agenda scrolls to today as it opens.
-        await expect(async () => {
-            await scrollAgenda(page, 'top');
-            await expect
-                .poll(() => heldOlder.get(page)?.asked, { timeout: 1000 })
-                .toBe(true);
-        }).toPass({ timeout: 10_000 });
+        await waitingForOlder(page, () =>
+            expect(async () => {
+                await scrollAgenda(page, 'top');
+                await expect
+                    .poll(() => heldOlder.get(page)?.asked, { timeout: 1000 })
+                    .toBe(true);
+            }).toPass({ timeout: 10_000 }),
+        );
     },
 );
 
