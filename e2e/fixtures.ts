@@ -654,34 +654,31 @@ const workerTest = base.extend<object, WorkerFixtures>({
     },
 
     // A test can end on an optimistic update while its save is still on the
-    // way. The backend then writes it after the next test's restore, into
-    // that test's data, or fails on a row the restore removed. So the test
-    // ends only once its writes have landed.
+    // way, or on a page still loading. The backend then writes after the next
+    // test's restore, into that test's data, or reads a database half
+    // restored. GETs write too: the activity feed marks itself seen. So the
+    // test ends only once its requests have been answered.
     //
-    // Only writes, and only for 5 s. When a page navigates away, Playwright
-    // reports neither an answer nor a failure for the requests it dropped, so
-    // every abandoned load would cost the full wait. A scenario can also
-    // stall the network on purpose. The cost: a GET that writes (the activity
-    // feed marks itself seen) is not covered.
+    // At most 5 s. Measured on the whole suite, the wait takes 10 ms at the
+    // median and 160 ms at most. A scenario that stalls the network on purpose
+    // fails its stalled requests itself when it ends.
     context: async ({ context }, use) => {
-        // The write has landed once the server answers: no need to wait for
-        // a body the page may never read.
-        const pendingWrites = new Set<Request>();
-        const settle = (request: Request) => pendingWrites.delete(request);
-        context.on('request', (request) => {
-            if (request.method() !== 'GET') pendingWrites.add(request);
-        });
+        // The server is done once it answers: no need to wait for a body the
+        // page may never read.
+        const pending = new Set<Request>();
+        const settle = (request: Request) => pending.delete(request);
+        context.on('request', (request) => pending.add(request));
         context.on('response', (response) => settle(response.request()));
         context.on('requestfailed', settle);
         // The pages run on the suite's clock too. Service and web workers do
         // not: Playwright's clock covers pages only.
         await context.clock.install({ time: testNowMs() });
         await use(context);
-        if (pendingWrites.size === 0) return;
+        if (pending.size === 0) return;
         // `response()` resolves on the answer, or with null on a failure.
         let timer: NodeJS.Timeout | undefined;
         const late = await Promise.race([
-            Promise.all([...pendingWrites].map((r) => r.response())).then(
+            Promise.all([...pending].map((r) => r.response())).then(
                 () => false,
             ),
             new Promise<boolean>((resolve) => {
@@ -690,11 +687,11 @@ const workerTest = base.extend<object, WorkerFixtures>({
         ]);
         clearTimeout(timer);
         if (late) {
-            const urls = [...pendingWrites].map(
+            const urls = [...pending].map(
                 (request) => `${request.method()} ${request.url()}`,
             );
             console.warn(
-                `Writes still unanswered 5 s after the test: ${urls.join(', ')}. They may land in the next test's data.`,
+                `Requests still unanswered 5 s after the test: ${urls.join(', ')}. They may meet the next test's data.`,
             );
         }
     },

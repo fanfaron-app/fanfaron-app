@@ -1,6 +1,6 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Route } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
-import { expect, test } from '../fixtures';
+import { expect, stored, test } from '../fixtures';
 import { createEvent, getFanfareSlug } from '../helpers/db';
 import {
     heldCount,
@@ -8,14 +8,13 @@ import {
     releaseRequests,
 } from '../helpers/held-requests';
 
-const { Given, When, Then } = createBdd(test);
+const { Given, When, Then, After } = createBdd(test);
 
 const fanfareSlug = getFanfareSlug();
 
-// Above the probe's 30 s ceiling, plus the time to reload what it refreshes.
-// It is longer than the default test timeout, so the scenarios that wait for
-// the probe are tagged @slow.
-const PROBE_WAIT_MS = 40_000;
+// The probe's highest ceiling and its path, in the app's `reachability.ts`.
+const PROBE_MAX_DELAY_MS = 30_000;
+const PROBE_PATH = '/api/config';
 
 /** A header action, an answer chip: whatever carries this accessible name and is
  *  on screen. Master-detail renders a header per pane, so the visible one wins. */
@@ -209,16 +208,29 @@ Then('the app is running', async ({ page }) => {
 });
 
 /** The API requests each page sent into a stalled network. */
-const stalled = new WeakMap<Page, string[]>();
+const stalled = new WeakMap<Page, Route[]>();
+
+/** The pages whose scenario has ended: their requests fail at once. */
+const ended = new WeakSet<Page>();
 
 When('the network stalls', async ({ page }) => {
     // The requests leave and nothing comes back, with no error: what a phone
-    // does on its way out of coverage. They hang until the page closes.
-    const hung: string[] = [];
+    // does on its way out of coverage. They hang until the scenario ends.
+    const hung: Route[] = [];
     stalled.set(page, hung);
-    await page.route('**/api/**', (route) => {
-        hung.push(route.request().url());
+    await page.route('**/api/**', async (route) => {
+        if (ended.has(page)) await route.abort();
+        else hung.push(route);
     });
+});
+
+// The test waits for its requests to be answered, 5 s at most. Those of a
+// stalled network never reach the server: fail them rather than wait. The
+// page sends more as the first ones fail, and those fail at once.
+After(async ({ page }) => {
+    ended.add(page);
+    const hung = stalled.get(page) ?? [];
+    await Promise.all(hung.map((route) => route.abort().catch(() => {})));
 });
 
 // The proof that the stall took effect: without it, a server that answers
@@ -264,20 +276,53 @@ Given('the server refuses the announcements list for now', async ({ page }) => {
     );
 });
 
+/** Whether the reachability probe has gone out since the server came back,
+ *  for each page. */
+const probed = new WeakMap<Page, { sent: boolean }>();
+
+/**
+ * Move the page's clock on until the reachability probe goes out, then check
+ * `settled`.
+ *
+ * The probe waits a random delay below a ceiling of up to 30 s. The page runs
+ * on the test's clock, so the probe comes at once instead of in real time. The
+ * clock moves no further once it has gone out: that would also fire the 15 s
+ * deadline of the requests the app then sends, and abort them.
+ */
+async function afterTheProbe(
+    page: Page,
+    settled: () => Promise<void>,
+): Promise<void> {
+    const probe = stored(probed.get(page), 'the server answers again');
+    await expect(async () => {
+        if (!probe.sent) await page.clock.fastForward(PROBE_MAX_DELAY_MS);
+        expect(probe.sent).toBe(true);
+    }).toPass({ timeout: 5_000 });
+    await settled();
+}
+
 When('the server answers again', async ({ page }) => {
     await page.unroute('**/api/**');
+    // Watched from here: a probe sent during the outage failed, and the app
+    // plans another one.
+    const probe = { sent: false };
+    probed.set(page, probe);
+    page.on('request', (request) => {
+        if (new URL(request.url()).pathname === PROBE_PATH) probe.sent = true;
+    });
 });
 
 Then(
     'the {string} button comes back without leaving the page',
     async ({ page }, name: string) => {
         // Nothing on the page sends a request by itself, so only the
-        // reachability probe can notice the server is back. It waits a random
-        // delay below a ceiling that reaches 30 s, hence the timeout above it.
+        // reachability probe can notice the server is back.
         const url = page.url();
-        await expect(page.getByRole('button', { name })).toBeEnabled({
-            timeout: PROBE_WAIT_MS,
-        });
+        await afterTheProbe(page, () =>
+            expect(page.getByRole('button', { name })).toBeEnabled({
+                timeout: 10_000,
+            }),
+        );
         expect(page.url()).toBe(url);
     },
 );
@@ -308,12 +353,14 @@ When('I go to {string} in the navigation', async ({ page }, label: string) => {
 Then(
     'the text {string} appears without leaving the page',
     async ({ page }, text: string) => {
-        // Same wait as for the button above: only the probe notices the
-        // server, after a random delay, and the reload it starts follows.
+        // As for the button above: only the probe notices the server, and
+        // the reload it starts follows.
         const url = page.url();
-        await expect(page.getByText(text).first()).toBeVisible({
-            timeout: PROBE_WAIT_MS,
-        });
+        await afterTheProbe(page, () =>
+            expect(page.getByText(text).first()).toBeVisible({
+                timeout: 10_000,
+            }),
+        );
         expect(page.url()).toBe(url);
     },
 );

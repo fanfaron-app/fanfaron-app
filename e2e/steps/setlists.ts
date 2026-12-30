@@ -14,6 +14,7 @@ import {
     setPieceComposer,
     setSetlistActive,
 } from '../helpers/db';
+import { holdRequests } from '../helpers/held-requests';
 
 const { Given, When, Then } = createBdd(test);
 
@@ -294,13 +295,8 @@ Then(
     },
 );
 
-Given('the server is slow to add tunes', async ({ page }) => {
-    await page.route(/\/setlists\/[^/]+\/items$/, async (route) => {
-        if (route.request().method() === 'POST') {
-            await new Promise((resolve) => setTimeout(resolve, 1500));
-        }
-        await route.continue();
-    });
+Given('the server holds back new tunes', async ({ page }) => {
+    await holdRequests(page, /\/setlists\/[^/]+\/items$/, 'POST');
 });
 
 When('I tap {string} in the sheet', async ({ page }, title: string) => {
@@ -430,12 +426,8 @@ When(
     },
 );
 
-Given('the server is slow to refuse deleting setlists', async ({ page }) => {
-    await page.route(/\/setlists\/[^/]+$/, async (route) => {
-        if (route.request().method() !== 'DELETE') return route.continue();
-        await new Promise((resolve) => setTimeout(resolve, 1500));
-        await route.fulfill({ status: 500, json: {} });
-    });
+Given('the server refuses to delete setlists', async ({ page }) => {
+    await holdRequests(page, /\/setlists\/[^/]+$/, 'DELETE', { refuse: true });
 });
 
 When(
