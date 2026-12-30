@@ -7,6 +7,8 @@ from fanfaron.models import (
     ActivityType,
     AnnouncementAttachment,
     AttendanceStatus,
+    BandExport,
+    BandExportStatus,
     Diet,
     EventGroup,
     EventGroupOrganizer,
@@ -15,7 +17,17 @@ from fanfaron.models import (
     GarmentSize,
     InvitationLink,
     InvitationOutcome,
+    Mandate,
+    MandateMethod,
     MusicianRole,
+    Payment,
+    PaymentKind,
+    PaymentMethod,
+    PaymentStatus,
+    Rhythm,
+    Subscription,
+    SubscriptionAmount,
+    TermsAcceptance,
 )
 from fanfaron.services.export import EXPORT_VERSION, build_export
 from tests.factories import (
@@ -55,6 +67,12 @@ EXPORTED = {
     "invitation.user_id": "invitations_received",
     "pushsubscription.user_id": "account.devices",
     "client_version.user_id": "account.app_versions",
+    "terms_acceptance.user_id": "billing.terms_accepted",
+    "mandate.signed_by_user_id": "billing.mandates_signed",
+    "payment.initiated_by_user_id": "billing.payments_made",
+    "subscription.payer_user_id": "billing.subscriptions_paid",
+    "subscription_amount.set_by_user_id": "billing.subscription_amounts_set",
+    "band_export.requested_by_user_id": "billing.band_exports_requested",
 }
 # The columns the export leaves out, and why.
 NOT_EXPORTED = {
@@ -64,12 +82,6 @@ NOT_EXPORTED = {
     "invitation.musician_id": "the membership an invitation is about: in it",
     "invitation.invited_by_id": "invitations sent to other people",
     "attendance_notice.musician_id": "a notice waiting to be sent, then deleted",
-    "band_export.requested_by_user_id": "the band's archive, not the user's data",
-    "subscription.payer_user_id": "a billing record of the band",
-    "mandate.signed_by_user_id": "a billing record of the band",
-    "terms_acceptance.user_id": "a billing record of the band",
-    "payment.initiated_by_user_id": "a billing record of the band",
-    "subscription_amount.set_by_user_id": "a billing record of the band",
 }
 
 
@@ -606,3 +618,152 @@ async def test_every_link_to_a_person_is_exported_or_says_why(
             node = node[0] if isinstance(node, list) else node
             assert key in node, path
             node = node[key]
+
+
+async def test_export_lists_the_billing_records_of_the_user(
+    async_session: AsyncSession,
+):
+    """Terms accepted, mandates signed, payments, subscriptions, amounts and band
+    exports of the user are in the export, without the Mollie ids."""
+    user = UserFactory()
+    other = UserFactory()
+    async_session.add_all([user, other])
+    await async_session.flush()
+    fanfare, _ = await _band_with_member(async_session, user, role=MusicianRole.BOARD)
+    signed = datetime(2027, 1, 4, 9, 30, tzinfo=UTC)
+    async_session.add_all(
+        [
+            TermsAcceptance(
+                fanfare_id=fanfare.id,
+                user_id=user.id,
+                terms_version="2026-12-03",
+                immediate_start=True,
+                ip="203.0.113.7",
+            ),
+            TermsAcceptance(
+                fanfare_id=fanfare.id,
+                user_id=other.id,
+                terms_version="2026-12-03",
+                ip="198.51.100.1",
+            ),
+            # The band was deleted since: the row stays, without its band.
+            Mandate(
+                mollie_mandate_id="mdt_old",
+                mollie_customer_id="cst_old",
+                method=MandateMethod.CARD,
+                signed_by_user_id=user.id,
+                signed_at=signed - timedelta(days=30),
+                ip="203.0.113.7",
+                card_last4="4242",
+                card_expires_on=date(2029, 8, 31),
+            ),
+            Mandate(
+                fanfare_id=fanfare.id,
+                mollie_mandate_id="mdt_1",
+                mollie_customer_id="cst_1",
+                method=MandateMethod.DIRECT_DEBIT,
+                signed_by_user_id=user.id,
+                signed_at=signed,
+                ip="203.0.113.7",
+                reference="FNF-ABC123",
+                holder_name="Bob Martin",
+                iban_last4="1234",
+                mandate_text_version="2026-12-03",
+            ),
+        ]
+    )
+    subscription = Subscription(
+        fanfare_id=fanfare.id,
+        band_name=fanfare.name,
+        rhythm=Rhythm.MONTHLY,
+        amount_cents=1200,
+        anchor_day=4,
+        next_due_on=date(2027, 2, 4),
+        payer_user_id=user.id,
+    )
+    async_session.add(subscription)
+    await async_session.flush()
+    async_session.add_all(
+        [
+            SubscriptionAmount(
+                subscription_id=subscription.id,
+                total_cents=1500,
+                effective_on=date(2027, 2, 4),
+                set_at=signed,
+                set_by_user_id=user.id,
+            ),
+            Payment(
+                fanfare_id=fanfare.id,
+                subscription_id=subscription.id,
+                band_name=fanfare.name,
+                mollie_payment_id="tr_1",
+                kind=PaymentKind.RECURRING,
+                method=PaymentMethod.DIRECT_DEBIT,
+                amount_cents=1200,
+                period_start=date(2027, 1, 4),
+                period_end=date(2027, 2, 3),
+                status=PaymentStatus.PAID,
+                paid_at=signed,
+                initiated_by_user_id=user.id,
+            ),
+            BandExport(
+                fanfare_id=fanfare.id,
+                requested_by_user_id=user.id,
+                status=BandExportStatus.READY,
+            ),
+        ]
+    )
+    await async_session.commit()
+
+    billing = (await build_export(async_session, user))["billing"]
+
+    [terms] = billing["terms_accepted"]
+    assert terms.pop("accepted_at")
+    assert terms == {
+        "band": fanfare.name,
+        "terms_version": "2026-12-03",
+        "immediate_start": True,
+        "ip": "203.0.113.7",
+    }
+    card, debit = billing["mandates_signed"]
+    assert card["band"] is None
+    assert card["card_last4"] == "4242"
+    assert card["card_expires_on"] == "2029-08-31"
+    assert debit == {
+        "band": fanfare.name,
+        "method": "direct_debit",
+        "status": "valid",
+        "reference": "FNF-ABC123",
+        "iban_last4": "1234",
+        "card_last4": None,
+        "card_expires_on": None,
+        "mandate_text_version": "2026-12-03",
+        "ip": "203.0.113.7",
+        "signed_at": signed.isoformat(),
+        "revoked_at": None,
+    }
+    [payment] = billing["payments_made"]
+    assert payment["band"] == fanfare.name
+    assert payment["status"] == "paid"
+    assert payment["amount_cents"] == 1200
+    assert payment["period_start"] == "2027-01-04"
+    assert payment["paid_at"] == signed.isoformat()
+    [paid] = billing["subscriptions_paid"]
+    assert paid["band"] == fanfare.name
+    assert paid["rhythm"] == "monthly"
+    assert paid["next_due_on"] == "2027-02-04"
+    assert billing["subscription_amounts_set"] == [
+        {
+            "band": fanfare.name,
+            "total_cents": 1500,
+            "effective_on": "2027-02-04",
+            "set_at": signed.isoformat(),
+        }
+    ]
+    [band_export] = billing["band_exports_requested"]
+    assert band_export["band"] == fanfare.name
+    assert band_export["status"] == "ready"
+    assert "mdt_1" not in str(billing)
+    assert "cst_1" not in str(billing)
+    assert "tr_1" not in str(billing)
+    assert "Bob Martin" not in str(billing)

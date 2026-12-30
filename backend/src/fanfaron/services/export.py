@@ -23,17 +23,24 @@ from fanfaron.models import (
     Announcement,
     AnnouncementReadReceipt,
     Attendance,
+    BandExport,
     ClientVersion,
     Event,
     EventGroupOrganizer,
     EventOrganizer,
     Expense,
+    Fanfare,
     Invitation,
     InvitationLink,
+    Mandate,
     Musician,
+    Payment,
     Piece,
     PieceArranger,
     PushSubscription,
+    Subscription,
+    SubscriptionAmount,
+    TermsAcceptance,
     User,
 )
 from fanfaron.services.storage import avatar_url
@@ -51,6 +58,9 @@ EXPORT_NOTES = [
     " application shows it to you.",
     "Push and invitation tokens are listed by date only: their values are live"
     " credentials and have no place in a downloaded file.",
+    "Billing lists what you did for a band: terms you accepted, mandates you"
+    " signed, payments you made. The rest of the band's billing records stays"
+    " with the band.",
 ]
 
 
@@ -152,6 +162,144 @@ def _notification_preferences(musician: Musician) -> dict[str, bool] | None:
         "expenses": preference.expenses,
         "management": preference.management,
         "pieces": preference.pieces,
+    }
+
+
+def _band_name(row: TermsAcceptance | Mandate) -> str | None:
+    """The name of the band a billing row is for, or None once it is deleted."""
+    return row.fanfare.name if row.fanfare else None
+
+
+def _terms_acceptance(acceptance: TermsAcceptance) -> dict[str, Any]:
+    """Sales terms the user accepted for a band."""
+    return {
+        "band": _band_name(acceptance),
+        "terms_version": acceptance.terms_version,
+        "immediate_start": acceptance.immediate_start,
+        "ip": acceptance.ip,
+        "accepted_at": _iso(acceptance.created_at),
+    }
+
+
+def _mandate(mandate: Mandate) -> dict[str, Any]:
+    """A card or direct debit mandate the user signed for a band. The account
+    holder may be someone else, so their name stays out."""
+    return {
+        "band": _band_name(mandate),
+        "method": mandate.method.value,
+        "status": mandate.status.value,
+        "reference": mandate.reference,
+        "iban_last4": mandate.iban_last4,
+        "card_last4": mandate.card_last4,
+        "card_expires_on": _iso(mandate.card_expires_on),
+        "mandate_text_version": mandate.mandate_text_version,
+        "ip": mandate.ip,
+        "signed_at": _iso(mandate.signed_at),
+        "revoked_at": _iso(mandate.revoked_at),
+    }
+
+
+def _payment(payment: Payment) -> dict[str, Any]:
+    """A payment the user made for a band."""
+    return {
+        "band": payment.band_name,
+        "kind": payment.kind.value,
+        "method": payment.method.value,
+        "amount_cents": payment.amount_cents,
+        "support_cents": payment.support_cents,
+        "period_start": _iso(payment.period_start),
+        "period_end": _iso(payment.period_end),
+        "status": payment.status.value,
+        "failure_reason": payment.failure_reason,
+        "created_at": _iso(payment.created_at),
+        "paid_at": _iso(payment.paid_at),
+        "failed_at": _iso(payment.failed_at),
+        "refunded_at": _iso(payment.refunded_at),
+        "charged_back_at": _iso(payment.charged_back_at),
+    }
+
+
+def _subscription(subscription: Subscription) -> dict[str, Any]:
+    """A subscription the user pays for a band."""
+    return {
+        "band": subscription.band_name,
+        "rhythm": subscription.rhythm.value,
+        "amount_cents": subscription.amount_cents,
+        "status": subscription.status.value,
+        "next_due_on": _iso(subscription.next_due_on),
+        "started_at": _iso(subscription.created_at),
+        "cancelled_at": _iso(subscription.cancelled_at),
+        "ended_at": _iso(subscription.ended_at),
+    }
+
+
+def _subscription_amount(amount: SubscriptionAmount) -> dict[str, Any]:
+    """An amount the user set for a subscription. None means the price."""
+    return {
+        "band": amount.subscription.band_name if amount.subscription else None,
+        "total_cents": amount.total_cents,
+        "effective_on": _iso(amount.effective_on),
+        "set_at": _iso(amount.set_at),
+    }
+
+
+async def _billing(session: AsyncSession, user: User) -> dict[str, Any]:
+    """The billing records of what the user did for a band."""
+
+    async def _all(statement: Any) -> list[Any]:
+        """Run a query and return its rows."""
+        return list((await session.execute(statement)).scalars().all())
+
+    acceptances = await _all(
+        select(TermsAcceptance)
+        .where(col(TermsAcceptance.user_id) == user.id)
+        .options(selectinload(TermsAcceptance.fanfare))
+        .order_by(col(TermsAcceptance.created_at))
+    )
+    mandates = await _all(
+        select(Mandate)
+        .where(col(Mandate.signed_by_user_id) == user.id)
+        .options(selectinload(Mandate.fanfare))
+        .order_by(col(Mandate.signed_at))
+    )
+    payments = await _all(
+        select(Payment)
+        .where(col(Payment.initiated_by_user_id) == user.id)
+        .order_by(col(Payment.created_at))
+    )
+    subscriptions = await _all(
+        select(Subscription)
+        .where(col(Subscription.payer_user_id) == user.id)
+        .order_by(col(Subscription.created_at))
+    )
+    amounts = await _all(
+        select(SubscriptionAmount)
+        .where(col(SubscriptionAmount.set_by_user_id) == user.id)
+        .options(selectinload(SubscriptionAmount.subscription))
+        .order_by(col(SubscriptionAmount.set_at))
+    )
+    band_exports = (
+        await session.execute(
+            select(BandExport, Fanfare.name)
+            .join(Fanfare, col(Fanfare.id) == col(BandExport.fanfare_id))
+            .where(col(BandExport.requested_by_user_id) == user.id)
+            .order_by(col(BandExport.created_at))
+        )
+    ).all()
+    return {
+        "terms_accepted": [_terms_acceptance(item) for item in acceptances],
+        "mandates_signed": [_mandate(item) for item in mandates],
+        "payments_made": [_payment(item) for item in payments],
+        "subscriptions_paid": [_subscription(item) for item in subscriptions],
+        "subscription_amounts_set": [_subscription_amount(item) for item in amounts],
+        "band_exports_requested": [
+            {
+                "band": band,
+                "status": item.status.value,
+                "requested_at": _iso(item.created_at),
+            }
+            for item, band in band_exports
+        ],
     }
 
 
@@ -395,4 +543,5 @@ async def build_export(session: AsyncSession, user: User) -> dict[str, Any]:
             for musician in memberships
         ],
         "invitations_received": [_invitation(item) for item in received],
+        "billing": await _billing(session, user),
     }
