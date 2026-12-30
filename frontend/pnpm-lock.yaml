@@ -235,13 +235,13 @@ importers:
         version: 9.0.0(@capacitor/core@9.2.0)
       '@sentry/sveltekit':
         specifier: ^11.27.0
-        version: 11.27.0(@sveltejs/kit@3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.61.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.61.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
+        version: 11.27.0(@sveltejs/kit@3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.63.0)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
       '@tanstack/query-persist-client-core':
         specifier: 5.108.7
         version: 5.108.7
       '@tanstack/svelte-query':
         specifier: ^6.4.10
-        version: 6.4.10(svelte@5.61.1)
+        version: 6.4.10(svelte@5.63.0)
       dompurify:
         specifier: ^3.5.1
         version: 3.5.2
@@ -268,10 +268,10 @@ importers:
         version: 9.6.0(typescript@6.0.3)
       svelte-dnd-action:
         specifier: ^0.9.82
-        version: 0.9.82(svelte@5.61.1)
+        version: 0.9.82(svelte@5.63.0)
       svelte-easy-crop:
         specifier: ^5.0.1
-        version: 5.0.1(svelte@5.61.1)
+        version: 5.0.1(svelte@5.63.0)
     devDependencies:
       '@biomejs/biome':
         specifier: ^2.6.11
@@ -281,37 +281,37 @@ importers:
         version: 3.5.1(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
       '@lucide/svelte':
         specifier: ^1.94.0
-        version: 1.94.0(svelte@5.61.1)
+        version: 1.94.0(svelte@5.63.0)
       '@skeletonlabs/skeleton':
         specifier: ^5.0.7
         version: 5.0.7(tailwindcss@4.3.5)
       '@skeletonlabs/skeleton-svelte':
         specifier: ^5.0.7
-        version: 5.0.7(svelte@5.61.1)
+        version: 5.0.7(svelte@5.63.0)
       '@sveltejs/adapter-static':
         specifier: ^4.0.1
-        version: 4.0.2(@sveltejs/kit@3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.61.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))
+        version: 4.0.2(@sveltejs/kit@3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.63.0)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))
       '@sveltejs/kit':
         specifier: ^3.5.3
-        version: 3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.61.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
+        version: 3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.63.0)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.3.3
-        version: 7.4.0(svelte@5.61.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
+        version: 7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
       '@tanstack/svelte-query-devtools':
         specifier: ^6.4.10
-        version: 6.4.10(@tanstack/svelte-query@6.4.10(svelte@5.61.1))(svelte@5.61.1)
+        version: 6.4.10(@tanstack/svelte-query@6.4.10(svelte@5.63.0))(svelte@5.63.0)
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
       svelte:
         specifier: ^5.61.1
-        version: 5.61.1
+        version: 5.63.0
       svelte-check:
         specifier: ^4.8.1
-        version: 4.8.2(picomatch@4.0.7)(svelte@5.61.1)(typescript@6.0.3)
+        version: 4.8.2(picomatch@4.0.7)(svelte@5.63.0)(typescript@6.0.3)
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
@@ -1752,10 +1752,6 @@ packages:
     resolution: {integrity: sha512-Qgzu8kfBvo+cA4962jnP1KkS6Dop5NS6g7R5LFYJr4b8Ub94PPQXUksCw9PvXoeXPRRddRNC5C1JQUR2SMGtnA==}
     engines: {node: '>= 14.16.0'}
 
-  clsx@2.1.1:
-    resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
-    engines: {node: '>=6'}
-
   color-convert@2.0.1:
     resolution: {integrity: sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==}
     engines: {node: '>=7.0.0'}
@@ -2368,8 +2364,8 @@ packages:
     peerDependencies:
       svelte: ^5.0.0
 
-  svelte@5.61.1:
-    resolution: {integrity: sha512-2YU/U7NOZETqZwyug2CM/tGF361yMEq6XwRvs1pArKGUixpLTbPKUN8oFuDi26Vtzj0QDuullT3NEAuRW4j0FQ==}
+  svelte@5.63.0:
+    resolution: {integrity: sha512-tCXMsu5zRW6DY8VEoHUhC+FQrrq9zNWW0/TijEaP4RJVYildSl2M5MwWtYyE+NPBS45/sI571jeT6OGDH5Ts5Q==}
     engines: {node: '>=18'}
 
   tailwindcss@4.3.5:
@@ -2980,9 +2976,9 @@ snapshots:
       binaryen: 130.0.0
       fflate: 0.8.4
 
-  '@lucide/svelte@1.94.0(svelte@5.61.1)':
+  '@lucide/svelte@1.94.0(svelte@5.63.0)':
     dependencies:
-      svelte: 5.61.1
+      svelte: 5.63.0
 
   '@napi-rs/canvas-android-arm64@1.2.1':
     optional: true
@@ -3309,15 +3305,15 @@ snapshots:
       '@sentry/conventions': 0.38.0
       '@sentry/core': 11.27.0
 
-  '@sentry/svelte@11.27.0(svelte@5.61.1)':
+  '@sentry/svelte@11.27.0(svelte@5.63.0)':
     dependencies:
       '@sentry/browser': 11.27.0
       '@sentry/conventions': 0.38.0
       '@sentry/core': 11.27.0
       magic-string: 0.30.21
-      svelte: 5.61.1
+      svelte: 5.63.0
 
-  '@sentry/sveltekit@11.27.0(@sveltejs/kit@3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.61.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.61.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))':
+  '@sentry/sveltekit@11.27.0(@sveltejs/kit@3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.63.0)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))':
     dependencies:
       '@opentelemetry/api': 1.10.0
       '@sentry/bundler-plugins': 11.27.0
@@ -3326,8 +3322,8 @@ snapshots:
       '@sentry/core': 11.27.0
       '@sentry/node': 11.27.0
       '@sentry/server-utils': 11.27.0
-      '@sentry/svelte': 11.27.0(svelte@5.61.1)
-      '@sveltejs/kit': 3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.61.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
+      '@sentry/svelte': 11.27.0(svelte@5.63.0)
+      '@sveltejs/kit': 3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.63.0)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
       magic-string: 0.30.21
       sorcery: 1.0.0
     optionalDependencies:
@@ -3346,7 +3342,7 @@ snapshots:
 
   '@skeletonlabs/skeleton-common@5.0.7': {}
 
-  '@skeletonlabs/skeleton-svelte@5.0.7(svelte@5.61.1)':
+  '@skeletonlabs/skeleton-svelte@5.0.7(svelte@5.63.0)':
     dependencies:
       '@internationalized/date': 3.12.4
       '@skeletonlabs/skeleton-common': 5.0.7
@@ -3372,7 +3368,7 @@ snapshots:
       '@zag-js/rating-group': 1.49.0
       '@zag-js/slider': 1.49.0
       '@zag-js/steps': 1.49.0
-      '@zag-js/svelte': 1.49.0(svelte@5.61.1)
+      '@zag-js/svelte': 1.49.0(svelte@5.63.0)
       '@zag-js/switch': 1.49.0
       '@zag-js/tabs': 1.49.0
       '@zag-js/tags-input': 1.49.0
@@ -3380,7 +3376,7 @@ snapshots:
       '@zag-js/toggle-group': 1.49.0
       '@zag-js/tooltip': 1.49.0
       '@zag-js/tree-view': 1.49.0
-      svelte: 5.61.1
+      svelte: 5.63.0
 
   '@skeletonlabs/skeleton@5.0.7(tailwindcss@4.3.5)':
     dependencies:
@@ -3460,23 +3456,23 @@ snapshots:
     dependencies:
       acorn: 8.19.2
 
-  '@sveltejs/adapter-static@4.0.2(@sveltejs/kit@3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.61.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))':
+  '@sveltejs/adapter-static@4.0.2(@sveltejs/kit@3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.63.0)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))':
     dependencies:
-      '@sveltejs/kit': 3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.61.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
+      '@sveltejs/kit': 3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.63.0)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
 
-  '@sveltejs/kit@3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.61.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.61.1)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))':
+  '@sveltejs/kit@3.7.0(@opentelemetry/api@1.10.0)(@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)))(svelte@5.63.0)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@rolldown/pluginutils': 1.1.2
       '@standard-schema/spec': 1.1.0
-      '@sveltejs/vite-plugin-svelte': 7.4.0(svelte@5.61.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
+      '@sveltejs/vite-plugin-svelte': 7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
       cookie: 2.0.2
       devalue: 6.0.4
       esm-env: 1.2.2
       magic-string: 1.5.1
       mrmime: 2.0.1
       sirv: 3.0.2
-      svelte: 5.61.1
+      svelte: 5.63.0
       vite: 8.4.6(@types/node@26.6.12)(jiti@2.7.0)
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
@@ -3484,10 +3480,10 @@ snapshots:
 
   '@sveltejs/load-config@0.2.4': {}
 
-  '@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.61.1)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))':
+  '@sveltejs/vite-plugin-svelte@7.4.0(svelte@5.63.0)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))':
     dependencies:
       obug: 3.0.0
-      svelte: 5.61.1
+      svelte: 5.63.0
       vite: 8.4.6(@types/node@26.6.12)(jiti@2.7.0)
       vitefu: 1.1.4(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0))
 
@@ -3589,17 +3585,17 @@ snapshots:
       '@tanstack/virtual-core': 3.22.1
       solid-js: 1.9.21
 
-  '@tanstack/svelte-query-devtools@6.4.10(@tanstack/svelte-query@6.4.10(svelte@5.61.1))(svelte@5.61.1)':
+  '@tanstack/svelte-query-devtools@6.4.10(@tanstack/svelte-query@6.4.10(svelte@5.63.0))(svelte@5.63.0)':
     dependencies:
       '@tanstack/query-devtools': 5.108.7
-      '@tanstack/svelte-query': 6.4.10(svelte@5.61.1)
+      '@tanstack/svelte-query': 6.4.10(svelte@5.63.0)
       esm-env: 1.2.2
-      svelte: 5.61.1
+      svelte: 5.63.0
 
-  '@tanstack/svelte-query@6.4.10(svelte@5.61.1)':
+  '@tanstack/svelte-query@6.4.10(svelte@5.63.0)':
     dependencies:
       '@tanstack/query-core': 5.108.7
-      svelte: 5.61.1
+      svelte: 5.63.0
 
   '@tanstack/virtual-core@3.22.1': {}
 
@@ -3907,12 +3903,12 @@ snapshots:
       '@zag-js/types': 1.49.0
       '@zag-js/utils': 1.49.0
 
-  '@zag-js/svelte@1.49.0(svelte@5.61.1)':
+  '@zag-js/svelte@1.49.0(svelte@5.63.0)':
     dependencies:
       '@zag-js/core': 1.49.0
       '@zag-js/types': 1.49.0
       '@zag-js/utils': 1.49.0
-      svelte: 5.61.1
+      svelte: 5.63.0
 
   '@zag-js/switch@1.49.0':
     dependencies:
@@ -4060,8 +4056,6 @@ snapshots:
   chokidar@4.0.3:
     dependencies:
       readdirp: 4.1.2
-
-  clsx@2.1.1: {}
 
   color-convert@2.0.1:
     dependencies:
@@ -4602,7 +4596,7 @@ snapshots:
     dependencies:
       copy-anything: 4.1.5
 
-  svelte-check@4.8.2(picomatch@4.0.7)(svelte@5.61.1)(typescript@6.0.3):
+  svelte-check@4.8.2(picomatch@4.0.7)(svelte@5.63.0)(typescript@6.0.3):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@sveltejs/load-config': 0.2.4
@@ -4610,20 +4604,20 @@ snapshots:
       fdir: 6.5.0(picomatch@4.0.7)
       picocolors: 1.1.1
       sade: 1.8.1
-      svelte: 5.61.1
+      svelte: 5.63.0
       typescript: 6.0.3
     transitivePeerDependencies:
       - picomatch
 
-  svelte-dnd-action@0.9.82(svelte@5.61.1):
+  svelte-dnd-action@0.9.82(svelte@5.63.0):
     dependencies:
-      svelte: 5.61.1
+      svelte: 5.63.0
 
-  svelte-easy-crop@5.0.1(svelte@5.61.1):
+  svelte-easy-crop@5.0.1(svelte@5.63.0):
     dependencies:
-      svelte: 5.61.1
+      svelte: 5.63.0
 
-  svelte@5.61.1:
+  svelte@5.63.0:
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -4632,7 +4626,6 @@ snapshots:
       acorn: 8.19.2
       aria-query: 5.3.1
       axobject-query: 4.1.0
-      clsx: 2.1.1
       devalue: 6.0.4
       esm-env: 1.2.2
       esrap: 2.4.2
