@@ -11,7 +11,11 @@ const withBilling = (body: () => string, billing: () => string) => () =>
 
 const sections = [
     { title: m.privacy_controller_title, body: m.privacy_controller_body },
-    { title: m.privacy_data_title, body: m.privacy_data_body, list: true },
+    {
+        title: m.privacy_data_title,
+        body: withBilling(m.privacy_data_body, m.privacy_data_billing),
+        list: true,
+    },
     {
         title: m.privacy_sharing_title,
         body: withBilling(m.privacy_sharing_body, m.privacy_sharing_billing),

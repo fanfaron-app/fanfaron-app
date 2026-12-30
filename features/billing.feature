@@ -36,8 +36,8 @@ Feature: Band cover and read-only bands
 
     The legal pages of the native apps say nothing of the subscription either:
     not the free months and the read-only band of the terms of use, not the
-    payment provider and the invoices of the privacy policy, and no link to
-    the sales terms.
+    billing data, the payment provider and the invoices of the privacy policy,
+    and no link to the sales terms.
 
     The links of the billing e-mails and text messages open in the browser,
     even on a phone where the Android app is installed.
