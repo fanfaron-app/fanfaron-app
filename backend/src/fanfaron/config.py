@@ -89,6 +89,13 @@ class Settings(BaseSettings):
 
     # Database
     database_url: str = f"sqlite+aiosqlite:///{_BACKEND_DIR}/fanfaron.db"
+    migration_lock_timeout: str = "5s"
+    """How long a migration waits for a table lock on PostgreSQL. An ALTER waits
+    for the transactions that use its table, and every query on that table then
+    waits behind it. So give up after a few seconds rather than block the app.
+    The migration fails, its transaction rolls back, and the deploy tries again.
+    A migration in an `autocommit_block` stays applied, so it must be safe to
+    run twice (`ADD VALUE IF NOT EXISTS`)."""
 
     # Activity feed: entries older than this are purged (by a scheduled job).
     activity_retention_days: int = 365

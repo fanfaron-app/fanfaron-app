@@ -40,14 +40,6 @@ target_metadata = SQLModel.metadata
 # this set. Empty when no removal is under way.
 KEPT_FOR_THE_PREVIOUS_RELEASE: set[tuple[str, str]] = set()
 
-# How long a migration waits for a table lock on PostgreSQL. An ALTER waits for
-# the transactions that use its table, and every query on that table then waits
-# behind it. So give up after a few seconds rather than block the app. The
-# migration fails, its transaction rolls back, and the deploy tries again. A
-# migration in an `autocommit_block` stays applied, so it must be safe to run
-# twice (`ADD VALUE IF NOT EXISTS`).
-LOCK_TIMEOUT = "5s"
-
 
 def include_object(
     obj: SchemaItem,
@@ -109,7 +101,9 @@ async def run_async_migrations() -> None:
     # still need the timeout. `server_settings` is an asyncpg option.
     connect_args = {}
     if make_url(settings.database_url).get_backend_name() == "postgresql":
-        connect_args = {"server_settings": {"lock_timeout": LOCK_TIMEOUT}}
+        connect_args = {
+            "server_settings": {"lock_timeout": settings.migration_lock_timeout}
+        }
 
     connectable = async_engine_from_config(
         configuration,

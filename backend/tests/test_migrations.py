@@ -48,7 +48,7 @@ def test_migrations_build_the_models_and_undo_cleanly(empty_db_url):
     assert "No new upgrade operations detected" in _alembic(empty_db_url, "check")
 
 
-def test_a_migration_gives_up_on_a_busy_table(empty_db_url):
+def test_a_migration_gives_up_on_a_busy_table(empty_db_url, monkeypatch):
     """On PostgreSQL, a migration that cannot lock its table fails within
     seconds, so the deploy can try again later.
 
@@ -60,6 +60,8 @@ def test_a_migration_gives_up_on_a_busy_table(empty_db_url):
         pytest.skip("SQLite has no lock timeout")
 
     _alembic(empty_db_url, "upgrade", "d4a7c2e9b1f3")
+    # Short, so the test does not wait the 5 s the deploy does.
+    monkeypatch.setenv("MIGRATION_LOCK_TIMEOUT", "100ms")
 
     engine = create_engine(empty_db_url.replace("+asyncpg", "+psycopg"))
     try:
