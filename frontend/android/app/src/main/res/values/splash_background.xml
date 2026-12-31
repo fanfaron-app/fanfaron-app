@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Apart from the icon's color, which staging changes: the splash screen must
+     match the start screen in src/app.html, night blue in every build. -->
+<resources>
+    <color name="splash_background">#1B2440</color>
+</resources>

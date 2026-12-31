@@ -5,8 +5,8 @@
   launcher label must tell them apart.
 -->
 <resources>
-    <string name="app_name">Fanfaron (debug)</string>
-    <string name="title_activity_main">Fanfaron (debug)</string>
+    <string name="app_name">Debug Fanfaron</string>
+    <string name="title_activity_main">Debug Fanfaron</string>
     <string name="package_name">app.fanfaron.debug</string>
     <string name="custom_url_scheme">app.fanfaron.debug</string>
 </resources>

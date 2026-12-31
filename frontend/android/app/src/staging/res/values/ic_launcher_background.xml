@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The staging app has the violet the app itself uses on staging (the 700
+     to 800 shades of data-env="staging" in app.css), so its icon stands out
+     from the production one. -->
+<resources>
+    <color name="ic_launcher_background">#5B2D9C</color>
+</resources>

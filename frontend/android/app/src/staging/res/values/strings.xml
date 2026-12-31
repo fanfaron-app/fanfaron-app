@@ -12,8 +12,8 @@
   that is a miserable bug to track down.
 -->
 <resources>
-    <string name="app_name">Fanfaron (staging)</string>
-    <string name="title_activity_main">Fanfaron (staging)</string>
+    <string name="app_name">Staging Fanfaron</string>
+    <string name="title_activity_main">Staging Fanfaron</string>
     <string name="package_name">app.fanfaron.staging</string>
     <string name="custom_url_scheme">app.fanfaron.staging</string>
 </resources>

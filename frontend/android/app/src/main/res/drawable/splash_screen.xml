@@ -3,7 +3,7 @@
      has on the splash screen of Android 12 and later, and on the start screen
      in src/app.html: 160dp wide, in the middle of the screen. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/ic_launcher_background" />
+    <item android:drawable="@color/splash_background" />
     <item
         android:width="288dp"
         android:height="288dp"
