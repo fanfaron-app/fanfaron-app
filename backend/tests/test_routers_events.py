@@ -7121,6 +7121,63 @@ async def test_create_event_refuses_an_end_before_the_start(
     assert response.json()["code"] == "end_before_start"
 
 
+async def test_an_end_at_the_start_is_not_kept(
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis
+):
+    """A timed event that ends as it starts is saved with no end, when it is
+    created and when it is edited."""
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
+    )
+    url = f"/api/fanfare/{fanfare.slug}/events"
+    start = "2027-02-06T13:30:00Z"
+
+    created = await api_client.post(
+        url, json={"name": "Gig", "start_date": start, "end_date": start}
+    )
+    assert created.status_code == 201
+    event = await async_session.get_one(Event, UUID(created.json()["id"]))
+    assert event.end_date is None
+
+    response = await api_client.patch(
+        f"{url}/{event.id}", json={"end_date": "2027-02-06T17:00:00Z"}
+    )
+    assert response.json()["end_date"] is not None
+
+    response = await api_client.patch(f"{url}/{event.id}", json={"end_date": start})
+    assert response.status_code == 200
+    assert response.json()["end_date"] is None
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"start_date": "2027-02-06T14:30:00Z"},
+        {"start_date": "2027-02-06T12:30:00Z"},
+        {"all_day": True, "start_date": "2027-02-06T00:00:00Z"},
+    ],
+)
+async def test_an_old_end_at_the_start_does_not_stay_behind(
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, changes
+):
+    """An event saved with its end at its start has no end once its start
+    moves alone."""
+    fanfare, *_ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
+    )
+    start = datetime(2027, 2, 6, 13, 30, tzinfo=UTC)
+    event = EventFactory(fanfare_id=fanfare.id, start_date=start, end_date=start)
+    async_session.add(event)
+    await async_session.commit()
+
+    response = await api_client.patch(
+        f"/api/fanfare/{fanfare.slug}/events/{event.id}", json=changes
+    )
+
+    assert response.status_code == 200
+    assert response.json()["end_date"] is None
+
+
 async def test_update_event_refuses_a_start_moved_past_the_end(
     api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):

@@ -3,7 +3,9 @@ import {
     dateInputs,
     datesPayload,
     deviceCalendarDates,
+    endAfterStart,
     endsAt,
+    endsAtStart,
     eventShortDay,
     eventWhenLines,
     followStart,
@@ -298,6 +300,12 @@ describe('isOver', () => {
                 end_date: '2026-12-05T13:00:00Z',
             }).toISOString(),
         ).toBe('2026-12-06T14:00:00.000Z');
+        expect(
+            endsAt({
+                start_date: '2026-12-05T14:00:00Z',
+                end_date: '2026-12-05T14:00:00Z',
+            }).toISOString(),
+        ).toBe('2026-12-06T14:00:00.000Z');
     });
 
     it("takes the server's end when the event carries it", () => {
@@ -407,6 +415,15 @@ describe('date fields', () => {
             datesPayload({ start: '2026-12-05T20:00', end: '' }, false),
         ).toEqual({ start_date: '2026-12-06T01:00:00.000Z', end_date: null });
     });
+
+    it('send no end for a timed event that ends as it starts', () => {
+        const start = '2026-12-05T20:00';
+        expect(endsAtStart({ start, end: start })).toBe(true);
+        expect(datesPayload({ start, end: start }, false).end_date).toBeNull();
+        expect(
+            datesPayload({ start, end: '2026-12-05T20:30' }, false).end_date,
+        ).toBe('2026-12-06T01:30:00.000Z');
+    });
 });
 
 describe('deviceCalendarDates', () => {
@@ -433,6 +450,24 @@ describe('deviceCalendarDates', () => {
             startDate: Date.parse('2026-12-05T19:00:00Z'),
             endDate: undefined,
         });
+    });
+});
+
+describe('endAfterStart', () => {
+    it('fills an empty end with the start', () => {
+        expect(endAfterStart('', '2026-12-05T20:00', '')).toBe(
+            '2026-12-05T20:00',
+        );
+    });
+
+    it('moves a filled end with the start', () => {
+        expect(
+            endAfterStart(
+                '2026-12-05T20:00',
+                '2026-12-06T20:00',
+                '2026-12-05T23:00',
+            ),
+        ).toBe('2026-12-06T23:00');
     });
 });
 

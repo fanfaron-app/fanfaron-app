@@ -85,10 +85,13 @@ describe('shownEnd', () => {
         expect(shownEnd(e)).toBe(at(0, 17));
     });
 
-    it('shows no end without one, or with one before the start', () => {
+    it('shows no end without one, or with one not after the start', () => {
         expect(shownEnd(event({ start_date: at(0, 14) }))).toBeNull();
         expect(
             shownEnd(event({ start_date: at(0, 14), end_date: at(0, 12) })),
+        ).toBeNull();
+        expect(
+            shownEnd(event({ start_date: at(0, 14), end_date: at(0, 14) })),
         ).toBeNull();
         expect(shownEnd(allDay('2026-11-18'))).toBeNull();
     });

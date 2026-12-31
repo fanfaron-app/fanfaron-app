@@ -81,7 +81,8 @@ def _build_ics_event(
         ics_event.add("dtend", last_day.date() + ONE_DAY)
     else:
         ics_event.add("dtstart", event.start_date)
-        if event.end_date:
+        # An end must be after the start (RFC 5545 §3.8.2.2).
+        if event.end_date and event.end_date > event.start_date:
             ics_event.add("dtend", event.end_date)
 
     named = bool(event.name and event.name.strip())

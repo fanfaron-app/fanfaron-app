@@ -561,6 +561,7 @@
     "events_firstDay": "Primo giorno *",
     "events_lastDay": "Ultimo giorno",
     "events_lastDayHint": "Facoltativo: lascia vuoto per un solo giorno.",
+    "events_endHint": "Facoltativo: se è uguale all’inizio, non c’è un’ora di fine.",
     "events_cycleAttendance": "La mia partecipazione: {status}. Tocca per cambiare.",
     "events_cycleAttendanceFor": "La mia partecipazione a {eventName}: {status}. Tocca per cambiare.",
     "events_attendanceFor": "La mia partecipazione a {eventName}: {status}.",

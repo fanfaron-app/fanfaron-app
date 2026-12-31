@@ -92,14 +92,14 @@ class Event(TimestampMixin, ShareCodeMixin, table=True):
         """When the event is over.
 
         An all-day event ends with its last day. Without an end, or with an end
-        before the start (a typo), a timed event is taken to last a day: a gig
-        that started an hour ago is still on.
+        that is not after the start, a timed event is taken to last a day: a
+        gig that started an hour ago is still on.
         """
         end = self.end_date
         if self.all_day:
             return (end or self.start_date) + timedelta(days=1)
 
-        if end is None or end < self.start_date:
+        if end is None or end <= self.start_date:
             return self.start_date + timedelta(days=1)
 
         return end

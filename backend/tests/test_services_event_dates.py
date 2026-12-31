@@ -36,14 +36,22 @@ def _timed(start: datetime, end: datetime | None = None) -> Event:
 
 
 def test_check_dates_accepts_a_timed_event_that_does_not_end_before_it_starts():
-    """A timed event with an end after its start, at its start, or with no end,
-    is accepted."""
-    check_dates(DAY + timedelta(hours=20), DAY + timedelta(hours=23), all_day=False)
-    check_dates(DAY + timedelta(hours=20), DAY + timedelta(hours=20), all_day=False)
-    check_dates(DAY + timedelta(hours=20), None, all_day=False)
+    """A timed event with an end after its start, or with no end, is accepted
+    and keeps it."""
+    end = DAY + timedelta(hours=23)
+    assert check_dates(DAY + timedelta(hours=20), end, all_day=False) == end
+    assert check_dates(DAY + timedelta(hours=20), None, all_day=False) is None
     # 22:00 in UTC+1 is 21:00 UTC, after 20:00 UTC.
     later = (DAY + timedelta(hours=22)).replace(tzinfo=timezone(timedelta(hours=1)))
-    check_dates(DAY + timedelta(hours=20), later, all_day=False)
+    assert check_dates(DAY + timedelta(hours=20), later, all_day=False) == later
+
+
+def test_check_dates_drops_a_timed_end_at_the_start():
+    """A timed event that ends as it starts has no end, in any time zone."""
+    start = DAY + timedelta(hours=20)
+    same = start.astimezone(timezone(timedelta(hours=1)))
+    assert check_dates(start, start, all_day=False) is None
+    assert check_dates(start, same, all_day=False) is None
 
 
 @pytest.mark.parametrize("end", [DAY + timedelta(hours=19), DAY - timedelta(days=61)])
@@ -159,6 +167,8 @@ def _events_ending_around_now() -> list[Event]:
         _timed(DAY - timedelta(hours=12)),
         # An end before the start: taken to last a day too.
         _timed(DAY - timedelta(hours=2), DAY - timedelta(hours=5)),
+        # An end at the start is no end: still on an hour later.
+        _timed(NOW - timedelta(hours=1), NOW - timedelta(hours=1)),
     ]
 
 
@@ -170,7 +180,7 @@ async def test_not_over_clause_matches_ends_at(async_session: AsyncSession):
     result = await async_session.execute(select(Event.id).where(not_over_clause(NOW)))
     expected = {e.id for e in events if e.ends_at() >= NOW}
     assert set(result.scalars().all()) == expected
-    assert len(expected) == 5
+    assert len(expected) == 6
 
 
 async def test_ended_list_clause_keeps_the_events_over(async_session: AsyncSession):

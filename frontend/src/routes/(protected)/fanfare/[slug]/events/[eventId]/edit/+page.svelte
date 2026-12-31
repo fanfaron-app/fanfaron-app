@@ -101,10 +101,31 @@ function dropPassedLastDay() {
 // as the start, so the event keeps its length.
 let startBefore = '';
 
+/** Keep the start before it changes. One cleared earlier keeps the last start
+ *  to move from. */
+function keepStart() {
+    if (startDate) startBefore = startDate;
+}
+
+// Whether the end was typed while there was no start. The next start leaves it
+// as typed, until its field is left: a date typed on a keyboard changes at
+// each digit.
+let endTypedFirst = false;
+
+/** Note an end typed before the start. */
+function keepTypedEnd() {
+    if (!startDate) endTypedFirst = endDate !== '';
+}
+
+/** Let the end move with the start again. */
+function leaveStart() {
+    if (startDate) endTypedFirst = false;
+}
+
 /** Move the end of a timed event with its start. A start cleared on the way,
  *  as while a date is typed, keeps the last one to move from. */
 function moveEndWithStart() {
-    endDate = followStart(startBefore, startDate, endDate);
+    if (!endTypedFirst) endDate = followStart(startBefore, startDate, endDate);
     if (startDate) startBefore = startDate;
 }
 let location = $state('');
@@ -280,7 +301,8 @@ function current(): Record<string, unknown> {
         name: name.trim() || null,
         all_day: allDay,
         start_date: startDate,
-        end_date: endDate || null,
+        // The start's value means no end, which is what is saved.
+        end_date: endDate && endDate !== startDate ? endDate : null,
         location: location || null,
         // Sending the field at all is what the API refuses off the board, even
         // unchanged, so it is only compared for the board.
@@ -313,19 +335,25 @@ const pending = $derived.by(() => {
     return changed;
 });
 
-/** Build the save of what can be sent now: an empty start cannot. */
+/** The fields saved together, that wait for a start. */
+const DATE_FIELDS = ['all_day', 'start_date', 'end_date'];
+
+/** Build the save of what can be sent now. */
 function prepare(include: (field: string) => boolean): SaveBatch | null {
     const fields = Object.keys(pending).filter(
         (field) =>
-            include(field) && (field !== 'start_date' || startDate !== ''),
+            include(field) &&
+            (startDate !== '' || !DATE_FIELDS.includes(field)),
     );
     if (fields.length === 0) return null;
     const values = current();
     const body: Record<string, unknown> = {};
     for (const field of fields) body[field] = values[field];
-    const dates = datesPayload({ start: startDate, end: endDate }, allDay);
-    if ('start_date' in body) body.start_date = dates.start_date;
-    if ('end_date' in body) body.end_date = dates.end_date;
+    if ('start_date' in body || 'end_date' in body) {
+        const dates = datesPayload({ start: startDate, end: endDate }, allDay);
+        if ('start_date' in body) body.start_date = dates.start_date;
+        if ('end_date' in body) body.end_date = dates.end_date;
+    }
     return {
         fields,
         run: async () => {
@@ -836,9 +864,9 @@ async function handleDelete(): Promise<string | undefined> {
 								class="input min-w-0"
 								aria-invalid={startDate === '' || !!saver.errorFor('start_date')}
 								aria-describedby="start-note"
-								onfocus={() => (startBefore = startDate)}
+								onfocus={keepStart}
 								onchange={moveEndWithStart}
-								onblur={() => saver.save()}
+								onblur={() => { leaveStart(); saver.save(); }}
 							/>
 						{/if}
 					</label>
@@ -868,15 +896,18 @@ async function handleDelete(): Promise<string | undefined> {
 								type="datetime-local"
 								bind:value={endDate}
 								min={startDate}
+								oninput={keepTypedEnd}
 								class="input min-w-0"
 								aria-invalid={!!saver.errorFor('end_date')}
-								aria-describedby="end-note"
+								aria-describedby="end-note end-hint"
 								onblur={() => saver.save()}
 							/>
 						{/if}
 					</label>
 					{#if allDay}
 						<p id="last-day-hint" class="text-xs text-surface-600-400">{m.events_lastDayHint()}</p>
+					{:else}
+						<p id="end-hint" class="text-xs text-surface-600-400">{m.events_endHint()}</p>
 					{/if}
 					<FieldSaveState {saver} field="end_date" id="end-note" />
 				</div>

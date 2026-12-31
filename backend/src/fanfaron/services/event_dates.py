@@ -30,12 +30,14 @@ def _as_utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-def check_dates(start: datetime, end: datetime | None, all_day: bool) -> None:
-    """Refuse dates that end before they start.
+def check_dates(
+    start: datetime, end: datetime | None, all_day: bool
+) -> datetime | None:
+    """Refuse dates that end before they start. Returns the end to store.
 
-    A timed event may end as it starts, a moment, but not before. An all-day
-    event may end on its first day, and its dates must be whole days. A time on an all-day date is
-    refused rather than cut off: it means the client converted a day through a
+    A timed event that ends as it starts has no end: the form fills the end
+    with the start. An all-day event may end on its first day, and its dates
+    must be whole days. A time on an all-day date is refused rather than cut off: it means the client converted a day through a
     time zone, and cutting would move the event to the day before or after.
     """
     if not all_day:
@@ -46,7 +48,10 @@ def check_dates(start: datetime, end: datetime | None, all_day: bool) -> None:
                 "The end comes before the start",
             )
 
-        return
+        if end is not None and _as_utc(end) == _as_utc(start):
+            return None
+
+        return end
 
     start = _as_utc(start)
     end = _as_utc(end) if end is not None else None
@@ -63,6 +68,8 @@ def check_dates(start: datetime, end: datetime | None, all_day: bool) -> None:
             ErrorCode.INVALID_ALL_DAY_DATES,
             "The last day comes before the first one",
         )
+
+    return end
 
 
 def upcoming_clause(now: datetime) -> ColumnElement[bool]:
@@ -88,7 +95,7 @@ def not_over_clause(
     start = col(event.start_date)
     all_day = col(event.all_day).is_(True)
     timed = col(event.all_day).is_(False)
-    has_end = and_(end.is_not(None), end >= start)
+    has_end = and_(end.is_not(None), end > start)
     return or_(
         and_(all_day, func.coalesce(end, start) >= at - ONE_DAY),
         and_(timed, has_end, end >= at),

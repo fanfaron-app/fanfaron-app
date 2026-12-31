@@ -43,6 +43,30 @@ Feature: Events
       And I see the heading "E2E Residency"
       And I see the text "· 3 days"
 
+    # An end at the start means no end time: the board changes the end only when
+    # there is one.
+    @board
+    Scenario: Picking the start fills the end
+      Given I am logged in as a board member
+      And I navigate to the new event page
+      When I fill in "name" with "E2E Open End"
+      And I fill in "start date" with "2027-07-09T20:00"
+      Then the "end date" date field has value "2027-07-09T20:00"
+      When I click the "Create event" button
+      Then I am on the "event" page
+      And I click the "Edit" link
+      And the "end date" date field has value ""
+
+    @board
+    Scenario: The end follows a start cleared and picked again
+      Given I am logged in as a board member
+      And I navigate to the new event page
+      When I fill in "start date" with "2027-07-09T20:00"
+      And I fill in "start date" with ""
+      And I fill in "name" with "E2E Picked Again"
+      And I fill in "start date" with "2027-07-08T20:00"
+      Then the "end date" date field has value "2027-07-08T20:00"
+
     # Moving the start of a timed event moves its end too: the event keeps its
     # length, and cannot end before it starts.
     @board

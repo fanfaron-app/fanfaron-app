@@ -77,7 +77,7 @@ function isSoon(event: ImminentEvent, now: Date): boolean {
  *  end of its own: the server's guess of a day is not a time to show. */
 export function shownEnd(event: ImminentEvent): string | null {
     if (event.all_day || !event.end_date) return null;
-    return new Date(event.end_date) >= new Date(event.start_date)
+    return new Date(event.end_date) > new Date(event.start_date)
         ? event.end_date
         : null;
 }

@@ -15,7 +15,7 @@ import { writeErrorMessage } from '#lib/errors.ts';
 import {
     type DateInputs,
     datesPayload,
-    followStart,
+    endAfterStart,
     toDayInputs,
     toTimeInputs,
 } from '#lib/eventDates.ts';
@@ -64,10 +64,34 @@ function dropPassedLastDay() {
 // as the start, so the event keeps its length.
 let startBefore = '';
 
-/** Move the end of a timed event with its start. A start cleared on the way,
- *  as while a date is typed, keeps the last one to move from. */
+/** Keep the start before it changes. One cleared earlier keeps the last start
+ *  to move from. */
+function keepStart() {
+    if (startDate) startBefore = startDate;
+}
+
+// Whether the end was typed while there was no start. The next start leaves it
+// as typed, until its field is left: a date typed on a keyboard changes at
+// each digit.
+let endTypedFirst = false;
+
+/** Note an end typed before the start. */
+function keepTypedEnd() {
+    if (!startDate) endTypedFirst = endDate !== '';
+}
+
+/** Let the end move with the start again. */
+function leaveStart() {
+    if (startDate) endTypedFirst = false;
+}
+
+/** Fill the end of a timed event with its start, or move it along. A start
+ *  cleared on the way, as while a date is typed, keeps the last one to move
+ *  from. */
 function moveEndWithStart() {
-    endDate = followStart(startBefore, startDate, endDate);
+    if (!endTypedFirst) {
+        endDate = endAfterStart(startBefore, startDate, endDate);
+    }
     if (startDate) startBefore = startDate;
 }
 let location = $state('');
@@ -293,21 +317,27 @@ function handleSubmit(e: SubmitEvent) {
 						type="datetime-local"
 						bind:value={startDate}
 						required
-						onfocus={() => (startBefore = startDate)}
+						onfocus={keepStart}
 						onchange={moveEndWithStart}
+						onblur={leaveStart}
 						class="input min-w-0"
 					/>
 				</label>
 
-				<label class="label min-w-0">
-					<span class="field-label">{m.eventNew_endDate()}</span>
-					<input
-						type="datetime-local"
-						bind:value={endDate}
-						min={startDate}
-						class="input min-w-0"
-					/>
-				</label>
+				<div class="min-w-0 space-y-1">
+					<label class="label min-w-0">
+						<span class="field-label">{m.eventNew_endDate()}</span>
+						<input
+							type="datetime-local"
+							bind:value={endDate}
+							min={startDate}
+							oninput={keepTypedEnd}
+							class="input min-w-0"
+							aria-describedby="end-hint"
+						/>
+					</label>
+					<p id="end-hint" class="text-xs text-surface-600-400">{m.events_endHint()}</p>
+				</div>
 			{/if}
 		</div>
 

@@ -473,13 +473,13 @@ async def create_event(
         body.organizer_ids if body.organizer_ids is not None else [musician.id]
     )
     await check_organizer_ids(organizer_ids, fanfare.id, session)
-    check_dates(body.start_date, body.end_date, body.all_day)
+    end_date = check_dates(body.start_date, body.end_date, body.all_day)
 
     event = Event(
         fanfare_id=fanfare.id,
         name=body.name,
         start_date=body.start_date,
-        end_date=body.end_date,
+        end_date=end_date,
         all_day=body.all_day,
         location=body.location,
         gps_lat=body.gps_lat,
@@ -962,13 +962,18 @@ async def update_event(
         if update_data.get(flag, False) is None:
             del update_data[flag]
 
+    # An event saved before the rule may hold an end at its start. It reads as
+    # no end, so it must not stay behind when the start moves.
+    if not event.all_day and event.end_date == event.start_date:
+        event.end_date = None
+
     for field, value in update_data.items():
         setattr(event, field, value)
 
     # Checked only when the dates change: an event saved before a rule was
     # added keeps taking its other edits.
     if update_data.keys() & {"start_date", "end_date", "all_day"}:
-        check_dates(event.start_date, event.end_date, event.all_day)
+        event.end_date = check_dates(event.start_date, event.end_date, event.all_day)
 
     event.updated_at = datetime.now(UTC)
     # The status is announced once the edits settle, and only if it changed

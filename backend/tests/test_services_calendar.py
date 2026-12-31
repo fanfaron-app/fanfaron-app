@@ -435,6 +435,19 @@ def test_build_single_event_calendar_all_day_single_day():
     assert "DTEND;VALUE=DATE:20261206" in ical_str
 
 
+def test_build_single_event_calendar_leaves_out_an_end_at_the_start():
+    """An event saved with its end at its start has no end in the calendar."""
+    start = datetime(2026, 12, 5, 20, tzinfo=UTC)
+    event = EventFactory(
+        fanfare_id=FanfareFactory().id, start_date=start, end_date=start
+    )
+
+    ical_str = build_single_event_calendar(event, "en").to_ical().decode()
+
+    assert "DTSTART" in ical_str
+    assert "DTEND" not in ical_str
+
+
 def test_build_single_event_calendar_speaks_the_given_language():
     """An event with no name is called by its type, in the language asked for."""
     fanfare = FanfareFactory()

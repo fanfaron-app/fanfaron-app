@@ -537,6 +537,7 @@
     "events_firstDay": "Eerste dag *",
     "events_lastDay": "Laatste dag",
     "events_lastDayHint": "Optioneel: laat leeg voor één dag.",
+    "events_endHint": "Optioneel: gelijk aan het begin betekent geen eindtijd.",
     "events_cycleAttendance": "Mijn aanwezigheid: {status}. Tik om te wijzigen.",
     "events_cycleAttendanceFor": "Mijn aanwezigheid bij {eventName}: {status}. Tik om te wijzigen.",
     "events_attendanceFor": "Mijn aanwezigheid bij {eventName}: {status}.",

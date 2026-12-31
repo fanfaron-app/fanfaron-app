@@ -537,6 +537,7 @@
     "events_firstDay": "First day *",
     "events_lastDay": "Last day",
     "events_lastDayHint": "Optional: leave empty for a single day.",
+    "events_endHint": "Optional: the same as the start means no end time.",
     "events_cycleAttendance": "My attendance: {status}. Tap to change.",
     "events_cycleAttendanceFor": "My attendance for {eventName}: {status}. Tap to change.",
     "events_attendanceFor": "My attendance for {eventName}: {status}.",

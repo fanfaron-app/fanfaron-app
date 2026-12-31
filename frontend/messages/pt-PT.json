@@ -561,6 +561,7 @@
     "events_firstDay": "Primeiro dia *",
     "events_lastDay": "Último dia",
     "events_lastDayHint": "Opcional: deixe em branco para um só dia.",
+    "events_endHint": "Opcional: se for igual ao início, não há hora de fim.",
     "events_cycleAttendance": "A minha presença: {status}. Toque para alterar.",
     "events_cycleAttendanceFor": "A minha presença em {eventName}: {status}. Toque para alterar.",
     "events_attendanceFor": "A minha presença em {eventName}: {status}.",

@@ -38,8 +38,8 @@ export function isUpcoming(event: EventDates, now = new Date()): boolean {
 
 /** When an event is over: the server's `ends_at` when the event carries it,
  *  else its rule worked out here. An all-day event ends with its last day,
- *  and a timed event without an end, or with an end before its start, is
- *  taken to last a day. */
+ *  and a timed event without an end, or with an end that is not after its
+ *  start, is taken to last a day. */
 export function endsAt(event: EventDates): Date {
     if (event.ends_at) return new Date(event.ends_at);
     const start = new Date(event.start_date);
@@ -49,7 +49,7 @@ export function endsAt(event: EventDates): Date {
         );
     }
     const end = event.end_date ? new Date(event.end_date) : null;
-    if (!end || end < start) return new Date(start.getTime() + DAY_MS);
+    if (!end || end <= start) return new Date(start.getTime() + DAY_MS);
     return end;
 }
 
@@ -173,12 +173,12 @@ export function eventWhenLines(event: EventDates): {
     return { day, detail };
 }
 
-/** The end of a timed event. An end before the start counts as no end, as
- *  in `endsAt` and on the server. */
+/** The end of a timed event. An end that is not after the start counts as
+ *  no end, as in `endsAt` and on the server. */
 function timedEnd(event: EventDates): Date | null {
     if (!event.end_date) return null;
     const end = new Date(event.end_date);
-    return end < new Date(event.start_date) ? null : end;
+    return end > new Date(event.start_date) ? end : null;
 }
 
 /** Whether two moments fall on the same day for the reader. */
@@ -218,9 +218,7 @@ export function deviceCalendarDates(
     if (!event.all_day) {
         return {
             startDate: start.getTime(),
-            endDate: event.end_date
-                ? new Date(event.end_date).getTime()
-                : undefined,
+            endDate: timedEnd(event)?.getTime(),
         };
     }
     const last = lastDay(event) ?? start;
@@ -345,8 +343,25 @@ export function dateInputs(event: EventDates): DateInputs {
     };
 }
 
+/** The end field of a new timed event after its start was picked. An empty end
+ *  takes the start's value, so only the hour is left to change. A filled one
+ *  moves with the start. */
+export function endAfterStart(
+    before: string,
+    after: string,
+    end: string,
+): string {
+    return end ? followStart(before, after, end) : after;
+}
+
+/** Whether the end field holds the start's value: the event has no end. */
+export function endsAtStart(inputs: DateInputs): boolean {
+    return inputs.end === inputs.start;
+}
+
 /** The dates the API takes for the form values. An all-day event sends its
- *  days at 00:00 UTC, and no last day when it is the first. */
+ *  days at 00:00 UTC, and no last day when it is the first. A timed event
+ *  that ends as it starts sends no end. */
 export function datesPayload(
     inputs: DateInputs,
     allDay: boolean,
@@ -360,7 +375,10 @@ export function datesPayload(
     }
     return {
         start_date: new Date(inputs.start).toISOString(),
-        end_date: inputs.end ? new Date(inputs.end).toISOString() : null,
+        end_date:
+            inputs.end && !endsAtStart(inputs)
+                ? new Date(inputs.end).toISOString()
+                : null,
     };
 }
 
