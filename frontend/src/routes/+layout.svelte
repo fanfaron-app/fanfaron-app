@@ -41,6 +41,9 @@ let wasDisconnected = false;
 // made in that render: a reader opened by a ?read=1 link showed an empty
 // dialog. Toasts sent before then still show, as the group reads the store
 // when it starts.
+// Zag stops calling flushSync in @zag-js/svelte 1.50.0
+// (https://github.com/chakra-ui/zag/issues/3838). Skeleton 5.0.7 pins 1.49.0:
+// drop this once Skeleton ships 1.50.0 or later.
 let toastsReady = $state(false);
 
 $effect(() => {
