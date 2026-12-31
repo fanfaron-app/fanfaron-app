@@ -55,7 +55,7 @@ function onTab(event: MouseEvent, position: number): void {
 			href={tab.href}
 			onclick={(event) => onTab(event, position)}
 			aria-current={current === tab.value ? 'page' : undefined}
-			class="flex-1 flex items-center justify-center gap-1.5 h-10 px-2 border text-sm font-medium transition-colors {position === 0 ? 'rounded-l-lg' : ''} {position === tabs.length - 1 ? 'rounded-r-lg' : ''} {position > 0 ? 'border-l-0' : ''} {current === tab.value ? 'bg-surface-200-800 border-surface-300-700' : 'border-surface-200-800 text-surface-600-400 hover:bg-surface-100-900'}"
+			class="flex-1 flex items-center justify-center gap-1.5 h-10 pointer-coarse:h-12 px-2 border text-sm font-medium transition-colors {position === 0 ? 'rounded-l-lg' : ''} {position === tabs.length - 1 ? 'rounded-r-lg' : ''} {position > 0 ? 'border-l-0' : ''} {current === tab.value ? 'bg-surface-200-800 border-surface-300-700' : 'border-surface-200-800 text-surface-600-400 hover:bg-surface-100-900'}"
 		>
 			<Icon size={16} aria-hidden="true" />{tab.label}
 		</a>

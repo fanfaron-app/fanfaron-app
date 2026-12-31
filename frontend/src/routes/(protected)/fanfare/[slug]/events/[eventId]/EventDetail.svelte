@@ -43,8 +43,7 @@ import Fab from '#lib/components/Fab.svelte';
 import InstrumentIcon from '#lib/components/InstrumentIcon.svelte';
 import InstrumentSheet from '#lib/components/InstrumentSheet.svelte';
 import Markdown from '#lib/components/Markdown.svelte';
-import MemberAvatar from '#lib/components/MemberAvatar.svelte';
-import MemberName from '#lib/components/MemberName.svelte';
+import MemberChip from '#lib/components/MemberChip.svelte';
 import NoteCard from '#lib/components/NoteCard.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import PickerSheet from '#lib/components/PickerSheet.svelte';
@@ -996,7 +995,7 @@ const musiciansHref = $derived(
 					<ClipboardList size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
 					<div class="min-w-0 flex-1">
 						<span class="block text-sm text-surface-600-400">{m.eventDetail_organizers({ count: organizers.length })}</span>
-						<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+						<div class="mt-1 flex flex-wrap items-center gap-2">
 							{#each organizers as organizer (organizer.musician_id)}
 								{@const person = {
 									musicianId: organizer.musician_id,
@@ -1006,10 +1005,7 @@ const musiciansHref = $derived(
 									phone: organizer.phone,
 									hasLeft: organizer.has_left,
 								}}
-								<div class="flex items-center gap-1">
-									<MemberAvatar slug={fanfareSlug} {person} besideName />
-									<MemberName slug={fanfareSlug} {person} />
-								</div>
+								<MemberChip slug={fanfareSlug} {person} />
 							{/each}
 						</div>
 					</div>
@@ -1031,7 +1027,7 @@ const musiciansHref = $derived(
 							href={(anchor) => `${musiciansHref}?section=${encodeURIComponent(anchor)}`}
 						/>
 					</div>
-					<a href="{musiciansHref}?view=sections" class="relative {HEADER_ACTION} button-press" data-sections-list>
+					<a href="{musiciansHref}?view=sections" class="relative touch-target {HEADER_ACTION} button-press" data-sections-list>
 						<ChevronRight size={20} aria-hidden="true" />
 						<span class="sr-only">{m.eventDetail_allSections()}</span>
 					</a>
@@ -1286,7 +1282,7 @@ const musiciansHref = $derived(
 							     once, by the field. -->
 							<button
 								type="button"
-								class="relative {HEADER_ACTION} button-press"
+								class="relative touch-target {HEADER_ACTION} button-press"
 								onmousedown={(e) => e.preventDefault()}
 								onclick={() => commentField?.blur()}
 							>

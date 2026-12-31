@@ -84,6 +84,9 @@ async function exploreDemo() {
     opening = false;
     if (error) toaster.error({ description: error });
 }
+
+const DEMO_ROW =
+    'relative mt-2 flex min-h-14 items-center gap-4 border-t border-surface-200-800 px-4 large:px-6 py-2 row-press hover:bg-surface-100-900 transition-colors';
 </script>
 
 <!-- The first steps of a new band, for its board. On a phone it tops the
@@ -146,19 +149,19 @@ async function exploreDemo() {
 		{/each}
 	</ol>
 
-	<p class="mt-2 border-t border-surface-200-800 px-4 large:px-6 py-3 flex items-center gap-2 text-sm text-surface-600-400">
-		<Compass size={18} aria-hidden="true" class="shrink-0 text-secondary-700-300" />
-		<span>
-			<!-- Underlined: within a sentence, its colour alone would not tell it
-			     apart (WCAG 1.4.1). -->
-			{m.gettingStarted_demoPrompt()}
-			{#if demo}
-				<a href={demoHref(demo.slug)} class="anchor font-medium underline">{m.gettingStarted_demo()}</a>
-			{:else}
-				<button type="button" class="anchor font-medium underline" disabled={opening} onclick={exploreDemo}>
-					{opening ? m.demo_opening() : m.gettingStarted_demo()}
-				</button>
-			{/if}
+	<!-- A row to tap, like the steps above, rather than a link in a sentence:
+	     the whole width takes the finger. -->
+	{#snippet demoRow()}
+		<Compass size={20} aria-hidden="true" class="shrink-0 text-secondary-700-300" />
+		<span class="flex-1 min-w-0">
+			<span class="block font-medium">{opening ? m.demo_opening() : m.gettingStarted_demo()}</span>
+			<span class="block text-sm text-surface-600-400">{m.gettingStarted_demoPrompt()}</span>
 		</span>
-	</p>
+		<ChevronRight size={18} aria-hidden="true" class="shrink-0 text-surface-400" />
+	{/snippet}
+	{#if demo}
+		<a href={demoHref(demo.slug)} class="{DEMO_ROW}">{@render demoRow()}</a>
+	{:else}
+		<button type="button" class="{DEMO_ROW} w-full text-left" disabled={opening} onclick={exploreDemo}>{@render demoRow()}</button>
+	{/if}
 </section>

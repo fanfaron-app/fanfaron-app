@@ -15,8 +15,7 @@ import EventStatusTag from '#lib/components/EventStatusTag.svelte';
 import Fab from '#lib/components/Fab.svelte';
 import LoadFailure from '#lib/components/LoadFailure.svelte';
 import Markdown from '#lib/components/Markdown.svelte';
-import MemberAvatar from '#lib/components/MemberAvatar.svelte';
-import MemberName from '#lib/components/MemberName.svelte';
+import MemberChip from '#lib/components/MemberChip.svelte';
 import NoteCard from '#lib/components/NoteCard.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import SkeletonList from '#lib/components/SkeletonList.svelte';
@@ -141,7 +140,7 @@ const actions = $derived<HeaderAction[]>([
 					<ClipboardList size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
 					<div class="min-w-0 flex-1">
 						<span class="block text-sm text-surface-600-400">{m.eventGroups_organizers({ count: group.organizers.length })}</span>
-						<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+						<div class="mt-1 flex flex-wrap items-center gap-2">
 							{#each group.organizers as organizer (organizer.musician_id)}
 								{@const person = {
 									musicianId: organizer.musician_id,
@@ -151,10 +150,7 @@ const actions = $derived<HeaderAction[]>([
 									phone: organizer.phone,
 									hasLeft: organizer.has_left,
 								}}
-								<div class="flex items-center gap-1">
-									<MemberAvatar {slug} {person} besideName />
-									<MemberName {slug} {person} />
-								</div>
+								<MemberChip {slug} {person} />
 							{/each}
 						</div>
 					</div>

@@ -466,10 +466,10 @@ async function removeMusician(): Promise<string | undefined> {
 		{#if musician.email || musician.phone}
 			<div class="space-y-1 text-sm">
 				{#if musician.email}
-					<a href="mailto:{musician.email}" class="block text-surface-600-400 hover:text-primary-800-200">{musician.email}</a>
+					<a href="mailto:{musician.email}" class="flex items-center pointer-coarse:min-h-12 text-surface-600-400 hover:text-primary-800-200">{musician.email}</a>
 				{/if}
 				{#if musician.phone}
-					<a href="sms:{musician.phone}" class="block text-surface-600-400 hover:text-primary-800-200">{formatPhone(musician.phone)}</a>
+					<a href="sms:{musician.phone}" class="flex items-center pointer-coarse:min-h-12 text-surface-600-400 hover:text-primary-800-200">{formatPhone(musician.phone)}</a>
 				{/if}
 			</div>
 		{/if}

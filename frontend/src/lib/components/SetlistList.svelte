@@ -71,7 +71,7 @@ function rowHref(s: SetlistSummary, read = false): string {
 		     name, the count of tunes, and the play button. -->
 		<SkeletonRows count={8} class="space-y-0.5" rowClass="relative">
 			{#snippet row()}
-				<span class="block rounded-lg px-3 py-2.5 pr-14 border-2 border-transparent">
+				<span class="block rounded-lg px-3 py-2.5 pointer-coarse:py-3 pr-14 border-2 border-transparent">
 					<span class="block text-sm font-medium"><TextBar length={14} /></span>
 					<span class="block text-xs"><TextBar length={9} /></span>
 				</span>
@@ -101,7 +101,7 @@ function rowHref(s: SetlistSummary, read = false): string {
 						href={rowHref(s)}
 						aria-current={currentSetlistId === s.id ? 'page' : undefined}
 						use:morphToDetail
-						class="block rounded-lg px-3 py-2.5 border-2 relative row-press transition-colors {s.tune_count > 0 ? 'pr-14' : ''} {currentSetlistId === s.id ? 'bg-primary-500/10 border-primary-500/30' : 'border-transparent hover:bg-surface-100-900'}"
+						class="block rounded-lg px-3 py-2.5 pointer-coarse:py-3 border-2 relative row-press transition-colors {s.tune_count > 0 ? 'pr-14' : ''} {currentSetlistId === s.id ? 'bg-primary-500/10 border-primary-500/30' : 'border-transparent hover:bg-surface-100-900'}"
 					>
 						<span class="flex items-center gap-1.5 text-sm"><span class="min-w-0 line-clamp-1"><span class="font-medium {s.is_active === false && !archives ? 'text-surface-500' : ''}">{s.name}</span>{#if aggregated && s.fanfare_name}<span class="text-surface-400 font-normal">{` · ${s.fanfare_name}`}</span>{/if}</span>{#if s.is_active === false && !archives}<Archive size={13} class="shrink-0 text-surface-400" aria-hidden="true" /><span class="sr-only">{m.setlists_archivedBadge()}</span>{/if}</span>
 						<span class="block text-xs text-surface-400 line-clamp-1">{tunesLine(s.tune_count, setlistLength(s))}</span>

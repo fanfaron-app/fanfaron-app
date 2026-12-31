@@ -210,7 +210,7 @@ closeOnBack(() => open, dismiss);
      sheet, and so does a drag toward the edge. A dialog has no handle: it gets a
      cross. -->
 {#snippet handle()}
-	<Dialog.CloseTrigger data-sheet-grab class="medium:hidden self-center shrink-0 h-6 w-16 grid place-items-center rounded-full" aria-label={m.common_close()}>
+	<Dialog.CloseTrigger data-sheet-grab class="relative touch-target medium:hidden self-center shrink-0 h-6 w-16 grid place-items-center rounded-full" aria-label={m.common_close()}>
 		<span class="w-10 h-1 rounded-full bg-surface-400"></span>
 	</Dialog.CloseTrigger>
 {/snippet}

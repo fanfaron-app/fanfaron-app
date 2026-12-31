@@ -200,7 +200,7 @@ const groups = $derived([
 							<a
 								href={entry.href}
 								aria-current={current ? 'page' : undefined}
-								class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors {current ? 'preset-tonal-primary font-semibold' : entry.alert ? 'preset-tonal-error font-semibold' : 'hover:bg-surface-100-900 active:bg-surface-200-800'}"
+								class="flex items-center gap-3 rounded-lg px-3 py-2.5 pointer-coarse:min-h-12 text-sm transition-colors {current ? 'preset-tonal-primary font-semibold' : entry.alert ? 'preset-tonal-error font-semibold' : 'hover:bg-surface-100-900 active:bg-surface-200-800'}"
 							>
 								<Icon size={19} class="shrink-0 {current ? '' : 'text-surface-600-400'}" />
 								<span class="flex-1 min-w-0">{entry.label}</span>

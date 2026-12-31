@@ -104,7 +104,7 @@ function onSearchKey(event: KeyboardEvent) {
 
 <div class="space-y-1">
 	<span id="{uid}-label" class="field-label">{m.partitions_arrangers()}</span>
-	<div role="group" aria-labelledby="{uid}-label" class="flex flex-wrap items-center gap-2">
+	<div role="group" aria-labelledby="{uid}-label" class="flex flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
 		{#each value as arranger, index (arranger.musician_id ?? `name:${arranger.name}`)}
 			{@const shown = display(arranger)}
 			<OrganizerChip
@@ -117,7 +117,7 @@ function onSearchKey(event: KeyboardEvent) {
 			type="button"
 			aria-haspopup="dialog"
 			aria-label={m.partitions_arrangerAdd()}
-			class="inline-flex h-8 items-center gap-1 rounded-full border border-surface-300-700 pl-2 pr-3 text-sm hover:preset-tonal"
+			class="relative touch-target inline-flex h-8 items-center gap-1 rounded-full border border-surface-300-700 pl-2 pr-3 text-sm hover:preset-tonal"
 			onclick={openSheet}
 		>
 			<Plus size={16} />

@@ -99,7 +99,7 @@ const chosenItems = $derived(
 {#if multiple}
 	<div class="space-y-1">
 		<span id={labelId} class="field-label block">{label}</span>
-		<div role="group" aria-labelledby={labelId} class="flex flex-wrap items-center gap-2">
+		<div role="group" aria-labelledby={labelId} class="flex flex-wrap items-center gap-2 pointer-coarse:gap-y-4">
 			{#each chosenItems as option (itemId(option))}
 				{#if chip}
 					{@render chip(option)}
@@ -117,7 +117,7 @@ const chosenItems = $derived(
 				aria-describedby={describedby}
 				{disabled}
 				onclick={() => { open = true; }}
-				class="inline-flex h-8 items-center gap-1 rounded-full border pl-2 pr-3 text-sm hover:preset-tonal {invalid ? 'border-error-500' : 'border-surface-300-700'}"
+				class="relative touch-target inline-flex h-8 items-center gap-1 rounded-full border pl-2 pr-3 text-sm hover:preset-tonal {invalid ? 'border-error-500' : 'border-surface-300-700'}"
 			>
 				<Plus size={16} />
 				<span id={addId}>{m.common_add()}</span>

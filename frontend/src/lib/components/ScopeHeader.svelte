@@ -96,7 +96,7 @@ $effect(() => {
 				<a
 					href={sectionHref(ALL_SCOPE, 'activity')}
 					aria-label={m.nav_allBands()}
-					class="medium:hidden shrink-0 flex active:opacity-80 transition-opacity press-instant"
+					class="relative touch-target medium:hidden shrink-0 flex active:opacity-80 transition-opacity press-instant"
 				>
 					<BandStack {bands} />
 				</a>

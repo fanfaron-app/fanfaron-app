@@ -191,7 +191,7 @@ const demoActive = $derived(isCurrent('/settings/demo'));
 					<a
 						href={section.href}
 						aria-current={current ? 'page' : undefined}
-						class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors {current ? 'preset-tonal-primary' : 'hover:bg-surface-100-900 active:bg-surface-200-800'}"
+						class="flex items-center gap-3 rounded-lg px-3 py-2.5 pointer-coarse:min-h-12 text-sm transition-colors {current ? 'preset-tonal-primary' : 'hover:bg-surface-100-900 active:bg-surface-200-800'}"
 					>
 						<Icon size={19} class="shrink-0 {current ? '' : 'text-surface-600-400'}" />
 						<span class="flex-1 min-w-0">
@@ -232,7 +232,7 @@ const demoActive = $derived(isCurrent('/settings/demo'));
 					<a
 						href="/settings/new-band"
 						aria-current={newBandActive ? 'page' : undefined}
-						class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors {newBandActive ? 'preset-tonal-primary font-semibold' : 'hover:bg-surface-100-900 active:bg-surface-200-800'}"
+						class="flex items-center gap-3 rounded-lg px-3 py-2.5 pointer-coarse:min-h-12 text-sm transition-colors {newBandActive ? 'preset-tonal-primary font-semibold' : 'hover:bg-surface-100-900 active:bg-surface-200-800'}"
 					>
 						<Plus size={19} class="shrink-0 {newBandActive ? '' : 'text-surface-600-400'}" />
 						<span class="flex-1 min-w-0">{m.createBand_cta()}</span>
@@ -242,7 +242,7 @@ const demoActive = $derived(isCurrent('/settings/demo'));
 				<a
 					href="/settings/demo"
 					aria-current={demoActive ? 'page' : undefined}
-					class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors {demoActive ? 'preset-tonal-primary font-semibold' : 'hover:bg-surface-100-900 active:bg-surface-200-800'}"
+					class="flex items-center gap-3 rounded-lg px-3 py-2.5 pointer-coarse:min-h-12 text-sm transition-colors {demoActive ? 'preset-tonal-primary font-semibold' : 'hover:bg-surface-100-900 active:bg-surface-200-800'}"
 				>
 					<FlaskConical size={19} class="shrink-0 {demoActive ? '' : 'text-surface-600-400'}" />
 					<span class="flex-1 min-w-0">{m.demo_profileEntry()}</span>
@@ -256,7 +256,7 @@ const demoActive = $derived(isCurrent('/settings/demo'));
 				<h2 class="text-xs font-semibold uppercase tracking-wider text-surface-600-400 px-2 mb-1">{m.nav_more()}</h2>
 				<a
 					href="/about"
-					class="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm hover:bg-surface-100-900 active:bg-surface-200-800 transition-colors"
+					class="flex items-center gap-3 rounded-lg px-3 py-2.5 pointer-coarse:min-h-12 text-sm hover:bg-surface-100-900 active:bg-surface-200-800 transition-colors"
 				>
 					<Info size={19} class="shrink-0 text-surface-600-400" />
 					<span class="flex-1 min-w-0">{m.about_heading()}</span>
@@ -265,7 +265,7 @@ const demoActive = $derived(isCurrent('/settings/demo'));
 					type="button"
 					onclick={logOut}
 					aria-busy={leaving || undefined}
-					class="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-error-600-400 hover:bg-surface-100-900 active:bg-surface-200-800 transition-colors"
+					class="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 pointer-coarse:min-h-12 text-sm text-error-600-400 hover:bg-surface-100-900 active:bg-surface-200-800 transition-colors"
 				>
 					<span class="shrink-0"><PendingSpinner pending={leaving} size={19}><LogOut size={19} /></PendingSpinner></span>
 					<span class="flex-1 min-w-0 text-left">{m.common_logout()}</span>

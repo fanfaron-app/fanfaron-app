@@ -327,10 +327,10 @@ function pick(picked: T) {
 		</div>
 	{:else if searchable}
 		<div class="px-4 pb-1 shrink-0">
-			<div class="flex items-center gap-2 rounded-lg border border-surface-200-800 px-3 py-2 text-surface-500">
+			<label class="flex items-center gap-2 rounded-lg border border-surface-200-800 px-3 py-2 pointer-coarse:min-h-12 text-surface-500">
 				<Search size={16} class="shrink-0" />
 				{@render searchField()}
-			</div>
+			</label>
 		</div>
 	{/if}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions: the keys move between the rows it holds. -->

@@ -150,7 +150,7 @@ async function undo() {
 		</div>
 	{/if}
 	<div class="px-4 pb-1 shrink-0 space-y-2">
-		<div class="flex items-center gap-2 rounded-lg border border-surface-200-800 px-3 py-2 text-surface-500">
+		<label class="flex items-center gap-2 rounded-lg border border-surface-200-800 px-3 py-2 pointer-coarse:min-h-12 text-surface-500">
 			<Search size={16} class="shrink-0" />
 			<input
 				bind:this={searchInput}
@@ -160,7 +160,7 @@ async function undo() {
 				aria-label={m.setlists_searchTunes()}
 				class="w-full bg-transparent text-sm text-surface-900-100 focus:outline-none"
 			/>
-		</div>
+		</label>
 		{#if hasArchived}
 			<button
 				type="button"

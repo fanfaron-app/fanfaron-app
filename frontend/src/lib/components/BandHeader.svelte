@@ -210,7 +210,7 @@ const isDemo = $derived(
 			{:else if showBranding}
 				<!-- Below 600 only: from 600 the logo heads the rail. The band
 				     is switched from the bottom bar, so the logo only leads home. -->
-				<a href="/fanfare/{fanfare.slug}/activity" class="medium:hidden shrink-0">
+				<a href="/fanfare/{fanfare.slug}/activity" class="relative touch-target medium:hidden shrink-0">
 					{@render brandAvatar()}
 				</a>
 			{/if}

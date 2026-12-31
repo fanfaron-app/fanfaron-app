@@ -107,7 +107,7 @@ function onfocusout(event: FocusEvent) {
 			if (onclear && value === option.value) onclear();
 			else onchange(option.value);
 		}}
-		class="flex items-center justify-center gap-1.5 border text-sm transition-colors disabled:opacity-50 {iconOnly ? 'p-2' : compact ? 'h-10 px-4 font-medium' : 'flex-1 h-10 px-2 font-medium'} {index === 0 ? 'rounded-l-lg' : 'border-l-0'} {index === options.length - 1 ? 'rounded-r-lg' : ''} {value === option.value ? 'bg-surface-200-800 border-surface-300-700' : `border-surface-200-800 enabled:hover:bg-surface-100-900 ${iconOnly ? 'text-surface-400' : 'text-surface-600-400'}`}"
+		class="relative flex items-center justify-center gap-1.5 border text-sm transition-colors disabled:opacity-50 {iconOnly ? 'p-2 pointer-coarse:size-12' : compact ? 'touch-target h-10 px-4 font-medium' : 'touch-target flex-1 h-10 px-2 font-medium'} {index === 0 ? 'rounded-l-lg' : 'border-l-0'} {index === options.length - 1 ? 'rounded-r-lg' : ''} {value === option.value ? 'bg-surface-200-800 border-surface-300-700' : `border-surface-200-800 enabled:hover:bg-surface-100-900 ${iconOnly ? 'text-surface-400' : 'text-surface-600-400'}`}"
 	>
 		{#if option.icon}<option.icon size={iconOnly ? 18 : 16} aria-hidden="true" />{/if}
 		{#if !iconOnly}{option.label}{/if}

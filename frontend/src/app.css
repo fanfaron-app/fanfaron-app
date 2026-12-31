@@ -777,8 +777,8 @@ html[data-nav]
    which 40 is the medium — and Skeleton's 30px lands on none of its steps. At
    30px a full-width primary action read as a thin bar (737×30 on the desktop
    event form), and the same button stood 48px on mobile against 30 on desktop.
-   `btn-sm` stays out of both rules — it is the compact variant, and its 26px
-   still clears the WCAG minimum. */
+   `btn-sm` stays out of both rules — it is the compact variant and keeps its
+   26px look. On a touch screen its tap area still grows to 48px (below). */
 :root {
     --btn-min-height: 40px;
 }
@@ -792,6 +792,61 @@ html[data-nav]
 
 .btn:not(.btn-sm) {
     min-height: var(--btn-min-height);
+}
+
+/* Fields and switch rows reach 48dp on a touch screen too. MD3 draws a text
+   field at 56dp, but 48 is enough for a finger and matches the buttons. The
+   switch root is the label: the whole row toggles, not only its words. */
+@media (pointer: coarse) {
+    .input,
+    .select,
+    .textarea,
+    [data-scope="switch"][data-part="root"] {
+        min-height: 48px;
+    }
+}
+
+/* Grows the tap area of a small control to at least 48px on a touch screen,
+   centred on it, while it looks the same. The control must be positioned
+   (`relative`, `absolute`…): the utility does not set it, so as not to fight a
+   position utility. Only for a control with room around it: the area must not
+   cover a neighbour. ::before, as ::after is the press layer of row-press. */
+@utility touch-target {
+    @media (pointer: coarse) {
+        &::before {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: max(100%, 48px);
+            height: max(100%, 48px);
+            transform: translate(-50%, -50%);
+        }
+    }
+}
+
+/* The same for every `btn-sm`, in the components layer so that a position
+   utility on the button (`absolute`) still wins. Not for a button hidden until
+   it has the focus: `focus:not-sr-only` makes it static, and the area would
+   then cover the nearest positioned ancestor. Where such buttons wrap onto
+   several rows, make them 40px high on a touch screen and 8px apart, so that
+   the area of one row stays off the next. */
+@layer components {
+    @media (pointer: coarse) {
+        .btn-sm {
+            position: relative;
+        }
+
+        .btn-sm:not(.sr-only)::before {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 0;
+            width: 100%;
+            height: max(100%, 48px);
+            transform: translateY(-50%);
+        }
+    }
 }
 
 /* A field's outline is a 1px stroke, which is 1.25 device pixels at a 125%

@@ -21,7 +21,7 @@ const { sections, href, onpick, heading = true }: Props = $props();
 const headingId = $props.id();
 
 const CHIP =
-    'relative flex h-9 items-center gap-2.5 rounded-full border border-surface-200-800 pl-1 pr-2.5 text-sm button-press';
+    'relative flex h-9 pointer-coarse:h-12 items-center gap-2.5 rounded-full border border-surface-200-800 pl-1 pr-2.5 text-sm button-press';
 </script>
 
 <!-- What a chip holds: who comes, and on the disc's badge whether that is

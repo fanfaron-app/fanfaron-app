@@ -135,7 +135,7 @@ async function scrollToCurrent() {
 							href={pieceHref(p)}
 							aria-current={currentPieceId === p.id ? 'page' : undefined}
 							use:morphToDetail
-							class="block rounded-lg px-3 py-2.5 border-2 relative row-press transition-colors {p.part_count > 0 ? 'pr-14' : ''} {currentPieceId === p.id ? 'bg-primary-500/10 border-primary-500/30' : 'border-transparent hover:bg-surface-100-900'}"
+							class="block rounded-lg px-3 py-2.5 pointer-coarse:py-3 border-2 relative row-press transition-colors {p.part_count > 0 ? 'pr-14' : ''} {currentPieceId === p.id ? 'bg-primary-500/10 border-primary-500/30' : 'border-transparent hover:bg-surface-100-900'}"
 						>
 							<span class="flex items-center gap-1.5 text-sm min-w-0">
 								<span class="font-medium line-clamp-1 {p.is_active || !markArchived ? '' : 'text-surface-500'}">{p.title}</span>
@@ -180,7 +180,7 @@ async function scrollToCurrent() {
 		{#snippet skeleton()}
 			<SkeletonRows count={8} class={compact ? 'space-y-0.5' : 'space-y-2'} rowClass="relative">
 				{#snippet row()}
-					<span class="block rounded-lg px-3 py-2.5 pr-14 border-2 border-transparent">
+					<span class="block rounded-lg px-3 py-2.5 pointer-coarse:py-3 pr-14 border-2 border-transparent">
 						<span class="block text-sm font-medium"><TextBar length={16} /></span>
 						<span class="block text-xs"><TextBar length={12} /></span>
 					</span>

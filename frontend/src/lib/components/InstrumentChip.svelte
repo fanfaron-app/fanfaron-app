@@ -17,7 +17,7 @@ const { kind, pressed, disabled = false, onclick }: Props = $props();
 	aria-pressed={pressed}
 	{disabled}
 	{onclick}
-	class="btn btn-sm rounded-full {pressed ? 'preset-filled-primary-500' : 'preset-tonal'}"
+	class="btn btn-sm pointer-coarse:h-10 rounded-full {pressed ? 'preset-filled-primary-500' : 'preset-tonal'}"
 >
 	<InstrumentIcon {kind} size={16} />
 	{instrumentKindLabel(kind)}

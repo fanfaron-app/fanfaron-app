@@ -88,9 +88,9 @@ function later(): void {
 					: m.emailPrompt_body({ band })}
 			</p>
 			<div class="flex flex-wrap gap-2">
-				<a href="/settings/email" class="btn btn-sm preset-filled-primary-500">{m.emailPrompt_add()}</a>
+				<a href="/settings/email" class="btn btn-sm pointer-coarse:h-10 preset-filled-primary-500">{m.emailPrompt_add()}</a>
 				{#if !critical}
-					<button type="button" class="btn btn-sm hover:preset-tonal" onclick={later}>{m.emailPrompt_later()}</button>
+					<button type="button" class="btn btn-sm pointer-coarse:h-10 hover:preset-tonal" onclick={later}>{m.emailPrompt_later()}</button>
 				{/if}
 			</div>
 		</div>

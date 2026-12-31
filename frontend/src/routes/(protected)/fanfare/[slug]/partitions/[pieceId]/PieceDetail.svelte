@@ -1424,7 +1424,7 @@ const detailActions = $derived.by(() => {
 								<button
 									type="button"
 									aria-pressed={activePart?.id === part.id}
-									class="btn btn-sm rounded-full {activePart?.id === part.id ? 'preset-filled-primary-500' : 'preset-tonal'}"
+									class="btn btn-sm pointer-coarse:h-10 rounded-full {activePart?.id === part.id ? 'preset-filled-primary-500' : 'preset-tonal'}"
 									onclick={() => { pickVoice(part.id); sheetOpen = false; }}
 								>
 									{part.label || m.partitions_voice({ n: i + 1 })}

@@ -68,14 +68,14 @@ function pick(kind: string) {
 }
 </script>
 
-<div class="flex flex-wrap gap-1.5">
+<div class="flex flex-wrap gap-1.5 pointer-coarse:gap-y-2">
 	{#each lineUp as inst (inst.id)}
 		<InstrumentChip kind={inst.kind} pressed={ids.includes(inst.id)} onclick={() => toggle(inst.id)} />
 	{/each}
 	{#each pickedOthers as other (other.key)}
 		<InstrumentChip kind={other.kind} pressed onclick={() => drop(other.key)} />
 	{/each}
-	<button type="button" class="btn btn-sm rounded-full ring ring-inset ring-surface-300-700" onclick={() => (sheetOpen = true)}>
+	<button type="button" class="btn btn-sm pointer-coarse:h-10 rounded-full ring ring-inset ring-surface-300-700" onclick={() => (sheetOpen = true)}>
 		<Plus size={16} />
 		{m.partitions_otherInstrument()}
 	</button>

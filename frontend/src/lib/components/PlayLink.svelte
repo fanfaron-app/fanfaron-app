@@ -24,16 +24,15 @@ const { href, name }: Props = $props();
 </a>
 
 <style>
-    /* On a touch screen, the tap area grows past the 40px disc: 48px wide, as
-       MD3 asks, and 44px tall, the height of the shortest row, so that it
-       stays inside the row and off its neighbours. With a mouse, the disc
-       alone takes the click and the row keeps the rest. ::after is the press
-       layer of button-press. */
+    /* On a touch screen, the tap area grows past the 40px disc to 48px, as MD3
+       asks. A row is at least 48px tall there, so the area stays inside it and
+       off its neighbours. With a mouse, the disc alone takes the click and the
+       row keeps the rest. ::after is the press layer of button-press. */
     @media (pointer: coarse) {
         .play-link::before {
             content: '';
             position: absolute;
-            inset: -2px -4px;
+            inset: -4px;
         }
     }
 </style>

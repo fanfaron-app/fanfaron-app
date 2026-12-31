@@ -219,7 +219,7 @@ function handleDndFinalize(e: CustomEvent<{ items: InstrumentItem[] }>) {
 												{...attrs}
 												use:writeGuard
 												href="/fanfare/{page.params.slug}/settings/instruments/{instrument.id}/edit"
-												class="flex items-center justify-center size-11 rounded-lg text-surface-500 hover:bg-surface-100-900 transition-colors"
+												class="flex items-center justify-center size-11 pointer-coarse:size-12 rounded-lg text-surface-500 hover:bg-surface-100-900 transition-colors"
 												aria-label={m.common_edit()}
 											>
 												<Pencil size={18} />
@@ -235,7 +235,7 @@ function handleDndFinalize(e: CustomEvent<{ items: InstrumentItem[] }>) {
 											<button
 												{...attrs}
 												type="button"
-												class="flex items-center justify-center size-11 rounded-lg text-error-600-400 hover:bg-error-500/10 transition-colors"
+												class="flex items-center justify-center size-11 pointer-coarse:size-12 rounded-lg text-error-600-400 hover:bg-error-500/10 transition-colors"
 												aria-label={m.common_delete()}
 												onclick={() => { deleteTarget = { id: instrument.id, name: instrumentKindLabel(instrument.kind) }; deleteConfirmOpen = true; }}
 											>
