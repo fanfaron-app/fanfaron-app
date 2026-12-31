@@ -194,6 +194,21 @@ When(
     },
 );
 
+When(
+    'I follow a link to read the piece {string}',
+    async ({ page }, title: string) => {
+        // The play button's address, opened in a fresh page load, as a link
+        // shared outside the app is: the reader then opens while the app
+        // itself starts.
+        await page.goto(`/fanfare/${fanfareSlug}/partitions`);
+        const href = await page
+            .getByRole('link', { name: `Play ${title}`, exact: true })
+            .getAttribute('href');
+        expect(href).toContain('read=1');
+        await page.goto(href as string);
+    },
+);
+
 When('I swipe to the next piece', async ({ page }) => {
     // The gesture needs somewhere to go: the next arrow is enabled once the
     // reader knows the next piece. Asserted here rather than when the reader

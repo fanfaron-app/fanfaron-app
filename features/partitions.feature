@@ -72,6 +72,13 @@ Feature: Sheet music
       And I see the piece "Caravan"
 
     @member
+    Scenario: A link to read a tune opens it full-screen
+      Given I am logged in as a member
+      When I follow a link to read the piece "Caravan"
+      Then I am reading full-screen
+      And I see the piece "Caravan"
+
+    @member
     Scenario: Swiping to another piece stays full-screen
       Given I am logged in as a member
       And I have added the piece "Pata Pata"

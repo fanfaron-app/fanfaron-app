@@ -2,7 +2,7 @@
 import { Toast } from '@skeletonlabs/skeleton-svelte';
 import { QueryClientProvider } from '@tanstack/svelte-query';
 import { SvelteQueryDevtools } from '@tanstack/svelte-query-devtools';
-import { onMount } from 'svelte';
+import { onMount, tick } from 'svelte';
 import { markAppStarted } from '#lib/app-started.ts';
 import { setupAppLinks } from '#lib/capacitor-app-links.ts';
 import { setupKeyboardListeners } from '#lib/capacitor-keyboard.ts';
@@ -36,6 +36,12 @@ import '../app.css';
 
 let { children } = $props();
 let wasDisconnected = false;
+// The toasts mount once the first render is done. Their group calls flushSync
+// as it starts, and a flushSync during a render loses the updates the page
+// made in that render: a reader opened by a ?read=1 link showed an empty
+// dialog. Toasts sent before then still show, as the group reads the store
+// when it starts.
+let toastsReady = $state(false);
 
 $effect(() => {
     const locale = getLocale();
@@ -44,6 +50,9 @@ $effect(() => {
 });
 
 onMount(() => {
+    void tick().then(() => {
+        toastsReady = true;
+    });
     markAppStarted();
     setupSystemBars();
     setupKeyboardListeners();
@@ -120,6 +129,7 @@ onNavigate(navigateWithTransition);
     {@render children()}
 </div>
 
+{#if toastsReady}
 <Toast.Group {toaster}>
     {#snippet children(toast)}
         <Toast {toast}>
@@ -135,6 +145,7 @@ onNavigate(navigateWithTransition);
         </Toast>
     {/snippet}
 </Toast.Group>
+{/if}
 
 {#if $maintenance}
     <MaintenanceScreen />
