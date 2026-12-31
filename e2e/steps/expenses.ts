@@ -243,6 +243,11 @@ When('I settle the open claim', async ({ page }) => {
     await expect(page).not.toHaveURL(CLAIM_URL);
 });
 
+When('I settle the claims of the musician', async ({ page }) => {
+    await page.getByRole('button', { name: /^Reimburse / }).click();
+    await expect(page).toHaveURL(/\/expenses\/by-musician$/);
+});
+
 /** The field of the open claim that holds the amount to reimburse. */
 function reimburseField(page: Page): Locator {
     return page.getByRole('button', { name: /^To reimburse / });
@@ -267,6 +272,15 @@ When(
     async ({ page }, shortcut: string) => {
         await adjust(page, (sheet) =>
             sheet.getByRole('radio', { name: shortcut, exact: true }).click(),
+        );
+    },
+);
+
+When(
+    'I type {string} as the share to reimburse',
+    async ({ page }, share: string) => {
+        await adjust(page, (sheet) =>
+            sheet.getByLabel('Share (%)').fill(share),
         );
     },
 );

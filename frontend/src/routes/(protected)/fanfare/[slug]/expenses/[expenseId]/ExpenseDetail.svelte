@@ -68,8 +68,12 @@ import { writesBlocked } from '#lib/offline/guard.ts';
 import { FailedImages } from '#lib/offline/failed-images.ts';
 import { offlineImage } from '#lib/offline/image.ts';
 import * as m from '#lib/paraglide/messages.js';
-import { shareForAmount, startingAmount } from '#lib/reimburse.ts';
+import { shareForAmount } from '#lib/reimburse.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
+import {
+    amountToReimburse,
+    setAmountToReimburse,
+} from '#lib/stores/reimburseAmounts.svelte.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
@@ -117,17 +121,7 @@ const claimant = $derived({
     avatar: expense.musician_avatar,
 });
 
-// The amount the board set, kept with the claim and the amount it was set for:
-// a refresh keeps it, but another claim, or a claim whose amount was edited
-// meanwhile, starts again from its own default.
-let adjusted = $state<{ id: string; spent: number; cents: number } | null>(
-    null,
-);
-const reimburseCents = $derived(
-    adjusted?.id === expense.id && adjusted.spent === expense.amount
-        ? adjusted.cents
-        : startingAmount(expense),
-);
+const reimburseCents = $derived(amountToReimburse(expense));
 const noteId = $props.id();
 // What the board says to the musician when it settles the claim. Another
 // claim, reached by a swipe, starts with none.
@@ -289,7 +283,7 @@ const reimbursedLabel = $derived(
                             claim={expense}
                             value={reimburseCents}
                             disabled={processing}
-                            onchange={(cents) => { adjusted = { id: expense.id, spent: expense.amount, cents }; }}
+                            onchange={(cents) => setAmountToReimburse(expense, cents)}
                         />
                     {:else if expense.status === 'REIMBURSED' && expense.reimbursed_amount != null}
                         <ReimburseFigures spent={expense.amount} cents={expense.reimbursed_amount} share={false} class="text-lg @min-[35rem]:text-2xl" />

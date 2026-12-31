@@ -1,7 +1,7 @@
 <script lang="ts">
 import { Plus, ReceiptEuro } from '@lucide/svelte';
 import type { QueryKey } from '@tanstack/svelte-query';
-import type { ComponentProps } from 'svelte';
+import { type ComponentProps, onDestroy } from 'svelte';
 import { clickedButton } from '#lib/clicked-button.ts';
 import BandHeader from '#lib/components/BandHeader.svelte';
 import CreateMenu from '#lib/components/CreateMenu.svelte';
@@ -30,11 +30,14 @@ import * as m from '#lib/paraglide/messages.js';
 import { loadDetail, qk } from '#lib/query.ts';
 import { userFanfares } from '#lib/stores/auth.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
+import { forgetAmountsToReimburse } from '#lib/stores/reimburseAmounts.svelte.ts';
 import { preloadData } from '$app/navigation';
 import { page } from '$app/state';
 import ExpenseDetailPage from './[expenseId]/+page.svelte';
 
 const { data, children } = $props();
+
+onDestroy(forgetAmountsToReimburse);
 
 const isAll = $derived(page.params.slug === ALL_SCOPE);
 // The detail pane opens for a single claim as well as the by-musician/by-event

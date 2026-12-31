@@ -40,8 +40,11 @@ import { reimburseOptions } from '#lib/mutations/expenses.ts';
 import { ALL_SCOPE } from '#lib/nav.ts';
 import { writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
-import { startingAmount } from '#lib/reimburse.ts';
 import type { HeaderAction } from '#lib/stores/headerActions.ts';
+import {
+    amountToReimburse,
+    setAmountToReimburse,
+} from '#lib/stores/reimburseAmounts.svelte.ts';
 import { goto } from '$app/navigation';
 import { page } from '$app/state';
 
@@ -94,9 +97,6 @@ let note = $state('');
 let error = $state('');
 
 const claims = $derived(data.claims);
-/** The amounts the board changed, by claim, with what the claim said was
- *  spent at the time. The others start from the claim's own. */
-let amounts: Map<string, { spent: number; cents: number }> = $state(new Map());
 // A fresh load of the same musician, as when the network comes back, keeps
 // what the board typed. Only another musician starts over.
 let shownMusician = '';
@@ -105,22 +105,15 @@ $effect.pre(() => {
     shownMusician = data.musicianId;
     note = '';
     error = '';
-    amounts = new Map();
 });
 
 const pending = $derived(claims.filter((c) => c.status === 'PENDING'));
 const history = $derived(claims.filter((c) => c.status !== 'PENDING'));
 const musicianName = $derived(data.musicianName);
 const requested = $derived(pending.reduce((sum, c) => sum + c.amount, 0));
-/** The amount to reimburse on a pending claim, as set so far. */
-function amountFor(claim: ExpenseItem): number {
-    const set = amounts.get(claim.id);
-    // A claim whose amount changed since starts over: what was set may now
-    // be more than was spent.
-    if (set?.spent !== claim.amount) return startingAmount(claim);
-    return set.cents;
-}
-const total = $derived(pending.reduce((sum, c) => sum + amountFor(c), 0));
+const total = $derived(
+    pending.reduce((sum, c) => sum + amountToReimburse(c), 0),
+);
 
 /** What a claim's amount field is called by screen readers: which claim it
  *  belongs to, since the column headers are not read. */
@@ -129,12 +122,6 @@ function fieldName(claim: ExpenseItem): string {
     return [m.expenses_reimbursedAmount(), expenseTitle(claim), details]
         .filter(Boolean)
         .join(' · ');
-}
-
-/** Set the amount to reimburse on a claim. */
-function setAmount(claim: ExpenseItem, cents: number) {
-    amounts.set(claim.id, { spent: claim.amount, cents });
-    amounts = new Map(amounts);
 }
 
 const reimburse = createMutation(() => ({
@@ -155,7 +142,7 @@ function settleAll() {
     reimburse.mutate(
         pending.map((c) => ({
             id: c.id,
-            reimbursed_amount: amountFor(c),
+            reimbursed_amount: amountToReimburse(c),
             note: text,
         })),
     );
@@ -201,9 +188,9 @@ function settleAll() {
 								name={fieldName(c)}
 								compact
 								claim={c}
-								value={amountFor(c)}
+								value={amountToReimburse(c)}
 								disabled={processing}
-								onchange={(cents) => setAmount(c, cents)}
+								onchange={(cents) => setAmountToReimburse(c, cents)}
 							/>
 						</div>
 					{/each}

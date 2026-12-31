@@ -134,6 +134,33 @@ Feature: Expense reimbursement
       Then the amount to reimburse for "Parking" reads "0%"
       And the note to the musician reads "Paid in cash"
 
+    @board
+    Scenario: A share set on a claim is the one its musician's page settles
+      Given "Regular Member" has a pending claim "Parking"
+      And I am logged in as a board member
+      And I navigate to the expenses page
+      When I open the musician "Regular Member"
+      And I open the claim "Parking"
+      And I type "30" as the share to reimburse
+      And I go back
+      Then the amount to reimburse for "Parking" reads "30%"
+      When I settle the claims of the musician
+      And I open the musician "Regular Member"
+      Then the claim "Parking" reads "€3.75"
+
+    @board
+    Scenario: A share set but not settled is forgotten when the board leaves
+      Given "Regular Member" has a pending claim "Parking"
+      And I am logged in as a board member
+      And I navigate to the expenses page
+      When I open the musician "Regular Member"
+      And I open the claim "Parking"
+      And I type "30" as the share to reimburse
+      And I click the "Events" link
+      And I click the "Expenses" link
+      And I open the musician "Regular Member"
+      Then the amount to reimburse for "Parking" reads "100%"
+
   Rule: The board browses claims by event
 
     @board
