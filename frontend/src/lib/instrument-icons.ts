@@ -5,7 +5,8 @@ import type { InstrumentKind } from '#lib/instruments.ts';
  * (stroke only, `currentColor`, width 2, round caps and joins).
  *
  * Typed by kind, so a kind added to the catalog without a drawing fails the
- * build. The snare drum is Lucide's own "drum" (ISC licence).
+ * build. The snare drum is Lucide's own "drum", and the vocals its
+ * "mic-vocal" (ISC licence).
  */
 export const INSTRUMENT_ICONS: Record<InstrumentKind, string> = {
     CLARINET:
@@ -35,6 +36,7 @@ export const INSTRUMENT_ICONS: Record<InstrumentKind, string> = {
         '<path d="M14.5 9.5 C16.1 11.1 16.3 13.2 15 14.5 C14.1 15.4 12.8 14.9 12.1 15.6 C11.3 16.3 12.3 18.6 10.6 20.3 C8.9 22 6.6 21.3 4.7 19.3 C2.7 17.4 2 15.1 3.7 13.4 C5.4 11.7 7.7 12.7 8.4 11.9 C9.1 11.2 8.6 9.9 9.5 9 C10.8 7.7 12.9 7.9 14.5 9.5 Z"/><path d="M22 2 L10.6 13.4"/><path d="M7 13.8 L5.1 15.8"/><path d="M10.2 17 L8.2 18.9"/><path d="M19.2 2.2 L20.5 3.5"/><path d="M18.8 5.2 L20.1 6.5"/><path d="M4.7 19.3 L3.6 20.4"/>',
     ACCORDION:
         '<rect x="2" y="3" width="4" height="18" rx="1"/><rect x="18" y="3" width="4" height="18" rx="1"/><path d="M6 6.5 9 5l3 1.5L15 5l3 1.5"/><path d="M6 17.5 9 19l3-1.5 3 1.5 3-1.5"/><path d="M9 5v14"/><path d="M15 5v14"/><path d="M4 8h.01"/><path d="M4 12h.01"/><path d="M4 16h.01"/><path d="M20 8h.01"/><path d="M20 12h.01"/><path d="M20 16h.01"/>',
+    VOCALS: '<path d="m11 7.601-5.994 8.19a1 1 0 0 0 .1 1.298l.817.818a1 1 0 0 0 1.314.087L15.09 12"/><path d="M16.5 21.174C15.5 20.5 14.372 20 13 20c-2.058 0-3.928 2.356-6 2s-2.775-3.369-1.5-4.5"/><circle cx="16" cy="7" r="5"/>',
     DRUMS: '<circle cx="12" cy="15.5" r="5.5"/><path d="M4.5 10 9 9l.6 3.5"/><path d="M19.5 10 15 9l-.6 3.5"/><path d="M2 4.5 7.5 3"/><path d="M4.5 4v13"/><path d="m4.5 17-2 4"/><path d="m4.5 17 2 4"/><path d="M16.5 3.5h5.5"/><path d="M19.5 3.5V17"/><path d="m19.5 17-2 4"/><path d="m19.5 17 2 4"/>',
     BASS_DRUM:
         '<ellipse cx="7" cy="12" rx="4" ry="8"/><path d="M7 4h9a4 8 0 0 1 0 16H7"/><path d="M11 8h7.5"/><path d="M11 16h7.5"/>',

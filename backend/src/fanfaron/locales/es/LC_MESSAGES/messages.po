@@ -676,6 +676,9 @@ msgstr "Hasta nuevo aviso"
 msgid "Untitled event"
 msgstr "Evento sin título"
 
+msgid "Vocals"
+msgstr "Voz"
+
 msgid "Volunteer"
 msgstr "Voluntariado"
 

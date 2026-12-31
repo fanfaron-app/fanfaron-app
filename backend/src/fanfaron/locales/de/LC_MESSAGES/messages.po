@@ -676,6 +676,9 @@ msgstr "Bis auf Weiteres"
 msgid "Untitled event"
 msgstr "Termin ohne Titel"
 
+msgid "Vocals"
+msgstr "Gesang"
+
 msgid "Volunteer"
 msgstr "Ehrenamt"
 

@@ -857,6 +857,7 @@ const LABEL_BY_KIND: Record<string, string> = {
     BANJO: 'Banjo',
     DOUBLE_BASS: 'Double bass',
     ACCORDION: 'Accordion',
+    VOCALS: 'Vocals',
     DRUMS: 'Drums',
     BASS_DRUM: 'Bass drum',
     SNARE_DRUM: 'Snare drum',

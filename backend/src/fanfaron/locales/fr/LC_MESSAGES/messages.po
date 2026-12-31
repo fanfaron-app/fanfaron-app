@@ -676,6 +676,9 @@ msgstr "Jusqu’à nouvel ordre"
 msgid "Untitled event"
 msgstr "Événement sans titre"
 
+msgid "Vocals"
+msgstr "Chant"
+
 msgid "Volunteer"
 msgstr "Bénévolat"
 

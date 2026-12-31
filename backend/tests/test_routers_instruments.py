@@ -1012,6 +1012,8 @@ def test_a_musicxml_sound_finds_its_kind():
     assert kind_for_musicxml_sound("strings.contrabass") is InstrumentKind.DOUBLE_BASS
     assert kind_for_musicxml_sound("pluck.bass.acoustic") is InstrumentKind.DOUBLE_BASS
     assert kind_for_musicxml_sound("keyboard.accordion") is InstrumentKind.ACCORDION
+    assert kind_for_musicxml_sound("voice.vocals") is InstrumentKind.VOCALS
+    assert kind_for_musicxml_sound("voice.soprano") is InstrumentKind.VOCALS
     assert kind_for_musicxml_sound("brass.trumpeter") is None
     assert kind_for_musicxml_sound("keyboard.piano") is None
 

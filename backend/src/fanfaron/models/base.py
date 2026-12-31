@@ -79,6 +79,7 @@ class InstrumentKind(StrEnum):
     BANJO = "BANJO"
     DOUBLE_BASS = "DOUBLE_BASS"
     ACCORDION = "ACCORDION"
+    VOCALS = "VOCALS"
     DRUMS = "DRUMS"
     BASS_DRUM = "BASS_DRUM"
     SNARE_DRUM = "SNARE_DRUM"

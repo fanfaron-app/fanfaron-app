@@ -676,6 +676,9 @@ msgstr "Tot nader order"
 msgid "Untitled event"
 msgstr "Activiteit zonder titel"
 
+msgid "Vocals"
+msgstr "Zang"
+
 msgid "Volunteer"
 msgstr "Vrijwilligerswerk"
 
