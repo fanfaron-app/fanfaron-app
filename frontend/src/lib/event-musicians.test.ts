@@ -125,6 +125,80 @@ describe('summarySections', () => {
         );
     });
 
+    it('tells the complete sections from the others', () => {
+        const pupitre = (
+            kind: string,
+            present: number,
+            status: 'playable' | 'uncertain' | 'not_playable',
+        ) => ({
+            instrument_kind: kind,
+            present_count: present,
+            maybe_count: 1,
+            minimum_required: 2,
+            status,
+        });
+        const playability = {
+            status: 'not_playable' as const,
+            pupitres: [
+                pupitre('TRUMPET', 2, 'playable'),
+                pupitre('TUBA', 1, 'uncertain'),
+            ],
+        };
+        const drums = { instrument_id: 'drums', instrument_kind: 'DRUMS' };
+        const none = { instrument_id: null, instrument_kind: null };
+        const groups = sectionGroups(
+            // The drums have no minimum, and somebody comes.
+            [att('Bob', 'PRESENT', drums), att('Cid', 'PRESENT', none)],
+            INSTRUMENTS,
+            playability,
+        );
+        expect(
+            summarySections(groups, playability).map((s) => [
+                s.anchor,
+                s.complete,
+            ]),
+        ).toEqual([
+            ['trumpet', true],
+            ['tuba', false],
+            ['drums', true],
+            ['none', false],
+        ]);
+    });
+
+    it('does not take a "maybe" for a filled optional section', () => {
+        const playability = {
+            status: 'playable' as const,
+            pupitres: [
+                {
+                    instrument_kind: 'TRUMPET',
+                    present_count: 1,
+                    maybe_count: 0,
+                    minimum_required: 1,
+                    status: 'playable' as const,
+                },
+            ],
+        };
+        const groups = sectionGroups(
+            [
+                att('Bob', 'MAYBE', {
+                    instrument_id: 'drums',
+                    instrument_kind: 'DRUMS',
+                }),
+            ],
+            INSTRUMENTS,
+            playability,
+        );
+        expect(
+            summarySections(groups, playability).map((s) => [
+                s.kind,
+                s.complete,
+            ]),
+        ).toEqual([
+            ['TRUMPET', true],
+            ['DRUMS', false],
+        ]);
+    });
+
     it('keeps every section when the band sets no minimum', () => {
         const groups = sectionGroups(
             [
@@ -136,8 +210,9 @@ describe('summarySections', () => {
             INSTRUMENTS,
             null,
         );
-        expect(summarySections(groups, null).map((s) => s.anchor)).toEqual([
-            'drums',
+        const summary = summarySections(groups, null);
+        expect(summary.map((s) => [s.anchor, s.complete])).toEqual([
+            ['drums', false],
         ]);
     });
 });

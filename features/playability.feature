@@ -8,17 +8,17 @@ Feature: Playability
 
   Rule: Each instrument section shows a colored indicator
 
-    Green when the minimum is met, yellow when maybe responses
-    could fill the gap, red when the section cannot be covered. The backend
-    tests cover the three colours (test_routers_events).
+    Yellow when maybe responses could fill the gap, red when the section
+    cannot be covered. A section that meets its minimum has no colour. The
+    backend tests cover the three states (test_routers_events).
 
     @board
-    Scenario: Green indicator when an instrument section minimum is met
+    Scenario: Every instrument section meets its minimum
       Given I am logged in as a board member
       And an event exists with instrument minimums configured
       And enough musicians have responded "Present" to meet all minimums
       When I navigate to the event detail
-      Then each instrument section shows a green indicator
+      Then no instrument section shows a yellow or red indicator
 
     @board
     Scenario: Yellow indicator when maybe responses could fill the gap
@@ -39,7 +39,7 @@ Feature: Playability
       And I open the musician list
       And I choose the "Sections" view
       Then each instrument section shows "present/minimum" counts
-      And sections with maybe responses show the maybe count
+      And sections with maybe responses show a range
 
   Rule: Playability follows the answers
 

@@ -9,7 +9,7 @@ export const PLAYABILITY_LABELS: Record<PlayabilityStatus, () => string> = {
     not_playable: m.eventDetail_notPlayable,
 };
 
-/** The tonal fill a section's disc takes for each status. */
+/** The tonal fill a section's count takes for each status. */
 export const PLAYABILITY_TONES: Record<PlayabilityStatus, string> = {
     playable: 'preset-tonal-success',
     uncertain: 'preset-tonal-warning',

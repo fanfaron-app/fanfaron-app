@@ -429,11 +429,14 @@ function indicators(page: Page, status: string) {
         .filter({ visible: true });
 }
 
-Then('each instrument section shows a green indicator', async ({ page }) => {
-    await expect(indicators(page, 'playable').first()).toBeVisible();
-    await expect(indicators(page, 'uncertain')).toHaveCount(0);
-    await expect(indicators(page, 'not_playable')).toHaveCount(0);
-});
+Then(
+    'no instrument section shows a yellow or red indicator',
+    async ({ page }) => {
+        await expect(indicators(page, 'playable').first()).toBeVisible();
+        await expect(indicators(page, 'uncertain')).toHaveCount(0);
+        await expect(indicators(page, 'not_playable')).toHaveCount(0);
+    },
+);
 
 Then('that instrument section shows a yellow indicator', async ({ page }) => {
     await expect(indicators(page, 'uncertain').first()).toBeVisible();
@@ -455,25 +458,25 @@ Then(
     async ({ page }, _format: string) => {
         await expect(
             listSection(page, 'Trumpet').locator('[data-section-count]'),
-        ).toHaveText('1+1/2');
+        ).toHaveText('1–2/2');
         await expect(
             listSection(page, 'Trombone').locator('[data-section-count]'),
         ).toHaveText('2/2');
     },
 );
 
-Then('sections with maybe responses show the maybe count', async ({ page }) => {
+Then('sections with maybe responses show a range', async ({ page }) => {
     await expect(
-        listSection(page, 'Trumpet').locator('[data-maybe-count]'),
-    ).toHaveText('+1');
+        listSection(page, 'Trumpet').getByText('1 to 2 present, minimum 2'),
+    ).toBeAttached();
     await expect(
-        listSection(page, 'Trombone').locator('[data-maybe-count]'),
-    ).toHaveCount(0);
+        listSection(page, 'Trombone').getByText('2 present, minimum 2'),
+    ).toBeAttached();
 });
 
 // --- Scenario: Playability updates when a musician responds ---
 
-/** The Trumpet chip of the section summary on the event shown. */
+/** The Trumpet tile of the section summary on the event shown. */
 function trumpetChip(page: Page) {
     return page
         .locator('[data-section-chip]')

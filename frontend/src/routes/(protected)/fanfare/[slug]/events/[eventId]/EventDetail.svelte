@@ -1016,15 +1016,15 @@ const musiciansHref = $derived(
 			     whoever runs the event, the meals. Each leads to the musician list,
 			     on its own view. -->
 			{#if summary && summary.length > 0}
-				<!-- Not a row to tap: each chip opens the list on its section, and
+				<!-- Not a row to tap: each tile opens the list on its section, and
 				     the button at the end opens it on the sections view. -->
 				<div class="flex min-h-14 items-center gap-4 px-3 py-2">
 					<Music size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
 					<div class="min-w-0 flex-1">
 						<SectionSummary
 							sections={summary}
-							heading={false}
 							href={(anchor) => `${musiciansHref}?section=${encodeURIComponent(anchor)}`}
+							allHref="{musiciansHref}?view=sections"
 						/>
 					</div>
 					<a href="{musiciansHref}?view=sections" class="relative touch-target {HEADER_ACTION} button-press" data-sections-list>

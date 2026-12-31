@@ -50,7 +50,12 @@ export interface SectionCount {
     name: string;
     present: number;
     maybe: number;
+    /** How many the band needs, when it set a minimum. */
+    minimum: number | null;
     status: PlayabilityStatus | null;
+    /** Whether the section needs nobody more. Never so in a band that sets no
+     *  minimum: nothing tells. */
+    complete: boolean;
 }
 
 /** The musicians of one section, with the counts the board reads. */
@@ -130,10 +135,15 @@ function count(attendances: AttendanceItem[], status: string): number {
 
 /** The sections the board's summary shows.
  *
- * A band that sets minimums counts heads: there, a section with none is
- * optional, and an empty one says nothing worth the room. A band that sets
- * none leaves no way to tell, and an empty section is then the very thing to
- * see. The API only lists sections that have a minimum. */
+ * In a band that sets minimums, an optional section is complete when somebody
+ * is present, and left out when nobody answered yes or maybe: it says nothing
+ * worth the room.
+ * Musicians with no instrument are never complete: the band has something to
+ * fix there.
+ *
+ * A band that sets none leaves no way to tell, and sees every section: an
+ * empty one is then the very thing to see. The API only lists sections that
+ * have a minimum. */
 export function summarySections(
     groups: InstrumentGroup[],
     playability: Playability | null,
@@ -152,7 +162,14 @@ export function summarySections(
             name: group.instrumentName,
             present: group.presentCount,
             maybe: group.maybeCount,
+            minimum: group.minimumRequired,
             status: group.status,
+            complete:
+                countsHeads &&
+                (group.status === 'playable' ||
+                    (group.status === null &&
+                        group.instrumentId !== null &&
+                        group.presentCount > 0)),
         }));
 }
 

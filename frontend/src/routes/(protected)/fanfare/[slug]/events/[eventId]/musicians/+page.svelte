@@ -23,8 +23,7 @@ import MemberZone from '#lib/components/MemberZone.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import PendingSpinner from '#lib/components/PendingSpinner.svelte';
 import PickerSheet from '#lib/components/PickerSheet.svelte';
-import SectionDisc from '#lib/components/SectionDisc.svelte';
-import SectionSummary from '#lib/components/SectionSummary.svelte';
+import SectionCount from '#lib/components/SectionCount.svelte';
 import SegmentedChoice from '#lib/components/SegmentedChoice.svelte';
 import { leaveWhenGone } from '#lib/detail-query.svelte.ts';
 import { writeErrorMessage } from '#lib/errors.ts';
@@ -34,10 +33,8 @@ import {
     answerTotals,
     dietGroups,
     type Playability,
-    type SectionCount,
     sectionGroups,
     sectionKey,
-    summarySections,
 } from '#lib/event-musicians.ts';
 import {
     askedView,
@@ -179,12 +176,6 @@ const byDiet = $derived(dietGroups(attendances));
 const dietTallies = $derived(tallyDiets(attendances));
 const sureMeals = $derived(dietTallies.reduce((n, t) => n + t.present, 0));
 const maybeMeals = $derived(dietTallies.reduce((n, t) => n + t.maybe, 0));
-
-// The sections as chips for the summary at the top of the sections view: the
-// same chips as on the event page.
-const sectionChips: SectionCount[] = $derived(
-    summarySections(sections, playability),
-);
 
 /** The instrument a musician plays at this event only, when it is not the
  *  one they usually play. */
@@ -744,14 +735,11 @@ const headerActions = $derived(
 	/>
 
 	<!-- A summary in the terms of the view, each count leading to its group
-	     below. The meals view has its own count of meals. -->
+	     below. The meals view has its own count of meals, and each section
+	     shows its count beside its name. -->
 	{#if shownView === 'answers'}
 		<div class="border-b border-surface-200-800 pb-4">
 			<AnswerCounts {totals} onpick={(status) => { pickedAnswer = status; }} />
-		</div>
-	{:else if shownView === 'sections' && sectionChips.length > 0}
-		<div class="border-b border-surface-200-800 pb-4">
-			<SectionSummary sections={sectionChips} heading={false} onpick={(anchor) => { pickedSection = anchor; }} />
 		</div>
 	{/if}
 
@@ -771,17 +759,13 @@ const headerActions = $derived(
 					<div class="rounded-lg transition-colors duration-500 {pickedSection === key ? 'bg-primary-500/10' : ''}">
 						<div class="flex items-center justify-between">
 							<h2 id="{uid}-section-{key}" class="flex items-center gap-2 text-sm font-semibold text-surface-600-400">
-								<SectionDisc kind={group.instrumentKind} status={group.status} maybe={group.maybeCount} size={24} data-section-status={group.status ?? undefined} />
+								<InstrumentDisc kind={group.instrumentKind} size={24} />
 								{group.instrumentName}
 								{#if group.status}
 									<span class="sr-only">{PLAYABILITY_LABELS[group.status]()}</span>
 								{/if}
 							</h2>
-							{#if group.minimumRequired != null}
-								<span class="text-sm tabular-nums text-surface-600-400" data-section-count>
-									{group.presentCount}{#if group.maybeCount > 0}<span class="text-warning-700-300" data-maybe-count>+{group.maybeCount}</span>{/if}/{group.minimumRequired}
-								</span>
-							{/if}
+							<SectionCount present={group.presentCount} maybe={group.maybeCount} minimum={group.minimumRequired} status={group.status} />
 						</div>
 						{#if group.attendances.length === 0}
 							<p class="py-2 pl-8 text-sm text-surface-600-400">{m.eventDetail_nobody()}</p>

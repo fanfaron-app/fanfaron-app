@@ -60,9 +60,11 @@ Then(
     "the section summary shows {string}'s section with {int} maybe",
     async ({ page, workerServers }, musician: string, count: number) => {
         const section = sectionOf(workerServers.dbPath, musician);
-        await expect(
-            chip(page, section, String.raw`\d+\s*${count} maybe`),
-        ).toBeVisible();
+        const range = /(\d+) to (\d+) present/;
+        const tile = chip(page, section, range.source);
+        await expect(tile).toBeVisible();
+        const [, least, most] = range.exec(await tile.innerText()) ?? [];
+        expect(Number(most) - Number(least)).toBe(count);
     },
 );
 
@@ -106,6 +108,39 @@ Then(
         await expect(section).toBeInViewport();
     },
 );
+
+Then(
+    "{string}'s section of the musician list shows {int} present",
+    async ({ page, workerServers }, musician: string, count: number) => {
+        const section = sectionOf(workerServers.dbPath, musician);
+        await expect(
+            page
+                .locator('section[data-section]')
+                .filter({ visible: true })
+                .filter({
+                    has: page.getByRole('heading', {
+                        name: section,
+                        exact: true,
+                    }),
+                })
+                .locator('[data-section-count]'),
+        ).toHaveText(String(count));
+    },
+);
+
+Given('the window is as narrow as a small phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+});
+
+Then('the event says that all sections are complete', async ({ page }) => {
+    await expect(summary(page)).toHaveText('All sections are complete');
+});
+
+When('I pick the complete sections in the summary', async ({ page }) => {
+    await summary(page)
+        .getByRole('link', { name: /^\d+ complete$/ })
+        .click();
+});
 
 Then('I do not see the section summary', async ({ page }) => {
     await expect(

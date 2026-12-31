@@ -1,67 +1,74 @@
 <script lang="ts">
-import SectionDisc from '#lib/components/SectionDisc.svelte';
+import { Check } from '@lucide/svelte';
+import InstrumentIcon from '#lib/components/InstrumentIcon.svelte';
+import SectionCount from '#lib/components/SectionCount.svelte';
 import Tooltip from '#lib/components/Tooltip.svelte';
-import type { SectionCount } from '#lib/event-musicians.ts';
+import type { SectionCount as Section } from '#lib/event-musicians.ts';
 import * as m from '#lib/paraglide/messages.js';
 import { PLAYABILITY_LABELS } from '#lib/playability.ts';
 
 interface Props {
-    sections: SectionCount[];
-    /** The musician list, opened on a section: each chip is a link. */
-    href?: (anchor: string) => string;
-    /** Go to a section on the page itself: each chip is a button. */
-    onpick?: (anchor: string) => void;
-    /** Under the "Sections" heading, as in "Who is coming"; without, at the
-     *  top of the list's own sections view. */
-    heading?: boolean;
+    sections: Section[];
+    /** The musician list, opened on a section. */
+    href: (anchor: string) => string;
+    /** The musician list, with every section. */
+    allHref: string;
 }
 
-const { sections, href, onpick, heading = true }: Props = $props();
+const { sections, href, allHref }: Props = $props();
 
-const headingId = $props.id();
+/** The narrowest a tile gets, in rem: the minimum of the grid below. */
+const TILE_WIDTH = 3.75;
 
-const CHIP =
-    'relative flex h-9 pointer-coarse:h-12 items-center gap-2.5 rounded-full border border-surface-200-800 pl-1 pr-2.5 text-sm button-press';
+let width = $state(0);
+// The complete sections show too when everything fits on one row. Otherwise
+// they are only counted, to keep the summary short.
+const oneRow = $derived.by(() => {
+    if (width === 0) return false;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return sections.length * TILE_WIDTH * rem <= width;
+});
+const shown = $derived(
+    oneRow ? sections : sections.filter((section) => !section.complete),
+);
+const hidden = $derived(sections.length - shown.length);
+
+const TILE =
+    'relative flex min-h-15 min-w-0 flex-col items-center gap-0.5 rounded-lg py-1 button-press';
 </script>
 
-<!-- What a chip holds: who comes, and on the disc's badge whether that is
-     enough. The "maybe" are in the badge, and spoken in full. Named by its
-     content rather than an aria-label, so the name holds the numbers on
-     screen (WCAG 2.5.3): the section and its state are spoken around them. -->
-{#snippet content(section: SectionCount)}
-	<span class="sr-only">{section.name}</span>
-	<SectionDisc kind={section.kind} status={section.status} maybe={section.maybe} data-section-status={section.status ?? undefined} />
-	<span class="font-bold tabular-nums">{section.present}</span>
-	{#if section.maybe > 0}
-		<span class="sr-only">{m.eventDetail_maybeCount({ count: section.maybe })}</span>
-	{/if}
-	{#if section.status}
-		<span class="sr-only">{PLAYABILITY_LABELS[section.status]()}</span>
-	{/if}
-{/snippet}
-
-<!-- The count of each section: in "Who is coming" for the board, each chip
-     leads to the list; at the top of the list, to the section below. With a
-     mouse, the section's name shows in a tooltip. -->
-<section aria-labelledby={heading ? headingId : undefined} aria-label={heading ? undefined : m.eventDetail_viewSections()} class="space-y-2">
-	{#if heading}
-		<h3 id={headingId} class="text-xs font-semibold text-surface-600-400">{m.eventDetail_viewSections()}</h3>
-	{/if}
-	<div class="flex flex-wrap gap-1.5">
-		{#each sections as section (section.anchor)}
-			<Tooltip label={section.name}>
-				{#snippet trigger(attrs)}
-					{#if href}
-						<a {...attrs} href={href(section.anchor)} data-section-chip={section.anchor} class={CHIP}>
-							{@render content(section)}
+<!-- The sections of an event, for the board: one tile each when they fit on
+     one row, else the ones to complete, then how many are complete. Each tile leads to the musician list.
+     A tile is named by its content: the section, its count in words, and its
+     state. With a mouse, the section's name shows in a tooltip. -->
+<section bind:clientWidth={width} aria-label={m.eventDetail_viewSections()}>
+	{#if shown.length === 0}
+		<p class="flex items-center gap-2 text-sm">
+			<Check size={20} class="shrink-0 text-success-700-300" aria-hidden="true" />
+			{m.eventDetail_allSectionsComplete()}
+		</p>
+	{:else}
+		<div class="grid grid-cols-[repeat(auto-fill,minmax(3.75rem,1fr))] gap-y-1">
+			{#each shown as section (section.anchor)}
+				<Tooltip label={section.name}>
+					{#snippet trigger(attrs)}
+						<a {...attrs} href={href(section.anchor)} data-section-chip={section.anchor} class={TILE}>
+							<span class="sr-only">{section.name}</span>
+							<span class="grid h-7 place-items-center"><InstrumentIcon kind={section.kind} size={22} /></span>
+							<SectionCount present={section.present} maybe={section.maybe} minimum={section.minimum} status={section.status} showMinimum={false} />
+							{#if section.status}
+								<span class="sr-only">{PLAYABILITY_LABELS[section.status]()}</span>
+							{/if}
 						</a>
-					{:else}
-						<button {...attrs} type="button" data-section-chip={section.anchor} class={CHIP} onclick={() => onpick?.(section.anchor)}>
-							{@render content(section)}
-						</button>
-					{/if}
-				{/snippet}
-			</Tooltip>
-		{/each}
-	</div>
+					{/snippet}
+				</Tooltip>
+			{/each}
+			{#if hidden > 0}
+				<a href={allHref} class={TILE} data-sections-complete>
+					<span class="grid h-7 place-items-center text-success-700-300"><Check size={22} aria-hidden="true" /></span>
+					<span class="text-center text-xs leading-5 text-surface-600-400">{m.eventDetail_completeCount({ count: hidden })}</span>
+				</a>
+			{/if}
+		</div>
+	{/if}
 </section>

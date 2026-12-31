@@ -1744,9 +1744,38 @@
     "eventDetail_noAnswerCount": "{count} senza risposta",
     "eventDetail_viewSections": "Sezioni",
     "eventDetail_allSections": "Tutte le sezioni",
+    "eventDetail_allSectionsComplete": "Tutte le sezioni sono complete",
+    "eventDetail_completeCount": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} completa",
+                "countPlural=other": "{count} complete"
+            }
+        }
+    ],
     "eventDetail_viewAnswers": "Risposte",
     "eventDetail_mealsIfMaybe": "+{count} forse",
     "eventDetail_nobody": "Nessuno",
+    "eventDetail_presentRange": [
+        {
+            "declarations": [
+                "input from",
+                "input to",
+                "local toPlural = to: plural"
+            ],
+            "selectors": ["toPlural"],
+            "match": {
+                "toPlural=one": "Da {from} a {to} presente",
+                "toPlural=other": "Da {from} a {to} presenti"
+            }
+        }
+    ],
+    "eventDetail_sectionMinimum": "minimo {count}",
     "eventDetail_presentCount": [
         {
             "declarations": [

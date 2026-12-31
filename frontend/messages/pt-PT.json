@@ -1744,9 +1744,38 @@
     "eventDetail_noAnswerCount": "{count} sem resposta",
     "eventDetail_viewSections": "Naipes",
     "eventDetail_allSections": "Todos os naipes",
+    "eventDetail_allSectionsComplete": "Todos os naipes estão completos",
+    "eventDetail_completeCount": [
+        {
+            "declarations": [
+                "input count",
+                "local countPlural = count: plural"
+            ],
+            "selectors": ["countPlural"],
+            "match": {
+                "countPlural=one": "{count} completo",
+                "countPlural=other": "{count} completos"
+            }
+        }
+    ],
     "eventDetail_viewAnswers": "Respostas",
     "eventDetail_mealsIfMaybe": "+{count} talvez",
     "eventDetail_nobody": "Ninguém",
+    "eventDetail_presentRange": [
+        {
+            "declarations": [
+                "input from",
+                "input to",
+                "local toPlural = to: plural"
+            ],
+            "selectors": ["toPlural"],
+            "match": {
+                "toPlural=one": "{from} a {to} presente",
+                "toPlural=other": "{from} a {to} presentes"
+            }
+        }
+    ],
+    "eventDetail_sectionMinimum": "mínimo {count}",
     "eventDetail_presentCount": [
         {
             "declarations": [
