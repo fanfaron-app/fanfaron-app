@@ -731,6 +731,7 @@ interface PieceOption {
 // is open: the whole library is not fetched again each time the app comes back
 // to the front during a reading.
 let pieceMenuOpen = $state(false);
+let pieceButton: HTMLButtonElement | undefined = $state();
 const setlistTunesOptions = $derived(
     setlistCtx ? setlistOptions(fanfareSlug, setlistCtx.id) : null,
 );
@@ -1132,6 +1133,7 @@ const detailActions = $derived.by(() => {
 								<ChevronLeft size={20} />
 							</button>
 							<button
+								bind:this={pieceButton}
 								type="button"
 								aria-haspopup="dialog"
 								aria-expanded={pieceMenuOpen}
@@ -1159,8 +1161,9 @@ const detailActions = $derived.by(() => {
 								<ChevronRight size={20} />
 							</button>
 						</div>
-						<!-- Mounted inside the reader's dialog, so it shows above it. It
-						     slides down from the top, like the bar that opens it. -->
+						<!-- Mounted inside the reader's dialog, so it shows above it. On a
+						     phone it slides down from the top, like the bar that opens it.
+						     On a wide window it opens as a menu under its button. -->
 						<PickerSheet
 							bind:open={pieceMenuOpen}
 							title={m.partitions_changePiece()}
@@ -1175,6 +1178,7 @@ const detailActions = $derived.by(() => {
 							onpick={pickPiece}
 							target={dialogEl}
 							edge="top"
+							anchor={() => pieceButton ?? null}
 						>
 							{#snippet item(option, chosen)}
 								<span class="flex items-center gap-3">
