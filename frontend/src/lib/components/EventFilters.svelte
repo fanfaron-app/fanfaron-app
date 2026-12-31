@@ -47,14 +47,17 @@ let {
 
 let statusGroup: HTMLFieldSetElement | undefined = $state();
 
-/** Back to the defaults. The button then goes away, so the focus moves to the
- *  first filter rather than falling out of the sheet. */
+/** The first filter that can change. */
+function firstFilter(): HTMLInputElement | null {
+    return statusGroup?.querySelector('input:not(:disabled)') ?? null;
+}
+
+/** Back to the defaults. The button is then disabled, so the focus moves to
+ *  the first filter rather than falling out of the sheet. */
 async function reset() {
     onReset?.();
     await tick();
-    statusGroup
-        ?.querySelector<HTMLInputElement>('input:not(:disabled)')
-        ?.focus();
+    firstFilter()?.focus();
 }
 
 const STATUS_LABELS: Record<string, () => string> = {
@@ -85,20 +88,24 @@ const count = $derived(activeFilterCount(statuses, selectedTypeIds));
 </script>
 
 {#snippet resetButton()}
+	<!-- The negative margins keep the title's line at its height, and line the
+	     label up with the switch below. -->
 	<button
 		type="button"
-		class="btn w-full text-primary-800-200 hover:preset-tonal"
+		class="btn relative touch-target -my-3 -mr-3 text-primary-800-200 hover:preset-tonal"
+		aria-label={m.events_resetFilters()}
 		disabled={count === 0}
 		onclick={reset}
 	>
-		{m.events_resetFilters()}
+		{m.events_reset()}
 	</button>
 {/snippet}
 
-<!-- The rows run to the sheet's edges, so each checkbox row is a full-width
-     target. A status or type cannot be the last one left out. The reset button
-     stays when there is nothing to reset, so the sheet keeps its height. The
-     clashes switch is not a filter: it does not count, and reset leaves it. -->
+<!-- Two columns, so the sheet fits a phone without scrolling. They run to its
+     edges, so each checkbox is a target of half its width. A status or type
+     cannot be the last one left out. The clashes switch is not a filter: it
+     does not count, and reset leaves it. The focus starts on a filter, not on
+     the reset button. -->
 <Sheet
 	bind:open
 	title={m.events_filters()}
@@ -106,24 +113,27 @@ const count = $derived(activeFilterCount(statuses, selectedTypeIds));
 	{onclose}
 	width="sm"
 	bleed
-	footer={onReset ? resetButton : undefined}
+	action={onReset ? resetButton : undefined}
+	initialFocusEl={firstFilter}
 >
 	<fieldset bind:this={statusGroup} class="py-1">
 		<legend class="px-4 pt-2 pb-1 text-xs font-semibold text-surface-600-400">
 			{m.events_statusFilter()}
 		</legend>
-		{#each EVENT_STATUSES as value (value)}
-			<label class="flex min-h-12 items-center gap-3 px-4 text-sm cursor-pointer hover:bg-surface-100-900">
-				<input
-					type="checkbox"
-					class="checkbox"
-					checked={statuses.includes(value)}
-					disabled={statuses.includes(value) && statuses.length <= 1}
-					onchange={() => toggleStatus(value)}
-				/>
-				<span>{STATUS_LABELS[value]()}</span>
-			</label>
-		{/each}
+		<div class="grid grid-cols-2">
+			{#each EVENT_STATUSES as value (value)}
+				<label class="flex min-h-12 items-center gap-3 px-4 text-sm leading-tight cursor-pointer hover:bg-surface-100-900">
+					<input
+						type="checkbox"
+						class="checkbox"
+						checked={statuses.includes(value)}
+						disabled={statuses.includes(value) && statuses.length <= 1}
+						onchange={() => toggleStatus(value)}
+					/>
+					<span>{STATUS_LABELS[value]()}</span>
+				</label>
+			{/each}
+		</div>
 	</fieldset>
 	{#if eventTypes.length > 0}
 		<hr class="border-surface-200-800" />
@@ -131,18 +141,20 @@ const count = $derived(activeFilterCount(statuses, selectedTypeIds));
 			<legend class="px-4 pt-3 pb-1 text-xs font-semibold text-surface-600-400">
 				{m.events_eventTypeFilter()}
 			</legend>
-			{#each eventTypes as et (et.id)}
-				<label class="flex min-h-12 items-center gap-3 px-4 text-sm cursor-pointer hover:bg-surface-100-900">
-					<input
-						type="checkbox"
-						class="checkbox"
-						checked={selectedTypeIds.includes(et.id)}
-						disabled={selectedTypeIds.includes(et.id) && selectedTypeIds.length <= 1}
-						onchange={() => toggleType(et.id)}
-					/>
-					<span>{et.name}</span>
-				</label>
-			{/each}
+			<div class="grid grid-cols-2">
+				{#each eventTypes as et (et.id)}
+					<label class="flex min-h-12 items-center gap-3 px-4 text-sm leading-tight cursor-pointer hover:bg-surface-100-900">
+						<input
+							type="checkbox"
+							class="checkbox"
+							checked={selectedTypeIds.includes(et.id)}
+							disabled={selectedTypeIds.includes(et.id) && selectedTypeIds.length <= 1}
+							onchange={() => toggleType(et.id)}
+						/>
+						<span>{et.name}</span>
+					</label>
+				{/each}
+			</div>
 		</fieldset>
 	{/if}
 	{#if onShowConflictsChange}

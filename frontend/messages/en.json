@@ -356,6 +356,7 @@
     "events_allTypes": "All types",
     "events_statusFilter": "Status filter",
     "events_eventTypeFilter": "Event type",
+    "events_reset": "Reset",
     "events_resetFilters": "Reset filters",
     "events_showConflicts": "Show schedule clashes",
     "eventType_contract": "Contract",

@@ -380,6 +380,7 @@
     "events_allTypes": "Todos os tipos",
     "events_statusFilter": "Filtro de estado",
     "events_eventTypeFilter": "Tipo de evento",
+    "events_reset": "Repor",
     "events_resetFilters": "Repor os filtros",
     "events_showConflicts": "Mostrar conflitos de agenda",
     "eventType_contract": "Atuação paga",

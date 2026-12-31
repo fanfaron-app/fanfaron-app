@@ -47,6 +47,8 @@ interface Props {
      *  Escape or back. */
     onclose?: () => void;
     children: Snippet;
+    /** A button at the end of the title's line. Needs a `title`. */
+    action?: Snippet;
     /** Kept below the body, out of its scroll. */
     footer?: Snippet;
     /** The edge a phone sheet comes from: the bottom, or the top for one
@@ -67,6 +69,7 @@ let {
     bleed = false,
     onclose,
     children,
+    action,
     footer,
     edge = 'bottom',
 }: Props = $props();
@@ -239,13 +242,17 @@ closeOnBack(() => open, dismiss);
 					<X size={20} />
 				</Dialog.CloseTrigger>
 				{#if title}
-					<div data-sheet-grab class="shrink-0 select-none space-y-0.5 px-4 {edge === 'top' ? 'pt-4' : ''} medium:pt-5 medium:pr-16">
-						<!-- Skeleton renders the title as a div; a dialog's title is a
-						     heading, and screen readers navigate by those. -->
-						<Dialog.Title role="heading" aria-level={2} class="text-base font-semibold">{title}</Dialog.Title>
-						{#if description}
-							<Dialog.Description class="text-xs text-surface-500">{description}</Dialog.Description>
-						{/if}
+					<!-- With an action, the line is centered on the cross. -->
+					<div data-sheet-grab class="flex shrink-0 select-none items-center gap-2 px-4 {edge === 'top' ? 'pt-4' : ''} {action ? 'medium:pt-4' : 'medium:pt-5'} medium:pr-16">
+						<div class="min-w-0 flex-1 space-y-0.5">
+							<!-- Skeleton renders the title as a div; a dialog's title is a
+							     heading, and screen readers navigate by those. -->
+							<Dialog.Title role="heading" aria-level={2} class="text-base font-semibold">{title}</Dialog.Title>
+							{#if description}
+								<Dialog.Description class="text-xs text-surface-500">{description}</Dialog.Description>
+							{/if}
+						</div>
+						{@render action?.()}
 					</div>
 				{/if}
 				<div bind:this={body} class="min-h-0 flex-1 flex flex-col pt-3 {footer ? 'pb-2' : 'pb-4'} {scroll ? 'overflow-y-auto scrollbar-hint' : ''} {bleed ? '' : 'px-4'} {title ? '' : 'medium:pt-5'}">

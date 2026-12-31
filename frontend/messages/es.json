@@ -380,6 +380,7 @@
     "events_allTypes": "Todos los tipos",
     "events_statusFilter": "Filtro de estado",
     "events_eventTypeFilter": "Tipo de evento",
+    "events_reset": "Restablecer",
     "events_resetFilters": "Restablecer filtros",
     "events_showConflicts": "Mostrar conflictos de agenda",
     "eventType_contract": "Bolo",

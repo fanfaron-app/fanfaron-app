@@ -356,6 +356,7 @@
     "events_allTypes": "Alle soorten",
     "events_statusFilter": "Filter op status",
     "events_eventTypeFilter": "Soort activiteit",
+    "events_reset": "Wissen",
     "events_resetFilters": "Filters wissen",
     "events_showConflicts": "Agendaconflicten tonen",
     "eventType_contract": "Optreden",

@@ -380,6 +380,7 @@
     "events_allTypes": "Tutti i tipi",
     "events_statusFilter": "Filtro per stato",
     "events_eventTypeFilter": "Tipo di evento",
+    "events_reset": "Azzera",
     "events_resetFilters": "Azzera i filtri",
     "events_showConflicts": "Mostra i conflitti di calendario",
     "eventType_contract": "Ingaggio",
