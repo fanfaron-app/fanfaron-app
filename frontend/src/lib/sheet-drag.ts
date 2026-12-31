@@ -43,8 +43,9 @@ export function releaseSpeed(samples: Sample[], now: number): number {
 }
 
 /** Let a phone sheet be dragged toward its edge to close it. The drag starts
- *  on the parts marked `data-sheet-grab`: the handle and the title. Below a
- *  share of the height, the sheet goes back in place. Returns a cleanup. */
+ *  on the parts marked `data-sheet-grab`: the handle and the title, but not a
+ *  button in the title's line. Below a share of the height, the sheet goes
+ *  back in place. Returns a cleanup. */
 export function dragToClose(
     panel: HTMLElement,
     edge: () => Edge,
@@ -74,7 +75,10 @@ export function dragToClose(
         swallowClick = false;
         if (!event.isPrimary || event.button !== 0 || hasNavRail()) return;
         const target = event.target as Element | null;
-        if (!target?.closest('[data-sheet-grab]')) return;
+        // A button in the title's line keeps its press: a finger that slips a
+        // little on it must not move the sheet.
+        const part = target?.closest<HTMLElement>('button, [data-sheet-grab]');
+        if (part?.dataset.sheetGrab === undefined) return;
         pointer = event.pointerId;
         startX = event.clientX;
         startY = event.clientY;

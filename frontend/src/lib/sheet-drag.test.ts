@@ -80,7 +80,9 @@ function pointer(
         x = 0,
         time = 0,
         grab = true,
-        target = { closest: () => (grab ? {} : null) } as object,
+        target = {
+            closest: () => (grab ? { dataset: { sheetGrab: '' } } : null),
+        } as object,
     } = {},
 ): Event {
     const event = new Event(type, { cancelable: true });
@@ -143,6 +145,18 @@ test('the sheet follows the finger from where the drag starts', () => {
     expect(panel.props.get('--sheet-drag')).toBe('40px');
     expect(panel.dataset.dragging).toBe('');
     expect(panel.captured).toBe(1);
+});
+
+test('a finger that slips on a button in the title keeps its click', () => {
+    const { panel } = setup('top');
+    const target = { closest: () => ({ dataset: {} }) };
+    panel.dispatchEvent(pointer('pointerdown', 100, { target }));
+    panel.dispatchEvent(pointer('pointermove', 60, { time: 10 }));
+    panel.dispatchEvent(pointer('pointerup', 60, { time: 20 }));
+    expect(panel.dataset.dragging).toBeUndefined();
+    const press = click();
+    panel.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(false);
 });
 
 test('a top sheet moves up', () => {
