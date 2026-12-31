@@ -707,7 +707,6 @@
     "musicians_failedToUpdateInstrument": "Instrument konnte nicht aktualisiert werden",
     "musicians_leftMembers": "Ehemalige Musiker ({count})",
     "musicians_left": "Ausgetreten",
-    "memberPeek_open": "Karte von {name} anzeigen",
     "memberPeek_showPhoto": "Foto in voller Größe anzeigen",
     "memberPeek_closePhoto": "Foto schließen",
     "memberPeek_call": "Anrufen",

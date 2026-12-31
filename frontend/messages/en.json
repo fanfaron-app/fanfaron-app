@@ -707,7 +707,6 @@
     "musicians_failedToUpdateInstrument": "Failed to update instrument",
     "musicians_leftMembers": "Former musicians ({count})",
     "musicians_left": "Left",
-    "memberPeek_open": "Show {name}'s card",
     "memberPeek_showPhoto": "Show the photo full size",
     "memberPeek_closePhoto": "Close the photo",
     "memberPeek_call": "Call",

@@ -216,5 +216,5 @@ function cancelDeletion() {
 	{/if}
 {/if}
 
-<!-- One member card for the whole band, opened by MemberAvatar and MemberName. -->
+<!-- One member card for the whole band, opened by MemberChip and MemberZone. -->
 <MemberPeek />

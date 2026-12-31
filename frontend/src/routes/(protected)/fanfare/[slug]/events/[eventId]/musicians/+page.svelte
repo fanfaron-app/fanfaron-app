@@ -18,9 +18,8 @@ import InstrumentDisc from '#lib/components/InstrumentDisc.svelte';
 import InstrumentIcon from '#lib/components/InstrumentIcon.svelte';
 import InstrumentSheet from '#lib/components/InstrumentSheet.svelte';
 import Markdown from '#lib/components/Markdown.svelte';
-import MemberAvatar from '#lib/components/MemberAvatar.svelte';
 import MemberBadge from '#lib/components/MemberBadge.svelte';
-import MemberName from '#lib/components/MemberName.svelte';
+import MemberZone from '#lib/components/MemberZone.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import PendingSpinner from '#lib/components/PendingSpinner.svelte';
 import PickerSheet from '#lib/components/PickerSheet.svelte';
@@ -655,38 +654,41 @@ const headerActions = $derived(
 	}}
 	{@const swapped = playsHere(att)}
 	<li class="flex min-h-14 items-center gap-3 py-1 {att.has_left ? 'opacity-60' : ''}" data-musician={att.musician_name}>
-		<MemberAvatar {slug} {person} besideName />
-		<div class="min-w-0 flex-1">
-			<!-- The name, then on the same line the badge and, grouped by answer
-			     or by meal, the instrument: the list no longer says the section.
-			     The comment, when there is one, takes the second line. Grouped by
-			     section, only an instrument other than the usual one shows. -->
-			<div class="flex min-w-0 items-center gap-2">
-				<MemberName {slug} {person} />
-				<!-- Top-aligned: on the baseline, a badge sticks out below the line,
-				     makes it taller, and the name moves up as the badge appears. -->
-				<MemberBadge left={att.has_left} guest={att.off_roster} class="shrink-0 self-start" />
-				{#if withInstrument && att.instrument_kind}
-					<span
-						class="flex min-w-0 items-center gap-1 text-sm {swapped ? 'text-secondary-700-300' : 'text-surface-600-400'}"
-						data-instrument
-						data-plays-here={swapped ? '' : undefined}
-					>
-						<InstrumentIcon kind={att.instrument_kind} size={14} />
-						<span class="truncate">{instrumentKindLabel(att.instrument_kind)}</span>
-						{#if swapped}
-							<span class="sr-only">{m.events_playsHere({ instrument: swapped })}</span>
+		<MemberZone {slug} {person} class="flex-1 self-stretch">
+			{#snippet children(name)}
+				<div class="min-w-0 flex-1">
+					<!-- The name, then on the same line the badge and, grouped by answer
+					     or by meal, the instrument: the list no longer says the section.
+					     The comment, when there is one, takes the second line. Grouped by
+					     section, only an instrument other than the usual one shows. -->
+					<div class="flex min-w-0 items-center gap-2">
+						{@render name()}
+						<!-- Top-aligned: on the baseline, a badge sticks out below the line,
+						     makes it taller, and the name moves up as the badge appears. -->
+						<MemberBadge left={att.has_left} guest={att.off_roster} class="shrink-0 self-start" />
+						{#if withInstrument && att.instrument_kind}
+							<span
+								class="flex min-w-0 items-center gap-1 text-sm {swapped ? 'text-secondary-700-300' : 'text-surface-600-400'}"
+								data-instrument
+								data-plays-here={swapped ? '' : undefined}
+							>
+								<InstrumentIcon kind={att.instrument_kind} size={14} />
+								<span class="truncate">{instrumentKindLabel(att.instrument_kind)}</span>
+								{#if swapped}
+									<span class="sr-only">{m.events_playsHere({ instrument: swapped })}</span>
+								{/if}
+							</span>
 						{/if}
-					</span>
-				{/if}
-			</div>
-			{#if swapped && !withInstrument}
-				<p class="text-sm text-secondary-700-300" data-plays-here>{m.events_playsHere({ instrument: swapped })}</p>
-			{/if}
-			{#if att.comment}
-				<Markdown content={att.comment} class="text-sm italic text-surface-600-400" />
-			{/if}
-		</div>
+					</div>
+					{#if swapped && !withInstrument}
+						<p class="text-sm text-secondary-700-300" data-plays-here>{m.events_playsHere({ instrument: swapped })}</p>
+					{/if}
+					{#if att.comment}
+						<Markdown content={att.comment} class="text-sm italic text-surface-600-400" />
+					{/if}
+				</div>
+			{/snippet}
+		</MemberZone>
 		{#if controls && isBoard && !att.has_left}
 			<!-- Drawn again for each event (see the key below). A tap walks the
 			     answers as in the agenda; the menu clears one or sets the

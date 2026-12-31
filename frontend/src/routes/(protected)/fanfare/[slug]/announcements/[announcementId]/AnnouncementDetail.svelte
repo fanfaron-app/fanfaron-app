@@ -5,8 +5,7 @@ import type { Attachment } from '#lib/attachments.ts';
 import AttachmentGrid from '#lib/components/AttachmentGrid.svelte';
 import Fab from '#lib/components/Fab.svelte';
 import Markdown from '#lib/components/Markdown.svelte';
-import MemberAvatar from '#lib/components/MemberAvatar.svelte';
-import MemberName from '#lib/components/MemberName.svelte';
+import MemberZone from '#lib/components/MemberZone.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import { formatDateTime } from '#lib/format.ts';
 import * as m from '#lib/paraglide/messages.js';
@@ -110,14 +109,18 @@ const detailActions: HeaderAction[] = $derived([
 {/if}
 
 <section class="space-y-6">
-	<div class="flex items-center gap-3 text-sm text-surface-400">
-		<MemberAvatar slug={fanfareSlug} person={author} besideName />
-		<div>
-			<MemberName slug={fanfareSlug} person={author} />
-			<time class="block text-xs" datetime={announcement.created_at}>
-				{formatDateTime(announcement.created_at)}
-			</time>
-		</div>
+	<!-- The negative margin keeps the 48px area from pushing the text down. -->
+	<div class="flex text-sm text-surface-400">
+		<MemberZone slug={fanfareSlug} person={author} class="-my-1.5">
+			{#snippet children(name)}
+				<div>
+					{@render name()}
+					<time class="block text-xs" datetime={announcement.created_at}>
+						{formatDateTime(announcement.created_at)}
+					</time>
+				</div>
+			{/snippet}
+		</MemberZone>
 	</div>
 
 	<Markdown content={announcement.content} />

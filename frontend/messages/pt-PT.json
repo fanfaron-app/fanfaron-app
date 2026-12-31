@@ -731,7 +731,6 @@
     "musicians_failedToUpdateInstrument": "Não foi possível atualizar o instrumento",
     "musicians_leftMembers": "Antigos músicos ({count})",
     "musicians_left": "Saiu",
-    "memberPeek_open": "Ver a ficha de {name}",
     "memberPeek_showPhoto": "Ver a foto em tamanho real",
     "memberPeek_closePhoto": "Fechar a foto",
     "memberPeek_call": "Ligar",

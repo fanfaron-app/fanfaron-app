@@ -731,7 +731,6 @@
     "musicians_failedToUpdateInstrument": "Échec de la mise à jour de l’instrument",
     "musicians_leftMembers": "Anciens musiciens ({count})",
     "musicians_left": "Parti",
-    "memberPeek_open": "Voir la fiche de {name}",
     "memberPeek_showPhoto": "Voir la photo en grand",
     "memberPeek_closePhoto": "Fermer la photo",
     "memberPeek_call": "Appeler",

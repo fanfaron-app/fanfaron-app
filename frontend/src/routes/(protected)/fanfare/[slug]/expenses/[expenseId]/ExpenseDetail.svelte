@@ -44,8 +44,7 @@ import { createMutation } from '@tanstack/svelte-query';
 import { apiUrl } from '#lib/api.ts';
 import Fab from '#lib/components/Fab.svelte';
 import Markdown from '#lib/components/Markdown.svelte';
-import MemberAvatar from '#lib/components/MemberAvatar.svelte';
-import MemberName from '#lib/components/MemberName.svelte';
+import MemberZone from '#lib/components/MemberZone.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import ReimburseAmount from '#lib/components/ReimburseAmount.svelte';
 import ReimburseFigures from '#lib/components/ReimburseFigures.svelte';
@@ -251,12 +250,16 @@ const reimbursedLabel = $derived(
 
 <section class="space-y-6">
     <div class="space-y-4">
-        <div class="flex items-center gap-3">
-            <MemberAvatar slug={fanfareSlug} person={claimant} besideName />
-            <div>
-                <p class="font-medium"><MemberName slug={fanfareSlug} person={claimant} /></p>
-                <p class="text-xs text-surface-500">{formatDateTime(expense.created_at)}</p>
-            </div>
+        <!-- The negative margin keeps the 48px area from pushing the rest down. -->
+        <div class="flex">
+            <MemberZone slug={fanfareSlug} person={claimant} class="-my-1">
+                {#snippet children(name)}
+                    <div>
+                        <p class="font-medium">{@render name()}</p>
+                        <p class="text-xs text-surface-500">{formatDateTime(expense.created_at)}</p>
+                    </div>
+                {/snippet}
+            </MemberZone>
         </div>
 
         {#if expense.comment}

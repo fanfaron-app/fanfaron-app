@@ -731,7 +731,6 @@
     "musicians_failedToUpdateInstrument": "Impossibile aggiornare lo strumento",
     "musicians_leftMembers": "Ex musicisti ({count})",
     "musicians_left": "Ex membro",
-    "memberPeek_open": "Mostra la scheda di {name}",
     "memberPeek_showPhoto": "Mostra la foto a schermo intero",
     "memberPeek_closePhoto": "Chiudi la foto",
     "memberPeek_call": "Chiama",
