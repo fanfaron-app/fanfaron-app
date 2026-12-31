@@ -248,7 +248,7 @@ closeOnBack(() => open, dismiss);
 						{/if}
 					</div>
 				{/if}
-				<div bind:this={body} class="min-h-0 flex-1 flex flex-col pt-3 {footer ? 'pb-2' : 'pb-4'} {scroll ? 'overflow-y-auto' : ''} {bleed ? '' : 'px-4'} {title ? '' : 'medium:pt-5'}">
+				<div bind:this={body} class="min-h-0 flex-1 flex flex-col pt-3 {footer ? 'pb-2' : 'pb-4'} {scroll ? 'overflow-y-auto scrollbar-hint' : ''} {bleed ? '' : 'px-4'} {title ? '' : 'medium:pt-5'}">
 					<div class={frozenBody ? 'hidden' : 'contents'}>
 						{#if built}
 							{@render children()}

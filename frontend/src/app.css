@@ -806,6 +806,16 @@ html[data-nav]
     }
 }
 
+/* The app hides every scrollbar (see the base layer). A menu or a sheet shows
+   a thin one with a mouse: a list cut between two rows looks complete without
+   it. Where the system draws overlay scrollbars, it only shows on scroll. */
+@utility scrollbar-hint {
+    @media (pointer: fine) {
+        scrollbar-width: thin;
+        scrollbar-color: var(--color-surface-500) transparent;
+    }
+}
+
 /* Grows the tap area of a small control to at least 48px on a touch screen,
    centred on it, while it looks the same. The control must be positioned
    (`relative`, `absolute`…): the utility does not set it, so as not to fight a

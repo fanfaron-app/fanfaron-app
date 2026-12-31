@@ -48,7 +48,7 @@ const summary = $derived(summarizeGarments(query.data ?? []));
 					</Dialog.CloseTrigger>
 				</header>
 
-				<div class="overflow-y-auto px-6 pb-6 space-y-5">
+				<div class="overflow-y-auto scrollbar-hint px-6 pb-6 space-y-5">
 					<div class="space-y-1">
 						<h3 class="text-xs font-semibold uppercase tracking-wider text-surface-600-400">{m.musicians_summaryHeadcount()}</h3>
 						<dl class="grid grid-cols-3 gap-2 text-center">

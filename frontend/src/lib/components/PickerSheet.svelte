@@ -334,7 +334,7 @@ function pick(picked: T) {
 		</div>
 	{/if}
 	<!-- svelte-ignore a11y_no_noninteractive_element_interactions: the keys move between the rows it holds. -->
-	<div bind:this={list} tabindex="-1" role="group" aria-label={title} onkeydown={moveFocus} class="min-h-0 flex-1 overflow-y-auto {anchored ? '' : 'pt-2 pb-2'} focus:outline-none">
+	<div bind:this={list} tabindex="-1" role="group" aria-label={title} onkeydown={moveFocus} class="min-h-0 flex-1 overflow-y-auto scrollbar-hint {anchored ? '' : 'pt-2 pb-2'} focus:outline-none">
 		{#if loading && total === 0}
 			<div class="px-4"><SkeletonList count={3} lines={1} /></div>
 		{:else if filtered.length === 0}

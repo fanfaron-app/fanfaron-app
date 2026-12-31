@@ -138,7 +138,7 @@ function onSearchKey(event: KeyboardEvent) {
 		placeholder={m.partitions_arrangerSearch()}
 		onkeydown={onSearchKey}
 	/>
-	<ul bind:this={list} tabindex="-1" class="min-h-0 flex-1 overflow-y-auto -mx-1 mt-2 focus:outline-none">
+	<ul bind:this={list} tabindex="-1" class="min-h-0 flex-1 overflow-y-auto scrollbar-hint -mx-1 mt-2 focus:outline-none">
 		{#if offerName}
 			<li>
 				<button type="button" onclick={addName} class="row-press relative flex w-full items-center gap-3 rounded-lg px-1 py-2 text-left">

@@ -174,7 +174,7 @@ async function undo() {
 			</button>
 		{/if}
 	</div>
-	<div bind:this={list} tabindex="-1" role="group" aria-label={m.setlists_addTo({ name })} class="flex-1 overflow-y-auto pt-2 pb-2 focus:outline-none">
+	<div bind:this={list} tabindex="-1" role="group" aria-label={m.setlists_addTo({ name })} class="flex-1 overflow-y-auto scrollbar-hint pt-2 pb-2 focus:outline-none">
 		{#if library.isPending}
 			<!-- Enough rows to fill the sheet: it does not grow when the
 			     library comes. -->
