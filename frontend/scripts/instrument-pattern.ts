@@ -24,7 +24,14 @@ const ATTEMPTS = 60;
 const SCALE = 0.75;
 const SEED = 23;
 // Near duplicates of the instruments that stay, and too rare in a brass band.
-const SKIPPED = new Set(['SAX_SOPRANO', 'SAX_BARITONE', 'FLUTE']);
+const SKIPPED = new Set([
+    'SAX_SOPRANO',
+    'SAX_BARITONE',
+    'BASS_TROMBONE',
+    'FLUTE',
+    'DOUBLE_BASS',
+    'ACCORDION',
+]);
 // How far an icon reaches from its centre: half the diagonal of its 24-unit
 // box, at its largest scale, plus half a stroke. A copy is drawn across an
 // edge whenever the icon may cross it.

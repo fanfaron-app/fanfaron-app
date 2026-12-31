@@ -54,11 +54,13 @@ When('I expand the {string} section', async ({ page }, name: string) => {
 });
 
 Then('the {string} instrument is selected', async ({ page }, name: string) => {
-    await expect(page.getByRole('checkbox', { name })).toBeChecked();
+    await expect(
+        page.getByRole('checkbox', { name, exact: true }),
+    ).toBeChecked();
 });
 
 When('I unselect the {string} instrument', async ({ page }, name: string) => {
-    const box = page.getByRole('checkbox', { name });
+    const box = page.getByRole('checkbox', { name, exact: true });
     if (await box.isChecked()) {
         await box.uncheck();
     }

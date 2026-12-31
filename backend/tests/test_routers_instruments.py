@@ -1005,6 +1005,13 @@ def test_a_musicxml_sound_finds_its_kind():
     assert kind_for_musicxml_sound("brass.baritone-horn") is InstrumentKind.EUPHONIUM
     assert kind_for_musicxml_sound("drum.group.set") is InstrumentKind.DRUMS
     assert kind_for_musicxml_sound("drum.group") is InstrumentKind.PERCUSSION
+    assert kind_for_musicxml_sound("brass.trombone") is InstrumentKind.TROMBONE
+    assert (
+        kind_for_musicxml_sound("brass.trombone.bass") is InstrumentKind.BASS_TROMBONE
+    )
+    assert kind_for_musicxml_sound("strings.contrabass") is InstrumentKind.DOUBLE_BASS
+    assert kind_for_musicxml_sound("pluck.bass.acoustic") is InstrumentKind.DOUBLE_BASS
+    assert kind_for_musicxml_sound("keyboard.accordion") is InstrumentKind.ACCORDION
     assert kind_for_musicxml_sound("brass.trumpeter") is None
     assert kind_for_musicxml_sound("keyboard.piano") is None
 

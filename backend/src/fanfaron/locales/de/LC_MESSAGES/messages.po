@@ -31,6 +31,9 @@ msgstr "Eine Meldung"
 msgid "A report from {notifier}"
 msgstr "Eine Meldung von {notifier}"
 
+msgid "Accordion"
+msgstr "Akkordeon"
+
 msgid "Account suspended"
 msgstr "Konto gesperrt"
 
@@ -64,6 +67,9 @@ msgstr "Baritonsaxophon"
 
 msgid "Bass drum"
 msgstr "Große Trommel"
+
+msgid "Bass trombone"
+msgstr "Bassposaune"
 
 msgid "Board invitation"
 msgstr "Einladung in den Vorstand"
@@ -130,6 +136,9 @@ msgstr "Löschung beantragt"
 
 msgid "Details"
 msgstr "Details"
+
+msgid "Double bass"
+msgstr "Kontrabass"
 
 #, python-brace-format
 msgid "Download it from the band's exports page until {date}."

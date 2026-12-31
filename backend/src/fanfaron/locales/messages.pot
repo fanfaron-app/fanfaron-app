@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Fanfaron VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-23 19:51+0100\n"
+"POT-Creation-Date: 2026-12-31 11:19+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -28,6 +28,9 @@ msgstr ""
 
 #, python-brace-format
 msgid "A report from {notifier}"
+msgstr ""
+
+msgid "Accordion"
 msgstr ""
 
 msgid "Account suspended"
@@ -62,6 +65,9 @@ msgid "Baritone saxophone"
 msgstr ""
 
 msgid "Bass drum"
+msgstr ""
+
+msgid "Bass trombone"
 msgstr ""
 
 msgid "Board invitation"
@@ -128,6 +134,9 @@ msgid "Deletion requested"
 msgstr ""
 
 msgid "Details"
+msgstr ""
+
+msgid "Double bass"
 msgstr ""
 
 #, python-brace-format

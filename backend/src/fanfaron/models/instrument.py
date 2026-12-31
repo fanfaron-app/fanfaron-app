@@ -25,10 +25,13 @@ INSTRUMENT_LABELS: dict[InstrumentKind, Msg] = {
     InstrumentKind.SAX_BARITONE: Msg("Baritone saxophone"),
     InstrumentKind.TRUMPET: Msg("Trumpet"),
     InstrumentKind.TROMBONE: Msg("Trombone"),
+    InstrumentKind.BASS_TROMBONE: Msg("Bass trombone"),
     InstrumentKind.EUPHONIUM: Msg("Euphonium"),
     InstrumentKind.TUBA: Msg("Tuba"),
     InstrumentKind.SOUSAPHONE: Msg("Sousaphone"),
     InstrumentKind.BANJO: Msg("Banjo"),
+    InstrumentKind.DOUBLE_BASS: Msg("Double bass"),
+    InstrumentKind.ACCORDION: Msg("Accordion"),
     InstrumentKind.DRUMS: Msg("Drums"),
     InstrumentKind.BASS_DRUM: Msg("Bass drum"),
     InstrumentKind.SNARE_DRUM: Msg("Snare drum"),
@@ -40,7 +43,8 @@ INSTRUMENT_LABELS: dict[InstrumentKind, Msg] = {
 # as id prefixes: "brass.trumpet" covers "brass.trumpet.bflat" and the other
 # written versions. A part read from a MusicXML or MuseScore file finds its
 # instrument here. Bugle and cornet play the trumpet's part in a fanfare, and
-# the baritone horn the euphonium's. The conductor is no sound.
+# the baritone horn the euphonium's. An acoustic bass is the double bass played
+# pizzicato. The conductor is no sound.
 MUSICXML_SOUNDS: dict[InstrumentKind, tuple[str, ...]] = {
     InstrumentKind.CLARINET: ("wind.reed.clarinet",),
     InstrumentKind.FLUTE: ("wind.flutes.flute",),
@@ -50,10 +54,13 @@ MUSICXML_SOUNDS: dict[InstrumentKind, tuple[str, ...]] = {
     InstrumentKind.SAX_BARITONE: ("wind.reed.saxophone.baritone",),
     InstrumentKind.TRUMPET: ("brass.trumpet", "brass.cornet", "brass.flugelhorn"),
     InstrumentKind.TROMBONE: ("brass.trombone",),
+    InstrumentKind.BASS_TROMBONE: ("brass.trombone.bass",),
     InstrumentKind.EUPHONIUM: ("brass.euphonium", "brass.baritone-horn"),
     InstrumentKind.TUBA: ("brass.tuba",),
     InstrumentKind.SOUSAPHONE: ("brass.sousaphone",),
     InstrumentKind.BANJO: ("pluck.banjo",),
+    InstrumentKind.DOUBLE_BASS: ("strings.contrabass", "pluck.bass.acoustic"),
+    InstrumentKind.ACCORDION: ("keyboard.accordion",),
     InstrumentKind.DRUMS: ("drum.group.set",),
     InstrumentKind.BASS_DRUM: ("drum.bass-drum",),
     InstrumentKind.SNARE_DRUM: ("drum.snare-drum",),

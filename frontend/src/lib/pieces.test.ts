@@ -39,4 +39,20 @@ describe('guessInstruments', () => {
             guessInstruments('Clarke - Trumpeter Lullaby.pdf', lineUp).ids,
         ).toEqual([]);
     });
+
+    it('gives a name inside a longer one to the longer one', () => {
+        expect(guessInstruments('Zombie - Trombone basse.pdf', lineUp)).toEqual(
+            { ids: [], kinds: ['BASS_TROMBONE'] },
+        );
+        expect(guessInstruments('Zombie - Bass trombone.pdf', lineUp)).toEqual({
+            ids: [],
+            kinds: ['BASS_TROMBONE'],
+        });
+    });
+
+    it('finds both when each is named on its own', () => {
+        expect(
+            guessInstruments('Zombie - Trombone 1, Trombone basse.pdf', lineUp),
+        ).toEqual({ ids: ['tb'], kinds: ['BASS_TROMBONE'] });
+    });
 });

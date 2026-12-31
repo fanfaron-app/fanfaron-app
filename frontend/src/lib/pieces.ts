@@ -114,12 +114,30 @@ const ALIASES: Partial<Record<InstrumentKind, string[]>> = {
     CONDUCTOR: ['score', 'full score', 'partitur', 'direction', 'conducteur'],
 };
 
-/** Whether a folded file name holds a name, on word boundaries. */
-function names(base: string, name: string): boolean {
+type Span = [start: number, end: number];
+
+/** Where a folded file name holds a name, on word boundaries. */
+function spans(base: string, name: string): Span[] {
     const folded = foldText(name).trim();
-    if (!folded) return false;
-    return new RegExp(`(^|[^a-z0-9])${escapeRegExp(folded)}([^a-z0-9]|$)`).test(
-        base,
+    if (!folded) return [];
+    // The boundary before is matched, not looked behind: old Safari has no
+    // lookbehind.
+    const pattern = new RegExp(
+        `(^|[^a-z0-9])${escapeRegExp(folded)}(?=[^a-z0-9]|$)`,
+        'g',
+    );
+    return [...base.matchAll(pattern)].map((match) => {
+        const start = match.index + match[1].length;
+        return [start, start + folded.length];
+    });
+}
+
+/** Whether a span lies inside another, longer one. */
+function within(inner: Span, outer: Span): boolean {
+    return (
+        outer[0] <= inner[0] &&
+        inner[1] <= outer[1] &&
+        outer[1] - outer[0] > inner[1] - inner[0]
     );
 }
 
@@ -135,14 +153,22 @@ export function guessInstruments(
     lineUp: InstrumentOption[],
 ): { ids: string[]; kinds: InstrumentKind[] } {
     const base = foldText(filename.replace(/\.[^.]+$/, ''));
+    const found = ALL_INSTRUMENT_KINDS.map((kind) => ({
+        kind,
+        spans: [...instrumentKindNames(kind), ...(ALIASES[kind] ?? [])].flatMap(
+            (name) => spans(base, name),
+        ),
+    })).filter((match) => match.spans.length > 0);
     const ids: string[] = [];
     const kinds: InstrumentKind[] = [];
-    for (const kind of ALL_INSTRUMENT_KINDS) {
-        const candidates = [
-            ...instrumentKindNames(kind),
-            ...(ALIASES[kind] ?? []),
-        ];
-        if (!candidates.some((name) => names(base, name))) continue;
+    for (const { kind, spans: own } of found) {
+        // A name inside a longer one is the longer one's: "Trombone basse" is
+        // the bass trombone, not the trombone.
+        const others = found
+            .filter((match) => match.kind !== kind)
+            .flatMap((match) => match.spans);
+        if (own.every((span) => others.some((other) => within(span, other))))
+            continue;
         const inst = lineUp.find((i) => i.kind === kind);
         if (inst) ids.push(inst.id);
         else kinds.push(kind);
