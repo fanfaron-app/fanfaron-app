@@ -2,7 +2,7 @@
 groups and of every band."""
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import Field, model_validator
@@ -295,6 +295,10 @@ class EventRowResponse(DocModel):
     """The group the event is part of. A page of a list holds every event of
     the groups it reaches, in the same list."""
 
+    deleted_at: datetime | None = None
+    """When the event was deleted. Only the board sees such an event, when the
+    list asks for the `DELETED` status."""
+
 
 class EventSummaryResponse(EventRowResponse):
     """An event as the band's list shows it: a row, plus what clashes."""
@@ -402,6 +406,12 @@ class EventBodyResponse(DocModel):
 
     created_at: datetime
     conflicts: list[ConflictResponse]
+    deleted_at: datetime | None = None
+    """When the event was deleted. Only the board sees such an event, and
+    nobody edits it until the board restores it."""
+
+    erased_on: date | None = None
+    """The last day the board can restore a deleted event."""
 
 
 class AttendanceResponse(DocModel):

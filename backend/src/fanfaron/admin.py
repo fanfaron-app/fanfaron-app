@@ -25,7 +25,7 @@ from sqladmin.forms import ModelConverter, converts
 from sqladmin.i18n import I18nConfig, gettext, lazy_gettext, ngettext
 from sqladmin.models import ModelViewMeta
 from sqlalchemy import Select, String, cast, false, func, inspect, or_
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import (
     ColumnProperty,
     InstrumentedAttribute,
@@ -56,6 +56,7 @@ from fanfaron.admin_labels import COLUMN_LABELS
 from fanfaron.backoffice_text import BackofficeError
 from fanfaron.config import settings
 from fanfaron.database import async_session
+from fanfaron.deleted_events import WITH_DELETED_EVENTS
 from fanfaron.i18n import LOCALES_DIR, SUPPORTED_LOCALES, negotiate_locale
 from fanfaron.models import (
     Announcement,
@@ -798,6 +799,7 @@ class EventAdmin(FileOwnerView, model=Event):
         Event.all_day,
         Event.location,
         Event.fanfare,
+        Event.deleted_at,
     ]
     column_searchable_list = [Event.name, Event.location]
     column_sortable_list = [
@@ -812,6 +814,8 @@ class EventAdmin(FileOwnerView, model=Event):
         Event.attachments,
         # The code is made with the row. Changing it breaks the links sent.
         Event.share_code,
+        # The app deletes and restores an event with its claims and notices.
+        Event.deleted_at,
         Event.organizers,
         Event.expenses,
         Event.setlist_links,
@@ -852,9 +856,9 @@ class EventAdmin(FileOwnerView, model=Event):
     delete_options = (selectinload(Event.attachments), selectinload(Event.group))
 
     async def delete_rows(self, session: AsyncSession, row: Any) -> list[str]:
-        """Delete the event as the app does, without its notices. Returns its
-        files and those of the group it empties."""
-        return (await delete_event_rows(session, row)).files
+        """Erase the event at once, without its notices. Returns its files and
+        those of the group it empties."""
+        return await delete_event_rows(session, row)
 
 
 class AttendanceAdmin(BackofficeView, model=Attendance):
@@ -2321,6 +2325,12 @@ def setup_admin(app: FastAPI, engine: AsyncEngine) -> Admin:
     admin = FanfaronAdmin(
         app,
         engine,
+        # The lists show the deleted events too.
+        session_maker=async_sessionmaker(
+            engine,
+            class_=AsyncSession,
+            info=WITH_DELETED_EVENTS,
+        ),
         title="Fanfare Admin",
         templates_dir=str(TEMPLATES_DIR),
         logo_url=ICON_URL,

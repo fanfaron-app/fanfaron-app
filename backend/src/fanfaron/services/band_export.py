@@ -21,6 +21,7 @@ from pathlib import PurePosixPath
 from typing import IO, Any
 from uuid import UUID
 
+from sqlalchemy import exists
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
@@ -269,7 +270,11 @@ async def _event_groups(
     groups = await _all(
         session,
         select(EventGroup)
-        .where(col(EventGroup.fanfare_id) == fanfare.id)
+        .where(
+            col(EventGroup.fanfare_id) == fanfare.id,
+            # A group whose events are all deleted does not show.
+            exists().where(col(Event.group_id) == col(EventGroup.id)),
+        )
         .order_by(col(EventGroup.created_at)),
     )
     ids = [group.id for group in groups]
@@ -589,6 +594,7 @@ async def _expenses(
         session,
         select(Expense)
         .where(col(Expense.fanfare_id) == fanfare.id)
+        .options(selectinload(Expense.event))
         .order_by(col(Expense.created_at)),
     )
     receipts = _grouped(
@@ -612,7 +618,8 @@ async def _expenses(
             {
                 "id": str(expense.id),
                 "musician_id": _id(expense.musician_id),
-                "event_id": _id(expense.event_id),
+                # Nothing for a deleted event, which is not in the export.
+                "event_id": _id(expense.event.id if expense.event else None),
                 "category_id": _id(expense.category_id),
                 "spent_on": _iso(expense.spent_on),
                 "amount_cents": expense.amount,

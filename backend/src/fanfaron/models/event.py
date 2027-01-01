@@ -57,6 +57,9 @@ class Event(TimestampMixin, ShareCodeMixin, table=True):
     # Whether the band was complete at the last playability check, so the
     # debounced worker only emits an activity on a genuine change.
     notified_complete: bool = Field(default=True)
+    # Set while the board can still restore the event. No query finds the event
+    # then, unless it asks for it (`fanfaron.deleted_events`).
+    deleted_at: datetime | None = Field(default=None, sa_type=TZDateTime)
 
     fanfare: "Fanfare" = Relationship(back_populates="events")
     group: Optional["EventGroup"] = Relationship(back_populates="events")

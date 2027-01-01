@@ -88,6 +88,16 @@ EVENT_DELETED = NotificationKind(
     category=NotificationCategory.EVENTS,
     trigger=backoffice_text("Someone deletes an event."),
     recipients=backoffice_text("Musicians who answered present, and the board"),
+    delay=_DEBOUNCED,
+)
+EVENT_RESTORED = NotificationKind(
+    name="event_restored",
+    label=backoffice_text("Event restored"),
+    title=Msg("Event restored"),
+    category=NotificationCategory.EVENTS,
+    trigger=backoffice_text("A board member restores a deleted event."),
+    recipients=backoffice_text("Musicians who answered present, and the board"),
+    delay=_DEBOUNCED,
 )
 ANNOUNCEMENT_CREATED = NotificationKind(
     name="announcement_created",

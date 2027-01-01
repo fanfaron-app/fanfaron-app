@@ -20,6 +20,7 @@ import {
     Pencil,
     Plus,
     ReceiptEuro,
+    RotateCcw,
     Share2,
     UserCheck,
     UtensilsCrossed,
@@ -73,7 +74,7 @@ import {
 } from '#lib/eventTypes.ts';
 import { type FeatureFlags, featureAvailable } from '#lib/features.ts';
 import { showAnswer, showAnswerInEventLists } from '#lib/feed-answers.ts';
-import { displayLocale } from '#lib/format.ts';
+import { displayLocale, formatDayMonth } from '#lib/format.ts';
 import { instrumentKindLabel } from '#lib/instruments.ts';
 import {
     DIET_ICONS,
@@ -102,7 +103,13 @@ import { ALL_SCOPE, setlistHref } from '#lib/nav.ts';
 import { writeGuard, writesBlocked } from '#lib/offline/guard.ts';
 import * as m from '#lib/paraglide/messages.js';
 import type { InstrumentOption } from '#lib/pieces.ts';
-import { apiQuery, invalidateSection, qk, queryClient } from '#lib/query.ts';
+import {
+    apiQuery,
+    family,
+    invalidateSection,
+    qk,
+    queryClient,
+} from '#lib/query.ts';
 import { shareThing } from '#lib/share.ts';
 import { auth, currentUser } from '#lib/stores/auth.ts';
 import { badges } from '#lib/stores/badges.ts';
@@ -194,6 +201,10 @@ interface EventDetail {
      *  than groups. */
     group?: { id: string; name: string } | null;
     created_at: string;
+    /** When the board deleted it, and the last day to restore it. Only the
+     *  board still gets a deleted event. */
+    deleted_at?: string | null;
+    erased_on?: string | null;
 }
 
 interface OrganizerItem {
@@ -240,48 +251,59 @@ const event: EventDetail = $derived(detail.event);
 // Board members and this event's own organizers.
 const canEdit: boolean = $derived(detail.can_edit ?? false);
 
+// A deleted event only reads: the board restores it before anything else.
+const deleted = $derived(!!event.deleted_at);
+// Whoever runs the event reads the counts and the meals, and so does the board
+// on a deleted event.
+const readsCounts = $derived(canEdit || deleted);
+
 // Over, as the "upcoming" list has it: an event going on is still ahead.
 const isPast = $derived(isOver(event));
 
 // Mobile shows Share while the event is ahead, and Expenses always: a claim can
 // come before the event (a train ticket bought in advance). On desktop both
-// always show (the `primary` flag only gates mobile).
-const detailActions = $derived([
-    {
-        icon: Share2,
-        label: m.eventDetail_share(),
-        onclick: shareEvent,
-        primary: !isPast,
-        // The share sheet and the clipboard are both local.
-        offlineSafe: true,
-    },
-    {
-        icon: ReceiptEuro,
-        // Board members manage the event's whole expense list; other members get
-        // a shortcut to file their own expense, pre-filled with this event.
-        label: data.musician.is_board
-            ? m.expenses_heading()
-            : m.expenses_newExpense(),
-        href: data.musician.is_board
-            ? `/fanfare/${fanfareSlug}/expenses/by-event/${event.id}`
-            : `/fanfare/${fanfareSlug}/expenses/new?event=${event.id}`,
-        primary: true,
-        // Board members are only navigating, to a list that may well be cached;
-        // for everyone else this opens a creation form, which needs the server.
-        offlineSafe: data.musician.is_board,
-    },
-    // Deleting the event lives in its edit page, not here: reading and
-    // destroying are different intents.
-    ...(canEdit
-        ? [
+// always show (the `primary` flag only gates mobile). A deleted event has
+// neither: its link and its claims are out of the band's reach.
+const detailActions = $derived(
+    deleted
+        ? []
+        : [
               {
-                  icon: Pencil,
-                  label: m.common_edit(),
-                  href: `/fanfare/${fanfareSlug}/events/${event.id}/edit`,
+                  icon: Share2,
+                  label: m.eventDetail_share(),
+                  onclick: shareEvent,
+                  primary: !isPast,
+                  // The share sheet and the clipboard are both local.
+                  offlineSafe: true,
               },
-          ]
-        : []),
-]);
+              {
+                  icon: ReceiptEuro,
+                  // Board members manage the event's whole expense list; other members get
+                  // a shortcut to file their own expense, pre-filled with this event.
+                  label: data.musician.is_board
+                      ? m.expenses_heading()
+                      : m.expenses_newExpense(),
+                  href: data.musician.is_board
+                      ? `/fanfare/${fanfareSlug}/expenses/by-event/${event.id}`
+                      : `/fanfare/${fanfareSlug}/expenses/new?event=${event.id}`,
+                  primary: true,
+                  // Board members are only navigating, to a list that may well be cached;
+                  // for everyone else this opens a creation form, which needs the server.
+                  offlineSafe: data.musician.is_board,
+              },
+              // Deleting the event lives in its edit page, not here: reading and
+              // destroying are different intents.
+              ...(canEdit
+                  ? [
+                        {
+                            icon: Pencil,
+                            label: m.common_edit(),
+                            href: `/fanfare/${fanfareSlug}/events/${event.id}/edit`,
+                        },
+                    ]
+                  : []),
+          ],
+);
 const attendances: AttendanceItem[] = $derived(detail.attendances);
 const organizers: OrganizerItem[] = $derived(detail.organizers);
 const playability: Playability | null = $derived(detail.playability);
@@ -626,12 +648,26 @@ function statusLabel(status: string): string {
     return m.events_toConfirm();
 }
 
-const confirmationLabel = $derived(statusLabel(shownConfirmation));
+const confirmationLabel = $derived(
+    deleted ? m.events_deleted() : statusLabel(shownConfirmation),
+);
+
+/** Under "Deleted": the status a restoration brings back, and the last day to
+ *  restore. */
+const deletedLine = $derived.by(() => {
+    if (!deleted || !event.erased_on) return null;
+    const date = formatDayMonth(event.erased_on, true);
+    if (event.confirmation_status === 'CONFIRMED')
+        return m.eventDetail_deletedConfirmed({ date });
+    if (event.confirmation_status === 'CANCELLED')
+        return m.eventDetail_deletedCancelled({ date });
+    return m.eventDetail_deletedPending({ date });
+});
 
 // Said under the status, so nobody is surprised to find the event on the
 // band's website. A cancelled event leaves the public calendar.
 const publicLine = $derived(
-    !event.is_public || shownConfirmation === 'CANCELLED'
+    deleted || !event.is_public || shownConfirmation === 'CANCELLED'
         ? null
         : shownConfirmation === 'CONFIRMED'
           ? m.eventDetail_onPublicCalendar()
@@ -690,6 +726,42 @@ async function pickStatus(status: string) {
     }
     if (statusSavingFor === forEvent) statusSavingFor = null;
     if (pickedStatus?.eventId === forEvent) pickedStatus = null;
+}
+
+/** The event being restored. */
+let restoringId = $state<string | null>(null);
+const restoring = $derived(restoringId === event.id);
+
+/** Bring a deleted event back to the band, with its answers. */
+async function restore() {
+    if (restoring || writesBlocked()) return;
+    // Taken now: a swipe while the request runs shows another event.
+    const forEvent = event.id;
+    const slug = fanfareSlug;
+    restoringId = forEvent;
+    try {
+        await writeJson(
+            'POST',
+            `/api/fanfare/${slug}/events/${forEvent}/restore`,
+        );
+        badges.refresh();
+        // The same lists as its deletion: its claims and its group come back
+        // too. The row stays busy until the page shows the event again.
+        for (const section of [
+            'events',
+            'eventGroups',
+            'eventGroup',
+            'expenses',
+            'expense',
+        ] as const)
+            void queryClient.invalidateQueries({ queryKey: family(section) });
+        await queryClient.invalidateQueries({ queryKey: family('event') });
+    } catch (err) {
+        toaster.error({
+            description: writeErrorMessage(err, m.events_failedToRestore),
+        });
+    }
+    if (restoringId === forEvent) restoringId = null;
 }
 
 let myComment = $state('');
@@ -878,19 +950,35 @@ const musiciansHref = $derived(
 		<!-- MD3 list rows: the whole row is the target, and the action at its
 		     end says what a tap does. On a cancelled event, their text turns
 		     grey. -->
-		<div class="-mx-3 {shownConfirmation === 'CANCELLED' ? 'text-surface-600-400' : ''}">
+		<div class="-mx-3 {shownConfirmation === 'CANCELLED' && !deleted ? 'text-surface-600-400' : ''}">
 			<!-- The status comes first: it says whether the event takes place.
 			     Whoever runs the event changes it here; the others only read it. -->
 			{#snippet statusText()}
-				<span class="grid size-6 shrink-0 place-items-center"><EventStatusDot status={shownConfirmation} size="row" decorative /></span>
+				<span class="grid size-6 shrink-0 place-items-center"><EventStatusDot status={deleted ? 'DELETED' : shownConfirmation} size="row" decorative /></span>
 				<span class="min-w-0 flex-1">
 					<span class="block">{confirmationLabel}</span>
-					{#if publicLine}
-						<span class="block text-sm text-surface-600-400">{publicLine}</span>
+					{#if deletedLine ?? publicLine}
+						<span class="block text-sm text-surface-600-400">{deletedLine ?? publicLine}</span>
 					{/if}
 				</span>
 			{/snippet}
-			{#if canEdit && !preview}
+			{#if deleted && data.musician.is_board && !preview}
+				<button
+					use:writeGuard
+					type="button"
+					class="{HEADER_ROW} aria-disabled:opacity-60"
+					aria-busy={restoring}
+					aria-disabled={restoring}
+					onclick={() => void restore()}
+					data-event-status
+				>
+					{@render statusText()}
+					<span class={HEADER_ACTION}>
+						<RotateCcw size={20} aria-hidden="true" />
+						<span class="sr-only">{m.events_restore()}</span>
+					</span>
+				</button>
+			{:else if canEdit && !preview}
 				<button
 					bind:this={statusButton}
 					use:writeGuard
@@ -956,7 +1044,7 @@ const musiciansHref = $derived(
 					<span class={HEADER_ACTION}><ChevronRight size={20} aria-hidden="true" /></span>
 				</a>
 			{/if}
-			<button type="button" class={HEADER_ROW} onclick={addToCalendar}>
+			{#snippet whenText()}
 				<CalendarDays size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
 				<span class="min-w-0 flex-1">
 					<span class="block">{when.day}</span>
@@ -964,11 +1052,20 @@ const musiciansHref = $derived(
 						<span class="block text-sm text-surface-600-400">{when.detail}</span>
 					{/if}
 				</span>
-				<span class={HEADER_ACTION}>
-					<CalendarPlus size={20} aria-hidden="true" />
-					<span class="sr-only">{m.eventDetail_addToCalendar()}</span>
-				</span>
-			</button>
+			{/snippet}
+			{#if deleted}
+				<div class="flex min-h-14 items-center gap-4 px-3 py-1">
+					{@render whenText()}
+				</div>
+			{:else}
+				<button type="button" class={HEADER_ROW} onclick={addToCalendar}>
+					{@render whenText()}
+					<span class={HEADER_ACTION}>
+						<CalendarPlus size={20} aria-hidden="true" />
+						<span class="sr-only">{m.eventDetail_addToCalendar()}</span>
+					</span>
+				</button>
+			{/if}
 			{#if event.location}
 				{#if mapUrl}
 					<a
@@ -1039,7 +1136,7 @@ const musiciansHref = $derived(
 					<span class="sr-only">{m.eventDetail_whoIsComing()}</span>
 					<!-- Whoever runs the event reads the counts; a musician
 					     wants to see who will be there. -->
-					{#if canEdit}
+					{#if readsCounts}
 						<AnswerCounts totals={answerTotalsNow} />
 					{:else if presentMusicians.length > 0}
 						<span class="flex items-center gap-3" data-present-faces>
@@ -1061,7 +1158,7 @@ const musiciansHref = $derived(
 				</span>
 				<span class={HEADER_ACTION}><ChevronRight size={20} aria-hidden="true" /></span>
 			</a>
-			{#if canEdit && event.meal_provided}
+			{#if readsCounts && event.meal_provided}
 				<a href="{musiciansHref}?view=meals" class={HEADER_ROW} data-meal-total>
 					<UtensilsCrossed size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
 					<span class="min-w-0 flex-1">
@@ -1149,179 +1246,181 @@ const musiciansHref = $derived(
 		</div>
 	{/if}
 
-	<!-- Keyed on the event so a swipe builds fresh nodes. Reused nodes let
-	     `transition-colors` interpolate the previous event's answer into this
-	     one, which reads as a 150ms flash of the wrong status; a click inside
-	     the page keeps the same nodes, and keeps its transition. -->
-	{#key event.id}
-		<!-- How I come: my answer, the instrument I play and a comment. The
-		     instrument and the comment refine an answer, so they show once there
-		     is one. -->
-		<div class="space-y-3">
-			<h2 class="font-semibold">{m.eventDetail_myResponse()}</h2>
-			<AttendanceChoice value={myShownStatus} onchange={setStatus} />
-			{#if myShownStatus && myShownStatus !== 'NOT_ANSWERED'}
-				{#if myShownStatus === 'PRESENT' || myShownStatus === 'MAYBE'}
-					<!-- The instrument I play, as a row like those at the top of the
-					     page: no label above it, the icon says what it is, and the
-					     label is read with the value. Most people always play the
-					     same one, so the list opens in a sheet, or a menu under the
-					     row on a wide window. -->
-					<div class="-mx-3">
-						<button
-							bind:this={instrumentButton}
-							type="button"
-							aria-haspopup="dialog"
-							aria-expanded={instrumentSheetOpen}
-							aria-labelledby="{uid}-instrument-label {uid}-instrument-value"
-							onclick={() => { instrumentSheetOpen = true; }}
-							class={HEADER_ROW}
-						>
-							<InstrumentIcon kind={chosenInstrument?.kind ?? null} size={24} class="shrink-0 text-surface-600-400" />
-							<span class="min-w-0 flex-1">
-								<span id="{uid}-instrument-label" class="sr-only">{m.eventDetail_myInstrument()}</span>
-								<span id="{uid}-instrument-value" class="block truncate">{chosenInstrument ? instrumentKindLabel(chosenInstrument.kind) : m.common_noInstrument()}</span>
-							</span>
-							<span class={HEADER_ACTION}><ChevronDown size={20} aria-hidden="true" /></span>
-						</button>
-					</div>
-					<!-- Not in the swipe previews, which never open it. -->
-					{#if !preview}
-						<InstrumentSheet
-							bind:open={instrumentSheetOpen}
-							title={m.eventDetail_myInstrument()}
-							instruments={data.instruments}
-							value={selectedInstrumentId}
-							mine={data.musician.primary_instrument_id}
-							onpick={(id) => void pickInstrument(id)}
-							anchor={() => instrumentButton ?? null}
-						/>
-					{/if}
-				{/if}
-				{#if event.meal_provided && (myShownStatus === 'PRESENT' || myShownStatus === 'MAYBE')}
-					<!-- A meal is provided: the row says so, and gives my diet,
-					     which counts in the meals. Unset, it asks for it. The diet
-					     belongs to the profile, so the menu says it holds for every
-					     meal. -->
-					<div class="-mx-3">
-						<button
-							bind:this={dietButton}
-							use:writeGuard
-							type="button"
-							aria-haspopup="dialog"
-							aria-expanded={dietMenuOpen}
-							onclick={() => { dietMenuOpen = true; }}
-							class={HEADER_ROW}
-							data-my-diet
-						>
-							<MyDietIcon size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
-							<span class="min-w-0 flex-1">
-								<span class="block">{m.event_mealProvided()}</span>
-								<span class="block text-sm {myDiet ? 'text-surface-600-400' : 'text-warning-700-300'}">
-									{myDiet ? dietLabel(myDiet) : m.eventDetail_giveDiet()}
-								</span>
-							</span>
-							<span class={HEADER_ACTION}><ChevronDown size={20} aria-hidden="true" /></span>
-						</button>
-						{#if !preview}
-							<PickerSheet
-								bind:open={dietMenuOpen}
-								title={m.eventDetail_dietMenuTitle()}
-								groups={DIET_CHOICES}
-								value={myDiet ?? ''}
-								itemId={(choice) => choice.id}
-								itemLabel={(choice) => choice.label}
-								noSearch
-								onpick={(diet) => void pickDiet(diet)}
-								anchor={() => dietButton ?? null}
-							>
-								{#snippet item(choice)}
-									{@const Icon = DIET_ICONS[choice.id as Diet]}
-									<span class="flex items-center gap-3">
-										<Icon size={20} class="shrink-0 text-surface-600-400" aria-hidden="true" />
-										{choice.label}
-									</span>
-								{/snippet}
-							</PickerSheet>
-						{/if}
-					</div>
-				{/if}
-				<div class="-mx-3">
-					{#if commentEditing}
-						<!-- The same geometry as the row it replaces, so nothing moves on
-						     a tap: same height, the text at the same place and size, a
-						     disc at the end. An underline says the text is being typed.
-						     Grows with its text where the browser can, so a long comment
-						     reads whole. Enter saves, as in a one-line field: the
-						     keyboard's key says "done". -->
-						<div class="flex min-h-14 items-center gap-4 px-3 py-1">
-							<MessageSquare size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
-							<label class="min-w-0 flex-1">
-								<span class="sr-only">{m.eventDetail_comment()}</span>
-								<textarea
-									bind:this={commentField}
-									class="block w-full resize-none border-0 border-b-2 border-primary-500 bg-transparent px-0 py-2.5 leading-6 [field-sizing:content] focus:outline-none focus:ring-0"
-									rows="1"
-									enterkeyhint="done"
-									aria-describedby={commentError ? `${uid}-comment-error` : undefined}
-									bind:value={myComment}
-									onfocus={() => { commentOpenFor = event.id; }}
-									onblur={leaveComment}
-									onkeydown={(e) => {
-										// Not while an input method composes: its Enter picks
-										// the characters (Safari only says so by keyCode 229).
-										if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
-											e.preventDefault();
-											(e.target as HTMLTextAreaElement).blur();
-										}
-									}}
-								></textarea>
-							</label>
-							<!-- Leaving the field saves: the button only leaves it. It keeps
-							     the focus from moving to itself first, so the comment is saved
-							     once, by the field. -->
+	{#if !deleted}
+		<!-- Keyed on the event so a swipe builds fresh nodes. Reused nodes let
+		     `transition-colors` interpolate the previous event's answer into this
+		     one, which reads as a 150ms flash of the wrong status; a click inside
+		     the page keeps the same nodes, and keeps its transition. -->
+		{#key event.id}
+			<!-- How I come: my answer, the instrument I play and a comment. The
+			     instrument and the comment refine an answer, so they show once there
+			     is one. -->
+			<div class="space-y-3">
+				<h2 class="font-semibold">{m.eventDetail_myResponse()}</h2>
+				<AttendanceChoice value={myShownStatus} onchange={setStatus} />
+				{#if myShownStatus && myShownStatus !== 'NOT_ANSWERED'}
+					{#if myShownStatus === 'PRESENT' || myShownStatus === 'MAYBE'}
+						<!-- The instrument I play, as a row like those at the top of the
+						     page: no label above it, the icon says what it is, and the
+						     label is read with the value. Most people always play the
+						     same one, so the list opens in a sheet, or a menu under the
+						     row on a wide window. -->
+						<div class="-mx-3">
 							<button
+								bind:this={instrumentButton}
 								type="button"
-								class="relative touch-target {HEADER_ACTION} button-press"
-								onmousedown={(e) => e.preventDefault()}
-								onclick={() => commentField?.blur()}
+								aria-haspopup="dialog"
+								aria-expanded={instrumentSheetOpen}
+								aria-labelledby="{uid}-instrument-label {uid}-instrument-value"
+								onclick={() => { instrumentSheetOpen = true; }}
+								class={HEADER_ROW}
 							>
-								<Check size={20} aria-hidden="true" />
-								<span class="sr-only">{m.eventDetail_saveComment()}</span>
+								<InstrumentIcon kind={chosenInstrument?.kind ?? null} size={24} class="shrink-0 text-surface-600-400" />
+								<span class="min-w-0 flex-1">
+									<span id="{uid}-instrument-label" class="sr-only">{m.eventDetail_myInstrument()}</span>
+									<span id="{uid}-instrument-value" class="block truncate">{chosenInstrument ? instrumentKindLabel(chosenInstrument.kind) : m.common_noInstrument()}</span>
+								</span>
+								<span class={HEADER_ACTION}><ChevronDown size={20} aria-hidden="true" /></span>
 							</button>
 						</div>
-					{:else if myComment.trim()}
-						<!-- The comment as a row: a tap edits it. -->
-						<button type="button" class={HEADER_ROW} onclick={openComment} data-my-comment>
-							<MessageSquare size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
-							<span class="min-w-0 flex-1 whitespace-pre-line leading-6 line-clamp-3">{myComment}</span>
-							<span class={HEADER_ACTION}>
-								<Pencil size={18} aria-hidden="true" />
-								<span class="sr-only">{m.eventDetail_editComment()}</span>
-							</span>
-						</button>
-					{:else}
-						<!-- Most answers carry no comment: an empty field under each
-						     one would read as a box to fill in. -->
-						<button type="button" class={HEADER_ROW} onclick={openComment}>
-							<MessageSquare size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
-							<span class="min-w-0 flex-1 text-surface-600-400">{m.eventDetail_addComment()}</span>
-							<span class={HEADER_ACTION}><Plus size={20} aria-hidden="true" /></span>
-						</button>
+						<!-- Not in the swipe previews, which never open it. -->
+						{#if !preview}
+							<InstrumentSheet
+								bind:open={instrumentSheetOpen}
+								title={m.eventDetail_myInstrument()}
+								instruments={data.instruments}
+								value={selectedInstrumentId}
+								mine={data.musician.primary_instrument_id}
+								onpick={(id) => void pickInstrument(id)}
+								anchor={() => instrumentButton ?? null}
+							/>
+						{/if}
 					{/if}
-				</div>
-				<!-- As on the edit pages: a save that goes through shows nothing,
-				     one that fails says so under its field. -->
-				{#if commentError}
-					<p id="{uid}-comment-error" class="flex flex-wrap items-center gap-x-2 text-xs text-error-600-400" role="alert">
-						<span>{commentError}</span>
-						<!-- Keeps the focus in the field: leaving it would save once more. -->
-						<button type="button" class="relative inline-flex min-h-12 items-center rounded-full px-3 text-sm font-semibold text-primary-800-200 button-press" onmousedown={(e) => e.preventDefault()} onclick={saveComment}>{m.autosave_retry()}</button>
-					</p>
+					{#if event.meal_provided && (myShownStatus === 'PRESENT' || myShownStatus === 'MAYBE')}
+						<!-- A meal is provided: the row says so, and gives my diet,
+						     which counts in the meals. Unset, it asks for it. The diet
+						     belongs to the profile, so the menu says it holds for every
+						     meal. -->
+						<div class="-mx-3">
+							<button
+								bind:this={dietButton}
+								use:writeGuard
+								type="button"
+								aria-haspopup="dialog"
+								aria-expanded={dietMenuOpen}
+								onclick={() => { dietMenuOpen = true; }}
+								class={HEADER_ROW}
+								data-my-diet
+							>
+								<MyDietIcon size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+								<span class="min-w-0 flex-1">
+									<span class="block">{m.event_mealProvided()}</span>
+									<span class="block text-sm {myDiet ? 'text-surface-600-400' : 'text-warning-700-300'}">
+										{myDiet ? dietLabel(myDiet) : m.eventDetail_giveDiet()}
+									</span>
+								</span>
+								<span class={HEADER_ACTION}><ChevronDown size={20} aria-hidden="true" /></span>
+							</button>
+							{#if !preview}
+								<PickerSheet
+									bind:open={dietMenuOpen}
+									title={m.eventDetail_dietMenuTitle()}
+									groups={DIET_CHOICES}
+									value={myDiet ?? ''}
+									itemId={(choice) => choice.id}
+									itemLabel={(choice) => choice.label}
+									noSearch
+									onpick={(diet) => void pickDiet(diet)}
+									anchor={() => dietButton ?? null}
+								>
+									{#snippet item(choice)}
+										{@const Icon = DIET_ICONS[choice.id as Diet]}
+										<span class="flex items-center gap-3">
+											<Icon size={20} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+											{choice.label}
+										</span>
+									{/snippet}
+								</PickerSheet>
+							{/if}
+						</div>
+					{/if}
+					<div class="-mx-3">
+						{#if commentEditing}
+							<!-- The same geometry as the row it replaces, so nothing moves on
+							     a tap: same height, the text at the same place and size, a
+							     disc at the end. An underline says the text is being typed.
+							     Grows with its text where the browser can, so a long comment
+							     reads whole. Enter saves, as in a one-line field: the
+							     keyboard's key says "done". -->
+							<div class="flex min-h-14 items-center gap-4 px-3 py-1">
+								<MessageSquare size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+								<label class="min-w-0 flex-1">
+									<span class="sr-only">{m.eventDetail_comment()}</span>
+									<textarea
+										bind:this={commentField}
+										class="block w-full resize-none border-0 border-b-2 border-primary-500 bg-transparent px-0 py-2.5 leading-6 [field-sizing:content] focus:outline-none focus:ring-0"
+										rows="1"
+										enterkeyhint="done"
+										aria-describedby={commentError ? `${uid}-comment-error` : undefined}
+										bind:value={myComment}
+										onfocus={() => { commentOpenFor = event.id; }}
+										onblur={leaveComment}
+										onkeydown={(e) => {
+											// Not while an input method composes: its Enter picks
+											// the characters (Safari only says so by keyCode 229).
+											if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+												e.preventDefault();
+												(e.target as HTMLTextAreaElement).blur();
+											}
+										}}
+									></textarea>
+								</label>
+								<!-- Leaving the field saves: the button only leaves it. It keeps
+								     the focus from moving to itself first, so the comment is saved
+								     once, by the field. -->
+								<button
+									type="button"
+									class="relative touch-target {HEADER_ACTION} button-press"
+									onmousedown={(e) => e.preventDefault()}
+									onclick={() => commentField?.blur()}
+								>
+									<Check size={20} aria-hidden="true" />
+									<span class="sr-only">{m.eventDetail_saveComment()}</span>
+								</button>
+							</div>
+						{:else if myComment.trim()}
+							<!-- The comment as a row: a tap edits it. -->
+							<button type="button" class={HEADER_ROW} onclick={openComment} data-my-comment>
+								<MessageSquare size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+								<span class="min-w-0 flex-1 whitespace-pre-line leading-6 line-clamp-3">{myComment}</span>
+								<span class={HEADER_ACTION}>
+									<Pencil size={18} aria-hidden="true" />
+									<span class="sr-only">{m.eventDetail_editComment()}</span>
+								</span>
+							</button>
+						{:else}
+							<!-- Most answers carry no comment: an empty field under each
+							     one would read as a box to fill in. -->
+							<button type="button" class={HEADER_ROW} onclick={openComment}>
+								<MessageSquare size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
+								<span class="min-w-0 flex-1 text-surface-600-400">{m.eventDetail_addComment()}</span>
+								<span class={HEADER_ACTION}><Plus size={20} aria-hidden="true" /></span>
+							</button>
+						{/if}
+					</div>
+					<!-- As on the edit pages: a save that goes through shows nothing,
+					     one that fails says so under its field. -->
+					{#if commentError}
+						<p id="{uid}-comment-error" class="flex flex-wrap items-center gap-x-2 text-xs text-error-600-400" role="alert">
+							<span>{commentError}</span>
+							<!-- Keeps the focus in the field: leaving it would save once more. -->
+							<button type="button" class="relative inline-flex min-h-12 items-center rounded-full px-3 text-sm font-semibold text-primary-800-200 button-press" onmousedown={(e) => e.preventDefault()} onclick={saveComment}>{m.autosave_retry()}</button>
+						</p>
+					{/if}
 				{/if}
-			{/if}
-		</div>
-	{/key}
+			</div>
+		{/key}
+	{/if}
 
 	<!-- What to know before going: the notes, then the files they refer to
 	     (the poster, the running order, the map). Under my answer: answering

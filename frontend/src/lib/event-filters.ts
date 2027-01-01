@@ -8,6 +8,7 @@
  * alone: they change only when the user changes the filter.
  */
 import { EVENT_TYPES } from '#lib/eventTypes.ts';
+import { ALL_SCOPE } from '#lib/nav.ts';
 
 export interface EventFilterChoice {
     statuses: string[];
@@ -18,8 +19,37 @@ export const EVENT_STATUSES: readonly string[] = [
     'PENDING',
     'CONFIRMED',
     'CANCELLED',
+    'DELETED',
 ];
 export const DEFAULT_STATUSES: readonly string[] = ['PENDING', 'CONFIRMED'];
+
+/** The statuses a user may filter on. Only the board sees the deleted
+ *  events. */
+export function statusChoices(board: boolean): readonly string[] {
+    return board
+        ? EVENT_STATUSES
+        : EVENT_STATUSES.filter((status) => status !== 'DELETED');
+}
+
+/** The status the lists show for an event. A deleted one shows as such,
+ *  whatever its status was. */
+export function listedStatus(event: {
+    confirmation_status: string;
+    deleted_at?: string | null;
+}): string {
+    return event.deleted_at ? 'DELETED' : event.confirmation_status;
+}
+
+/** Whether a user sees the deleted events of a scope: those of the bands they
+ *  are on the board of. */
+export function seesDeleted(
+    scope: string,
+    fanfares: { slug: string; is_board: boolean }[],
+): boolean {
+    return fanfares.some(
+        (band) => band.is_board && (scope === ALL_SCOPE || band.slug === scope),
+    );
+}
 
 const PREFIX = 'event-filters:';
 
@@ -31,10 +61,14 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
 /** Whether an event passes the filters, as the API reads them: every type
  *  ticked, or none, is no type filter. */
 export function passesFilters(
-    event: { confirmation_status: string; event_type: string | null },
+    event: {
+        confirmation_status: string;
+        event_type: string | null;
+        deleted_at?: string | null;
+    },
     { statuses, typeIds }: EventFilterChoice,
 ): boolean {
-    if (!statuses.includes(event.confirmation_status)) return false;
+    if (!statuses.includes(listedStatus(event))) return false;
     const byType = typeIds.length > 0 && typeIds.length < EVENT_TYPES.length;
     return (
         !byType || (!!event.event_type && typeIds.includes(event.event_type))
@@ -103,8 +137,12 @@ function known(
     return kept.length > 0 ? kept : [...fallback];
 }
 
-/** The filters kept for a scope, or null if none are. */
-export function rememberedFilters(scope: string): EventFilterChoice | null {
+/** The filters kept for a scope, or null if none are. `board` tells whether
+ *  the page may show the deleted events. */
+export function rememberedFilters(
+    scope: string,
+    board: boolean,
+): EventFilterChoice | null {
     try {
         const raw = localStorage.getItem(PREFIX + scope);
         if (!raw) return null;
@@ -112,7 +150,11 @@ export function rememberedFilters(scope: string): EventFilterChoice | null {
         // Each list stands on its own: a type the app dropped does not take
         // the statuses with it.
         return {
-            statuses: known(parsed.statuses, EVENT_STATUSES, DEFAULT_STATUSES),
+            statuses: known(
+                parsed.statuses,
+                statusChoices(board),
+                DEFAULT_STATUSES,
+            ),
             typeIds: known(parsed.typeIds, EVENT_TYPES, EVENT_TYPES),
         };
     } catch {
@@ -160,10 +202,12 @@ export function rememberConflicts(scope: string, shown: boolean): void {
 }
 
 /** The filters a page opens with: the link's when it carries some, else the
- *  ones kept for the scope, else the defaults. */
+ *  ones kept for the scope, else the defaults. `board` tells whether the page
+ *  may show the deleted events. */
 export function startingFilters(
     params: Pick<URLSearchParams, 'get'>,
     scope: string,
+    board: boolean,
 ): EventFilterChoice {
     const status = params.get('status');
     const type = params.get('type');
@@ -171,12 +215,12 @@ export function startingFilters(
         return {
             statuses: known(
                 status?.split(','),
-                EVENT_STATUSES,
+                statusChoices(board),
                 DEFAULT_STATUSES,
             ),
             typeIds: known(type?.split(','), EVENT_TYPES, EVENT_TYPES),
         };
-    return rememberedFilters(scope) ?? defaultFilters();
+    return rememberedFilters(scope, board) ?? defaultFilters();
 }
 
 /** Write the filters into a link's query, leaving out the default ones. */

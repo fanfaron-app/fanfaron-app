@@ -21,6 +21,7 @@ from sqlmodel import col, delete, select
 
 from fanfaron.config import settings
 from fanfaron.database import affected_rows
+from fanfaron.deleted_events import WITH_DELETED_EVENTS
 from fanfaron.models import (
     Announcement,
     ConfirmationStatus,
@@ -57,6 +58,8 @@ from fanfaron.services.notifications import (
     notify_event_cancelled,
     notify_event_confirmed,
     notify_event_created,
+    notify_event_deleted,
+    notify_event_restored,
     notify_expense_submitted,
     notify_library_change,
     notify_musician_role_changed,
@@ -177,6 +180,23 @@ async def release(session: AsyncSession, topic: HeldTopic, subject_id: UUID) -> 
     return affected_rows(result) > 0
 
 
+async def resume(
+    session: AsyncSession, topic: HeldTopic, subject_id: UUID
+) -> UUID | None:
+    """Start the wait of a held notification again, if there is one. Returns
+    the change id for the check to queue. Not committed."""
+    change_id = uuid7()
+    resumed = await session.execute(
+        update(PendingNotification)
+        .where(
+            col(PendingNotification.subject_id) == subject_id,
+            col(PendingNotification.topic) == topic,
+        )
+        .values(change_id=change_id, updated_at=datetime.now(UTC))
+    )
+    return change_id if affected_rows(resumed) > 0 else None
+
+
 async def run_held_check(
     session: AsyncSession, topic: HeldTopic, subject_id: UUID, change_id: UUID
 ) -> None:
@@ -225,11 +245,13 @@ async def run_held_check(
 
 
 async def _load_event(session: AsyncSession, event_id: UUID) -> Event | None:
-    """An event with its group, which its name in a push needs."""
+    """An event, deleted or not, with its group, which its name in a push
+    needs."""
     result = await session.execute(
         select(Event)
         .where(col(Event.id) == event_id)
         .options(selectinload(Event.group))
+        .execution_options(**WITH_DELETED_EVENTS)
     )
     return result.scalar_one_or_none()
 
@@ -241,12 +263,31 @@ async def _send_event_created(session: AsyncSession, held: PendingNotification) 
     cancelled before anyone heard of it is not new to anyone: only the
     musicians who already answered present hear of it, as cancelled. An event
     confirmed meanwhile is new, and confirmed to those who already answered.
+
+    An event deleted before anyone heard of it reaches the same musicians as
+    a cancelled one. It stays untold, for the band to hear of it if the board
+    restores it.
     """
     event = await _load_event(session, held.subject_id)
     if event is None:
         return None
 
     status_user_id = UUID(held.detail) if held.detail else held.actor_user_id
+    if event.deleted_at is not None:
+        await _still_untold(session, held, held.before)
+        if event.has_ended():
+            return None
+
+        return partial(
+            notify_event_deleted,
+            session,
+            event.id,
+            event_mention(event),
+            event.fanfare_id,
+            status_user_id,
+            board=False,
+        )
+
     changed = event.confirmation_status != held.before
     if changed:
         record_event_status_change(session, event=event, actor_id=status_user_id)
@@ -295,10 +336,10 @@ async def _send_event_created(session: AsyncSession, held: PendingNotification) 
 async def _still_untold(
     session: AsyncSession, held: PendingNotification, now: Any
 ) -> None:
-    """Keep a creation nobody was told of, with no check of its own.
+    """Keep a change nobody was told of, with no check of its own.
 
-    The band hears of the subject if a later change brings it back: that
-    change joins the creation. The row goes with its subject.
+    The band hears of it if a later change brings the subject back. The row
+    goes with its subject.
     """
     await session.execute(
         update(PendingNotification)
@@ -308,9 +349,16 @@ async def _still_untold(
 
 
 async def _send_event_status(session: AsyncSession, held: PendingNotification) -> Send:
-    """Tell the musicians an event was confirmed or cancelled, if that stands."""
+    """Tell the musicians an event was confirmed or cancelled, if that stands.
+
+    The change of an event deleted meanwhile stays untold, for them to hear
+    of it if the board restores the event."""
     event = await _load_event(session, held.subject_id)
     if event is None or event.confirmation_status == held.before:
+        return None
+
+    if event.deleted_at is not None:
+        await _still_untold(session, held, held.before)
         return None
 
     record_event_status_change(session, event=event, actor_id=held.actor_user_id)
@@ -334,6 +382,33 @@ async def _send_event_status(session: AsyncSession, held: PendingNotification) -
         )
 
     return None
+
+
+async def _send_event_deletion(
+    session: AsyncSession, held: PendingNotification
+) -> Send:
+    """Tell who expected an event that it was deleted or is back, if that
+    stands. Nobody hears of an event already over. Nor of a cancelled one
+    restored: it would read as if it took place after all."""
+    event = await _load_event(session, held.subject_id)
+    if event is None or event.has_ended():
+        return None
+
+    deleted = event.deleted_at is not None
+    if deleted == held.before:
+        return None
+
+    if not deleted and event.confirmation_status == ConfirmationStatus.CANCELLED:
+        return None
+
+    return partial(
+        notify_event_deleted if deleted else notify_event_restored,
+        session,
+        event.id,
+        event_mention(event),
+        event.fanfare_id,
+        held.actor_user_id,
+    )
 
 
 async def _send_member_role(session: AsyncSession, held: PendingNotification) -> Send:
@@ -525,6 +600,7 @@ async def _send_band_deletion(session: AsyncSession, held: PendingNotification) 
 _SENDERS: dict[HeldTopic, Sender] = {
     HeldTopic.EVENT_CREATED: _send_event_created,
     HeldTopic.EVENT_STATUS: _send_event_status,
+    HeldTopic.EVENT_DELETION: _send_event_deletion,
     HeldTopic.MEMBER_ROLE: _send_member_role,
     HeldTopic.ANNOUNCEMENT_CREATED: _send_announcement_created,
     HeldTopic.PIECE_CREATED: _send_piece_created,

@@ -1,6 +1,4 @@
-import json
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 from uuid import uuid7
 from zoneinfo import ZoneInfo
@@ -8,14 +6,6 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from fanfaron import tasks
-from fanfaron.models import EventGroup
-from fanfaron.models.base import EventType
-from fanfaron.services.event_mentions import (
-    event_mention,
-    mention_args,
-    mention_from_args,
-)
-from tests.factories import EventFactory
 
 PARIS = ZoneInfo("Europe/Paris")
 
@@ -31,30 +21,6 @@ def _task_session(async_session, monkeypatch):
 
     monkeypatch.setattr("fanfaron.tasks.async_session", fake_session)
     return async_session
-
-
-@pytest.mark.parametrize(
-    ("name", "event_type", "group"),
-    [
-        ("Gig", None, None),
-        (None, EventType.REHEARSAL.value, "Dunkirk carnival"),
-        ("  ", None, None),
-    ],
-)
-def test_a_mention_reads_the_same_once_the_event_is_gone(name, event_type, group):
-    """A task writes the deleted event's label and day as the request would."""
-    event = EventFactory(
-        name=name,
-        event_type=event_type,
-        start_date=datetime(2099, 6, 1, 22, 30, tzinfo=UTC),
-    )
-    if group:
-        event.group = EventGroup(fanfare_id=event.fanfare_id, name=group)
-
-    sent = mention_from_args(json.loads(json.dumps(mention_args(event))))
-
-    for locale in ("en", "fr"):
-        assert sent.render(locale, PARIS) == event_mention(event).render(locale, PARIS)
 
 
 @pytest.mark.parametrize(
@@ -88,29 +54,6 @@ async def test_a_change_that_cannot_be_undone_is_queued_without_delay(
     assert sent == [{"args": expected, "delay": None}]
 
 
-async def test_a_deleted_event_is_queued_with_what_its_text_needs(monkeypatch):
-    """The event is gone when the worker runs: its label and day go along."""
-    sent = []
-    monkeypatch.setattr(
-        tasks.send_event_deleted_task,
-        "send_with_options",
-        lambda **kw: sent.append(kw),
-    )
-    fanfare_id, present_id, actor_id = uuid7(), uuid7(), uuid7()
-    mention = mention_args(EventFactory(name="Gig"))
-
-    await tasks.send_event_deleted(
-        fanfare_id, [present_id], mention, actor_id, board=False
-    )
-
-    assert sent == [
-        {
-            "args": (str(fanfare_id), [str(present_id)], mention, str(actor_id), False),
-            "delay": None,
-        }
-    ]
-
-
 async def test_the_settlement_actor_tells_the_musician(_task_session):
     """The worker sends the settlement it was given."""
     musician_id = uuid7()
@@ -129,31 +72,6 @@ async def test_the_departure_actor_tells_the_board(_task_session):
         await tasks.send_musician_left_impl(str(fanfare_id), "John", str(actor_id))
 
     n.assert_awaited_once_with(_task_session, fanfare_id, "John", actor_id)
-
-
-async def test_the_deletion_actor_names_the_event_it_was_given(_task_session):
-    """The worker writes the deleted event from the mention it was given."""
-    fanfare_id, present_id, actor_id = uuid7(), uuid7(), uuid7()
-    event = EventFactory(name="Gig")
-
-    with patch.object(tasks, "notify_event_deleted", new_callable=AsyncMock) as n:
-        await tasks.send_event_deleted_impl(
-            str(fanfare_id),
-            [str(present_id)],
-            mention_args(event),
-            str(actor_id),
-            True,
-        )
-
-    session, fanfare, present, mention, actor = n.await_args.args
-    assert (session, fanfare, present, actor) == (
-        _task_session,
-        fanfare_id,
-        [present_id],
-        actor_id,
-    )
-    assert mention == event_mention(event)
-    assert n.await_args.kwargs == {"board": True}
 
 
 async def test_without_a_broker_a_departure_goes_out_at_once(

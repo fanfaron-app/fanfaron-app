@@ -298,23 +298,57 @@ async def test_an_organizer_cannot_change_the_group(
     assert renamed.status_code == 200
 
 
-async def test_deleting_the_last_event_of_a_group_deletes_it(
+async def test_deleting_the_last_event_of_a_group_hides_it(
     api_client, async_session, fake_redis
 ):
-    """The group goes with its last event, and stays while others remain."""
+    """The group shows while an event is left in it, and comes back with its
+    event."""
     fanfare, _, _ = await setup_member(
         async_session, fake_redis, api_client, is_board=True
     )
     group = await _group(async_session, fanfare.id)
     parade = await _event(async_session, fanfare.id, "Parade", 3, group)
     concert = await _event(async_session, fanfare.id, "Concert", 3.5, group)
-    base = f"/api/fanfare/{fanfare.slug}/events"
+    base = f"/api/fanfare/{fanfare.slug}"
 
-    await api_client.delete(f"{base}/{parade.id}")
-    assert await _group_ids(async_session, fanfare.id) == {group.id}
+    async def listed() -> list[tuple[str, int]]:
+        """The groups of the band, with their number of events."""
+        groups = (await api_client.get(f"{base}/event-groups")).json()
+        return [(item["name"], item["event_count"]) for item in groups]
 
-    await api_client.delete(f"{base}/{concert.id}")
-    assert await _group_ids(async_session, fanfare.id) == set()
+    await api_client.delete(f"{base}/events/{parade.id}")
+    assert await listed() == [("Carnival", 1)]
+
+    await api_client.delete(f"{base}/events/{concert.id}")
+    assert await listed() == []
+    page = await api_client.get(f"{base}/event-groups/{group.id}")
+    assert page.status_code == 404
+    detail = (await api_client.get(f"{base}/events/{concert.id}")).json()
+    assert detail["event"]["group"] is None
+
+    await api_client.post(f"{base}/events/{concert.id}/restore")
+    assert await listed() == [("Carnival", 1)]
+
+
+async def test_a_group_left_with_a_deleted_event_comes_back_with_it(
+    api_client, async_session, fake_redis
+):
+    """Taking the last event out of a group keeps the group while a deleted
+    event may come back to it."""
+    fanfare, _, _ = await setup_member(
+        async_session, fake_redis, api_client, is_board=True
+    )
+    group = await _group(async_session, fanfare.id)
+    parade = await _event(async_session, fanfare.id, "Parade", 3, group)
+    concert = await _event(async_session, fanfare.id, "Concert", 3.5, group)
+    base = f"/api/fanfare/{fanfare.slug}"
+
+    await api_client.delete(f"{base}/events/{parade.id}")
+    await api_client.delete(f"{base}/event-groups/{group.id}/events/{concert.id}")
+    await api_client.post(f"{base}/events/{parade.id}/restore")
+
+    page = (await api_client.get(f"{base}/event-groups/{group.id}")).json()
+    assert [event["name"] for event in page["events"]] == ["Parade"]
 
 
 # --- The lists ---

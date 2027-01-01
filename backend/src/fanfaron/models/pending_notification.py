@@ -14,6 +14,7 @@ class HeldTopic(StrEnum):
 
     EVENT_CREATED = "event_created"
     EVENT_STATUS = "event_status"
+    EVENT_DELETION = "event_deletion"
     MEMBER_ROLE = "member_role"
     ANNOUNCEMENT_CREATED = "announcement_created"
     PIECE_CREATED = "piece_created"

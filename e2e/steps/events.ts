@@ -237,7 +237,7 @@ When('I open the event {string}', async ({ page }, name: string) => {
 
 /** The status row at the top of the event shown. Visible only: the swipe
  *  previews hold the neighbouring events. */
-function statusRow(page: Page) {
+export function statusRow(page: Page) {
     return page.locator('[data-event-status]').filter({ visible: true });
 }
 
@@ -273,7 +273,7 @@ Then(
 // --- Filters ---
 
 /** Open the filters sheet, unless it is open already. */
-async function openFilters(page: Page) {
+export async function openFilters(page: Page) {
     const sheet = page.getByRole('dialog', { name: 'Filters' });
     if (await sheet.isVisible()) return;
     await page.getByRole('button', { name: /^Filters/ }).click();
@@ -281,7 +281,7 @@ async function openFilters(page: Page) {
 }
 
 /** Close the filters sheet when it is open: it covers the page. */
-async function closeFilters(page: Page) {
+export async function closeFilters(page: Page) {
     const sheet = page.getByRole('dialog', { name: 'Filters' });
     if (!(await sheet.isVisible())) return;
     await page.keyboard.press('Escape');

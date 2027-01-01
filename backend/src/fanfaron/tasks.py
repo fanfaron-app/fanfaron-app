@@ -32,7 +32,7 @@ from fanfaron.services.billing import run_billing
 from fanfaron.services.cover_reminders import run_cover_reminders
 from fanfaron.services.deletion import purge_due_fanfares
 from fanfaron.services.demo import purge_stale_demos
-from fanfaron.services.event_mentions import MentionArgs, mention_from_args
+from fanfaron.services.event_deletion import purge_deleted_events
 from fanfaron.services.event_notifications import (
     run_attendance_check,
     run_event_notification_check,
@@ -43,7 +43,6 @@ from fanfaron.services.invitations import (
     forget_expired_identifiers,
 )
 from fanfaron.services.notifications import (
-    notify_event_deleted,
     notify_expense_processed,
     notify_musician_left,
 )
@@ -128,7 +127,7 @@ evaluate_held = dramatiq.actor(evaluate_held_impl)
 async def _queue(
     actor: dramatiq.Actor[..., None],
     impl: Callable[..., Awaitable[None]],
-    *args: str | int | bool | list[str] | MentionArgs | None,
+    *args: str | int | bool | None,
     delay: int | None = None,
 ) -> None:
     """Queue a notification once the change is committed.
@@ -161,7 +160,7 @@ async def schedule_held(topic: HeldTopic, subject_id: UUID, change_id: UUID) -> 
 async def _send_soon(
     actor: dramatiq.Actor[..., None],
     impl: Callable[..., Awaitable[None]],
-    *args: str | int | bool | list[str] | MentionArgs | None,
+    *args: str | int | bool | None,
 ) -> None:
     """Queue a notification that cannot be undone, to go out at once but
     after the request."""
@@ -213,51 +212,6 @@ async def send_musician_left(fanfare_id: UUID, name: str, actor_user_id: UUID) -
         str(fanfare_id),
         name,
         str(actor_user_id),
-    )
-
-
-async def send_event_deleted_impl(
-    fanfare_id: str,
-    present_musician_ids: list[str],
-    mention: MentionArgs,
-    actor_user_id: str,
-    board: bool,
-) -> None:
-    """Tell who answered present, and the board with `board`, that an event
-    was deleted."""
-    async with async_session() as session:
-        await notify_event_deleted(
-            session,
-            UUID(fanfare_id),
-            [UUID(musician_id) for musician_id in present_musician_ids],
-            mention_from_args(mention),
-            UUID(actor_user_id),
-            board=board,
-        )
-
-
-send_event_deleted_task = dramatiq.actor(send_event_deleted_impl)
-
-
-async def send_event_deleted(
-    fanfare_id: UUID,
-    present_musician_ids: list[UUID],
-    mention: MentionArgs,
-    actor_user_id: UUID,
-    *,
-    board: bool,
-) -> None:
-    """Tell who answered present, and the board with `board`, after the
-    request, that an event was deleted. The event is gone by then: the
-    mention carries what the text needs."""
-    await _send_soon(
-        send_event_deleted_task,
-        send_event_deleted_impl,
-        str(fanfare_id),
-        [str(musician_id) for musician_id in present_musician_ids],
-        mention,
-        str(actor_user_id),
-        board,
     )
 
 
@@ -343,6 +297,15 @@ async def purge_deleted_fanfares_impl() -> None:
             logger.info("Deleted fanfare %s: grace period over", slug)
 
 
+async def purge_deleted_events_impl() -> None:
+    """Erase the events the board can no longer restore."""
+    async with async_session() as session:
+        count = await purge_deleted_events(session, datetime.now(UTC))
+
+    if count:
+        logger.info("Erased %d deleted events", count)
+
+
 async def purge_stale_demos_impl() -> None:
     """Delete the demo bands nobody opened for too long."""
     async with async_session() as session:
@@ -401,6 +364,9 @@ purge_old_activities_task = dramatiq.actor(periodic=cron("15 3 * * *"))(
 )
 purge_expired_otps_task = dramatiq.actor(periodic=cron("30 3 * * *"))(
     purge_expired_otps_impl
+)
+purge_deleted_events_task = dramatiq.actor(periodic=cron("40 3 * * *"))(
+    purge_deleted_events_impl
 )
 purge_deleted_fanfares_task = dramatiq.actor(periodic=cron("45 3 * * *"))(
     purge_deleted_fanfares_impl

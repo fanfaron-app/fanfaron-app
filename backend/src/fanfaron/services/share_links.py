@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
+from fanfaron.deleted_events import WITH_DELETED_EVENTS
 from fanfaron.models import Announcement, Event, Fanfare, Piece, Setlist
 from fanfaron.models.fanfare import feature_available
 
@@ -67,12 +68,16 @@ async def find_target(
 
 
 async def find_by_code(
-    session: AsyncSession, kind: ShareKind, code: str
+    session: AsyncSession, kind: ShareKind, code: str, *, with_deleted: bool = False
 ) -> tuple[Target, Fanfare] | None:
     """The event, piece, setlist or announcement a short link leads to, and
-    its band."""
+    its band. A deleted event is found `with_deleted` only."""
     model = _MODELS[kind]
-    result = await session.execute(select(model).where(col(model.share_code) == code))
+    result = await session.execute(
+        select(model)
+        .where(col(model.share_code) == code)
+        .execution_options(**(WITH_DELETED_EVENTS if with_deleted else {}))
+    )
     return await _open(
         session, kind, cast("Target | None", result.scalar_one_or_none())
     )

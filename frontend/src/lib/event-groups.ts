@@ -21,6 +21,7 @@ export interface GroupedEvent {
     confirmation_status: string;
     my_status: string | null;
     group?: GroupRef | null;
+    deleted_at?: string | null;
 }
 
 /** The events of one group in one month, in the order of the list. */
@@ -30,8 +31,8 @@ export interface GroupBlock<T> {
     group: GroupRef;
     /** Its events in this month. */
     events: T[];
-    /** Every event of the group the list shows, in every month: the ring and
-     *  the answers in words take them all. */
+    /** Every event of the group the list shows, in every month, except the
+     *  deleted ones: the ring and the answers in words take them all. */
     all: T[];
     /** A month after the group's first: its heading says "continued". */
     continued: boolean;
@@ -48,15 +49,21 @@ export interface GatheredMonth<T> {
  *  its first event in that month: each day then reads in its month. A block
  *  never crosses the Today mark: in the table, a group going on shows its
  *  events over above it. A group that shows a single event stays a plain
- *  event. A month left empty goes. */
-export function gatherGroups<T extends { id: string; group?: GroupRef | null }>(
-    months: AgendaMonth<T>[],
-): GatheredMonth<T>[] {
+ *  event. A deleted event shows among its group's others, but does not count
+ *  in it. A month left empty goes. */
+export function gatherGroups<
+    T extends {
+        id: string;
+        group?: GroupRef | null;
+        deleted_at?: string | null;
+    },
+>(months: AgendaMonth<T>[]): GatheredMonth<T>[] {
     const shown = new Map<string, T[]>();
     for (const month of months) {
         for (const entry of month.entries) {
             if (entry.kind !== 'event') continue;
-            const id = entry.event.group?.id;
+            const { group, deleted_at } = entry.event;
+            const id = deleted_at ? null : group?.id;
             if (id) shown.set(id, [...(shown.get(id) ?? []), entry.event]);
         }
     }

@@ -1702,6 +1702,16 @@ export function seedNoEventClaim(
     db.close();
 }
 
+/** Delete an event as the board does: it can be restored until it is erased. */
+export function markEventDeleted(dbPath: string, eventId: string): void {
+    const db = new Database(dbPath);
+    db.prepare('UPDATE event SET deleted_at = ? WHERE id = ?').run(
+        storedDate(testNow()),
+        eventId,
+    );
+    db.close();
+}
+
 /** The id of a band's event, by its name. */
 export function eventIdByName(
     dbPath: string,

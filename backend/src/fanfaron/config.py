@@ -104,6 +104,11 @@ class Settings(BaseSettings):
     # good (by a scheduled job). The date the members are shown comes from here.
     fanfare_deletion_grace_days: int = 30
 
+    # How many days the board can restore an event it deleted, before a
+    # scheduled job erases it. The app announces the same number
+    # (`EVENT_RESTORE_DAYS` in the frontend).
+    event_restore_days: int = 7
+
     # Debounce window before a queued event state-change notification is emitted.
     event_notification_debounce_seconds: int = 30
 

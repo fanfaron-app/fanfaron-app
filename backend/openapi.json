@@ -4420,7 +4420,7 @@
           "events"
         ],
         "summary": "Get event detail",
-        "description": "Get event details with all attendances.",
+        "description": "Get event details with all attendances. The board still reads a deleted\nevent, until it is erased.",
         "operationId": "get_event_api_fanfare__slug__events__event_id__get",
         "parameters": [
           {
@@ -4582,7 +4582,7 @@
           "events"
         ],
         "summary": "Delete event",
-        "description": "Delete an event and its attendances (board members only).",
+        "description": "Delete an event (board members only). The board can restore it for a\nfew days, then it is erased.",
         "operationId": "delete_event_api_fanfare__slug__events__event_id__delete",
         "parameters": [
           {
@@ -4633,6 +4633,77 @@
           },
           "404": {
             "description": "Event not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fanfare/{slug}/events/{event_id}/restore": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Restore a deleted event",
+        "description": "Bring a deleted event back as it was (board members only). Nothing\nchanges for an event that is not deleted.",
+        "operationId": "restore_deleted_event_api_fanfare__slug__events__event_id__restore_post",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a board member"
+          },
+          "404": {
+            "description": "Event not found, or already erased"
           },
           "422": {
             "description": "Validation Error",
@@ -13233,6 +13304,32 @@
             },
             "type": "array",
             "title": "Conflicts"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At",
+            "description": "When the event was deleted. Only the board sees such an event, and\nnobody edits it until the board restores it."
+          },
+          "erased_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erased On",
+            "description": "The last day the board can restore a deleted event."
           }
         },
         "type": "object",
@@ -14130,6 +14227,19 @@
               }
             ],
             "description": "The group the event is part of. A page of a list holds every event of\nthe groups it reaches, in the same list."
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At",
+            "description": "When the event was deleted. Only the board sees such an event, when the\nlist asks for the `DELETED` status."
           }
         },
         "type": "object",
@@ -14294,6 +14404,19 @@
               }
             ],
             "description": "The group the event is part of. A page of a list holds every event of\nthe groups it reaches, in the same list."
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At",
+            "description": "When the event was deleted. Only the board sees such an event, when the\nlist asks for the `DELETED` status."
           },
           "conflicts": {
             "items": {
@@ -18271,6 +18394,19 @@
               }
             ],
             "description": "The group the event is part of. A page of a list holds every event of\nthe groups it reaches, in the same list."
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At",
+            "description": "When the event was deleted. Only the board sees such an event, when the\nlist asks for the `DELETED` status."
           },
           "conflicts": {
             "items": {

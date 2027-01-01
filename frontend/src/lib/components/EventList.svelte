@@ -36,7 +36,7 @@ import TodayChip from '#lib/components/TodayChip.svelte';
 import TodayMark from '#lib/components/TodayMark.svelte';
 import { clashBands, clashState, groupClashes } from '#lib/conflict-groups.ts';
 import { foldDuration } from '#lib/fold-motion.ts';
-import { passesFilters } from '#lib/event-filters.ts';
+import { listedStatus, passesFilters } from '#lib/event-filters.ts';
 import {
     answerCounts,
     awaitingMyAnswer,
@@ -98,6 +98,9 @@ interface EventListItem {
     fanfare_name?: string;
     fanfare_slug?: string;
     fanfare_logo?: string | null;
+    /** When the board deleted it. Only the board gets deleted events, on
+     *  demand. Absent from an older copy. */
+    deleted_at?: string | null;
     /** The festival, weekend or tour the event is part of. */
     group?: GroupRef | null;
 }
@@ -237,7 +240,9 @@ function groupOpen(block: GroupBlock<EventListItem>): boolean {
     return (
         folds.get(block.group.id) ??
         (awaitingMyAnswer(block.all).length > 0 ||
-            block.all.some((event) => event.id === currentEventId))
+            block.all.some((event) => event.id === currentEventId) ||
+            // Shown on demand only: not to be hidden in a folded group.
+            block.events.some((event) => event.deleted_at))
     );
 }
 
@@ -262,7 +267,7 @@ function groupLine(block: GroupBlock<EventListItem>): string {
     return [
         aggregated ? block.all[0].fanfare_name : '',
         m.eventGroups_count({ count: block.all.length }),
-        block.all.length > block.events.length ? span(block.all) : '',
+        block.all.some((event) => !block.events.includes(event)) ? span(block.all) : '',
         counts.PRESENT > 0
             ? m.eventGroups_present({ count: counts.PRESENT })
             : '',
@@ -641,7 +646,8 @@ function answer(status: string | null): string | null {
 {#snippet eventRow(event: EventListItem, clash: Set<string> | null, inGroup = false)}
 	{@const myStatus = event.my_status}
 	{@const day = listDay(event)}
-	{@const cancelled = event.confirmation_status === 'CANCELLED'}
+	{@const status = listedStatus(event)}
+	{@const off = status === 'CANCELLED' || status === 'DELETED'}
 	{@const boxes = !showConflicts ? [] : clash ? event.conflicts.filter((conflict) => !clash.has(conflict.event_id)) : event.conflicts}
 	<li
 		id="event-list-{event.id}"
@@ -674,11 +680,11 @@ function answer(status: string | null): string | null {
 					     the name and must not leave it a few letters. -->
 					<!-- In an open group, a step below the group's name, which heads
 					     them. -->
-					<p class="line-clamp-2 font-medium {inGroup ? 'text-[0.9375rem]' : ''} {cancelled ? 'text-surface-600-400' : ''}">
+					<p class="line-clamp-2 font-medium {inGroup ? 'text-[0.9375rem]' : ''} {off ? 'text-surface-600-400' : ''}">
 						{eventLabel(event)}
-						<EventStatusTag status={event.confirmation_status} />
+						<EventStatusTag {status} />
 						<!-- Going on: started before today, it shows below the mark. -->
-						{#if isUnderway(event)}
+						{#if isUnderway(event) && status !== 'DELETED'}
 							<OngoingChip />
 						{/if}
 					</p>
@@ -693,10 +699,10 @@ function answer(status: string | null): string | null {
 					{/if}
 				</div>
 			</a>
-			<!-- Nothing to answer on a cancelled event. Once the event is
+			<!-- Nothing to answer on a cancelled or deleted event. Once the event is
 			     over, the answer is shown, no longer asked. -->
 			<div class="relative z-10 flex min-w-14 shrink-0 justify-center pr-2 text-sm">
-				{#if cancelled}
+				{#if off}
 					<!-- Keeps the column, so the rows stay aligned. -->
 				{:else if isOver(event)}
 					<AttendanceAnswer status={myStatus} instrumentKind={event.my_alternate_instrument_kind} />

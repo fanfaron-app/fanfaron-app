@@ -46,6 +46,7 @@ from fanfaron.services.notification_kinds import (
     EVENT_CONFIRMED,
     EVENT_CREATED,
     EVENT_DELETED,
+    EVENT_RESTORED,
     EXPENSE_SUBMITTED,
     EXPENSES_SETTLED,
     LINE_UP_CHANGE,
@@ -506,6 +507,18 @@ async def _get_board_musician_ids(
     return list(result.scalars().all())
 
 
+async def _get_expected_musician_ids(
+    session: AsyncSession, event_id: UUID, fanfare_id: UUID, *, board: bool = True
+) -> list[UUID]:
+    """Get IDs of the musicians who answered present to an event, and of the
+    board with `board`."""
+    present_ids = await _get_attending_musician_ids(
+        session, event_id, [AttendanceStatus.PRESENT]
+    )
+    board_ids = await _get_board_musician_ids(session, fanfare_id) if board else []
+    return list(set(present_ids) | set(board_ids))
+
+
 # ---------------------------------------------------------------------------
 # Convenience functions (one per trigger)
 # ---------------------------------------------------------------------------
@@ -549,14 +562,9 @@ async def notify_event_cancelled(
     Without `board`, only the musicians who answered present: the others never
     heard of the event.
     """
-    present_ids = await _get_attending_musician_ids(
-        session, event_id, [AttendanceStatus.PRESENT]
-    )
-    board_ids = await _get_board_musician_ids(session, fanfare_id) if board else []
-    all_ids = list(set(present_ids) | set(board_ids))
     await notify_musicians(
         session,
-        all_ids,
+        await _get_expected_musician_ids(session, event_id, fanfare_id, board=board),
         EVENT_CANCELLED,
         event.render,
         page=f"events/{event_id}",
@@ -586,21 +594,39 @@ async def notify_event_confirmed(
 
 async def notify_event_deleted(
     session: AsyncSession,
-    fanfare_id: UUID,
-    present_musician_ids: list[UUID],
+    event_id: UUID,
     event: EventMention,
+    fanfare_id: UUID,
     actor_user_id: UUID,
+    *,
     board: bool = True,
 ) -> None:
     """Notify PRESENT musicians that an event was deleted, and the board with
     `board`."""
-    board_ids = await _get_board_musician_ids(session, fanfare_id) if board else []
-    all_ids = list(set(present_musician_ids) | set(board_ids))
     await notify_musicians(
         session,
-        all_ids,
+        await _get_expected_musician_ids(session, event_id, fanfare_id, board=board),
         EVENT_DELETED,
         event.render,
+        exclude_user_ids=(actor_user_id,),
+    )
+
+
+async def notify_event_restored(
+    session: AsyncSession,
+    event_id: UUID,
+    event: EventMention,
+    fanfare_id: UUID,
+    actor_user_id: UUID,
+) -> None:
+    """Notify PRESENT musicians + board, who heard of its deletion, that an
+    event is back."""
+    await notify_musicians(
+        session,
+        await _get_expected_musician_ids(session, event_id, fanfare_id),
+        EVENT_RESTORED,
+        event.render,
+        page=f"events/{event_id}",
         exclude_user_ids=(actor_user_id,),
     )
 

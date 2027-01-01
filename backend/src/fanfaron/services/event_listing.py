@@ -4,12 +4,13 @@ from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, func, tuple_
+from sqlalchemy import ColumnElement, and_, func, or_, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
 from fanfaron.cursors import decode_time_cursor
+from fanfaron.deleted_events import WITH_DELETED_EVENTS
 from fanfaron.models import Attendance, ConfirmationStatus, Event, EventType
 from fanfaron.services.event_dates import (
     ended_list_clause,
@@ -90,6 +91,15 @@ def _through_id(through: str | None) -> UUID | None:
         return None
 
 
+def _count_of(stmt: SelectOfScalar[Event]) -> SelectOfScalar[int]:
+    """Count the events of a list, which may hold deleted ones."""
+    return (
+        select(func.count())
+        .select_from(stmt.order_by(None).subquery())
+        .execution_options(**stmt.get_execution_options())
+    )
+
+
 async def reaching_limit(
     session: AsyncSession,
     stmt: SelectOfScalar[Event],
@@ -113,9 +123,7 @@ async def reaching_limit(
     sort_key = tuple_(col(Event.start_date), col(Event.id))
     bound = (target.start_date, target.id)
     up_to = stmt.where(sort_key <= bound if ascending else sort_key >= bound)
-    count = await session.scalar(
-        select(func.count()).select_from(up_to.order_by(None).subquery())
-    )
+    count = await session.scalar(_count_of(up_to))
     if count is None or count > THROUGH_MAX:
         return limit
 
@@ -178,9 +186,7 @@ async def whole_groups(
 
         bound = (farthest.start_date, farthest.id)
         up_to = stmt.where(sort_key <= bound if ascending else sort_key >= bound)
-        count = await session.scalar(
-            select(func.count()).select_from(up_to.order_by(None).subquery())
-        )
+        count = await session.scalar(_count_of(up_to))
         if count is None or count > THROUGH_MAX:
             break
 
@@ -208,6 +214,10 @@ def whole_groups_index_limit(events: list[Event], start: int, limit: int) -> int
     return end - start
 
 
+DELETED = "DELETED"
+"""The status a list filters on to show the deleted events. It is no status of
+an event: a deleted one keeps its own, to come back with."""
+
 _DEFAULT_STATUSES = [ConfirmationStatus.PENDING, ConfirmationStatus.CONFIRMED]
 
 
@@ -219,7 +229,35 @@ def parse_statuses(raw: str | None) -> list[str]:
     values = [v.strip().upper() for v in raw.split(",") if v.strip()]
     valid = {s.value for s in ConfirmationStatus}
     parsed = [v for v in values if v in valid]
-    return parsed or list(_DEFAULT_STATUSES)
+    if not parsed and DELETED not in values:
+        return list(_DEFAULT_STATUSES)
+
+    return parsed
+
+
+def asks_for_deleted(raw: str | None) -> bool:
+    """Whether a CSV string of statuses asks for the deleted events."""
+    return DELETED in [v.strip().upper() for v in (raw or "").split(",")]
+
+
+def with_statuses(
+    stmt: SelectOfScalar[Event], raw: str | None, board_of: list[UUID]
+) -> SelectOfScalar[Event]:
+    """Keep the events with the statuses asked for. The deleted events show
+    for the bands of `board_of` only, whatever their status was."""
+    kept = col(Event.confirmation_status).in_(parse_statuses(raw))
+    if not board_of or not asks_for_deleted(raw):
+        return stmt.where(kept)
+
+    return stmt.where(
+        or_(
+            and_(col(Event.deleted_at).is_(None), kept),
+            and_(
+                col(Event.deleted_at).is_not(None),
+                col(Event.fanfare_id).in_(board_of),
+            ),
+        )
+    ).execution_options(**WITH_DELETED_EVENTS)
 
 
 def parse_event_types(raw: str | None) -> list[str]:

@@ -10,6 +10,7 @@ from sqlmodel import col, select
 
 from fanfaron.cursors import encode_time_cursor
 from fanfaron.database import get_or_404
+from fanfaron.deleted_events import WITH_DELETED_EVENTS
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Attendance,
@@ -55,7 +56,6 @@ from fanfaron.routers.event_schemas import (
     EventCreatedResponse,
     EventCreateRequest,
     EventDetailResponse,
-    EventGroupRefResponse,
     EventListResponse,
     EventSummaryResponse,
     EventUpdatedResponse,
@@ -84,7 +84,7 @@ from fanfaron.services.event_dates import (
     conflict_type,
     is_upcoming,
 )
-from fanfaron.services.event_deletion import delete_event_rows
+from fanfaron.services.event_deletion import erased_on, hide_event, restore_event
 from fanfaron.services.event_groups import (
     band_group,
     drop_empty_groups,
@@ -102,10 +102,10 @@ from fanfaron.services.event_listing import (
     parse_statuses,
     reaching_limit,
     whole_groups,
+    with_statuses,
 )
-from fanfaron.services.event_mentions import mention_args
 from fanfaron.services.event_notifications import close_board_notice, note_board_edit
-from fanfaron.services.held_notifications import hold, hold_change
+from fanfaron.services.held_notifications import hold, hold_change, resume
 from fanfaron.services.instruments import check_line_up_instrument
 from fanfaron.services.notifications import recipient_locale
 from fanfaron.services.organizers import check_organizer_ids
@@ -129,7 +129,6 @@ from fanfaron.tasks import (
     evaluate_event_notification,
     schedule_debounced,
     schedule_held,
-    send_event_deleted,
 )
 
 # Events-section endpoints are gated by the band's events toggle.
@@ -369,10 +368,11 @@ async def list_events(
     through: Annotated[str | None, Query(description=THROUGH_DESCRIPTION)] = None,
 ) -> EventListResponse:
     """List events for the fanfare with cursor-based pagination."""
-    stmt = select(Event).where(Event.fanfare_id == fanfare.id)
-
-    statuses = parse_statuses(status)
-    stmt = stmt.where(col(Event.confirmation_status).in_(statuses))
+    stmt = with_statuses(
+        select(Event).where(Event.fanfare_id == fanfare.id),
+        status,
+        [fanfare.id] if musician.is_board else [],
+    )
 
     types = parse_event_types(event_type)
     if types:
@@ -405,13 +405,15 @@ async def list_events(
         )
         my_attendances = {att.event_id: att for att in att_result.scalars().all()}
 
-    # An event over clashes with nothing any more. The upcoming list holds the
-    # events over of a group going on: they are left out of the clashes.
-    checked = (
-        [e for e in events if not e.has_ended()]
-        if filter == EventFilter.UPCOMING
-        else events
-    )
+    # A deleted event clashes with nothing, nor does an event over. The
+    # upcoming list holds the events over of a group going on: they are left
+    # out of the clashes.
+    checked = [
+        e
+        for e in events
+        if e.deleted_at is None
+        and (filter != EventFilter.UPCOMING or not e.has_ended())
+    ]
     conflicts_map = (
         {}
         if filter == EventFilter.ENDED
@@ -443,6 +445,7 @@ async def list_events(
                     my_attendances.get(e.id), musician.primary_instrument_id
                 ),
                 group=group_ref(e, groups),
+                deleted_at=e.deleted_at,
                 conflicts=conflicts_map.get(e.id, []),
             )
             for e in events
@@ -809,7 +812,8 @@ async def get_event(
     user: CurrentUser,
     session: DbSession,
 ) -> EventDetailResponse:
-    """Get event details with all attendances."""
+    """Get event details with all attendances. The board still reads a deleted
+    event, until it is erased."""
     event = await get_or_404(
         session,
         select(Event)
@@ -825,10 +829,11 @@ async def get_event(
             .selectinload(Setlist.items)
             .joinedload(SetlistItem.piece, innerjoin=True),
             selectinload(Event.attachments),
-            selectinload(Event.group),
-        ),
+        )
+        .execution_options(**(WITH_DELETED_EVENTS if musician.is_board else {})),
         "Event",
     )
+    deleted = event.deleted_at is not None
 
     # Every member reads this page, so the private note is filtered out here
     # rather than hidden by the client. can_edit tells the two cases apart: an
@@ -853,7 +858,10 @@ async def get_event(
     )
     previous_event_id, next_event_id = await neighbour_ids(session, fanfare.id, event)
 
-    conflicts_map = await _detect_conflicts(user.id, fanfare, [event], session)
+    conflicts_map = await _detect_conflicts(
+        user.id, fanfare, [] if deleted else [event], session
+    )
+    groups = await groups_of(session, [event])
 
     return EventDetailResponse(
         event=EventBodyResponse(
@@ -872,15 +880,13 @@ async def get_event(
             confirmation_status=ConfirmationStatus(event.confirmation_status),
             is_public=event.is_public,
             meal_provided=event.meal_provided,
-            group=(
-                EventGroupRefResponse(id=event.group.id, name=event.group.name)
-                if event.group is not None
-                else None
-            ),
+            group=group_ref(event, groups),
             created_at=event.created_at,
             conflicts=conflicts_map.get(event.id, []),
+            deleted_at=event.deleted_at,
+            erased_on=erased_on(event.deleted_at) if event.deleted_at else None,
         ),
-        can_edit=can_edit,
+        can_edit=can_edit and not deleted,
         attendances=attendance_items,
         organizers=serialize_organizers(
             list(event.organizers),
@@ -1028,44 +1034,78 @@ async def delete_event(
     user: CurrentUser,
     session: DbSession,
 ) -> None:
-    """Delete an event and its attendances (board members only)."""
+    """Delete an event (board members only). The board can restore it for a
+    few days, then it is erased."""
+    event = await get_or_404(
+        session,
+        select(Event).where(Event.id == event_id, Event.fanfare_id == fanfare.id),
+        "Event",
+    )
+    await hide_event(session, event)
+    # Told once it settles: an event restored at once reaches nobody. Before
+    # the band heard of it, only the musicians who answered present know the
+    # event: they alone hear of its deletion.
+    topic, change_id = await hold_change(
+        session,
+        HeldTopic.EVENT_CREATED,
+        HeldTopic.EVENT_DELETION,
+        event.id,
+        user.id,
+        before=False,
+    )
+    await session.commit()
+    await schedule_held(topic, event.id, change_id)
+
+
+@router.post(
+    "/events/{event_id}/restore",
+    summary="Restore a deleted event",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        401: {"description": "Not authenticated"},
+        403: {"description": "Not a board member"},
+        404: {"description": "Event not found, or already erased"},
+    },
+    dependencies=[Depends(require_board)],
+)
+async def restore_deleted_event(
+    event_id: UUID,
+    fanfare: BandFanfare,
+    user: CurrentUser,
+    session: DbSession,
+) -> None:
+    """Bring a deleted event back as it was (board members only). Nothing
+    changes for an event that is not deleted."""
+    # Locked, so the job that erases the events waits, then finds it restored.
     event = await get_or_404(
         session,
         select(Event)
         .where(Event.id == event_id, Event.fanfare_id == fanfare.id)
-        .options(
-            selectinload(Event.attendances),
-            selectinload(Event.organizers),
-            selectinload(Event.attachments),
-            selectinload(Event.group),
-        ),
+        .with_for_update()
+        .execution_options(**WITH_DELETED_EVENTS),
         "Event",
     )
+    if event.deleted_at is None:
+        return
 
-    # Collect IDs before deletion for notification
-    present_musician_ids = [
-        a.musician_id for a in event.attendances if a.status == AttendanceStatus.PRESENT
-    ]
-    told = mention_args(event)
-    ended = event.has_ended()
-
-    deleted = await delete_event_rows(session, event)
+    await restore_event(session, event)
+    topic, change_id = await hold_change(
+        session,
+        HeldTopic.EVENT_CREATED,
+        HeldTopic.EVENT_DELETION,
+        event.id,
+        user.id,
+        before=True,
+    )
+    # Its status may have changed just before its deletion, with nobody told.
+    status_change_id = await resume(session, HeldTopic.EVENT_STATUS, event.id)
     await session.commit()
+    await schedule_held(topic, event.id, change_id)
+    if status_change_id is not None:
+        await schedule_held(HeldTopic.EVENT_STATUS, event.id, status_change_id)
 
-    # Files after the commit: an object left in a bucket costs storage, a row
-    # pointing at a file that is already gone breaks a page.
-    await delete_private_files(deleted.files)
-
-    # Before the band heard of it, only the musicians who answered present
-    # know the event: they alone hear of its deletion.
-    if not ended:
-        await send_event_deleted(
-            fanfare.id,
-            present_musician_ids,
-            told,
-            user.id,
-            board=not deleted.unannounced,
-        )
+    # The line-up or the desks may have changed while the event was deleted.
+    _schedule_event_check(fanfare, event.id)
 
 
 # --- Attachments ---

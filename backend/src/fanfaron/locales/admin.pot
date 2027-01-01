@@ -1,14 +1,14 @@
 # Translations template for PROJECT.
-# Copyright (C) 2026 ORGANIZATION
+# Copyright (C) 2027 ORGANIZATION
 # This file is distributed under the same license as the PROJECT project.
-# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2027.
 #
 #, fuzzy
 msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-24 09:42+0100\n"
+"POT-Creation-Date: 2027-01-01 10:05+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -169,6 +169,9 @@ msgid "A board member or an arranger archives a piece."
 msgstr ""
 
 msgid "A board member or an arranger brings a piece back from the archives."
+msgstr ""
+
+msgid "A board member restores a deleted event."
 msgstr ""
 
 msgid "A musician becomes a guest or a member again, or accepts to join the board."
@@ -529,6 +532,9 @@ msgid "Event confirmed"
 msgstr ""
 
 msgid "Event deleted"
+msgstr ""
+
+msgid "Event restored"
 msgstr ""
 
 msgid "Events"

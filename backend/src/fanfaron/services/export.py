@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
+from fanfaron.deleted_events import WITH_DELETED_EVENTS
 from fanfaron.models import (
     Activity,
     Announcement,
@@ -339,14 +340,16 @@ async def build_export(session: AsyncSession, user: User) -> dict[str, Any]:
             selectinload(Attendance.event),
             selectinload(Attendance.alternate_instrument),
         )
-        .order_by(col(Attendance.created_at)),
+        .order_by(col(Attendance.created_at))
+        .execution_options(**WITH_DELETED_EVENTS),
         "musician_id",
     )
     organized = await _by_musician(
         select(EventOrganizer)
         .where(col(EventOrganizer.musician_id).in_(musician_ids))
         .options(selectinload(EventOrganizer.event))
-        .order_by(col(EventOrganizer.created_at)),
+        .order_by(col(EventOrganizer.created_at))
+        .execution_options(**WITH_DELETED_EVENTS),
         "musician_id",
     )
     organized_groups = await _by_musician(
@@ -364,7 +367,8 @@ async def build_export(session: AsyncSession, user: User) -> dict[str, Any]:
             selectinload(Expense.attachments),
             selectinload(Expense.category),
         )
-        .order_by(col(Expense.created_at)),
+        .order_by(col(Expense.created_at))
+        .execution_options(**WITH_DELETED_EVENTS),
         "musician_id",
     )
     announcements = await _by_musician(

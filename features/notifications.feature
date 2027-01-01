@@ -19,7 +19,7 @@ Feature: Push notifications
   and a setlist copied then renamed is announced by its new name.
 
   Changes that wait:
-  - an event created, cancelled or confirmed;
+  - an event created, cancelled, confirmed, deleted or restored;
   - a musician's answer changed by the board;
   - a role changed, and an invitation onto the board;
   - a line-up that no longer covers a desk;
@@ -39,11 +39,11 @@ Feature: Push notifications
   An event cancelled or deleted before the band heard of it reaches only the
   musicians who already answered present: they alone know it. An event
   cancelled, or a piece archived, before the band heard of it stays untold:
-  brought back later, it reaches the band as new.
+  brought back later, it reaches the band as new. So does an event deleted
+  before the band heard of it, then restored.
 
   Changes that cannot be undone are sent at once: an expense claim reimbursed,
-  a musician who leaves or is removed, an event deleted after the band heard of
-  it. Whatever the timing, the author never waits for the notifications to go
+  a musician who leaves or is removed. Whatever the timing, the author never waits for the notifications to go
   out. A notification that cannot wait is sent at once rather than lost. The
   timing is covered by the backend tests (test_services_held_notifications,
   test_services_event_notifications).
@@ -57,8 +57,8 @@ Feature: Push notifications
   covered by the backend tests (test_services_notifications).
 
   Tapping a notification opens the page it is about:
-  - an event created, cancelled or confirmed, or an answer changed by the
-    board: the event;
+  - an event created, cancelled, confirmed or restored, or an answer changed
+    by the board: the event;
   - an announcement: the announcement;
   - a piece added, archived or brought back: the piece;
   - a setlist created or copied: the setlist;

@@ -1479,43 +1479,11 @@ async def test_delete_event_keeps_its_expenses(
     response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
 
     assert response.status_code == 204
-    await async_session.refresh(expense)
-    assert expense.event_id is None
-    assert expense.spent_on == date(2099, 6, 2)
+    shown = (
+        await api_client.get(f"/api/fanfare/{fanfare.slug}/expenses/{expense.id}")
+    ).json()
+    assert (shown["event_id"], shown["spent_on"]) == (None, "2099-06-02")
     assert (private_storage_dir / "receipt.pdf").exists()
-
-
-async def test_delete_event_cascades_attendances(
-    api_client: AsyncClient, async_session: AsyncSession, fake_redis
-):
-    """Deleting an event also deletes its answers."""
-    fanfare, user, musician = await setup_member(
-        async_session, fake_redis, api_client, is_board=True
-    )
-
-    event = EventFactory(
-        fanfare_id=fanfare.id,
-        name="Cascade Test",
-        start_date=datetime.now(UTC) + timedelta(days=7),
-    )
-    async_session.add(event)
-    await async_session.commit()
-
-    attendance = AttendanceFactory(
-        event_id=event.id,
-        musician_id=musician.id,
-        status=AttendanceStatus.PRESENT,
-    )
-    async_session.add(attendance)
-    await async_session.commit()
-
-    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
-    assert response.status_code == 204
-
-    result = await async_session.execute(
-        select(Attendance).where(Attendance.event_id == event.id)
-    )
-    assert result.scalar_one_or_none() is None
 
 
 async def test_delete_event_non_board(
@@ -4582,35 +4550,6 @@ async def test_update_event_empty_organizer_ids(
     assert result.scalars().all() == []
 
 
-async def test_delete_event_cascades_organizers(
-    api_client: AsyncClient, async_session: AsyncSession, fake_redis
-):
-    """Deleting an event cascades to organizers."""
-    fanfare, user, musician = await setup_member(
-        async_session, fake_redis, api_client, is_board=True
-    )
-
-    event = EventFactory(
-        fanfare_id=fanfare.id,
-        name="Cascade Organizers",
-        start_date=datetime.now(UTC) + timedelta(days=7),
-    )
-    async_session.add(event)
-    await async_session.commit()
-
-    organizer = EventOrganizerFactory(event_id=event.id, musician_id=musician.id)
-    async_session.add(organizer)
-    await async_session.commit()
-
-    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
-    assert response.status_code == 204
-
-    result = await async_session.execute(
-        select(EventOrganizer).where(EventOrganizer.event_id == event.id)
-    )
-    assert result.scalar_one_or_none() is None
-
-
 async def test_create_event_empty_organizer_ids(
     api_client: AsyncClient, async_session: AsyncSession, fake_redis
 ):
@@ -6039,27 +5978,6 @@ async def test_delete_event_attachment_not_found(
     assert_refused(response, 404, "not_found")
 
 
-async def test_delete_event_removes_attachment_files(
-    api_client: AsyncClient,
-    async_session: AsyncSession,
-    fake_redis,
-    private_storage_dir,
-    monkeypatch,
-):
-    """Deleting an event also deletes its attachment files."""
-    fanfare, event = await _board_and_event(async_session, fake_redis, api_client)
-
-    await api_client.post(
-        f"/api/fanfare/{fanfare.slug}/events/{event.id}/attachments",
-        files=[("files", ("a.png", BytesIO(files.PNG), "image/png"))],
-    )
-    assert len(list(private_storage_dir.iterdir())) == 1
-
-    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
-    assert response.status_code == 204
-    assert len(list(private_storage_dir.iterdir())) == 0
-
-
 def test_event_attachment_str():
     """An event attachment reads as its original file name."""
     attachment = EventAttachment(
@@ -6914,36 +6832,42 @@ async def test_a_board_member_answering_for_themselves_closes_their_notice(
     ("dates", "notified"), [(UPCOMING, True), (STARTED, True), (OVER, False)]
 )
 async def test_delete_event_notifies_only_until_it_is_over(
-    api_client: AsyncClient, async_session: AsyncSession, fake_redis, dates, notified
+    api_client: AsyncClient,
+    async_session: AsyncSession,
+    fake_redis,
+    debounced,
+    dates,
+    notified,
 ):
     """Deleting an event that is over sends no push."""
-    fanfare, _, _ = await setup_member(
+    fanfare, user, _ = await setup_member(
         async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(fanfare_id=fanfare.id, name="Gig", **_from_now(dates))
     async_session.add(event)
     await async_session.commit()
 
+    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
     with patch(
-        "fanfaron.routers.events.send_event_deleted", new_callable=AsyncMock
+        "fanfaron.services.held_notifications.notify_event_deleted",
+        new_callable=AsyncMock,
     ) as notify:
-        response = await api_client.delete(
-            f"/api/fanfare/{fanfare.slug}/events/{event.id}"
-        )
+        await debounced.settle(async_session)
 
     assert response.status_code == 204
     assert notify.called is notified
     if notified:
-        _fanfare_id, _present, mention, _actor = notify.await_args.args
-        assert mention["name"] == "Gig"
-        assert notify.await_args.kwargs == {"board": True}
+        _session, event_id, mention, fanfare_id, actor = notify.await_args.args
+        assert (event_id, fanfare_id, actor) == (event.id, fanfare.id, user.id)
+        assert mention.label.render("en") == "Gig"
+        assert notify.await_args.kwargs == {}
 
 
 async def test_an_event_deleted_while_its_creation_waits_reaches_only_who_answered(
-    api_client: AsyncClient, async_session: AsyncSession, fake_redis
+    api_client: AsyncClient, async_session: AsyncSession, fake_redis, debounced
 ):
     """An event deleted before the band heard of it is news only to the
-    musicians who answered present: the board and the others hear nothing."""
+    musicians who answered present. Restored later, it is new to the band."""
     fanfare, _, _ = await setup_member(
         async_session, fake_redis, api_client, is_board=True
     )
@@ -6951,30 +6875,25 @@ async def test_an_event_deleted_while_its_creation_waits_reaches_only_who_answer
     created = await api_client.post(
         f"/api/fanfare/{fanfare.slug}/events", json={"name": "Gig", "start_date": start}
     )
-    present_user = UserFactory()
-    async_session.add(present_user)
-    await async_session.flush()
-    present = MusicianFactory(fanfare_id=fanfare.id, user_id=present_user.id)
-    async_session.add(present)
-    await async_session.flush()
-    async_session.add(
-        AttendanceFactory(event_id=UUID(created.json()["id"]), musician_id=present.id)
-    )
-    await async_session.commit()
+    url = f"/api/fanfare/{fanfare.slug}/events/{created.json()['id']}"
 
-    with patch(
-        "fanfaron.routers.events.send_event_deleted", new_callable=AsyncMock
-    ) as notify:
-        response = await api_client.delete(
-            f"/api/fanfare/{fanfare.slug}/events/{created.json()['id']}"
-        )
+    held = "fanfaron.services.held_notifications"
+    with (
+        patch(f"{held}.notify_event_created", new_callable=AsyncMock) as told_new,
+        patch(f"{held}.notify_event_deleted", new_callable=AsyncMock) as told_deleted,
+        patch(f"{held}.notify_event_restored", new_callable=AsyncMock) as told_back,
+    ):
+        assert (await api_client.delete(url)).status_code == 204
+        await debounced.settle(async_session)
+        told_new.assert_not_awaited()
+        assert told_deleted.await_args.kwargs == {"board": False}
 
-    assert response.status_code == 204
-    _fanfare_id, present_ids, _mention, _actor = notify.await_args.args
-    assert present_ids == [present.id]
-    assert notify.await_args.kwargs == {"board": False}
-    held = (await async_session.execute(select(PendingNotification))).scalars().all()
-    assert held == []
+        assert (await api_client.post(f"{url}/restore")).status_code == 204
+        await debounced.settle(async_session)
+
+    told_new.assert_awaited_once()
+    told_deleted.assert_awaited_once()
+    told_back.assert_not_awaited()
 
 
 async def test_an_event_cancelled_while_its_creation_waits_is_told_once(

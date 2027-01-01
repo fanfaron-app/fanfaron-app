@@ -49,6 +49,7 @@ from fanfaron.services.notifications import (
     notify_event_confirmed,
     notify_event_created,
     notify_event_deleted,
+    notify_event_restored,
     notify_expense_processed,
     notify_expense_submitted,
     notify_library_change,
@@ -964,18 +965,29 @@ async def test_notify_event_confirmed_sends_to_present_and_maybe(
         assert tokens_called == {"sp", "sm"}
 
 
-@pytest.mark.parametrize(("board", "tokens"), [(True, {"tp", "tb"}), (False, {"tp"})])
-async def test_notify_event_deleted(async_session: AsyncSession, board, tokens):
-    """notify_event_deleted sends to who answered present, and to the board
-    unless the band never heard of the event."""
+@pytest.mark.parametrize(
+    ("notify", "options", "tokens"),
+    [
+        (notify_event_deleted, {}, {"tp", "tb"}),
+        (notify_event_deleted, {"board": False}, {"tp"}),
+        (notify_event_restored, {}, {"tp", "tb"}),
+    ],
+)
+async def test_an_event_deleted_or_restored_reaches_who_expected_it(
+    async_session: AsyncSession, notify, options, tokens
+):
+    """Both reach who answered present and the board. A deletion leaves out
+    the board when the band never heard of the event."""
     present_user, board_user = UserFactory(), UserFactory()
     fanfare = FanfareFactory()
     async_session.add_all([present_user, board_user, fanfare])
     await async_session.flush()
     present = MusicianFactory(user_id=present_user.id, fanfare_id=fanfare.id)
+    event = EventFactory(fanfare_id=fanfare.id)
     async_session.add_all(
         [
             present,
+            event,
             MusicianFactory(
                 role=MusicianRole.BOARD, user_id=board_user.id, fanfare_id=fanfare.id
             ),
@@ -983,19 +995,21 @@ async def test_notify_event_deleted(async_session: AsyncSession, board, tokens):
             PushSubscriptionFactory(user_id=board_user.id, token="tb"),
         ]
     )
+    await async_session.flush()
+    async_session.add(AttendanceFactory(event_id=event.id, musician_id=present.id))
     await async_session.commit()
 
     with patch(
         "fanfaron.services.notifications.send_fcm", new_callable=AsyncMock
     ) as mock_fcm:
         mock_fcm.return_value = True
-        await notify_event_deleted(
+        await notify(
             async_session,
-            fanfare.id,
-            [present.id],
+            event.id,
             _mention(Verbatim("Concert")),
+            fanfare.id,
             uuid7(),
-            board=board,
+            **options,
         )
 
     assert {call.args[0] for call in mock_fcm.call_args_list} == tokens

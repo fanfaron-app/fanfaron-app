@@ -2,6 +2,7 @@ import {
     allDayOptions,
     dateFormat,
     formatDate,
+    formatDayMonth,
     formatEventDay,
     formatTime,
 } from '#lib/format.ts';
@@ -18,6 +19,23 @@ export interface EventDates {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** How many days the board can restore an event it deleted. The server erases
+ *  it after that (`event_restore_days` in the backend). */
+const EVENT_RESTORE_DAYS = 7;
+
+/** The last day to restore an event deleted now, in words. The server counts
+ *  the days in Paris, wherever the device is. */
+export function lastRestoreDay(now = new Date()): string {
+    // This locale writes a date as 2027-03-01.
+    const today = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Paris',
+    }).format(now);
+    const last = new Date(
+        new Date(today).getTime() + EVENT_RESTORE_DAYS * DAY_MS,
+    );
+    return formatDayMonth(last.toISOString(), true);
+}
 
 /** The last day of an all-day event, when it takes more than one. */
 function lastDay(event: EventDates): Date | null {

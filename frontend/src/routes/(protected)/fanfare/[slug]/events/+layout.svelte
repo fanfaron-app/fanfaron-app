@@ -27,6 +27,7 @@ import {
     rememberConflicts,
     rememberedFilters,
     rememberFilters,
+    seesDeleted,
     startingFilters,
     writeFilters,
 } from '#lib/event-filters.ts';
@@ -111,6 +112,8 @@ const showDetail = $derived(isDetailRoute || isNewRoute || isGroupRoute);
 const scope = $derived(
     filterScope($currentUser?.id ?? '', page.params.slug ?? ''),
 );
+/** Whether the user may list the deleted events here. */
+const board = $derived(seesDeleted(page.params.slug ?? '', $userFanfares));
 // The layout stays while the table shows, and the table may change the
 // filters: count the returns from it, before the list renders again.
 let backFromTable = $state(0);
@@ -132,13 +135,15 @@ $effect.pre(() => {
 let seededReturns = 0;
 const seed = $derived.by(() => {
     scope;
+    const withDeleted = board;
     const returns = backFromTable;
     return untrack(() => {
         const back = returns !== seededReturns;
         seededReturns = returns;
         // Back from the table, the filters it kept win over the address.
-        if (back) return rememberedFilters(scope) ?? defaultFilters();
-        return startingFilters(page.url.searchParams, scope);
+        if (back)
+            return rememberedFilters(scope, withDeleted) ?? defaultFilters();
+        return startingFilters(page.url.searchParams, scope, withDeleted);
     });
 });
 // Derived, so a new seed shows in the same render; set by the user in between.
@@ -506,6 +511,7 @@ let bandPane: HTMLElement | undefined = $state();
 		edge="top"
 		statuses={filterStatuses}
 		onStatusesChange={setStatuses}
+		withDeleted={board}
 		eventTypes={eventTypeOptions()}
 		selectedTypeIds={filterTypeIds}
 		onTypeIdsChange={setTypeIds}

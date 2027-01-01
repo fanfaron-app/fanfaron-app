@@ -96,7 +96,6 @@ const slug = $derived(data.fanfare.slug);
 const uid = $props.id();
 // From the data, not the URL: a preview shows another event than the URL's.
 const eventId = $derived(data.detail.event.id as string);
-const isBoard = $derived(data.musician.is_board);
 
 // The event page's own detail: an answer given there, or here, refreshes both.
 const query = createQuery(() => ({
@@ -117,8 +116,12 @@ const detail = $derived(query.data);
 const event = $derived(detail.event);
 const attendances: AttendanceItem[] = $derived(detail.attendances ?? []);
 const playability: Playability | null = $derived(detail.playability ?? null);
-// Board members and this event's organizers: they count the meals.
-const canEdit: boolean = $derived(detail.can_edit ?? false);
+// The board answers for the musicians, except on a deleted event.
+const isBoard = $derived(data.musician.is_board && !event.deleted_at);
+// Board members and this event's organizers, and the board on a deleted event.
+const countsMeals: boolean = $derived(
+    (detail.can_edit ?? false) || !!event.deleted_at,
+);
 const eventHref = $derived(`/fanfare/${slug}/events/${eventId}`);
 
 // The roster says which instrument each musician usually plays, so a musician
@@ -156,13 +159,15 @@ afterNavigate((navigation) => {
 });
 const view = $derived(musiciansView.value);
 const shownView: View = $derived(
-    view === 'meals' && !(canEdit && event.meal_provided) ? 'sections' : view,
+    view === 'meals' && !(countsMeals && event.meal_provided)
+        ? 'sections'
+        : view,
 );
 
 const VIEWS = $derived([
     { value: 'sections' as View, label: m.eventDetail_viewSections() },
     { value: 'answers' as View, label: m.eventDetail_viewAnswers() },
-    ...(canEdit && event.meal_provided
+    ...(countsMeals && event.meal_provided
         ? [{ value: 'meals' as View, label: m.eventDetail_meals() }]
         : []),
 ]);

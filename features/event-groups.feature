@@ -199,8 +199,9 @@ Feature: Event groups
     The line "Part of the group" on an event, and the heading of the group in
     the agenda, lead to the group's page: its name, its dates, and its events
     with my answer to each. The board renames the group there, or deletes it.
-    Deleting a group keeps its events, with their answers. Deleting the last
-    event of a group deletes the group. On a wide screen, where the agenda
+    Deleting a group keeps its events, with their answers. A group whose last
+    event is deleted no longer shows, and comes back if the event is restored
+    (event-deletion-undo.feature). On a wide screen, where the agenda
     stays beside an event, the page of an event of a group has a back arrow to
     the group's page, and the group's page has none.
 

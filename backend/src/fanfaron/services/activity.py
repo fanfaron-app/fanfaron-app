@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
 import mistune
-from sqlalchemy import and_, delete, exists, func, or_, update
+from sqlalchemy import ColumnElement, and_, delete, exists, func, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only, selectinload
 from sqlmodel import col, select
@@ -447,6 +447,14 @@ def _visibility_clause(
     )
 
 
+def _event_shows() -> ColumnElement[bool]:
+    """Leave out the entries about a deleted event."""
+    return or_(
+        col(Activity.event_id).is_(None),
+        exists().where(col(Event.id) == col(Activity.event_id)),
+    )
+
+
 async def list_activity(
     session: AsyncSession,
     *,
@@ -465,7 +473,8 @@ async def list_activity(
             all_fanfare_ids=all_fanfare_ids,
             board_fanfare_ids=board_fanfare_ids,
             user_id=user_id,
-        )
+        ),
+        _event_shows(),
     )
     if cursor is not None:
         stmt = stmt.where(col(Activity.id) < cursor)
@@ -518,7 +527,7 @@ async def count_unseen(
     stmt = (
         select(func.count())
         .select_from(Activity)
-        .where(col(Activity.fanfare_id) == fanfare_id, or_(*conditions))
+        .where(col(Activity.fanfare_id) == fanfare_id, or_(*conditions), _event_shows())
     )
     if since is not None:
         stmt = stmt.where(col(Activity.created_at) > since)

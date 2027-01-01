@@ -5,7 +5,11 @@ import {
 } from '@tanstack/svelte-query';
 import { get } from 'svelte/store';
 import { appStarted } from '#lib/app-started.ts';
-import { filterScope, startingFilters } from '#lib/event-filters.ts';
+import {
+    filterScope,
+    seesDeleted,
+    startingFilters,
+} from '#lib/event-filters.ts';
 import { featureAvailable } from '#lib/features.ts';
 import { prefetchInfinite, prefetchList } from '#lib/list-query.ts';
 import {
@@ -89,13 +93,15 @@ function prefetchSource<T>(source: ListSource<T>): Promise<void> {
 }
 
 /** The filters the agenda and the table open with: the link's, else the ones
- *  the user kept for the band, else the defaults. */
+ *  the user kept for the band, else the defaults. `board` tells whether the
+ *  page may show the deleted events. */
 function openingFilters(
     scope: string,
     params: URLSearchParams,
     user: KnownUser | null,
+    board: boolean,
 ) {
-    return startingFilters(params, filterScope(user?.id ?? '', scope));
+    return startingFilters(params, filterScope(user?.id ?? '', scope), board);
 }
 
 /** How long after the session check the first page waits for its lists. */
@@ -163,7 +169,12 @@ export async function prefetchAgenda(
     if (opened) return;
     const user = await knownUser();
     if (!sectionOn(scope, 'events', user)) return;
-    const { statuses, typeIds } = openingFilters(scope, params, user);
+    const { statuses, typeIds } = openingFilters(
+        scope,
+        params,
+        user,
+        seesDeleted(scope, user?.fanfares ?? []),
+    );
     await Promise.all(
         (['ended', 'upcoming'] as const).map((filter) =>
             prefetchSource(
@@ -180,7 +191,7 @@ export async function prefetchMatrix(
 ): Promise<void> {
     const user = await knownUser();
     if (!sectionOn(slug, 'events', user) || slug === ALL_SCOPE) return;
-    const { statuses, typeIds } = openingFilters(slug, params, user);
+    const { statuses, typeIds } = openingFilters(slug, params, user, false);
     const shown = matrixShownFilters(statuses, typeIds);
     await Promise.all(
         (['ended', 'upcoming'] as const).map((side) =>

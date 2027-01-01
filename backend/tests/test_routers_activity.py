@@ -699,33 +699,37 @@ async def test_badge_counts_zero_for_disabled_sections(
 # --- Cascade: deleting an artifact removes its activity ---
 
 
-async def test_delete_event_cascades_activity(api_client, async_session, fake_redis):
-    """Deleting an event deletes its entries and keeps the others."""
+async def test_a_deleted_event_leaves_the_feed(api_client, async_session, fake_redis):
+    """The entries of a deleted event do not show nor count, and the others
+    stay. They come back with the event."""
     fanfare, user, musician = await setup_member(
         async_session, fake_redis, api_client, is_board=True
     )
     event = EventFactory(fanfare_id=fanfare.id)
-    async_session.add(event)
-    await async_session.commit()
-    _stage(
-        async_session,
-        fanfare_id=fanfare.id,
-        event_id=event.id,
-    )
     piece = PieceFactory(fanfare_id=fanfare.id, created_by_musician_id=musician.id)
-    async_session.add(piece)
+    async_session.add_all([event, piece])
     await async_session.commit()
-    survivor = _stage(
-        async_session,
-        fanfare_id=fanfare.id,
-        piece_id=piece.id,
-    )
+    about_event = _stage(async_session, fanfare_id=fanfare.id, event_id=event.id)
+    about_piece = _stage(async_session, fanfare_id=fanfare.id, piece_id=piece.id)
     await async_session.commit()
+    base = f"/api/fanfare/{fanfare.slug}"
 
-    response = await api_client.delete(f"/api/fanfare/{fanfare.slug}/events/{event.id}")
-    assert response.status_code == 204
-    remaining = await _activities(async_session)
-    assert [a.id for a in remaining] == [survivor.id]
+    async def unseen() -> int:
+        """The count of new entries."""
+        badges = (await api_client.get("/api/auth/badge-counts")).json()
+        return badges[fanfare.slug]["unseen_activity"]
+
+    async def shown() -> set[str]:
+        """The entries of the feed."""
+        items = (await api_client.get(f"{base}/activity")).json()["items"]
+        return {item["id"] for item in items}
+
+    await api_client.delete(f"{base}/events/{event.id}")
+    assert await unseen() == 1
+    assert await shown() == {str(about_piece.id)}
+
+    await api_client.post(f"{base}/events/{event.id}/restore")
+    assert await shown() == {str(about_event.id), str(about_piece.id)}
 
 
 async def test_delete_piece_cascades_activity(api_client, async_session, fake_redis):

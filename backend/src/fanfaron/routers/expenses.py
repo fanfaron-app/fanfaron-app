@@ -4,8 +4,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Form, Query, UploadFile, status
 from pydantic import Field, model_validator
-from sqlalchemy import func, or_, tuple_
-from sqlalchemy.orm import contains_eager, selectinload
+from sqlalchemy import exists, func, or_, tuple_
+from sqlalchemy.orm import aliased, contains_eager, selectinload
 from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
@@ -329,13 +329,18 @@ async def _check_claimant(
 async def _check_event(
     session: DbSession, fanfare_id: UUID, event_id: UUID | None
 ) -> None:
-    """404 unless the event is one of the band's. No event is fine."""
+    """404 unless the event is one of the band's. No event is fine.
+
+    The event is locked until the commit. The board can then only delete it
+    once the claim is there, and the deletion gives the claim its day."""
     if event_id is None:
         return
 
     await get_or_404(
         session,
-        select(Event.id).where(Event.id == event_id, Event.fanfare_id == fanfare_id),
+        select(Event.id)
+        .where(Event.id == event_id, Event.fanfare_id == fanfare_id)
+        .with_for_update(read=True),
         "Event",
     )
 
@@ -353,7 +358,8 @@ def _serialize_expense(expense: Expense) -> ExpenseResponse:
         reimbursed_amount=expense.reimbursed_amount,
         board_note=expense.board_note,
         decided_at=expense.decided_at,
-        event_id=expense.event_id,
+        # A claim shows no event once its event is deleted.
+        event_id=event.id if event else None,
         event_name=event.name if event else None,
         event_group_name=_group_name(event),
         event_type=EventType(event.event_type) if event and event.event_type else None,
@@ -420,9 +426,12 @@ def _parse_expense_statuses(raw: str | None) -> list[ExpenseStatus]:
 
 
 def _event_condition(event_id: EventFilter) -> Any:
-    """The claims of one event, or those with no event for `NO_EVENT`."""
+    """The claims of one event, or those with no event for `NO_EVENT`. The
+    claims of a deleted event have none."""
     if event_id == NO_EVENT:
-        return col(Expense.event_id).is_(None)
+        # An alias, as the list already joins the event.
+        found = aliased(Event)
+        return ~exists().where(col(found.id) == col(Expense.event_id))
 
     return col(Expense.event_id) == event_id
 
@@ -638,7 +647,7 @@ def by_event_query(fanfare_ids: list[UUID], include_no_event: bool) -> Any:
         .options(selectinload(Event.group))
     )
     if not include_no_event:
-        stmt = stmt.where(col(Expense.event_id).is_not(None))
+        stmt = stmt.where(col(Event.id).is_not(None))
 
     return stmt
 
@@ -908,7 +917,11 @@ async def edit_expense(
         await give_expense_activity(session, expense_id=expense.id, user_id=user_id)
 
     expense.amount = body.amount
-    expense.event_id = body.event_id
+    # The form shows no event for a claim whose event is deleted. The claim
+    # keeps its link, to go back to the event if the board restores it.
+    if body.event_id is not None or expense.event is not None:
+        expense.event_id = body.event_id
+
     expense.spent_on = body.spent_on
     expense.comment = body.comment
     expense.updated_at = datetime.now(UTC)

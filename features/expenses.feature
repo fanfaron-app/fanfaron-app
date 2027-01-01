@@ -212,7 +212,8 @@ Feature: Expense reimbursement
     band. Such a claim carries the day of the purchase instead of an event's. The
     by-event directory gathers these claims under one "No event" row. Deleting an
     event keeps its claims: they stay in the history and the report as claims with
-    no event, dated on the event's day (test_routers_events).
+    no event, dated on the event's day (test_routers_events). They go back to the
+    event if the board restores it (event-deletion-undo.feature).
 
     @member
     Scenario: Submit a claim with no event

@@ -43,6 +43,7 @@ SAMPLES: dict[str, Body] = {
     "event_cancelled": EVENT.render,
     "event_confirmed": EVENT.render,
     "event_deleted": EVENT.render,
+    "event_restored": EVENT.render,
     "announcement_created": Verbatim("Rehearsal moves to the town hall on Saturday"),
     "deletion_requested": _DELETION_REQUESTED_BODY.bind(fanfare=BAND),
     "deletion_cancelled": _DELETION_CANCELLED_BODY.bind(fanfare=BAND),

@@ -45,12 +45,14 @@ const scope = $derived(
     filterScope($currentUser?.id ?? '', page.params.slug ?? ''),
 );
 // The same rule as the list: the URL's filters, else the kept ones, else the
-// defaults. Read again only when the query itself changes. Closing the filters
+// defaults. The table leaves out the deleted events. Read again only when the query itself changes. Closing the filters
 // sheet goes back to the entry under it, which has the same address but a new
 // URL object: reading it then would bring back the filters the user just
 // changed, since the address is only written after the sheet closes.
 const search = $derived(page.url.search);
-const choice = $derived(startingFilters(new URLSearchParams(search), scope));
+const choice = $derived(
+    startingFilters(new URLSearchParams(search), scope, false),
+);
 let filterStatuses: string[] = $derived(choice.statuses);
 let filterTypeIds: string[] = $derived(choice.typeIds);
 

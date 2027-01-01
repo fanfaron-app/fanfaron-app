@@ -6,7 +6,7 @@ from fastapi import APIRouter, status
 from sqlmodel import select
 
 from fanfaron.errors import ApiError, ErrorCode
-from fanfaron.models import Musician
+from fanfaron.models import Event, Musician
 from fanfaron.routers.dependencies import CurrentUser, DbSession, require_identity
 from fanfaron.schemas import DocModel
 from fanfaron.services.roster import has_band_access
@@ -47,7 +47,7 @@ async def resolve_share_link(
     Anyone else gets the same answer as for a link that does not exist."""
     require_identity(user)
     kind = SHARE_LETTERS[letter]
-    found = await find_by_code(session, kind, code)
+    found = await find_by_code(session, kind, code, with_deleted=True)
     if not found:
         raise _not_found()
 
@@ -60,6 +60,14 @@ async def resolve_share_link(
         )
     ).scalar_one_or_none()
     if musician is None or not has_band_access(musician):
+        raise _not_found()
+
+    # Only the board still opens a deleted event.
+    if (
+        isinstance(target, Event)
+        and target.deleted_at is not None
+        and not musician.is_board
+    ):
         raise _not_found()
 
     return ShareLinkTarget(path=target_path(kind, fanfare.slug, target.id))

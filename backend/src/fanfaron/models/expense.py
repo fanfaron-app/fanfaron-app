@@ -50,7 +50,8 @@ class Expense(TimestampMixin, table=True):
     )
     spent_on: date | None = Field(default=None)
     """The day of the purchase, for a claim with no event. Null with an event:
-    the claim goes by the event's day."""
+    the claim goes by the event's day. A claim whose event is deleted has one,
+    until the board restores the event."""
 
     musician_id: UUID = Field(foreign_key="musician.id", index=True, ondelete="CASCADE")
     status: ExpenseStatus = Field(default=ExpenseStatus.PENDING, index=True)

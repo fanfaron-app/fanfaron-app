@@ -42,6 +42,7 @@ import {
     dateInputs,
     datesPayload,
     followStart,
+    lastRestoreDay,
     toDayInputs,
     toTimeInputs,
 } from '#lib/eventDates.ts';
@@ -1156,12 +1157,12 @@ async function handleDelete(): Promise<string | undefined> {
 	onConfirm={confirmDeleteAttachment}
 />
 
-<!-- Deletion stays with the board: it is irreversible, and it takes the
-     attendances, expenses and attachments down with it. -->
+<!-- Only the board deletes an event, and restores it until a job erases it
+     with its answers and its files. -->
 {#if data.musician.is_board}
 	<ConfirmDialog
 		bind:open={showDeleteDialog}
-		description={m.eventDetail_deleteConfirm()}
+		description={m.eventDetail_deleteConfirmUntil({ date: lastRestoreDay() })}
 		confirmLabel={m.events_delete()}
 		onConfirm={handleDelete}
 	/>

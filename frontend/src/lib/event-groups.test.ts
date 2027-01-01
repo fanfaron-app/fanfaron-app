@@ -77,6 +77,43 @@ describe('gatherGroups', () => {
         ]);
     });
 
+    it('shows a deleted event in its group, without counting it', () => {
+        const gone = {
+            ...event('brest', 18, 'tour'),
+            deleted_at: '2027-02-09',
+        };
+        const months = [
+            month(
+                'feb',
+                event('rennes', 16, 'tour'),
+                event('vannes', 17, 'tour'),
+                gone,
+            ),
+        ];
+
+        const gathered = gatherGroups(months);
+
+        expect(shown(gathered)).toEqual([
+            { month: 'feb', rows: ['tour[rennes,vannes,brest]'] },
+        ]);
+        const [block] = gathered[0].entries;
+        expect(block.kind === 'group' && block.all.map(({ id }) => id)).toEqual(
+            ['rennes', 'vannes'],
+        );
+    });
+
+    it('leaves a deleted event alone when its group shows no other two', () => {
+        const gone = {
+            ...event('brest', 18, 'tour'),
+            deleted_at: '2027-02-09',
+        };
+        const months = [month('feb', event('rennes', 16, 'tour'), gone)];
+
+        expect(shown(gatherGroups(months))).toEqual([
+            { month: 'feb', rows: ['rennes', 'brest'] },
+        ]);
+    });
+
     it('cuts a group at a change of month, each part knowing the whole', () => {
         const months = [
             month('jan', event('parade', 30, 'carnival')),

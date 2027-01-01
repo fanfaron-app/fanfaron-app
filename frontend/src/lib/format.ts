@@ -149,15 +149,13 @@ export function formatWeekday(iso: string, allDay = false): string {
 
 /** Format an ISO date string as a day in words (e.g. "December 27"). The year
  *  shows when it is not this one. */
-export function formatDayMonth(iso: string): string {
+export function formatDayMonth(iso: string, allDay = false): string {
     const date = new Date(iso);
-    return writeDate(date, {
+    const year = allDay ? date.getUTCFullYear() : date.getFullYear();
+    return formatEventDay(iso, allDay, {
         day: 'numeric',
         month: 'long',
-        year:
-            date.getFullYear() === new Date().getFullYear()
-                ? undefined
-                : 'numeric',
+        year: year === new Date().getFullYear() ? undefined : 'numeric',
     });
 }
 

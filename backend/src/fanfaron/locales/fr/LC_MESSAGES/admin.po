@@ -182,6 +182,9 @@ msgstr "Un membre du bureau ou un arrangeur archive un morceau."
 msgid "A board member or an arranger brings a piece back from the archives."
 msgstr "Un membre du bureau ou un arrangeur sort un morceau des archives."
 
+msgid "A board member restores a deleted event."
+msgstr "Un membre du bureau restaure un événement supprimé."
+
 msgid "A musician becomes a guest or a member again, or accepts to join the board."
 msgstr "Un musicien passe invité ou redevient membre, ou accepte de rejoindre le bureau."
 
@@ -542,6 +545,9 @@ msgstr "Événement confirmé"
 
 msgid "Event deleted"
 msgstr "Événement supprimé"
+
+msgid "Event restored"
+msgstr "Événement restauré"
 
 msgid "Events"
 msgstr "Événements"

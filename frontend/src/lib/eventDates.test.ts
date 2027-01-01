@@ -15,6 +15,7 @@ import {
     isOver,
     isUnderway,
     isUpcoming,
+    lastRestoreDay,
     listDay,
     listTime,
     toDayInputs,
@@ -546,4 +547,17 @@ describe('followStart', () => {
             '2026-12-05T23:00',
         );
     });
+});
+
+describe('lastRestoreDay', () => {
+    it.each(['Europe/Paris', 'Indian/Reunion', 'America/New_York'])(
+        'is a week after the day in Paris, on a device in %s',
+        (zone) => {
+            vi.stubEnv('TZ', zone);
+            // March 25, 23:30 in Paris, before a change of time.
+            const lateEvening = new Date('2027-03-25T22:30:00Z');
+            // The year shows when it is not this one.
+            expect(lastRestoreDay(lateEvening)).toMatch(/^1 avril( 2027)?$/);
+        },
+    );
 });

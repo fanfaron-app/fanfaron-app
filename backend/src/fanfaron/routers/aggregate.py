@@ -20,6 +20,7 @@ from fanfaron.cursors import (
     encode_time_cursor,
     encode_title_cursor,
 )
+from fanfaron.deleted_events import WITH_DELETED_EVENTS
 from fanfaron.models import (
     Announcement,
     AnnouncementReadReceipt,
@@ -83,6 +84,7 @@ from fanfaron.services.event_listing import (
     EventFilter,
     alternate_kind,
     answer_status,
+    asks_for_deleted,
     in_period,
     parse_event_types,
     parse_statuses,
@@ -90,6 +92,7 @@ from fanfaron.services.event_listing import (
     reaching_limit,
     whole_groups,
     whole_groups_index_limit,
+    with_statuses,
 )
 from fanfaron.services.expense_sums import (
     pending_count,
@@ -195,17 +198,18 @@ class BadgeCountsResponse(DocModel):
 async def _ended_page(
     session: DbSession,
     fanfare_ids: list[UUID],
-    statuses: list[str],
+    board_of: list[UUID],
+    status: str | None,
     types: list[str],
     cursor: str | None,
     limit: int,
     through: str | None,
 ) -> tuple[list[Event], str | None]:
     """A page of the events over in the bands, the latest first, and the
-    cursor of the next page. A first page reaches the event `through`."""
-    stmt = select(Event).where(
-        col(Event.fanfare_id).in_(fanfare_ids),
-        col(Event.confirmation_status).in_(statuses),
+    cursor of the next page. A first page reaches the event `through`. The
+    deleted events show for the bands of `board_of`."""
+    stmt = with_statuses(
+        select(Event).where(col(Event.fanfare_id).in_(fanfare_ids)), status, board_of
     )
     if types:
         stmt = stmt.where(col(Event.event_type).in_(types))
@@ -323,19 +327,28 @@ async def list_my_events(
     fanfare_ids = [m.fanfare_id for m in musicians]
     musician_ids = [m.id for m in musicians]
     fanfare_by_id: dict[UUID, Fanfare] = {m.fanfare_id: m.fanfare for m in musicians}
+    board_of = [m.fanfare_id for m in musicians if m.is_board]
 
     clashes: dict[UUID, list[tuple[Event, str]]] = {}
     if ended:
         # An event over clashes with nothing: the page comes straight from the
         # database, filtered there.
         page_events, next_cursor = await _ended_page(
-            session, fanfare_ids, statuses, types, cursor, limit, through
+            session, fanfare_ids, board_of, status, types, cursor, limit, through
         )
     else:
         # 2. Load every event in the period (all statuses) so cancelled ones can be
         #    displayed on demand while conflict detection still sees the full set.
         now = datetime.now(UTC)
         stmt = _period_query(fanfare_ids, filter, now)
+        if board_of and asks_for_deleted(status):
+            stmt = stmt.where(
+                or_(
+                    col(Event.deleted_at).is_(None),
+                    col(Event.fanfare_id).in_(board_of),
+                )
+            ).execution_options(**WITH_DELETED_EVENTS)
+
         period_events = list((await session.execute(stmt)).scalars().all())
 
         if not period_events:
@@ -365,7 +378,8 @@ async def list_my_events(
         active_events = [
             e
             for e in not_over
-            if e.confirmation_status != ConfirmationStatus.CANCELLED
+            if e.deleted_at is None
+            and e.confirmation_status != ConfirmationStatus.CANCELLED
             and (filter != EventFilter.UPCOMING or not e.has_ended())
         ]
         clashes = _cross_band_clashes(period_events, active_events)
@@ -374,7 +388,7 @@ async def list_my_events(
         display_events = [
             e
             for e in period_events
-            if e.confirmation_status in statuses
+            if (e.deleted_at is not None or e.confirmation_status in statuses)
             and (not types or e.event_type in types)
         ]
         if start == 0:
@@ -453,6 +467,7 @@ async def list_my_events(
                 fanfare_slug=fanfare_by_id[e.fanfare_id].slug,
                 fanfare_logo=logo_url(fanfare_by_id[e.fanfare_id].logo),
                 group=group_ref(e, groups),
+                deleted_at=e.deleted_at,
                 conflicts=conflicts_of(e),
             )
             for e in page_events

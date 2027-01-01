@@ -2,7 +2,7 @@
 import { Switch } from '@skeletonlabs/skeleton-svelte';
 import { tick } from 'svelte';
 import Sheet from '#lib/components/Sheet.svelte';
-import { activeFilterCount, EVENT_STATUSES } from '#lib/event-filters.ts';
+import { activeFilterCount, statusChoices } from '#lib/event-filters.ts';
 import * as m from '#lib/paraglide/messages.js';
 
 interface EventType {
@@ -13,6 +13,8 @@ interface EventType {
 interface Props {
     statuses: string[];
     onStatusesChange: (s: string[]) => void;
+    /** Offer the deleted events, which only the board sees. */
+    withDeleted?: boolean;
     eventTypes: EventType[];
     selectedTypeIds: string[];
     onTypeIdsChange: (ids: string[]) => void;
@@ -34,6 +36,7 @@ interface Props {
 let {
     statuses,
     onStatusesChange,
+    withDeleted = false,
     eventTypes,
     selectedTypeIds,
     onTypeIdsChange,
@@ -64,6 +67,7 @@ const STATUS_LABELS: Record<string, () => string> = {
     PENDING: m.events_toConfirm,
     CONFIRMED: m.events_confirmed,
     CANCELLED: m.events_cancelled,
+    DELETED: m.events_deleted,
 };
 
 function toggleStatus(value: string) {
@@ -121,7 +125,7 @@ const count = $derived(activeFilterCount(statuses, selectedTypeIds));
 			{m.events_statusFilter()}
 		</legend>
 		<div class="grid grid-cols-2">
-			{#each EVENT_STATUSES as value (value)}
+			{#each statusChoices(withDeleted) as value (value)}
 				<label class="flex min-h-12 items-center gap-3 px-4 text-sm leading-tight cursor-pointer hover:bg-surface-100-900">
 					<input
 						type="checkbox"

@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from fanfaron.database import get_or_404
+from fanfaron.deleted_events import WITH_DELETED_EVENTS
 from fanfaron.errors import ApiError, ErrorCode
 from fanfaron.models import (
     Event,
@@ -126,7 +127,10 @@ async def drop_empty_groups(
 ) -> list[str]:
     """Delete those of the groups that no longer hold any event, and return
     the names of their files, for the caller to delete once committed. Reads
-    the session's pending changes, so call it once the events have moved."""
+    the session's pending changes, so call it once the events have moved.
+
+    A deleted event keeps its group: both come back if the board restores it.
+    Until then the group does not show."""
     ids = {group_id for group_id in group_ids if group_id is not None}
     if not ids:
         return []
@@ -135,10 +139,12 @@ async def drop_empty_groups(
     empty = list(
         (
             await session.execute(
-                select(EventGroup.id).where(
+                select(EventGroup.id)
+                .where(
                     col(EventGroup.id).in_(ids),
                     ~exists().where(col(Event.group_id) == col(EventGroup.id)),
                 )
+                .execution_options(**WITH_DELETED_EVENTS)
             )
         )
         .scalars()
@@ -165,10 +171,16 @@ async def drop_empty_groups(
 async def groups_of(
     session: AsyncSession, events: Iterable[Event]
 ) -> dict[UUID, EventGroup]:
-    """The groups of these events, by id, in one query."""
+    """The groups of these events, by id, in one query. The group of a deleted
+    event is left out when it holds no other event: it does not show."""
     ids = {event.group_id for event in events if event.group_id is not None}
     if not ids:
         return {}
 
-    rows = await session.execute(select(EventGroup).where(col(EventGroup.id).in_(ids)))
+    rows = await session.execute(
+        select(EventGroup).where(
+            col(EventGroup.id).in_(ids),
+            exists().where(col(Event.group_id) == col(EventGroup.id)),
+        )
+    )
     return {group.id: group for group in rows.scalars().all()}

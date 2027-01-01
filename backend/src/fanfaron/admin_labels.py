@@ -46,6 +46,7 @@ COLUMN_LABELS = {
     "created_at": "Created",
     "customer_kind": "Customer",
     "decided_at": "Settled",
+    "deleted_at": "Deleted",
     "deletion_requested_at": "Deletion asked",
     "demo_fanfare_id": "Demo band ID",
     "demo_opened_at": "Demo opened",
