@@ -28,6 +28,7 @@ from sqlmodel import col, select
 
 from fanfaron.config import settings
 from fanfaron.formatting import Day
+from fanfaron.hidden_events import WITH_DRAFT_EVENTS
 from fanfaron.i18n import DEFAULT_LOCALE, Msg, Param
 from fanfaron.models import (
     Announcement,
@@ -275,7 +276,8 @@ async def _event_groups(
             # A group whose events are all deleted does not show.
             exists().where(col(Event.group_id) == col(EventGroup.id)),
         )
-        .order_by(col(EventGroup.created_at)),
+        .order_by(col(EventGroup.created_at))
+        .execution_options(**WITH_DRAFT_EVENTS),
     )
     ids = [group.id for group in groups]
     organizers = _grouped(
@@ -319,12 +321,14 @@ async def _event_groups(
 async def _events(
     session: AsyncSession, fanfare: Fanfare, layout: _Layout
 ) -> list[dict[str, Any]]:
-    """The events, with their answers, organizers, setlists and files."""
+    """The events, with their answers, organizers, setlists and files. The
+    board asks for this export, so it holds the drafts too."""
     events = await _all(
         session,
         select(Event)
         .where(col(Event.fanfare_id) == fanfare.id)
-        .order_by(col(Event.start_date)),
+        .order_by(col(Event.start_date))
+        .execution_options(**WITH_DRAFT_EVENTS),
     )
     ids = [event.id for event in events]
     attendances = _grouped(
@@ -377,6 +381,7 @@ async def _events(
                 "name": event.name,
                 "type": event.event_type,
                 "status": event.confirmation_status,
+                "is_draft": event.is_draft,
                 "is_public": event.is_public,
                 "meal_provided": event.meal_provided,
                 "start_date": _iso(event.start_date),

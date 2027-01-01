@@ -4205,7 +4205,7 @@
           "events"
         ],
         "summary": "Create event",
-        "description": "Create a new event (board members only).",
+        "description": "Create a new event (board members only). The band does not hear of a\ndraft until it is published.",
         "operationId": "create_event_api_fanfare__slug__events_post",
         "parameters": [
           {
@@ -4420,7 +4420,7 @@
           "events"
         ],
         "summary": "Get event detail",
-        "description": "Get event details with all attendances. The board still reads a deleted\nevent, until it is erased.",
+        "description": "Get event details with all attendances. The board reads the drafts, and\nstill reads a deleted event until it is erased.",
         "operationId": "get_event_api_fanfare__slug__events__event_id__get",
         "parameters": [
           {
@@ -4704,6 +4704,77 @@
           },
           "404": {
             "description": "Event not found, or already erased"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/fanfare/{slug}/events/{event_id}/publish": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Publish a draft",
+        "description": "Show a draft to the band, and tell the band as for a new event (board\nmembers only). Nothing changes for an event already published.",
+        "operationId": "publish_event_api_fanfare__slug__events__event_id__publish_post",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Slug"
+            }
+          },
+          {
+            "name": "__Host-session_id",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "  Host-Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Not authenticated"
+          },
+          "403": {
+            "description": "Not a board member"
+          },
+          "404": {
+            "description": "Event not found"
           },
           "422": {
             "description": "Validation Error",
@@ -5246,7 +5317,7 @@
           "event groups"
         ],
         "summary": "List the groups of events",
-        "description": "Every group of the band, the latest to end first. A band makes a few\na year, so they come in one page.",
+        "description": "Every group of the band, the latest to end first. A band makes a few\na year, so they come in one page. Only the board gets a group of drafts.",
         "operationId": "list_event_groups_api_fanfare__slug__event_groups_get",
         "parameters": [
           {
@@ -13330,6 +13401,12 @@
             ],
             "title": "Erased On",
             "description": "The last day the board can restore a deleted event."
+          },
+          "is_draft": {
+            "type": "boolean",
+            "title": "Is Draft",
+            "description": "Whether the board still prepares the event. Only the board sees a draft,\nand nobody answers it.",
+            "default": false
           }
         },
         "type": "object",
@@ -13532,6 +13609,12 @@
             ],
             "title": "New Group Name",
             "description": "The name of a new group to put the event in, made with it. Not with\n`group_id`."
+          },
+          "is_draft": {
+            "type": "boolean",
+            "title": "Is Draft",
+            "description": "Whether only the board sees the event, until it publishes it.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -13779,6 +13862,12 @@
                 "type": "null"
               }
             ]
+          },
+          "is_draft": {
+            "type": "boolean",
+            "title": "Is Draft",
+            "description": "Only the board gets the drafts.",
+            "default": false
           }
         },
         "type": "object",
@@ -14240,6 +14329,12 @@
             ],
             "title": "Deleted At",
             "description": "When the event was deleted. Only the board sees such an event, when the\nlist asks for the `DELETED` status."
+          },
+          "is_draft": {
+            "type": "boolean",
+            "title": "Is Draft",
+            "description": "Whether the board still prepares the event. Only the board sees a draft,\nwhen a list asks for the `DRAFT` status.",
+            "default": false
           }
         },
         "type": "object",
@@ -14417,6 +14512,12 @@
             ],
             "title": "Deleted At",
             "description": "When the event was deleted. Only the board sees such an event, when the\nlist asks for the `DELETED` status."
+          },
+          "is_draft": {
+            "type": "boolean",
+            "title": "Is Draft",
+            "description": "Whether the board still prepares the event. Only the board sees a draft,\nwhen a list asks for the `DRAFT` status.",
+            "default": false
           },
           "conflicts": {
             "items": {
@@ -18407,6 +18508,12 @@
             ],
             "title": "Deleted At",
             "description": "When the event was deleted. Only the board sees such an event, when the\nlist asks for the `DELETED` status."
+          },
+          "is_draft": {
+            "type": "boolean",
+            "title": "Is Draft",
+            "description": "Whether the board still prepares the event. Only the board sees a draft,\nwhen a list asks for the `DRAFT` status.",
+            "default": false
           },
           "conflicts": {
             "items": {

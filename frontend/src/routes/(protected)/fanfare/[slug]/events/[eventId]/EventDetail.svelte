@@ -21,6 +21,7 @@ import {
     Plus,
     ReceiptEuro,
     RotateCcw,
+    Send,
     Share2,
     UserCheck,
     UtensilsCrossed,
@@ -38,6 +39,7 @@ import AttendanceChoice from '#lib/components/AttendanceChoice.svelte';
 import AttendanceCycleButton from '#lib/components/AttendanceCycleButton.svelte';
 import Avatar from '#lib/components/Avatar.svelte';
 import BandAvatar from '#lib/components/BandAvatar.svelte';
+import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 import EventStatusDot from '#lib/components/EventStatusDot.svelte';
 import EventStatusTag from '#lib/components/EventStatusTag.svelte';
 import Fab from '#lib/components/Fab.svelte';
@@ -205,6 +207,8 @@ interface EventDetail {
      *  board still gets a deleted event. */
     deleted_at?: string | null;
     erased_on?: string | null;
+    /** Whether the board still prepares it. Only the board gets a draft. */
+    is_draft?: boolean;
 }
 
 interface OrganizerItem {
@@ -253,6 +257,10 @@ const canEdit: boolean = $derived(detail.can_edit ?? false);
 
 // A deleted event only reads: the board restores it before anything else.
 const deleted = $derived(!!event.deleted_at);
+// Only the board sees a draft. Nobody answers it, shares it or claims for it.
+const draft = $derived(!deleted && !!event.is_draft);
+// The musicians see it, answer it and share it.
+const open = $derived(!deleted && !draft);
 // Whoever runs the event reads the counts and the meals, and so does the board
 // on a deleted event.
 const readsCounts = $derived(canEdit || deleted);
@@ -262,12 +270,11 @@ const isPast = $derived(isOver(event));
 
 // Mobile shows Share while the event is ahead, and Expenses always: a claim can
 // come before the event (a train ticket bought in advance). On desktop both
-// always show (the `primary` flag only gates mobile). A deleted event has
-// neither: its link and its claims are out of the band's reach.
-const detailActions = $derived(
-    deleted
-        ? []
-        : [
+// always show (the `primary` flag only gates mobile). A deleted event and a
+// draft have neither: the band does not see them.
+const detailActions = $derived([
+    ...(open
+        ? [
               {
                   icon: Share2,
                   label: m.eventDetail_share(),
@@ -291,19 +298,20 @@ const detailActions = $derived(
                   // for everyone else this opens a creation form, which needs the server.
                   offlineSafe: data.musician.is_board,
               },
-              // Deleting the event lives in its edit page, not here: reading and
-              // destroying are different intents.
-              ...(canEdit
-                  ? [
-                        {
-                            icon: Pencil,
-                            label: m.common_edit(),
-                            href: `/fanfare/${fanfareSlug}/events/${event.id}/edit`,
-                        },
-                    ]
-                  : []),
-          ],
-);
+          ]
+        : []),
+    // Deleting the event lives in its edit page, not here: reading and
+    // destroying are different intents.
+    ...(canEdit
+        ? [
+              {
+                  icon: Pencil,
+                  label: m.common_edit(),
+                  href: `/fanfare/${fanfareSlug}/events/${event.id}/edit`,
+              },
+          ]
+        : []),
+]);
 const attendances: AttendanceItem[] = $derived(detail.attendances);
 const organizers: OrganizerItem[] = $derived(detail.organizers);
 const playability: Playability | null = $derived(detail.playability);
@@ -649,7 +657,20 @@ function statusLabel(status: string): string {
 }
 
 const confirmationLabel = $derived(
-    deleted ? m.events_deleted() : statusLabel(shownConfirmation),
+    deleted
+        ? m.events_deleted()
+        : draft
+          ? m.events_draft()
+          : statusLabel(shownConfirmation),
+);
+
+/** Under "Draft": the status it is published with, and who sees it. */
+const draftLine = $derived(
+    !draft
+        ? null
+        : event.confirmation_status === 'CONFIRMED'
+          ? m.eventDetail_draftConfirmed()
+          : m.eventDetail_draftPending(),
 );
 
 /** Under "Deleted": the status a restoration brings back, and the last day to
@@ -667,7 +688,7 @@ const deletedLine = $derived.by(() => {
 // Said under the status, so nobody is surprised to find the event on the
 // band's website. A cancelled event leaves the public calendar.
 const publicLine = $derived(
-    deleted || !event.is_public || shownConfirmation === 'CANCELLED'
+    !open || !event.is_public || shownConfirmation === 'CANCELLED'
         ? null
         : shownConfirmation === 'CONFIRMED'
           ? m.eventDetail_onPublicCalendar()
@@ -732,6 +753,22 @@ async function pickStatus(status: string) {
 let restoringId = $state<string | null>(null);
 const restoring = $derived(restoringId === event.id);
 
+/** Read again what shows an event that joins the band, until the page shows
+ *  it: the same lists as its deletion. Its claims and its group come back
+ *  too. */
+async function refreshReturned() {
+    badges.refresh();
+    for (const section of [
+        'events',
+        'eventGroups',
+        'eventGroup',
+        'expenses',
+        'expense',
+    ] as const)
+        void queryClient.invalidateQueries({ queryKey: family(section) });
+    await queryClient.invalidateQueries({ queryKey: family('event') });
+}
+
 /** Bring a deleted event back to the band, with its answers. */
 async function restore() {
     if (restoring || writesBlocked()) return;
@@ -744,24 +781,30 @@ async function restore() {
             'POST',
             `/api/fanfare/${slug}/events/${forEvent}/restore`,
         );
-        badges.refresh();
-        // The same lists as its deletion: its claims and its group come back
-        // too. The row stays busy until the page shows the event again.
-        for (const section of [
-            'events',
-            'eventGroups',
-            'eventGroup',
-            'expenses',
-            'expense',
-        ] as const)
-            void queryClient.invalidateQueries({ queryKey: family(section) });
-        await queryClient.invalidateQueries({ queryKey: family('event') });
+        // The row stays busy until the page shows the event again.
+        await refreshReturned();
     } catch (err) {
         toaster.error({
             description: writeErrorMessage(err, m.events_failedToRestore),
         });
     }
     if (restoringId === forEvent) restoringId = null;
+}
+
+let publishOpen = $state(false);
+
+/** Show a draft to the band. Resolves to why it failed, for the dialog. */
+async function publish(): Promise<string | undefined> {
+    if (writesBlocked()) return;
+    try {
+        await writeJson(
+            'POST',
+            `/api/fanfare/${fanfareSlug}/events/${event.id}/publish`,
+        );
+    } catch (err) {
+        return writeErrorMessage(err, m.events_failedToPublish);
+    }
+    await refreshReturned();
 }
 
 let myComment = $state('');
@@ -954,11 +997,11 @@ const musiciansHref = $derived(
 			<!-- The status comes first: it says whether the event takes place.
 			     Whoever runs the event changes it here; the others only read it. -->
 			{#snippet statusText()}
-				<span class="grid size-6 shrink-0 place-items-center"><EventStatusDot status={deleted ? 'DELETED' : shownConfirmation} size="row" decorative /></span>
+				<span class="grid size-6 shrink-0 place-items-center"><EventStatusDot status={deleted ? 'DELETED' : draft ? 'DRAFT' : shownConfirmation} size="row" decorative /></span>
 				<span class="min-w-0 flex-1">
 					<span class="block">{confirmationLabel}</span>
-					{#if deletedLine ?? publicLine}
-						<span class="block text-sm text-surface-600-400">{deletedLine ?? publicLine}</span>
+					{#if deletedLine ?? draftLine ?? publicLine}
+						<span class="block text-sm text-surface-600-400">{deletedLine ?? draftLine ?? publicLine}</span>
 					{/if}
 				</span>
 			{/snippet}
@@ -976,6 +1019,21 @@ const musiciansHref = $derived(
 					<span class={HEADER_ACTION}>
 						<RotateCcw size={20} aria-hidden="true" />
 						<span class="sr-only">{m.events_restore()}</span>
+					</span>
+				</button>
+			{:else if draft && data.musician.is_board && !preview}
+				<button
+					use:writeGuard
+					type="button"
+					class={HEADER_ROW}
+					aria-haspopup="dialog"
+					onclick={() => { publishOpen = true; }}
+					data-event-status
+				>
+					{@render statusText()}
+					<span class={HEADER_ACTION}>
+						<Send size={20} aria-hidden="true" />
+						<span class="sr-only">{m.events_publish()}</span>
 					</span>
 				</button>
 			{:else if canEdit && !preview}
@@ -1053,7 +1111,7 @@ const musiciansHref = $derived(
 					{/if}
 				</span>
 			{/snippet}
-			{#if deleted}
+			{#if !open}
 				<div class="flex min-h-14 items-center gap-4 px-3 py-1">
 					{@render whenText()}
 				</div>
@@ -1111,8 +1169,8 @@ const musiciansHref = $derived(
 			<!-- Who is coming, as rows like the ones above: for the board, the
 			     count of each section first; then the count of each answer; for
 			     whoever runs the event, the meals. Each leads to the musician list,
-			     on its own view. -->
-			{#if summary && summary.length > 0}
+			     on its own view. Nobody answers a draft: it has none of them. -->
+			{#if summary && summary.length > 0 && !draft}
 				<!-- Not a row to tap: each tile opens the list on its section, and
 				     the button at the end opens it on the sections view. -->
 				<div class="flex min-h-14 items-center gap-4 px-3 py-2">
@@ -1130,6 +1188,7 @@ const musiciansHref = $derived(
 					</a>
 				</div>
 			{/if}
+			{#if !draft}
 			<a href="{musiciansHref}?view=answers" class={HEADER_ROW} data-attendance-summary>
 				<UserCheck size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
 				<span class="min-w-0 flex-1 py-2">
@@ -1158,7 +1217,8 @@ const musiciansHref = $derived(
 				</span>
 				<span class={HEADER_ACTION}><ChevronRight size={20} aria-hidden="true" /></span>
 			</a>
-			{#if readsCounts && event.meal_provided}
+			{/if}
+			{#if readsCounts && event.meal_provided && !draft}
 				<a href="{musiciansHref}?view=meals" class={HEADER_ROW} data-meal-total>
 					<UtensilsCrossed size={24} class="shrink-0 text-surface-600-400" aria-hidden="true" />
 					<span class="min-w-0 flex-1">
@@ -1246,7 +1306,7 @@ const musiciansHref = $derived(
 		</div>
 	{/if}
 
-	{#if !deleted}
+	{#if open}
 		<!-- Keyed on the event so a swipe builds fresh nodes. Reused nodes let
 		     `transition-colors` interpolate the previous event's answer into this
 		     one, which reads as a 150ms flash of the wrong status; a click inside
@@ -1508,4 +1568,15 @@ const musiciansHref = $derived(
 	</Fab>
 {/if}
 
-
+<!-- Apart from the row that opens it, which goes once the event is published:
+     the dialog must still close then. -->
+{#if data.musician.is_board && !preview}
+	<ConfirmDialog
+		bind:open={publishOpen}
+		title={m.eventDetail_publishTitle()}
+		description={isPast ? m.eventDetail_publishConfirmOver() : m.eventDetail_publishConfirm()}
+		confirmLabel={m.eventDetail_publish()}
+		confirmClass="btn preset-filled-primary-500"
+		onConfirm={publish}
+	/>
+{/if}

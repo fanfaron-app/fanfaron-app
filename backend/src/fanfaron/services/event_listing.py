@@ -10,8 +10,8 @@ from sqlmodel import col, select
 from sqlmodel.sql.expression import SelectOfScalar
 
 from fanfaron.cursors import decode_time_cursor
-from fanfaron.deleted_events import WITH_DELETED_EVENTS
-from fanfaron.models import Attendance, ConfirmationStatus, Event, EventType
+from fanfaron.hidden_events import WITH_HIDDEN_EVENTS, drafts_for
+from fanfaron.models import Attendance, ConfirmationStatus, Event, EventType, Musician
 from fanfaron.services.event_dates import (
     ended_list_clause,
     imminent_clause,
@@ -92,7 +92,7 @@ def _through_id(through: str | None) -> UUID | None:
 
 
 def _count_of(stmt: SelectOfScalar[Event]) -> SelectOfScalar[int]:
-    """Count the events of a list, which may hold deleted ones."""
+    """Count the events of a list, which may hold hidden ones."""
     return (
         select(func.count())
         .select_from(stmt.order_by(None).subquery())
@@ -218,6 +218,10 @@ DELETED = "DELETED"
 """The status a list filters on to show the deleted events. It is no status of
 an event: a deleted one keeps its own, to come back with."""
 
+DRAFT = "DRAFT"
+"""The status a list filters on to show the drafts. It is no status of an event
+either: a draft is to confirm or confirmed."""
+
 _DEFAULT_STATUSES = [ConfirmationStatus.PENDING, ConfirmationStatus.CONFIRMED]
 
 
@@ -229,35 +233,58 @@ def parse_statuses(raw: str | None) -> list[str]:
     values = [v.strip().upper() for v in raw.split(",") if v.strip()]
     valid = {s.value for s in ConfirmationStatus}
     parsed = [v for v in values if v in valid]
-    if not parsed and DELETED not in values:
+    if not parsed and not {DELETED, DRAFT} & set(values):
         return list(_DEFAULT_STATUSES)
 
     return parsed
 
 
-def asks_for_deleted(raw: str | None) -> bool:
-    """Whether a CSV string of statuses asks for the deleted events."""
-    return DELETED in [v.strip().upper() for v in (raw or "").split(",")]
+def hidden_clauses(raw: str | None, board_of: list[UUID]) -> list[ColumnElement[bool]]:
+    """The hidden events that a CSV string of statuses asks for: the deleted
+    ones, the drafts, or both. They show for the bands of `board_of` only."""
+    asked = {v.strip().upper() for v in (raw or "").split(",")}
+    theirs = col(Event.fanfare_id).in_(board_of)
+    clauses = []
+    if board_of and DELETED in asked:
+        clauses.append(and_(col(Event.deleted_at).is_not(None), theirs))
+
+    if board_of and DRAFT in asked:
+        clauses.append(
+            and_(col(Event.deleted_at).is_(None), col(Event.is_draft).is_(True), theirs)
+        )
+
+    return clauses
+
+
+def with_hidden(
+    stmt: SelectOfScalar[Event],
+    raw: str | None,
+    board_of: list[UUID],
+    *kept: ColumnElement[bool],
+) -> SelectOfScalar[Event]:
+    """Keep the events that meet the conditions `kept`, and the hidden ones
+    that the statuses ask for (`hidden_clauses`), whatever their own status."""
+    hidden = hidden_clauses(raw, board_of)
+    if not hidden:
+        return stmt.where(*kept)
+
+    return stmt.where(
+        or_(
+            and_(
+                col(Event.deleted_at).is_(None), col(Event.is_draft).is_(False), *kept
+            ),
+            *hidden,
+        )
+    ).execution_options(**WITH_HIDDEN_EVENTS)
 
 
 def with_statuses(
     stmt: SelectOfScalar[Event], raw: str | None, board_of: list[UUID]
 ) -> SelectOfScalar[Event]:
-    """Keep the events with the statuses asked for. The deleted events show
-    for the bands of `board_of` only, whatever their status was."""
+    """Keep the events with the statuses asked for. The hidden events show for
+    the bands of `board_of` only, whatever their status is."""
     kept = col(Event.confirmation_status).in_(parse_statuses(raw))
-    if not board_of or not asks_for_deleted(raw):
-        return stmt.where(kept)
-
-    return stmt.where(
-        or_(
-            and_(col(Event.deleted_at).is_(None), kept),
-            and_(
-                col(Event.deleted_at).is_not(None),
-                col(Event.fanfare_id).in_(board_of),
-            ),
-        )
-    ).execution_options(**WITH_DELETED_EVENTS)
+    return with_hidden(stmt, raw, board_of, kept)
 
 
 def parse_event_types(raw: str | None) -> list[str]:
@@ -292,14 +319,16 @@ def alternate_kind(
 
 
 async def neighbour_ids(
-    session: AsyncSession, fanfare_id: UUID, event: Event
+    session: AsyncSession, fanfare_id: UUID, event: Event, musician: Musician
 ) -> tuple[UUID | None, UUID | None]:
-    """The events just before and just after `event` in the band's agenda.
-    Cancelled events are left out."""
+    """The events just before and just after `event` in the band's agenda, as
+    the musician sees it. Cancelled events are left out."""
     sort_key = tuple_(col(Event.start_date), col(Event.id))
     here = (event.start_date, event.id)
-    agenda = select(Event.id).where(
-        Event.fanfare_id == fanfare_id, Event.confirmation_status != "CANCELLED"
+    agenda = (
+        select(Event.id)
+        .where(Event.fanfare_id == fanfare_id, Event.confirmation_status != "CANCELLED")
+        .execution_options(**drafts_for(musician))
     )
     previous = await session.scalar(
         agenda.where(sort_key < here)

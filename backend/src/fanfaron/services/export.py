@@ -14,11 +14,12 @@ from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import exists
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
-from fanfaron.deleted_events import WITH_DELETED_EVENTS
+from fanfaron.hidden_events import WITH_DELETED_EVENTS
 from fanfaron.models import (
     Activity,
     Announcement,
@@ -346,6 +347,8 @@ async def build_export(session: AsyncSession, user: User) -> dict[str, Any]:
     )
     organized = await _by_musician(
         select(EventOrganizer)
+        # Joined to leave out the drafts: the board did not announce them yet.
+        .join(Event, col(EventOrganizer.event_id) == col(Event.id))
         .where(col(EventOrganizer.musician_id).in_(musician_ids))
         .options(selectinload(EventOrganizer.event))
         .order_by(col(EventOrganizer.created_at))
@@ -354,9 +357,18 @@ async def build_export(session: AsyncSession, user: User) -> dict[str, Any]:
     )
     organized_groups = await _by_musician(
         select(EventGroupOrganizer)
-        .where(col(EventGroupOrganizer.musician_id).in_(musician_ids))
+        .where(
+            col(EventGroupOrganizer.musician_id).in_(musician_ids),
+            # Not a group with only drafts, for the same reason.
+            exists(
+                select(Event.id).where(
+                    col(Event.group_id) == col(EventGroupOrganizer.group_id)
+                )
+            ),
+        )
         .options(selectinload(EventGroupOrganizer.group))
-        .order_by(col(EventGroupOrganizer.created_at)),
+        .order_by(col(EventGroupOrganizer.created_at))
+        .execution_options(**WITH_DELETED_EVENTS),
         "musician_id",
     )
     expenses = await _by_musician(

@@ -22,6 +22,7 @@ export interface GroupedEvent {
     my_status: string | null;
     group?: GroupRef | null;
     deleted_at?: string | null;
+    is_draft?: boolean;
 }
 
 /** The events of one group in one month, in the order of the list. */
@@ -106,7 +107,7 @@ export function gatherGroups<
 }
 
 /** The events of a group still waiting for my answer: not over, not
- *  cancelled, and unanswered. */
+ *  cancelled, no drafts, and unanswered. */
 export function awaitingMyAnswer<T extends GroupedEvent>(
     events: T[],
     now = new Date(),
@@ -114,6 +115,7 @@ export function awaitingMyAnswer<T extends GroupedEvent>(
     return events.filter(
         (event) =>
             event.confirmation_status !== 'CANCELLED' &&
+            !event.is_draft &&
             !isOver(event, now) &&
             (!event.my_status || event.my_status === 'NOT_ANSWERED'),
     );

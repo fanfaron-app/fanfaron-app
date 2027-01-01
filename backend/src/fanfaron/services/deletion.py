@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from fanfaron.config import settings
-from fanfaron.deleted_events import WITH_DELETED_EVENTS
+from fanfaron.hidden_events import WITH_HIDDEN_EVENTS
 from fanfaron.models import (
     Announcement,
     AnnouncementAttachment,
@@ -81,7 +81,7 @@ async def _stored_files(session: AsyncSession, fanfare_id: UUID) -> list[str]:
         select(EventAttachment.filename)
         .join(Event, col(Event.id) == col(EventAttachment.event_id))
         .where(col(Event.fanfare_id) == fanfare_id)
-        .execution_options(**WITH_DELETED_EVENTS)
+        .execution_options(**WITH_HIDDEN_EVENTS)
     )
     group_files = (
         select(EventGroupAttachment.filename)

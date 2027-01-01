@@ -58,8 +58,11 @@ class Event(TimestampMixin, ShareCodeMixin, table=True):
     # debounced worker only emits an activity on a genuine change.
     notified_complete: bool = Field(default=True)
     # Set while the board can still restore the event. No query finds the event
-    # then, unless it asks for it (`fanfaron.deleted_events`).
+    # then, unless it asks for it (`fanfaron.hidden_events`).
     deleted_at: datetime | None = Field(default=None, sa_type=TZDateTime)
+    # Only the board sees a draft, until it publishes it. A query finds a draft
+    # only when it asks for it (`fanfaron.hidden_events`).
+    is_draft: bool = Field(default=False, sa_column_kwargs={"server_default": false()})
 
     fanfare: "Fanfare" = Relationship(back_populates="events")
     group: Optional["EventGroup"] = Relationship(back_populates="events")
@@ -90,6 +93,10 @@ class Event(TimestampMixin, ShareCodeMixin, table=True):
     def __str__(self) -> str:
         """The name, else the type, and the day."""
         return join(self.name or self.event_type, paris_day(self.start_date))
+
+    def is_hidden(self) -> bool:
+        """Whether the band does not see the event: it is deleted, or a draft."""
+        return self.deleted_at is not None or self.is_draft
 
     def ends_at(self) -> datetime:
         """When the event is over.

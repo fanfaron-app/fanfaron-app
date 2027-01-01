@@ -116,6 +116,9 @@ class EventCreateRequest(RequestModel):
     """The name of a new group to put the event in, made with it. Not with
     `group_id`."""
 
+    is_draft: bool = False
+    """Whether only the board sees the event, until it publishes it."""
+
     @model_validator(mode="after")
     def _one_group(self) -> "EventCreateRequest":
         """A group to join, or one to make: not both."""
@@ -299,6 +302,10 @@ class EventRowResponse(DocModel):
     """When the event was deleted. Only the board sees such an event, when the
     list asks for the `DELETED` status."""
 
+    is_draft: bool = False
+    """Whether the board still prepares the event. Only the board sees a draft,
+    when a list asks for the `DRAFT` status."""
+
 
 class EventSummaryResponse(EventRowResponse):
     """An event as the band's list shows it: a row, plus what clashes."""
@@ -412,6 +419,10 @@ class EventBodyResponse(DocModel):
 
     erased_on: date | None = None
     """The last day the board can restore a deleted event."""
+
+    is_draft: bool = False
+    """Whether the board still prepares the event. Only the board sees a draft,
+    and nobody answers it."""
 
 
 class AttendanceResponse(DocModel):

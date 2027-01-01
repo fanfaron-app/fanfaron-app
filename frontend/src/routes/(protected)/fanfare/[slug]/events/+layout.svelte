@@ -27,7 +27,7 @@ import {
     rememberConflicts,
     rememberedFilters,
     rememberFilters,
-    seesDeleted,
+    seesHidden,
     startingFilters,
     writeFilters,
 } from '#lib/event-filters.ts';
@@ -112,8 +112,8 @@ const showDetail = $derived(isDetailRoute || isNewRoute || isGroupRoute);
 const scope = $derived(
     filterScope($currentUser?.id ?? '', page.params.slug ?? ''),
 );
-/** Whether the user may list the deleted events here. */
-const board = $derived(seesDeleted(page.params.slug ?? '', $userFanfares));
+/** Whether the user may list the drafts and the deleted events here. */
+const board = $derived(seesHidden(page.params.slug ?? '', $userFanfares));
 // The layout stays while the table shows, and the table may change the
 // filters: count the returns from it, before the list renders again.
 let backFromTable = $state(0);
@@ -135,15 +135,18 @@ $effect.pre(() => {
 let seededReturns = 0;
 const seed = $derived.by(() => {
     scope;
-    const withDeleted = board;
+    const withHidden = board;
     const returns = backFromTable;
     return untrack(() => {
         const back = returns !== seededReturns;
         seededReturns = returns;
         // Back from the table, the filters it kept win over the address.
         if (back)
-            return rememberedFilters(scope, withDeleted) ?? defaultFilters();
-        return startingFilters(page.url.searchParams, scope, withDeleted);
+            return (
+                rememberedFilters(scope, withHidden) ??
+                defaultFilters(withHidden)
+            );
+        return startingFilters(page.url.searchParams, scope, withHidden);
     });
 });
 // Derived, so a new seed shows in the same render; set by the user in between.
@@ -212,17 +215,22 @@ $effect.pre(() => {
 
 /** Keep the filters the user just picked for this band. */
 function remember() {
-    rememberFilters(scope, {
-        statuses: filterStatuses,
-        typeIds: filterTypeIds,
-    });
+    rememberFilters(
+        scope,
+        { statuses: filterStatuses, typeIds: filterTypeIds },
+        board,
+    );
 }
 
 // Serialize the active filters onto a params object. Shared by the list-route
 // URL sync and the matrix link, so the latter reflects the filters immediately
 // instead of waiting for syncUrl's async goto to land on page.url first.
 function applyFilters(params: URLSearchParams) {
-    writeFilters(params, { statuses: filterStatuses, typeIds: filterTypeIds });
+    writeFilters(
+        params,
+        { statuses: filterStatuses, typeIds: filterTypeIds },
+        board,
+    );
     params.delete('filter');
 }
 
@@ -253,7 +261,7 @@ function setTypeIds(ids: string[]) {
 }
 /** Back to the default filters, which the band then keeps. */
 function resetFilters() {
-    const defaults = defaultFilters();
+    const defaults = defaultFilters(board);
     filterStatuses = defaults.statuses;
     filterTypeIds = defaults.typeIds;
     remember();
@@ -273,7 +281,9 @@ let matrixHref = $derived.by(() => {
     return `/fanfare/${data.fanfare?.slug}/events/matrix${qs ? `?${qs}` : ''}`;
 });
 
-const filterCount = $derived(activeFilterCount(filterStatuses, filterTypeIds));
+const filterCount = $derived(
+    activeFilterCount(filterStatuses, filterTypeIds, board),
+);
 
 // The filters and the table, in the list's header. Both only read, so they
 // stay usable offline. The table shows on a phone too, where links usually
@@ -511,7 +521,7 @@ let bandPane: HTMLElement | undefined = $state();
 		edge="top"
 		statuses={filterStatuses}
 		onStatusesChange={setStatuses}
-		withDeleted={board}
+		{board}
 		eventTypes={eventTypeOptions()}
 		selectedTypeIds={filterTypeIds}
 		onTypeIdsChange={setTypeIds}
@@ -534,6 +544,7 @@ let bandPane: HTMLElement | undefined = $state();
 		{filterStatuses}
 		{filterTypeIds}
 		showConflicts={!manyBands || showConflicts}
+		{board}
 		onResetFilters={resetFilters}
 		{pane}
 		bind:through

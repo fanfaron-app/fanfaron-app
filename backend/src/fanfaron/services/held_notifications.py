@@ -21,7 +21,7 @@ from sqlmodel import col, delete, select
 
 from fanfaron.config import settings
 from fanfaron.database import affected_rows
-from fanfaron.deleted_events import WITH_DELETED_EVENTS
+from fanfaron.hidden_events import WITH_DELETED_EVENTS
 from fanfaron.models import (
     Announcement,
     ConfirmationStatus,

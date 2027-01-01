@@ -1,8 +1,6 @@
 """A deleted event leaves the band, until the board restores it or it is
 erased."""
 
-import io
-import zipfile
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
@@ -16,7 +14,7 @@ from sqlmodel import col, select
 
 from fanfaron import tasks
 from fanfaron.admin import EventAdmin
-from fanfaron.deleted_events import WITH_DELETED_EVENTS
+from fanfaron.hidden_events import WITH_DELETED_EVENTS, WITH_HIDDEN_EVENTS
 from fanfaron.models import (
     Attendance,
     ConfirmationStatus,
@@ -46,8 +44,7 @@ from tests.factories import (
     MusicianFactory,
     UserFactory,
 )
-from tests.helpers import assert_refused, setup_member
-from tests.routes import api_routes
+from tests.helpers import assert_refused, read_urls, readable, setup_member
 
 SECRET = "Secret Parade"
 SOON = timedelta(days=3)
@@ -101,58 +98,6 @@ async def _mark_deleted(session, event, ago=timedelta()):
     await session.commit()
 
 
-def _readable(response) -> str:
-    """The text of a response, a spreadsheet's included."""
-    if not response.content.startswith(b"PK"):
-        return response.text
-
-    with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
-        return "".join(archive.read(name).decode() for name in archive.namelist())
-
-
-def _read_urls(fanfare, user, musician, gig) -> list[str]:
-    """The address of every route that reads the app, filled with the rows of
-    the band. The ids of other kinds of rows are left out."""
-    ids = {
-        "slug": fanfare.slug,
-        "event_id": gig.event.id,
-        "group_id": gig.group.id,
-        "setlist_id": gig.setlist.id,
-        "expense_id": gig.expense.id,
-        "letter": "e",
-        "code": gig.event.share_code,
-        "path:path": f"fanfare/{fanfare.slug}/events/{gig.event.id}",
-    }
-    tokens = {
-        "/calendar/fanfare": musician.calendar_token,
-        "/calendar/user": user.calendar_token,
-        "/calendar/public": fanfare.public_calendar_token,
-    }
-    urls = []
-    for route in api_routes():
-        if route.method != "GET":
-            continue
-
-        token = next((t for p, t in tokens.items() if route.path.startswith(p)), None)
-        path = route.path
-        for name, value in {**ids, "token": token}.items():
-            if value is not None:
-                path = path.replace(f"{{{name}}}", str(value))
-
-        if "{" not in path:
-            urls.append(f"/api{path}")
-
-    lists = [url for url in urls if url.endswith(("/events", "/attendance-matrix"))]
-    return [
-        *urls,
-        *(f"{url}?filter={period}" for url in lists for period in ("past", "all")),
-        *(
-            f"{url}?status=PENDING,CONFIRMED,CANCELLED,DELETED&filter=all"
-            for url in lists
-        ),
-    ]
-
-
 @pytest.mark.parametrize("start", [SOON, -SOON], ids=["ahead", "over"])
 async def test_no_route_shows_a_deleted_event_to_a_musician(
     api_client, async_session, fake_redis, start
@@ -163,14 +108,14 @@ async def test_no_route_shows_a_deleted_event_to_a_musician(
         async_session, fake_redis, api_client, is_board=False
     )
     gig = await _gig(async_session, fanfare, user, musician, datetime.now(UTC) + start)
-    urls = _read_urls(fanfare, user, musician, gig)
+    urls = read_urls(fanfare, user, musician, gig)
 
     async def showing() -> set[str]:
         """The routes whose answer tells of the event."""
         found = set()
         for url in urls:
             # A link preview repeats the address it is asked for.
-            text = _readable(await api_client.get(url)).replace(
+            text = readable(await api_client.get(url)).replace(
                 url.removeprefix("/api/link-preview"), ""
             )
             if SECRET in text or str(gig.event.id) in text:
@@ -701,13 +646,15 @@ async def test_a_purged_band_takes_the_files_of_its_deleted_events(
     assert list(private_storage_dir.iterdir()) == []
 
 
-async def test_the_backoffice_finds_the_deleted_events(async_session):
+async def test_the_backoffice_finds_the_hidden_events(async_session):
     """Its own sessions ask for them, for every query."""
     async with EventAdmin.session_maker() as session:
-        assert session.info == WITH_DELETED_EVENTS
+        assert session.info == WITH_HIDDEN_EVENTS
 
     fanfare = FanfareFactory()
-    event = EventFactory(fanfare_id=fanfare.id, deleted_at=datetime.now(UTC))
+    event = EventFactory(
+        fanfare_id=fanfare.id, deleted_at=datetime.now(UTC), is_draft=True
+    )
     async_session.add(fanfare)
     await async_session.flush()
     async_session.add(event)
@@ -715,5 +662,5 @@ async def test_the_backoffice_finds_the_deleted_events(async_session):
     found = select(Event.id).where(col(Event.id) == event.id)
 
     assert (await async_session.execute(found)).first() is None
-    async_session.sync_session.info.update(WITH_DELETED_EVENTS)
+    async_session.sync_session.info.update(WITH_HIDDEN_EVENTS)
     assert (await async_session.execute(found)).first() is not None

@@ -205,6 +205,7 @@ describe('awaitingMyAnswer', () => {
             event('waiting', 14, 'c'),
             event('over', 1, 'c'),
             event('cancelled', 14, 'c', { confirmation_status: 'CANCELLED' }),
+            event('draft', 14, 'c', { is_draft: true }),
         ];
 
         expect(awaitingMyAnswer(events, NOW).map((e) => e.id)).toEqual([

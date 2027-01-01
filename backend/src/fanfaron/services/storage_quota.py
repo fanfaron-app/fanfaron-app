@@ -10,6 +10,7 @@ from sqlmodel import col, func, select
 
 from fanfaron.config import settings
 from fanfaron.errors import ApiError, ErrorCode
+from fanfaron.hidden_events import WITH_DRAFT_EVENTS
 from fanfaron.models import (
     Announcement,
     AnnouncementAttachment,
@@ -91,9 +92,9 @@ async def band_storage(session: AsyncSession, fanfare: Fanfare) -> BandStorage:
     files = _files()
     count, used = (
         await session.execute(
-            select(func.count(), func.coalesce(func.sum(files.c.size), 0)).where(
-                files.c.fanfare_id == fanfare.id
-            )
+            select(func.count(), func.coalesce(func.sum(files.c.size), 0))
+            .where(files.c.fanfare_id == fanfare.id)
+            .execution_options(**WITH_DRAFT_EVENTS)
         )
     ).one()
     return BandStorage(fanfare, count, int(used), band_quota(fanfare))

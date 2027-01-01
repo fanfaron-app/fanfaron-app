@@ -138,6 +138,7 @@ let eventType = $state('');
 let isPublic = $state(false);
 let mealProvided = $state(false);
 let confirmationStatus = $state('PENDING');
+let isDraft = $state(false);
 let organizerIds: string[] = $state([]);
 // The festival, weekend or tour the event is part of. The board's alone.
 let groupId: string | null = $state(null);
@@ -210,28 +211,32 @@ const maxAttachmentSize = $derived(
 // night blue (tinted to confirm, solid confirmed) + neutral, never the
 // success/warning/error triad reserved for attendance. Keep these in sync with
 // EventStatusDot.
-const confirmationButtons = $derived([
-    {
-        value: 'PENDING',
-        label: m.events_toConfirm(),
-        icon: Clock,
-        selected:
-            'border-secondary-500/50 bg-secondary-100-900 text-secondary-700-300',
-    },
-    {
-        value: 'CONFIRMED',
-        label: m.events_confirmed(),
-        icon: Check,
-        selected:
-            'border-secondary-800-200 bg-secondary-500/15 text-secondary-800-200',
-    },
-    {
-        value: 'CANCELLED',
-        label: m.events_cancelled(),
-        icon: X,
-        selected: 'border-surface-500 bg-surface-500/10 text-surface-600-400',
-    },
-]);
+const confirmationButtons = $derived(
+    [
+        {
+            value: 'PENDING',
+            label: m.events_toConfirm(),
+            icon: Clock,
+            selected:
+                'border-secondary-500/50 bg-secondary-100-900 text-secondary-700-300',
+        },
+        {
+            value: 'CONFIRMED',
+            label: m.events_confirmed(),
+            icon: Check,
+            selected:
+                'border-secondary-800-200 bg-secondary-500/15 text-secondary-800-200',
+        },
+        {
+            value: 'CANCELLED',
+            label: m.events_cancelled(),
+            icon: X,
+            selected:
+                'border-surface-500 bg-surface-500/10 text-surface-600-400',
+        },
+        // The board deletes a draft it drops: nobody has to hear of it.
+    ].filter((choice) => !isDraft || choice.value !== 'CANCELLED'),
+);
 
 /** Whether the event is on its way, and why it did not come when it failed. */
 let loading = $state(true);
@@ -285,6 +290,7 @@ function seed(result: any) {
     isPublic = ev.is_public ?? false;
     mealProvided = ev.meal_provided ?? false;
     confirmationStatus = ev.confirmation_status;
+    isDraft = ev.is_draft ?? false;
     groupId = ev.group?.id ?? null;
     organizerIds = (result.organizers as { musician_id: string }[]).map(
         (c) => c.musician_id,

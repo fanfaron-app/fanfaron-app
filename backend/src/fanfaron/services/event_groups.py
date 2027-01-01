@@ -18,8 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from fanfaron.database import get_or_404
-from fanfaron.deleted_events import WITH_DELETED_EVENTS
 from fanfaron.errors import ApiError, ErrorCode
+from fanfaron.hidden_events import WITH_DRAFT_EVENTS, WITH_HIDDEN_EVENTS, drafts_for
 from fanfaron.models import (
     Event,
     EventGroup,
@@ -32,16 +32,19 @@ from fanfaron.services.roster import is_on_roster
 
 
 async def band_group(
-    session: AsyncSession, fanfare_id: UUID, group_id: UUID
+    session: AsyncSession, fanfare_id: UUID, group_id: UUID, musician: Musician
 ) -> EventGroup:
-    """The band's group, or a 404. A group with no event left is gone too."""
+    """The band's group, or a 404. A group with no event the musician may see
+    is not found either."""
     group = await get_or_404(
         session,
-        select(EventGroup).where(
+        select(EventGroup)
+        .where(
             EventGroup.id == group_id,
             EventGroup.fanfare_id == fanfare_id,
             exists().where(col(Event.group_id) == col(EventGroup.id)),
-        ),
+        )
+        .execution_options(**drafts_for(musician)),
         "Group",
     )
     return group
@@ -144,7 +147,7 @@ async def drop_empty_groups(
                     col(EventGroup.id).in_(ids),
                     ~exists().where(col(Event.group_id) == col(EventGroup.id)),
                 )
-                .execution_options(**WITH_DELETED_EVENTS)
+                .execution_options(**WITH_HIDDEN_EVENTS)
             )
         )
         .scalars()
@@ -172,15 +175,18 @@ async def groups_of(
     session: AsyncSession, events: Iterable[Event]
 ) -> dict[UUID, EventGroup]:
     """The groups of these events, by id, in one query. The group of a deleted
-    event is left out when it holds no other event: it does not show."""
+    event is left out when it holds no other event: it does not show. A group
+    with only drafts is kept: whoever sees a draft is on the board."""
     ids = {event.group_id for event in events if event.group_id is not None}
     if not ids:
         return {}
 
     rows = await session.execute(
-        select(EventGroup).where(
+        select(EventGroup)
+        .where(
             col(EventGroup.id).in_(ids),
             exists().where(col(Event.group_id) == col(EventGroup.id)),
         )
+        .execution_options(**WITH_DRAFT_EVENTS)
     )
     return {group.id: group for group in rows.scalars().all()}

@@ -106,12 +106,15 @@ def not_over_clause(
 def group_not_over_clause(now: datetime) -> ColumnElement[bool]:
     """Events in a group that still has an event to come, not cancelled. The
     agenda shows a group whole, so its events over stay with the ones to
-    come."""
+    come. A deleted event or a draft does not count, even in a list that shows
+    them: most readers do not see it."""
     other = aliased(Event)
     return exists(
         select(other.id).where(
             col(other.group_id) == col(Event.group_id),
             col(other.confirmation_status) != ConfirmationStatus.CANCELLED,
+            col(other.deleted_at).is_(None),
+            col(other.is_draft).is_(False),
             not_over_clause(now, other),
         )
     )

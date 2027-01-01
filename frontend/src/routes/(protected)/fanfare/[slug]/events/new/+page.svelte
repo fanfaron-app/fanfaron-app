@@ -35,6 +35,8 @@ import { page } from '$app/state';
 
 let { data } = $props();
 
+// Only the board sees a draft, until it publishes it.
+let isDraft = $state(false);
 let name = $state('');
 let startDate = $state('');
 let endDate = $state('');
@@ -223,6 +225,7 @@ function handleSubmit(e: SubmitEvent) {
     if (notes) body.notes = notes;
     if (privateNotes) body.private_notes = privateNotes;
     if (eventType) body.event_type = eventType;
+    if (isDraft) body.is_draft = true;
     body.is_public = isPublic;
     body.meal_provided = mealProvided;
     if (newGroupName) body.new_group_name = newGroupName;
@@ -244,6 +247,21 @@ function handleSubmit(e: SubmitEvent) {
 
 <section class="space-y-4">
 	<form onsubmit={handleSubmit} class="space-y-4">
+		<div class="space-y-1">
+			<Switch
+				checked={isDraft}
+				onCheckedChange={(e) => { isDraft = e.checked; }}
+				class="flex items-center justify-between gap-3"
+			>
+				<Switch.Label class="text-sm">{m.events_draft()}</Switch.Label>
+				<Switch.Control>
+					<Switch.Thumb />
+				</Switch.Control>
+				<Switch.HiddenInput aria-describedby="draft-hint" />
+			</Switch>
+			<p id="draft-hint" class="text-xs text-surface-600-400">{m.eventNew_draftHint()}</p>
+		</div>
+
 		<label class="label">
 			<span class="field-label">{m.eventNew_name()}</span>
 			<input
@@ -499,7 +517,7 @@ function handleSubmit(e: SubmitEvent) {
 				class="btn preset-filled-primary-500 flex-1"
 				disabled={createEvent.isPending}
 			>
-				{createEvent.isPending ? m.eventNew_creating() : m.eventNew_createEvent()}
+				{createEvent.isPending ? m.eventNew_creating() : isDraft ? m.eventNew_saveDraft() : m.eventNew_createEvent()}
 			</button>
 		</div>
 	</form>

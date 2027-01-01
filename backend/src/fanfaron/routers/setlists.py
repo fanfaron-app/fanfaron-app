@@ -13,10 +13,12 @@ from sqlmodel.sql.expression import SelectOfScalar
 
 from fanfaron.database import get_or_404
 from fanfaron.errors import ApiError, ErrorCode
+from fanfaron.hidden_events import drafts_for
 from fanfaron.models import (
     Event,
     EventSetlist,
     HeldTopic,
+    Musician,
     Piece,
     Setlist,
     SetlistItem,
@@ -475,12 +477,15 @@ async def remove_setlist_item(
 
 
 async def _get_event_or_404(
-    session: AsyncSession, fanfare_id: UUID, event_id: UUID
+    session: AsyncSession, fanfare_id: UUID, event_id: UUID, musician: Musician
 ) -> Event:
-    """Load an event of this fanfare or raise 404."""
+    """Load an event of this fanfare that the musician may see, or raise 404."""
     event = await get_or_404(
         session,
-        select(Event).where(Event.id == event_id).where(Event.fanfare_id == fanfare_id),
+        select(Event)
+        .where(Event.id == event_id)
+        .where(Event.fanfare_id == fanfare_id)
+        .execution_options(**drafts_for(musician)),
         "Event",
     )
     return event
@@ -502,7 +507,7 @@ async def attach_setlist(
     organizers)."""
     await require_event_editor(event_id, musician, session)
 
-    event = await _get_event_or_404(session, fanfare.id, event_id)
+    event = await _get_event_or_404(session, fanfare.id, event_id, musician)
     setlist = await _get_setlist_or_404(session, fanfare.id, body.setlist_id)
 
     existing = await session.execute(
@@ -549,7 +554,7 @@ async def detach_setlist(
     members and its organizers)."""
     await require_event_editor(event_id, musician, session)
 
-    event = await _get_event_or_404(session, fanfare.id, event_id)
+    event = await _get_event_or_404(session, fanfare.id, event_id, musician)
 
     result = await session.execute(
         select(EventSetlist).where(
@@ -585,7 +590,7 @@ async def reorder_event_setlists(
     organizers)."""
     await require_event_editor(event_id, musician, session)
 
-    event = await _get_event_or_404(session, fanfare.id, event_id)
+    event = await _get_event_or_404(session, fanfare.id, event_id, musician)
 
     result = await session.execute(
         select(EventSetlist).where(EventSetlist.event_id == event.id)

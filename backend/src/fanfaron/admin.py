@@ -56,7 +56,7 @@ from fanfaron.admin_labels import COLUMN_LABELS
 from fanfaron.backoffice_text import BackofficeError
 from fanfaron.config import settings
 from fanfaron.database import async_session
-from fanfaron.deleted_events import WITH_DELETED_EVENTS
+from fanfaron.hidden_events import WITH_HIDDEN_EVENTS
 from fanfaron.i18n import LOCALES_DIR, SUPPORTED_LOCALES, negotiate_locale
 from fanfaron.models import (
     Announcement,
@@ -799,6 +799,7 @@ class EventAdmin(FileOwnerView, model=Event):
         Event.all_day,
         Event.location,
         Event.fanfare,
+        Event.is_draft,
         Event.deleted_at,
     ]
     column_searchable_list = [Event.name, Event.location]
@@ -816,6 +817,8 @@ class EventAdmin(FileOwnerView, model=Event):
         Event.share_code,
         # The app deletes and restores an event with its claims and notices.
         Event.deleted_at,
+        # The app publishes a draft, and tells the band.
+        Event.is_draft,
         Event.organizers,
         Event.expenses,
         Event.setlist_links,
@@ -2325,11 +2328,11 @@ def setup_admin(app: FastAPI, engine: AsyncEngine) -> Admin:
     admin = FanfaronAdmin(
         app,
         engine,
-        # The lists show the deleted events too.
+        # The lists show the deleted events and the drafts too.
         session_maker=async_sessionmaker(
             engine,
             class_=AsyncSession,
-            info=WITH_DELETED_EVENTS,
+            info=WITH_HIDDEN_EVENTS,
         ),
         title="Fanfare Admin",
         templates_dir=str(TEMPLATES_DIR),

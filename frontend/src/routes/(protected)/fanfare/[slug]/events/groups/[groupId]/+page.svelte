@@ -20,6 +20,7 @@ import NoteCard from '#lib/components/NoteCard.svelte';
 import PageHeader from '#lib/components/PageHeader.svelte';
 import SkeletonList from '#lib/components/SkeletonList.svelte';
 import { leaveWhenGone } from '#lib/detail-query.svelte.ts';
+import { listedStatus } from '#lib/event-filters.ts';
 import { isOver, listDay, listTime } from '#lib/eventDates.ts';
 import { eventLabel, shownType } from '#lib/eventTypes.ts';
 import { showAnswer, showAnswerInEventLists } from '#lib/feed-answers.ts';
@@ -163,7 +164,8 @@ const actions = $derived<HeaderAction[]>([
 			<ul class="space-y-0.5" role="list">
 				{#each group.events as event (event.id)}
 					{@const day = listDay(event)}
-					{@const cancelled = event.confirmation_status === 'CANCELLED'}
+					{@const status = listedStatus(event)}
+					{@const cancelled = status === 'CANCELLED'}
 					<li data-group-event={event.id} class="relative flex items-center gap-1 rounded-lg hover:not-has-[.button-press:hover]:bg-surface-100-900">
 						<a href={eventHref(event.id)} class="flex min-w-0 flex-1 items-center gap-1 rounded-lg py-2 row-press">
 							<time datetime={event.start_date} class="flex w-12 shrink-0 flex-col items-center leading-tight">
@@ -173,7 +175,7 @@ const actions = $derived<HeaderAction[]>([
 							<span class="min-w-0 flex-1 px-1">
 								<span class="block line-clamp-2 font-medium {cancelled ? 'text-surface-600-400' : ''}">
 									{eventLabel(event)}
-									<EventStatusTag status={event.confirmation_status} />
+									<EventStatusTag {status} />
 								</span>
 								<span class="block truncate text-sm text-surface-600-400">
 									{[listTime(event), shownType(event), event.location].filter(Boolean).join(' · ')}
@@ -181,8 +183,8 @@ const actions = $derived<HeaderAction[]>([
 							</span>
 						</a>
 						<span class="relative z-10 flex min-w-14 shrink-0 justify-center pr-2 text-sm">
-							{#if cancelled}
-								<!-- Nothing to answer on a cancelled event. -->
+							{#if cancelled || event.is_draft}
+								<!-- Nothing to answer on a cancelled event, nor on a draft. -->
 							{:else if isOver(event)}
 								<AttendanceAnswer status={event.my_status} instrumentKind={event.my_alternate_instrument_kind} />
 							{:else}

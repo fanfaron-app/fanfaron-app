@@ -353,6 +353,7 @@ async def test_export_names_the_groups_the_user_organizes(async_session: AsyncSe
     group = EventGroup(fanfare_id=fanfare.id, name="Carnival")
     async_session.add(group)
     await async_session.flush()
+    async_session.add(EventFactory(fanfare_id=fanfare.id, group_id=group.id))
     async_session.add(EventGroupOrganizer(group_id=group.id, musician_id=musician.id))
     await async_session.commit()
 

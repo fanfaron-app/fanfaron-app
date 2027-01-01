@@ -46,6 +46,7 @@ ROUTES = {
     ("PATCH", "/events/{event_id}"): ("b.event", {"json": {"name": "Gig"}}),
     ("DELETE", "/events/{event_id}"): ("b.event", {}),
     ("POST", "/events/{event_id}/restore"): ("b.event", {}),
+    ("POST", "/events/{event_id}/publish"): ("b.event", {}),
     ("GET", "/events/{event_id}/export.ics"): ("b.event", {}),
     ("POST", "/events/{event_id}/attachments"): ("b.event", {"files": PDF}),
     ("PATCH", "/events/{event_id}/attachments"): (

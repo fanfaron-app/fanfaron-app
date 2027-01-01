@@ -32,6 +32,8 @@ export interface EventGroupEvent {
     my_status: string | null;
     my_alternate_instrument_kind?: string | null;
     group?: GroupRef | null;
+    /** Only the board gets the drafts. */
+    is_draft?: boolean;
 }
 
 /** Someone who runs a group: they edit it and each of its events. */
@@ -69,6 +71,8 @@ export interface EventGroupCandidate {
     all_day: boolean;
     confirmation_status: string;
     group: GroupRef | null;
+    /** Only the board gets the drafts. */
+    is_draft?: boolean;
 }
 
 /** Every group of a band, the latest to end first. */

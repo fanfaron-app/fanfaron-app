@@ -24,7 +24,7 @@ from sqlmodel.sql.expression import SelectOfScalar
 
 # Imported for their side effects: the first hides the deleted events from
 # every session. The models fill SQLModel.metadata, which create_all reads.
-import fanfaron.deleted_events  # noqa: F401
+import fanfaron.hidden_events  # noqa: F401
 import fanfaron.models  # noqa: F401
 from fanfaron.config import settings
 from fanfaron.errors import ApiError, ErrorCode

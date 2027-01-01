@@ -45,7 +45,7 @@ const scope = $derived(
     filterScope($currentUser?.id ?? '', page.params.slug ?? ''),
 );
 // The same rule as the list: the URL's filters, else the kept ones, else the
-// defaults. The table leaves out the deleted events. Read again only when the query itself changes. Closing the filters
+// defaults. The table leaves out the drafts and the deleted events. Read again only when the query itself changes. Closing the filters
 // sheet goes back to the entry under it, which has the same address but a new
 // URL object: reading it then would bring back the filters the user just
 // changed, since the address is only written after the sheet closes.
@@ -63,7 +63,7 @@ let filtersOpen = $state(false);
  *  sheet's own entry, and back would no longer close it. */
 function updateFilters(newStatuses: string[], newTypeIds: string[]) {
     const next = { statuses: newStatuses, typeIds: newTypeIds };
-    rememberFilters(scope, next);
+    rememberFilters(scope, next, false);
     filterStatuses = next.statuses;
     filterTypeIds = next.typeIds;
     if (!filtersOpen) writeUrl();
@@ -71,7 +71,7 @@ function updateFilters(newStatuses: string[], newTypeIds: string[]) {
 
 /** Bring back the default filters. */
 function resetFilters() {
-    const defaults = defaultFilters();
+    const defaults = defaultFilters(false);
     updateFilters(defaults.statuses, defaults.typeIds);
 }
 
@@ -82,10 +82,11 @@ async function writeUrl() {
     // Left the table meanwhile: the address is another page's now.
     if (page.url.pathname !== here) return;
     const url = new URL(page.url.href);
-    writeFilters(url.searchParams, {
-        statuses: filterStatuses,
-        typeIds: filterTypeIds,
-    });
+    writeFilters(
+        url.searchParams,
+        { statuses: filterStatuses, typeIds: filterTypeIds },
+        false,
+    );
     if (url.href === page.url.href) return;
     goto(url.toString(), {
         replace: true,
@@ -109,9 +110,12 @@ let listHref = $derived.by(() => {
 const title = m.fanfare_navEvents();
 
 const pageActions: HeaderAction[] = $derived([
-    filtersAction(activeFilterCount(filterStatuses, filterTypeIds), () => {
-        filtersOpen = true;
-    }),
+    filtersAction(
+        activeFilterCount(filterStatuses, filterTypeIds, false),
+        () => {
+            filtersOpen = true;
+        },
+    ),
     {
         icon: List,
         label: m.events_listView(),

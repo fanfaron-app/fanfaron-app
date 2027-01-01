@@ -20,7 +20,6 @@ from fanfaron.cursors import (
     encode_time_cursor,
     encode_title_cursor,
 )
-from fanfaron.deleted_events import WITH_DELETED_EVENTS
 from fanfaron.models import (
     Announcement,
     AnnouncementReadReceipt,
@@ -84,7 +83,6 @@ from fanfaron.services.event_listing import (
     EventFilter,
     alternate_kind,
     answer_status,
-    asks_for_deleted,
     in_period,
     parse_event_types,
     parse_statuses,
@@ -92,6 +90,7 @@ from fanfaron.services.event_listing import (
     reaching_limit,
     whole_groups,
     whole_groups_index_limit,
+    with_hidden,
     with_statuses,
 )
 from fanfaron.services.expense_sums import (
@@ -207,7 +206,7 @@ async def _ended_page(
 ) -> tuple[list[Event], str | None]:
     """A page of the events over in the bands, the latest first, and the
     cursor of the next page. A first page reaches the event `through`. The
-    deleted events show for the bands of `board_of`."""
+    hidden events show for the bands of `board_of`."""
     stmt = with_statuses(
         select(Event).where(col(Event.fanfare_id).in_(fanfare_ids)), status, board_of
     )
@@ -340,15 +339,7 @@ async def list_my_events(
         # 2. Load every event in the period (all statuses) so cancelled ones can be
         #    displayed on demand while conflict detection still sees the full set.
         now = datetime.now(UTC)
-        stmt = _period_query(fanfare_ids, filter, now)
-        if board_of and asks_for_deleted(status):
-            stmt = stmt.where(
-                or_(
-                    col(Event.deleted_at).is_(None),
-                    col(Event.fanfare_id).in_(board_of),
-                )
-            ).execution_options(**WITH_DELETED_EVENTS)
-
+        stmt = with_hidden(_period_query(fanfare_ids, filter, now), status, board_of)
         period_events = list((await session.execute(stmt)).scalars().all())
 
         if not period_events:
@@ -378,7 +369,7 @@ async def list_my_events(
         active_events = [
             e
             for e in not_over
-            if e.deleted_at is None
+            if not e.is_hidden()
             and e.confirmation_status != ConfirmationStatus.CANCELLED
             and (filter != EventFilter.UPCOMING or not e.has_ended())
         ]
@@ -388,7 +379,7 @@ async def list_my_events(
         display_events = [
             e
             for e in period_events
-            if (e.deleted_at is not None or e.confirmation_status in statuses)
+            if (e.is_hidden() or e.confirmation_status in statuses)
             and (not types or e.event_type in types)
         ]
         if start == 0:
@@ -468,6 +459,7 @@ async def list_my_events(
                 fanfare_logo=logo_url(fanfare_by_id[e.fanfare_id].logo),
                 group=group_ref(e, groups),
                 deleted_at=e.deleted_at,
+                is_draft=e.is_draft,
                 conflicts=conflicts_of(e),
             )
             for e in page_events

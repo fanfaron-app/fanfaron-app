@@ -116,8 +116,10 @@ const detail = $derived(query.data);
 const event = $derived(detail.event);
 const attendances: AttendanceItem[] = $derived(detail.attendances ?? []);
 const playability: Playability | null = $derived(detail.playability ?? null);
-// The board answers for the musicians, except on a deleted event.
-const isBoard = $derived(data.musician.is_board && !event.deleted_at);
+// The board answers for the musicians, except on a deleted event or a draft.
+const isBoard = $derived(
+    data.musician.is_board && !event.deleted_at && !event.is_draft,
+);
 // Board members and this event's organizers, and the board on a deleted event.
 const countsMeals: boolean = $derived(
     (detail.can_edit ?? false) || !!event.deleted_at,

@@ -7,7 +7,7 @@ import { get } from 'svelte/store';
 import { appStarted } from '#lib/app-started.ts';
 import {
     filterScope,
-    seesDeleted,
+    seesHidden,
     startingFilters,
 } from '#lib/event-filters.ts';
 import { featureAvailable } from '#lib/features.ts';
@@ -94,7 +94,7 @@ function prefetchSource<T>(source: ListSource<T>): Promise<void> {
 
 /** The filters the agenda and the table open with: the link's, else the ones
  *  the user kept for the band, else the defaults. `board` tells whether the
- *  page may show the deleted events. */
+ *  page may show the drafts and the deleted events. */
 function openingFilters(
     scope: string,
     params: URLSearchParams,
@@ -173,7 +173,7 @@ export async function prefetchAgenda(
         scope,
         params,
         user,
-        seesDeleted(scope, user?.fanfares ?? []),
+        seesHidden(scope, user?.fanfares ?? []),
     );
     await Promise.all(
         (['ended', 'upcoming'] as const).map((filter) =>

@@ -13,8 +13,8 @@ interface EventType {
 interface Props {
     statuses: string[];
     onStatusesChange: (s: string[]) => void;
-    /** Offer the deleted events, which only the board sees. */
-    withDeleted?: boolean;
+    /** Offer the drafts and the deleted events, which only the board sees. */
+    board?: boolean;
     eventTypes: EventType[];
     selectedTypeIds: string[];
     onTypeIdsChange: (ids: string[]) => void;
@@ -36,7 +36,7 @@ interface Props {
 let {
     statuses,
     onStatusesChange,
-    withDeleted = false,
+    board = false,
     eventTypes,
     selectedTypeIds,
     onTypeIdsChange,
@@ -67,6 +67,7 @@ const STATUS_LABELS: Record<string, () => string> = {
     PENDING: m.events_toConfirm,
     CONFIRMED: m.events_confirmed,
     CANCELLED: m.events_cancelled,
+    DRAFT: m.events_draft,
     DELETED: m.events_deleted,
 };
 
@@ -88,7 +89,7 @@ function toggleType(id: string) {
     );
 }
 
-const count = $derived(activeFilterCount(statuses, selectedTypeIds));
+const count = $derived(activeFilterCount(statuses, selectedTypeIds, board));
 </script>
 
 {#snippet resetButton()}
@@ -125,7 +126,7 @@ const count = $derived(activeFilterCount(statuses, selectedTypeIds));
 			{m.events_statusFilter()}
 		</legend>
 		<div class="grid grid-cols-2">
-			{#each statusChoices(withDeleted) as value (value)}
+			{#each statusChoices(board) as value (value)}
 				<label class="flex min-h-12 items-center gap-3 px-4 text-sm leading-tight cursor-pointer hover:bg-surface-100-900">
 					<input
 						type="checkbox"

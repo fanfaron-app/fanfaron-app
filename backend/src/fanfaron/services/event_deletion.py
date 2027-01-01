@@ -1,7 +1,7 @@
 """Deleting an event, restoring it, and erasing it once it cannot be restored.
 
 A deleted event stays in the database for a few days, hidden from every query
-(`fanfaron.deleted_events`). The board can restore it until the scheduled job
+(`fanfaron.hidden_events`). The board can restore it until the scheduled job
 in `fanfaron.tasks` erases it.
 """
 
@@ -14,7 +14,7 @@ from sqlalchemy.orm import selectinload
 from sqlmodel import col, select
 
 from fanfaron.config import settings
-from fanfaron.deleted_events import WITH_DELETED_EVENTS
+from fanfaron.hidden_events import WITH_HIDDEN_EVENTS
 from fanfaron.models import Event, Expense, HeldTopic
 from fanfaron.services.event_groups import drop_empty_groups
 from fanfaron.services.event_mentions import event_mention
@@ -93,7 +93,7 @@ async def purge_deleted_events(session: AsyncSession, now: datetime) -> int:
     ids = (
         (
             await session.execute(
-                select(Event.id).where(due).execution_options(**WITH_DELETED_EVENTS)
+                select(Event.id).where(due).execution_options(**WITH_HIDDEN_EVENTS)
             )
         )
         .scalars()
@@ -107,7 +107,7 @@ async def purge_deleted_events(session: AsyncSession, now: datetime) -> int:
             .where(Event.id == event_id, due)
             .options(selectinload(Event.attachments))
             .with_for_update()
-            .execution_options(**WITH_DELETED_EVENTS)
+            .execution_options(**WITH_HIDDEN_EVENTS)
         )
         event = result.scalar_one_or_none()
         if event is None:

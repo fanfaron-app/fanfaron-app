@@ -47,7 +47,7 @@ async def resolve_share_link(
     Anyone else gets the same answer as for a link that does not exist."""
     require_identity(user)
     kind = SHARE_LETTERS[letter]
-    found = await find_by_code(session, kind, code, with_deleted=True)
+    found = await find_by_code(session, kind, code, with_hidden=True)
     if not found:
         raise _not_found()
 
@@ -62,12 +62,8 @@ async def resolve_share_link(
     if musician is None or not has_band_access(musician):
         raise _not_found()
 
-    # Only the board still opens a deleted event.
-    if (
-        isinstance(target, Event)
-        and target.deleted_at is not None
-        and not musician.is_board
-    ):
+    # Only the board opens a draft, or still opens a deleted event.
+    if isinstance(target, Event) and target.is_hidden() and not musician.is_board:
         raise _not_found()
 
     return ShareLinkTarget(path=target_path(kind, fanfare.slug, target.id))

@@ -20,6 +20,7 @@ from sqlmodel import col, select
 
 from fanfaron.database import get_or_404
 from fanfaron.errors import ApiError, ErrorCode
+from fanfaron.hidden_events import drafts_for
 from fanfaron.models import (
     Attendance,
     ConfirmationStatus,
@@ -155,6 +156,8 @@ class EventGroupCandidateResponse(DocModel):
     all_day: bool
     confirmation_status: ConfirmationStatus
     group: EventGroupRefResponse | None
+    is_draft: bool = False
+    """Only the board gets the drafts."""
 
 
 def _summary(group: EventGroup, events: list[Event]) -> EventGroupResponse:
@@ -175,10 +178,10 @@ def _summary(group: EventGroup, events: list[Event]) -> EventGroupResponse:
 
 
 async def _group_with_relations(
-    session: DbSession, fanfare_id: UUID, group_id: UUID
+    session: DbSession, fanfare_id: UUID, group_id: UUID, musician: Musician
 ) -> EventGroup:
     """The band's group, with its organizers and files, or a 404."""
-    group = await band_group(session, fanfare_id, group_id)
+    group = await band_group(session, fanfare_id, group_id, musician)
     result = await session.execute(
         select(EventGroup)
         .where(EventGroup.id == group.id)
@@ -196,16 +199,18 @@ async def _group_with_relations(
 @router.get("/event-groups", summary="List the groups of events")
 async def list_event_groups(
     fanfare: BandFanfare,
+    musician: BandMusician,
     session: DbSession,
 ) -> list[EventGroupResponse]:
     """Every group of the band, the latest to end first. A band makes a few
-    a year, so they come in one page."""
+    a year, so they come in one page. Only the board gets a group of drafts."""
     groups = (
         (
             await session.execute(
                 select(EventGroup)
                 .where(EventGroup.fanfare_id == fanfare.id)
                 .options(selectinload(EventGroup.events))
+                .execution_options(**drafts_for(musician))
             )
         )
         .scalars()
@@ -229,7 +234,7 @@ async def get_event_group(
 ) -> EventGroupDetailResponse:
     """A group, with its notes, files and organizers, and each of its events
     with the reader's answer to it."""
-    group = await _group_with_relations(session, fanfare.id, group_id)
+    group = await _group_with_relations(session, fanfare.id, group_id, musician)
     can_edit = await can_edit_group(session, group.id, musician)
     events = list(
         (
@@ -237,6 +242,7 @@ async def get_event_group(
                 select(Event)
                 .where(Event.group_id == group.id)
                 .order_by(col(Event.start_date).asc(), col(Event.id).asc())
+                .execution_options(**drafts_for(musician))
             )
         )
         .scalars()
@@ -291,6 +297,7 @@ async def get_event_group(
                     answers.get(event.id), musician.primary_instrument_id
                 ),
                 group=ref,
+                is_draft=event.is_draft,
             )
             for event in events
         ],
@@ -314,7 +321,7 @@ async def update_event_group(
 ) -> EventGroupRefResponse:
     """Edit a group's name, notes and private notes (board members and its
     organizers), and its organizers (board members only)."""
-    group = await band_group(session, fanfare.id, group_id)
+    group = await band_group(session, fanfare.id, group_id, musician)
     await require_group_editor(session, group.id, musician)
     changes = body.model_dump(exclude_unset=True)
     organizer_ids = changes.pop("organizer_ids", None)
@@ -377,7 +384,7 @@ async def delete_event_group(
 ) -> None:
     """Delete a group and keep its events, with their answers: the board, or
     an organizer of the group. Its files go with it."""
-    group = await _group_with_relations(session, fanfare.id, group_id)
+    group = await _group_with_relations(session, fanfare.id, group_id, musician)
     await require_group_editor(session, group.id, musician)
     files = [attachment.filename for attachment in group.attachments]
     await session.execute(
@@ -409,7 +416,7 @@ async def list_group_candidates(
     then those over, the latest first, each up to a limit. An organizer of the
     group is offered only the events they organize, out of any group or in a
     group they organize too: they may take an event out of no other."""
-    group = await band_group(session, fanfare.id, group_id)
+    group = await band_group(session, fanfare.id, group_id, musician)
     await require_group_editor(session, group.id, musician)
     stmt = (
         select(Event)
@@ -418,6 +425,7 @@ async def list_group_candidates(
             or_(col(Event.group_id).is_(None), col(Event.group_id) != group.id),
         )
         .options(selectinload(Event.group))
+        .execution_options(**drafts_for(musician))
     )
     if not musician.is_board:
         theirs = select(EventGroupOrganizer.group_id).where(
@@ -445,6 +453,7 @@ async def list_group_candidates(
             end_date=event.end_date,
             all_day=event.all_day,
             confirmation_status=ConfirmationStatus(event.confirmation_status),
+            is_draft=event.is_draft,
             group=(
                 EventGroupRefResponse(id=event.group.id, name=event.group.name)
                 if event.group is not None
@@ -474,15 +483,15 @@ async def add_group_events(
     """Put events in a group, taking them out of theirs: the board, or an
     organizer of the group for the events they organize. A group left with
     no event goes."""
-    group = await band_group(session, fanfare.id, group_id)
+    group = await band_group(session, fanfare.id, group_id, musician)
     await require_group_editor(session, group.id, musician)
     ids = list(dict.fromkeys(body.event_ids))
     events = list(
         (
             await session.execute(
-                select(Event).where(
-                    col(Event.id).in_(ids), Event.fanfare_id == fanfare.id
-                )
+                select(Event)
+                .where(col(Event.id).in_(ids), Event.fanfare_id == fanfare.id)
+                .execution_options(**drafts_for(musician))
             )
         )
         .scalars()
@@ -540,7 +549,7 @@ async def remove_group_event(
 ) -> None:
     """Take an event out of a group and keep it: the board, or an organizer of
     the group. A group left with no event goes, with its files."""
-    group = await band_group(session, fanfare.id, group_id)
+    group = await band_group(session, fanfare.id, group_id, musician)
     if not await may_take_out_of_group(session, group.id, musician):
         raise ApiError(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -550,11 +559,13 @@ async def remove_group_event(
 
     event = (
         await session.execute(
-            select(Event).where(
+            select(Event)
+            .where(
                 Event.id == event_id,
                 Event.fanfare_id == fanfare.id,
                 Event.group_id == group.id,
             )
+            .execution_options(**drafts_for(musician))
         )
     ).scalar_one_or_none()
     if event is None:
@@ -601,7 +612,7 @@ async def add_group_attachments(
     files: list[UploadFile] = [],  # noqa: B006
 ) -> EventAttachmentsResponse:
     """Attach files to a group, with the limits of an event's."""
-    group = await _group_with_relations(session, fanfare.id, group_id)
+    group = await _group_with_relations(session, fanfare.id, group_id, musician)
     await require_group_editor(session, group.id, musician)
     GROUP_FILES.check_count(len(group.attachments), len(files))
     contents = await GROUP_FILES.read(files)
@@ -613,7 +624,9 @@ async def add_group_attachments(
         for offset, columns in enumerate(stored)
     )
     await session.commit()
-    return _attachments_of(await _group_with_relations(session, fanfare.id, group.id))
+    return _attachments_of(
+        await _group_with_relations(session, fanfare.id, group.id, musician)
+    )
 
 
 @router.delete(
@@ -633,7 +646,7 @@ async def delete_group_attachment(
     session: DbSession,
 ) -> None:
     """Delete one file of a group."""
-    group = await band_group(session, fanfare.id, group_id)
+    group = await band_group(session, fanfare.id, group_id, musician)
     await require_group_editor(session, group.id, musician)
     attachment = await get_or_404(
         session,
@@ -666,7 +679,7 @@ async def reorder_group_attachments(
     session: DbSession,
 ) -> None:
     """Reorder the files of a group."""
-    group = await _group_with_relations(session, fanfare.id, group_id)
+    group = await _group_with_relations(session, fanfare.id, group_id, musician)
     await require_group_editor(session, group.id, musician)
     apply_order(group.attachments, body.attachment_ids)
     await session.commit()

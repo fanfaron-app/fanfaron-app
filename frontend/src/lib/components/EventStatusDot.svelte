@@ -1,11 +1,11 @@
 <script lang="ts">
-import { Check, Clock, Trash2, X } from '@lucide/svelte';
+import { Check, Clock, PenLine, Trash2, X } from '@lucide/svelte';
 import Tooltip from '#lib/components/Tooltip.svelte';
 import * as m from '#lib/paraglide/messages.js';
 import { coarsePointer } from '#lib/stores/device.ts';
 
 interface Props {
-    /** Its status, or `DELETED`. */
+    /** Its status, or `DRAFT` or `DELETED`. */
     status: string;
     showLabel?: boolean;
     class?: string;
@@ -60,10 +60,15 @@ const config = $derived(
                   cls: 'bg-surface-500 text-surface-contrast-500',
                   label: m.events_deleted(),
               }
-            : {
-                  cls: 'bg-secondary-100-900 text-secondary-700-300 inset-ring inset-ring-secondary-500/50',
-                  label: m.events_toConfirm(),
-              },
+            : status === 'DRAFT'
+              ? {
+                    cls: 'border border-dashed border-surface-600-400 text-surface-700-300',
+                    label: m.events_draft(),
+                }
+              : {
+                    cls: 'bg-secondary-100-900 text-secondary-700-300 inset-ring inset-ring-secondary-500/50',
+                    label: m.events_toConfirm(),
+                },
 );
 </script>
 
@@ -83,6 +88,8 @@ const config = $derived(
 			<Check size={iconSize} strokeWidth={STROKE_WIDTH} aria-hidden="true" />
 		{:else if status === 'CANCELLED'}
 			<X size={iconSize} strokeWidth={STROKE_WIDTH} aria-hidden="true" />
+		{:else if status === 'DRAFT'}
+			<PenLine size={iconSize} strokeWidth={2.5} aria-hidden="true" />
 		{:else if status === 'DELETED'}
 			<Trash2 size={iconSize} strokeWidth={2.5} aria-hidden="true" />
 		{:else}

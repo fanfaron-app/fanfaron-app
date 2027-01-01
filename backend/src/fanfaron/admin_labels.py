@@ -98,6 +98,7 @@ COLUMN_LABELS = {
     "invited_by_id": "Invited by ID",
     "ip": "IP address",
     "is_active": "Active",
+    "is_draft": "Draft",
     "is_public": "Public",
     "issued_at": "Issued",
     "items": "Pieces",

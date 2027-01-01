@@ -9,13 +9,22 @@ interface Props {
     side: 'all' | 'upcoming' | 'ended';
     statuses: string[];
     typeIds: string[];
+    /** Whether the page may show the drafts, which the default filters of
+     *  the board hold. */
+    board?: boolean;
     /** Bring back the default filters. Offered when the filters hide events. */
     onResetFilters?: () => void;
 }
 
-const { side, statuses, typeIds, onResetFilters }: Props = $props();
+const {
+    side,
+    statuses,
+    typeIds,
+    board = false,
+    onResetFilters,
+}: Props = $props();
 
-const filtered = $derived(filtersHideEvents(statuses, typeIds));
+const filtered = $derived(filtersHideEvents(statuses, typeIds, board));
 const message = $derived.by(() => {
     if (side === 'upcoming') {
         return filtered ? m.events_noUpcomingFiltered() : m.events_noUpcoming();

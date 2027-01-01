@@ -101,6 +101,8 @@ interface EventListItem {
     /** When the board deleted it. Only the board gets deleted events, on
      *  demand. Absent from an older copy. */
     deleted_at?: string | null;
+    /** Whether the board still prepares it. Only the board gets the drafts. */
+    is_draft?: boolean;
     /** The festival, weekend or tour the event is part of. */
     group?: GroupRef | null;
 }
@@ -112,6 +114,8 @@ interface Props {
     filterTypeIds: string[];
     /** Whether the rows show their clashes with the other bands. */
     showConflicts?: boolean;
+    /** Whether the list may show the drafts and the deleted events. */
+    board?: boolean;
     /** Aggregated "all bands" mode: fetch /api/auth/events, show a fanfare
      *  name on each item and link it to its own band. */
     aggregated?: boolean;
@@ -131,6 +135,7 @@ let {
     filterStatuses,
     filterTypeIds,
     showConflicts = true,
+    board = false,
     aggregated = false,
     onResetFilters,
     pane,
@@ -241,8 +246,9 @@ function groupOpen(block: GroupBlock<EventListItem>): boolean {
         folds.get(block.group.id) ??
         (awaitingMyAnswer(block.all).length > 0 ||
             block.all.some((event) => event.id === currentEventId) ||
-            // Shown on demand only: not to be hidden in a folded group.
-            block.events.some((event) => event.deleted_at))
+            // A folded group does not say that it holds a draft, nor a deleted
+            // event, shown on demand only.
+            block.events.some((event) => event.deleted_at || event.is_draft))
     );
 }
 
@@ -648,6 +654,7 @@ function answer(status: string | null): string | null {
 	{@const day = listDay(event)}
 	{@const status = listedStatus(event)}
 	{@const off = status === 'CANCELLED' || status === 'DELETED'}
+	{@const asks = !off && status !== 'DRAFT'}
 	{@const boxes = !showConflicts ? [] : clash ? event.conflicts.filter((conflict) => !clash.has(conflict.event_id)) : event.conflicts}
 	<li
 		id="event-list-{event.id}"
@@ -699,10 +706,10 @@ function answer(status: string | null): string | null {
 					{/if}
 				</div>
 			</a>
-			<!-- Nothing to answer on a cancelled or deleted event. Once the event is
+			<!-- Nothing to answer on a cancelled or deleted event, nor on a draft. Once the event is
 			     over, the answer is shown, no longer asked. -->
 			<div class="relative z-10 flex min-w-14 shrink-0 justify-center pr-2 text-sm">
-				{#if off}
+				{#if !asks}
 					<!-- Keeps the column, so the rows stay aligned. -->
 				{:else if isOver(event)}
 					<AttendanceAnswer status={myStatus} instrumentKind={event.my_alternate_instrument_kind} />
@@ -788,7 +795,7 @@ function answer(status: string | null): string | null {
 	{:else if failed}
 		<LoadFailure retry={() => upcoming.refetch()} compact />
 	{:else if empty}
-		<NoEvents side="all" statuses={filterStatuses} typeIds={filterTypeIds} {onResetFilters} />
+		<NoEvents side="all" statuses={filterStatuses} typeIds={filterTypeIds} {board} {onResetFilters} />
 	{:else}
 		<!-- The top of the rows loaded. The floating Today button shows when
 		     the reader reaches it, as they can go no further for now. -->
@@ -814,7 +821,7 @@ function answer(status: string | null): string | null {
 			<!-- The start of the agenda: nothing before it. -->
 			<div data-agenda-end="start" aria-hidden="true"></div>
 		{:else}
-			<NoEvents side="ended" statuses={filterStatuses} typeIds={filterTypeIds} />
+			<NoEvents side="ended" statuses={filterStatuses} typeIds={filterTypeIds} {board} />
 		{/if}
 
 		{#each shownMonths as group, index (group.key)}
@@ -835,7 +842,7 @@ function answer(status: string | null): string | null {
 						</li>
 						{#if sides.below.length === 0 && !upcoming.hasNextPage}
 							<li data-agenda-row {@attach agenda.opening}>
-								<NoEvents side="upcoming" statuses={filterStatuses} typeIds={filterTypeIds} {onResetFilters} />
+								<NoEvents side="upcoming" statuses={filterStatuses} typeIds={filterTypeIds} {board} {onResetFilters} />
 							</li>
 						{/if}
 					{:else if entry.kind === 'clash'}

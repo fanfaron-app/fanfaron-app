@@ -247,13 +247,16 @@ function choice(
         start_date: string;
         end_date: string | null;
         all_day: boolean;
+        is_draft?: boolean;
     },
     elsewhere: string | null,
 ): Choice {
     return {
         id: event.id,
         label: eventLabel(event),
-        detail: when(event),
+        detail: event.is_draft
+            ? `${when(event)} · ${m.events_draft()}`
+            : when(event),
         elsewhere,
         start: event.start_date,
         over: isOver(event),

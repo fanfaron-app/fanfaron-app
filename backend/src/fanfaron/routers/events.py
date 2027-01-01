@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from fastapi.responses import Response
 from sqlalchemy import and_, delete, func, or_
 from sqlalchemy.orm import selectinload
@@ -10,8 +10,8 @@ from sqlmodel import col, select
 
 from fanfaron.cursors import encode_time_cursor
 from fanfaron.database import get_or_404
-from fanfaron.deleted_events import WITH_DELETED_EVENTS
 from fanfaron.errors import ApiError, ErrorCode
+from fanfaron.hidden_events import WITH_DRAFT_EVENTS, WITH_HIDDEN_EVENTS, drafts_for
 from fanfaron.models import (
     Attendance,
     AttendanceStatus,
@@ -145,7 +145,7 @@ router = APIRouter(
 async def _set_group(
     session: DbSession,
     event: Event,
-    fanfare_id: UUID,
+    musician: Musician,
     group_id: UUID | None,
     new_group_name: str | None,
 ) -> list[str]:
@@ -162,12 +162,13 @@ async def _set_group(
                 detail="A group needs a name",
             )
 
-        group = EventGroup(fanfare_id=fanfare_id, name=name)
+        group = EventGroup(fanfare_id=event.fanfare_id, name=name)
         session.add(group)
         await session.flush()
         event.group_id = group.id
     elif group_id is not None:
-        event.group_id = (await band_group(session, fanfare_id, group_id)).id
+        group = await band_group(session, event.fanfare_id, group_id, musician)
+        event.group_id = group.id
     else:
         event.group_id = None
 
@@ -219,6 +220,28 @@ def _schedule_event_check(fanfare: Fanfare, event_id: UUID) -> None:
         return
 
     schedule_debounced(evaluate_event_notification, str(event_id))
+
+
+async def _announce_event(
+    session: DbSession, fanfare: Fanfare, event: Event, user_id: UUID
+) -> UUID:
+    """Put a new event in the feed and hold its notification back, without
+    committing. Returns the change id of the check to queue."""
+    # Seed the notified state so the first attendance change doesn't spuriously
+    # report an event that was born incomplete as "no longer complete".
+    if feature_available(fanfare, "playability"):
+        event.notified_complete = is_complete(
+            await load_playability_status(session, event)
+        )
+
+    record_event_created(session, event=event, actor_id=user_id)
+    return await hold(
+        session,
+        HeldTopic.EVENT_CREATED,
+        event.id,
+        user_id,
+        before=event.confirmation_status,
+    )
 
 
 async def _detect_conflicts(
@@ -405,14 +428,13 @@ async def list_events(
         )
         my_attendances = {att.event_id: att for att in att_result.scalars().all()}
 
-    # A deleted event clashes with nothing, nor does an event over. The
+    # A hidden event clashes with nothing, nor does an event over. The
     # upcoming list holds the events over of a group going on: they are left
     # out of the clashes.
     checked = [
         e
         for e in events
-        if e.deleted_at is None
-        and (filter != EventFilter.UPCOMING or not e.has_ended())
+        if not e.is_hidden() and (filter != EventFilter.UPCOMING or not e.has_ended())
     ]
     conflicts_map = (
         {}
@@ -446,6 +468,7 @@ async def list_events(
                 ),
                 group=group_ref(e, groups),
                 deleted_at=e.deleted_at,
+                is_draft=e.is_draft,
                 conflicts=conflicts_map.get(e.id, []),
             )
             for e in events
@@ -470,7 +493,8 @@ async def create_event(
     user: CurrentUser,
     session: DbSession,
 ) -> EventCreatedResponse:
-    """Create a new event (board members only)."""
+    """Create a new event (board members only). The band does not hear of a
+    draft until it is published."""
     # Validate organizer_ids if provided, otherwise default to creator
     organizer_ids = (
         body.organizer_ids if body.organizer_ids is not None else [musician.id]
@@ -495,35 +519,26 @@ async def create_event(
         # app sends the default it shows, from the type.
         is_public=bool(body.is_public),
         meal_provided=bool(body.meal_provided),
+        is_draft=body.is_draft,
     )
     session.add(event)
     await session.flush()
     if body.group_id is not None or body.new_group_name is not None:
         # A new event leaves no group: nothing to delete.
-        await _set_group(session, event, fanfare.id, body.group_id, body.new_group_name)
+        await _set_group(session, event, musician, body.group_id, body.new_group_name)
 
     for cid in organizer_ids:
         session.add(EventOrganizer(event_id=event.id, musician_id=cid))
 
-    # Seed the notified state so the first attendance change doesn't spuriously
-    # report an event that was born incomplete as "no longer complete".
-    if feature_available(fanfare, "playability"):
-        event.notified_complete = is_complete(
-            await load_playability_status(session, event)
-        )
+    held = None
+    if not event.is_draft:
+        held = await _announce_event(session, fanfare, event, user.id)
 
-    record_event_created(session, event=event, actor_id=user.id)
-    held = await hold(
-        session,
-        HeldTopic.EVENT_CREATED,
-        event.id,
-        user.id,
-        before=event.confirmation_status,
-    )
     await session.commit()
     await session.refresh(event)
     await session.refresh(event, ["group"])
-    await schedule_held(HeldTopic.EVENT_CREATED, event.id, held)
+    if held is not None:
+        await schedule_held(HeldTopic.EVENT_CREATED, event.id, held)
 
     return EventCreatedResponse(
         id=event.id,
@@ -812,8 +827,8 @@ async def get_event(
     user: CurrentUser,
     session: DbSession,
 ) -> EventDetailResponse:
-    """Get event details with all attendances. The board still reads a deleted
-    event, until it is erased."""
+    """Get event details with all attendances. The board reads the drafts, and
+    still reads a deleted event until it is erased."""
     event = await get_or_404(
         session,
         select(Event)
@@ -830,7 +845,7 @@ async def get_event(
             .joinedload(SetlistItem.piece, innerjoin=True),
             selectinload(Event.attachments),
         )
-        .execution_options(**(WITH_DELETED_EVENTS if musician.is_board else {})),
+        .execution_options(**(WITH_HIDDEN_EVENTS if musician.is_board else {})),
         "Event",
     )
     deleted = event.deleted_at is not None
@@ -856,10 +871,12 @@ async def get_event(
         if feature_available(fanfare, "playability")
         else []
     )
-    previous_event_id, next_event_id = await neighbour_ids(session, fanfare.id, event)
+    previous_event_id, next_event_id = await neighbour_ids(
+        session, fanfare.id, event, musician
+    )
 
     conflicts_map = await _detect_conflicts(
-        user.id, fanfare, [] if deleted else [event], session
+        user.id, fanfare, [] if event.is_hidden() else [event], session
     )
     groups = await groups_of(session, [event])
 
@@ -884,6 +901,7 @@ async def get_event(
             created_at=event.created_at,
             conflicts=conflicts_map.get(event.id, []),
             deleted_at=event.deleted_at,
+            is_draft=event.is_draft,
             erased_on=erased_on(event.deleted_at) if event.deleted_at else None,
         ),
         can_edit=can_edit and not deleted,
@@ -929,9 +947,16 @@ async def update_event(
 
     event = await get_or_404(
         session,
-        select(Event).where(Event.id == event_id, Event.fanfare_id == fanfare.id),
+        select(Event)
+        .where(Event.id == event_id, Event.fanfare_id == fanfare.id)
+        .execution_options(**drafts_for(musician)),
         "Event",
     )
+    if event.is_draft and body.confirmation_status == ConfirmationStatus.CANCELLED:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="A draft cannot be cancelled: delete it",
+        )
 
     old_status = event.confirmation_status
     update_data = body.model_dump(exclude_unset=True)
@@ -961,7 +986,7 @@ async def update_event(
     if "group_id" in body.model_fields_set or new_group_name is not None:
         await _check_group_move(session, event, musician, group_id, new_group_name)
         dropped_files = await _set_group(
-            session, event, fanfare.id, group_id, new_group_name
+            session, event, musician, group_id, new_group_name
         )
 
     for flag in ("all_day", "is_public", "meal_provided"):
@@ -983,9 +1008,9 @@ async def update_event(
 
     event.updated_at = datetime.now(UTC)
     # The status is announced once the edits settle, and only if it changed
-    # by then: a slip put right at once reaches nobody.
+    # by then: a slip put right at once reaches nobody. Nobody hears of a draft.
     held_status = None
-    if event.confirmation_status != old_status:
+    if event.confirmation_status != old_status and not event.is_draft:
         held_status = await hold_change(
             session,
             HeldTopic.EVENT_CREATED,
@@ -1036,12 +1061,20 @@ async def delete_event(
 ) -> None:
     """Delete an event (board members only). The board can restore it for a
     few days, then it is erased."""
+    # Locked, so a draft is not published meanwhile.
     event = await get_or_404(
         session,
-        select(Event).where(Event.id == event_id, Event.fanfare_id == fanfare.id),
+        select(Event)
+        .where(Event.id == event_id, Event.fanfare_id == fanfare.id)
+        .with_for_update()
+        .execution_options(**WITH_DRAFT_EVENTS),
         "Event",
     )
     await hide_event(session, event)
+    if event.is_draft:
+        await session.commit()
+        return
+
     # Told once it settles: an event restored at once reaches nobody. Before
     # the band heard of it, only the musicians who answered present know the
     # event: they alone hear of its deletion.
@@ -1082,13 +1115,17 @@ async def restore_deleted_event(
         select(Event)
         .where(Event.id == event_id, Event.fanfare_id == fanfare.id)
         .with_for_update()
-        .execution_options(**WITH_DELETED_EVENTS),
+        .execution_options(**WITH_HIDDEN_EVENTS),
         "Event",
     )
     if event.deleted_at is None:
         return
 
     await restore_event(session, event)
+    if event.is_draft:
+        await session.commit()
+        return
+
     topic, change_id = await hold_change(
         session,
         HeldTopic.EVENT_CREATED,
@@ -1106,6 +1143,44 @@ async def restore_deleted_event(
 
     # The line-up or the desks may have changed while the event was deleted.
     _schedule_event_check(fanfare, event.id)
+
+
+@router.post(
+    "/events/{event_id}/publish",
+    summary="Publish a draft",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        401: {"description": "Not authenticated"},
+        403: {"description": "Not a board member"},
+        404: {"description": "Event not found"},
+    },
+    dependencies=[Depends(require_board)],
+)
+async def publish_event(
+    event_id: UUID,
+    fanfare: BandFanfare,
+    user: CurrentUser,
+    session: DbSession,
+) -> None:
+    """Show a draft to the band, and tell the band as for a new event (board
+    members only). Nothing changes for an event already published."""
+    # Locked, so that two requests at once announce the event once.
+    event = await get_or_404(
+        session,
+        select(Event)
+        .where(Event.id == event_id, Event.fanfare_id == fanfare.id)
+        .with_for_update()
+        .execution_options(**WITH_DRAFT_EVENTS),
+        "Event",
+    )
+    if not event.is_draft:
+        return
+
+    event.is_draft = False
+    session.add(event)
+    held = await _announce_event(session, fanfare, event, user.id)
+    await session.commit()
+    await schedule_held(HeldTopic.EVENT_CREATED, event.id, held)
 
 
 # --- Attachments ---
@@ -1128,15 +1203,16 @@ async def _save_event_attachments(
 
 
 async def _get_event_with_attachments_or_404(
-    session: DbSession, fanfare_id: UUID, event_id: UUID
+    session: DbSession, fanfare_id: UUID, event_id: UUID, musician: Musician
 ) -> Event:
-    """Load an event of the fanfare with its attachments, or raise 404."""
+    """Load an event of the fanfare that the musician may see, with its
+    attachments, or raise 404."""
     event = await get_or_404(
         session,
         select(Event)
         .where(Event.id == event_id, Event.fanfare_id == fanfare_id)
         .options(selectinload(Event.attachments))
-        .execution_options(populate_existing=True),
+        .execution_options(populate_existing=True, **drafts_for(musician)),
         "Event",
     )
     return event
@@ -1162,7 +1238,9 @@ async def add_event_attachments(
     """Attach files to an event (board members and its organizers)."""
     await require_event_editor(event_id, musician, session)
 
-    event = await _get_event_with_attachments_or_404(session, fanfare.id, event_id)
+    event = await _get_event_with_attachments_or_404(
+        session, fanfare.id, event_id, musician
+    )
 
     EVENT_FILES.check_count(len(event.attachments), len(files))
 
@@ -1172,7 +1250,9 @@ async def add_event_attachments(
     await _save_event_attachments(session, event.id, file_contents, start)
     await session.commit()
 
-    event = await _get_event_with_attachments_or_404(session, fanfare.id, event.id)
+    event = await _get_event_with_attachments_or_404(
+        session, fanfare.id, event.id, musician
+    )
     return EventAttachmentsResponse(
         attachments=[
             serialize_attachment(a)
@@ -1210,7 +1290,8 @@ async def delete_event_attachment(
             EventAttachment.id == attachment_id,
             EventAttachment.event_id == event_id,
             Event.fanfare_id == fanfare.id,
-        ),
+        )
+        .execution_options(**drafts_for(musician)),
         "Attachment",
     )
 
@@ -1241,7 +1322,9 @@ async def reorder_event_attachments(
     organizers)."""
     await require_event_editor(event_id, musician, session)
 
-    event = await _get_event_with_attachments_or_404(session, fanfare.id, event_id)
+    event = await _get_event_with_attachments_or_404(
+        session, fanfare.id, event_id, musician
+    )
     apply_order(event.attachments, body.attachment_ids)
     await session.commit()
 

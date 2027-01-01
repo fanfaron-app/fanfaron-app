@@ -1712,6 +1712,19 @@ export function markEventDeleted(dbPath: string, eventId: string): void {
     db.close();
 }
 
+/** Make an event a draft, to confirm or confirmed. */
+export function markEventDraft(
+    dbPath: string,
+    eventId: string,
+    status: 'PENDING' | 'CONFIRMED',
+): void {
+    const db = new Database(dbPath);
+    db.prepare(
+        'UPDATE event SET is_draft = 1, confirmation_status = ? WHERE id = ?',
+    ).run(status, eventId);
+    db.close();
+}
+
 /** The id of a band's event, by its name. */
 export function eventIdByName(
     dbPath: string,
